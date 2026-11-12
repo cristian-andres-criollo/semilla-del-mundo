@@ -1,0 +1,30 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Desierto Carmesí",
+	"descripcion": "Un desierto al atardecer con una pirámide escalonada. Salta para subir.",
+	"cielo": { "arriba": "#5a2a4a", "horizonte": "#f08a4b", "suelo": "#4a3320" },
+	"sol": { "rotacion": [-18, 60, 0], "color": "#ffb070", "energia": 1.3 },
+	"aparicion": { "centro": [-10, 1, 10], "radio": 3 },
+	"limite_caida": -30,
+	"bloques": [
+		{ "pos": [0, -0.5, 0], "tam": [70, 1, 70], "color": "#d9b26f" },
+
+		{ "pos": [12, 0.5, -12], "tam": [11, 1, 11], "color": "#c49a5a" },
+		{ "pos": [12, 1.5, -12], "tam": [9, 1, 9], "color": "#bf9455" },
+		{ "pos": [12, 2.5, -12], "tam": [7, 1, 7], "color": "#b98e50" },
+		{ "pos": [12, 3.5, -12], "tam": [5, 1, 5], "color": "#b3884b" },
+		{ "pos": [12, 4.5, -12], "tam": [3, 1, 3], "color": "#ad8246" },
+		{ "pos": [12, 5.5, -12], "tam": [1, 1, 1], "color": "#ffd34d" },
+
+		{ "pos": [-8, 0.4, -6], "tam": [9, 0.8, 5], "color": "#e0bd7d", "giro": 20 },
+		{ "pos": [6, 0.3, 12], "tam": [12, 0.6, 4], "color": "#e0bd7d", "giro": -35 },
+		{ "pos": [-20, 0.5, -18], "tam": [14, 1, 6], "color": "#e0bd7d", "giro": 10 },
+
+		{ "pos": [-3, 2, 3], "tam": [0.8, 4, 0.8], "color": "#7a8a3a" },
+		{ "pos": [-2.4, 2.6, 3], "tam": [1.2, 0.5, 0.5], "color": "#7a8a3a" },
+		{ "pos": [20, 2.5, 8], "tam": [1, 5, 1], "color": "#8c6a4a" },
+		{ "pos": [24, 2.5, 8], "tam": [1, 5, 1], "color": "#8c6a4a" },
+		{ "pos": [22, 5.25, 8], "tam": [5, 0.5, 1.2], "color": "#8c6a4a" }
+	]
+}

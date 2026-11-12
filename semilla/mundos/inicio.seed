@@ -1,0 +1,21 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Pradera de Inicio",
+	"descripcion": "El primer mundo de la Semilla: una pradera tranquila para aprender a moverse.",
+	"cielo": { "arriba": "#3a6fb5", "horizonte": "#b7d3ee", "suelo": "#3b4a2f" },
+	"sol": { "rotacion": [-50, -30, 0], "color": "#fff6e0", "energia": 1.0 },
+	"aparicion": { "centro": [0, 1, 0], "radio": 4 },
+	"limite_caida": -20,
+	"bloques": [
+		{ "pos": [0, -0.5, 0], "tam": [40, 1, 40], "color": "#598c4d" },
+		{ "pos": [5, 0.5, -5], "tam": [2, 1, 2], "color": "#9a7f66" },
+		{ "pos": [-6, 1, -3], "tam": [3, 2, 3], "color": "#9a7f66" },
+		{ "pos": [0, 0.25, -10], "tam": [8, 0.5, 2], "color": "#80809a" },
+		{ "pos": [9, 0.5, 6], "tam": [1, 1, 1], "color": "#c9a24a" },
+		{ "pos": [10, 1.0, 6], "tam": [1, 2, 1], "color": "#c9a24a" },
+		{ "pos": [11, 1.5, 6], "tam": [1, 3, 1], "color": "#c9a24a" },
+		{ "pos": [-12, 3, 10], "tam": [1.2, 6, 1.2], "color": "#6b4f3a" },
+		{ "pos": [-12, 6.5, 10], "tam": [4, 2, 4], "color": "#3f7a3a" }
+	]
+}

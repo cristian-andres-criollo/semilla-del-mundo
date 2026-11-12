@@ -6,7 +6,6 @@ extends CharacterBody3D
 
 const VELOCIDAD := 6.0
 const FUERZA_SALTO := 5.0
-const LIMITE_CAIDA := -20.0
 
 var peer_id: int = 1
 
@@ -73,9 +72,6 @@ func _simular(delta: float) -> void:
 	velocity.x = _entrada.x * VELOCIDAD
 	velocity.z = _entrada.y * VELOCIDAD
 	move_and_slide()
-	if position.y < LIMITE_CAIDA:
-		position = Vector3(0.0, 2.0, 0.0)
-		velocity = Vector3.ZERO
 
 
 # --- Construcción ------------------------------------------------------------
