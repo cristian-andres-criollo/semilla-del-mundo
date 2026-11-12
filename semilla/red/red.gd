@@ -3,6 +3,8 @@ extends Node
 ## Crea el servidor o conecta un cliente usando ENet, y guarda el estado que
 ## debe sobrevivir cuando la escena se recarga (por ejemplo, al viajar entre mundos).
 
+const Nexus = preload("res://nexus/nexus.gd")
+
 const PUERTO_POR_DEFECTO := 7777
 const MAX_JUGADORES := 32
 
@@ -34,6 +36,19 @@ func _ready() -> void:
 		opciones[partes[0]] = partes[1] if partes.size() > 1 else true
 	nombre_jugador = str(opciones.get("nombre", "Jugador%d" % randi_range(1000, 9999)))
 	ip_publica = str(opciones.get("ip-publica", "127.0.0.1"))
+	if opciones.get("nexus") is String:
+		Nexus.raiz = opciones["nexus"]
+	if opciones.get("captura") is String:
+		_capturar(opciones["captura"], float(opciones.get("captura-espera", 3.0)))
+
+
+## Pruebas: --captura=archivo.png [--captura-espera=SEGUNDOS] guarda una
+## imagen de la pantalla y cierra el juego.
+func _capturar(ruta: String, espera: float) -> void:
+	await get_tree().create_timer(espera).timeout
+	get_viewport().get_texture().get_image().save_png(ruta)
+	print("[Red] Captura guardada en %s" % ruta)
+	get_tree().quit()
 
 
 func iniciar_servidor(puerto: int = PUERTO_POR_DEFECTO) -> Error:

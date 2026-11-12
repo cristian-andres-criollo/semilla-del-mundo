@@ -27,8 +27,13 @@ var tamano: float = 1.0
 var color := Color(0.8, 0.3, 0.3)
 var casa := Vector3.ZERO
 
+# Replicado siempre: posición oficial y orientación (los clientes interpolan).
+var pos_red := Vector3.ZERO
+var orientacion := 0.0
+
 var _gravedad: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _ultimo_ataque_ms := 0
+var _visual: Node3D
 var _malla: MeshInstance3D
 var _etiqueta: Label3D
 
@@ -47,16 +52,23 @@ func configurar(nombre_tipo: String, d: Dictionary, posicion: Vector3) -> void:
 	tamano = clampf(float(d.get("tamano", tamano)), 0.3, 5.0)
 	color = Color.from_string(str(d.get("color", "")), color)
 	position = posicion
+	pos_red = posicion
 	casa = posicion
 
 
 func _ready() -> void:
 	add_to_group("enemigos")
 	_construir_cuerpo()
-	add_child(Sincronia.crear(["position"], ["vida", "vida_max"]))
+	add_child(Sincronia.crear(["pos_red", "orientacion"], ["vida", "vida_max"]))
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not multiplayer.is_server():
+		if position.distance_to(pos_red) > 4.0:
+			position = pos_red
+		else:
+			position = position.lerp(pos_red, 1.0 - exp(-14.0 * delta))
+	_visual.rotation.y = lerp_angle(_visual.rotation.y, orientacion, 1.0 - exp(-10.0 * delta))
 	_etiqueta.text = "%s\nHP %d/%d" % [nombre_visible, vida, vida_max]
 
 
@@ -76,6 +88,8 @@ func _physics_process(delta: float) -> void:
 
 	velocity.x = 0.0
 	velocity.z = 0.0
+	if hacia.length() > 0.3:
+		orientacion = atan2(-hacia.x, -hacia.z)  # mira hacia su destino
 	if objetivo and hacia.length() <= ALCANCE_ATAQUE + tamano * 0.5:
 		_intentar_atacar(objetivo)
 	elif hacia.length() > 0.3:
@@ -85,6 +99,7 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= _gravedad * delta
 	move_and_slide()
+	pos_red = position
 
 
 func _buscar_objetivo() -> Node3D:
@@ -108,6 +123,7 @@ func _intentar_atacar(objetivo: Node3D) -> void:
 	if ahora - _ultimo_ataque_ms < ESPERA_ATAQUE_MS:
 		return
 	_ultimo_ataque_ms = ahora
+	mostrar_ataque.rpc()
 	objetivo.recibir_danio(Combate.calcular_danio(ataque, objetivo.defensa), self)
 
 
@@ -127,11 +143,36 @@ func recibir_danio(cantidad: int, atacante: Node) -> void:
 func mostrar_golpe(cantidad: int) -> void:
 	Efectos.numero(self, "-%d" % cantidad, Color(1.0, 1.0, 1.0))
 	Efectos.parpadeo(_malla, color)
+	Efectos.aplastar(_visual)
+
+
+@rpc("authority", "call_local", "unreliable")
+func mostrar_ataque() -> void:
+	Efectos.embestida(_visual)
 
 
 # --- Construcción ------------------------------------------------------------
 
 func _construir_cuerpo() -> void:
+	_visual = Node3D.new()
+	_visual.name = "Visual"
+	add_child(_visual)
+
+	# Ojos: marcan el frente (-Z) para ver hacia dónde mira.
+	var material_ojo := StandardMaterial3D.new()
+	material_ojo.albedo_color = Color.WHITE
+	material_ojo.emission_enabled = true
+	material_ojo.emission = Color(1.0, 1.0, 0.85)
+	for lado in [-1.0, 1.0]:
+		var ojo := MeshInstance3D.new()
+		var esfera_ojo := SphereMesh.new()
+		esfera_ojo.radius = tamano * 0.08
+		esfera_ojo.height = tamano * 0.16
+		ojo.mesh = esfera_ojo
+		ojo.material_override = material_ojo
+		ojo.position = Vector3(lado * tamano * 0.15, tamano * 0.45, -tamano * 0.42)
+		_visual.add_child(ojo)
+
 	_malla = MeshInstance3D.new()
 	var esfera := SphereMesh.new()
 	esfera.radius = tamano * 0.5
@@ -141,7 +182,7 @@ func _construir_cuerpo() -> void:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	_malla.material_override = material
-	add_child(_malla)
+	_visual.add_child(_malla)
 
 	var colision := CollisionShape3D.new()
 	var forma := SphereShape3D.new()

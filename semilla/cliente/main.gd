@@ -19,6 +19,7 @@ const Jugador = preload("res://core/jugador.gd")
 const Cardinal = preload("res://cardinal/cardinal.gd")
 const Mundo = preload("res://core/mundo.gd")
 const Enemigo = preload("res://core/enemigo.gd")
+const Efectos = preload("res://core/efectos.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -50,6 +51,10 @@ func _ready() -> void:
 	var opciones := Red.opciones
 	_puerto = int(opciones.get("puerto", Red.PUERTO_POR_DEFECTO))
 	var es_headless := DisplayServer.get_name() == "headless"
+	if es_headless:
+		# Sin pantalla no hay vsync: sin este límite un servidor gastaría
+		# un núcleo entero dando miles de vueltas por segundo.
+		Engine.max_fps = 60
 	if not es_headless:
 		_construir_menu(str(opciones.get("mundo", "inicio")))
 		_construir_aviso()
@@ -182,6 +187,13 @@ func mostrar_mensaje(texto: String) -> void:
 	var tween := _aviso.create_tween()
 	tween.tween_interval(4.0)
 	tween.tween_property(_aviso, "modulate:a", 0.0, 1.0)
+
+
+## Servidor → todos: efecto de enemigo derrotado. Va en la escena principal
+## (no en el enemigo) porque el enemigo desaparece en ese mismo instante.
+@rpc("authority", "call_local", "unreliable")
+func mostrar_estallido(posicion: Vector3, color: Color) -> void:
+	Efectos.estallido(self, posicion, color)
 
 
 ## Servidor → cliente: "ve a este otro servidor" (portal entre mundos).

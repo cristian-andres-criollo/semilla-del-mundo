@@ -2,7 +2,8 @@ extends CharacterBody3D
 ## Jugador con servidor autoritativo:
 ## - El cliente dueño SOLO envía su entrada (teclas) y sus pedidos de ataque.
 ## - El servidor simula el movimiento, valida los ataques y calcula el daño.
-## - Posición y estadísticas se replican a todos.
+## - Posición oficial, orientación y estadísticas se replican a todos.
+## - Cada cliente se desliza suavemente hacia la posición oficial (interpolación).
 ## Así un cliente no puede teletransportarse ni hacer daño infinito.
 
 const Combate = preload("res://cardinal/combate.gd")
@@ -17,12 +18,19 @@ const FUERZA_SALTO := 5.0
 const ALCANCE_ATAQUE := 2.2
 const ESPERA_ATAQUE_MS := 500
 const INVULNERABLE_AL_REVIVIR_MS := 2000
+const SUAVIZADO := 14.0           # qué tan rápido se alcanza la posición oficial
+const DISTANCIA_TELETRANSPORTE := 4.0  # más lejos que esto: saltar sin deslizar
+const SENSIBILIDAD_RATON := 0.3
 
 var peer_id: int = 1
 var nombre := "Jugador"
 var tono := 0.5  # color del personaje (viene del Nexus, igual en todos los mundos)
 
-# Estadísticas: solo el servidor las cambia; se replican a todos.
+# Replicado SIEMPRE (unas 30 veces por segundo): lo decide el servidor.
+var pos_red := Vector3.ZERO   # posición oficial
+var orientacion := 0.0        # hacia dónde mira (radianes, eje Y)
+
+# Estadísticas: solo el servidor las cambia; se replican cuando cambian.
 var nivel: int = 1
 var experiencia: int = 0
 var vida: int = 100
@@ -36,12 +44,19 @@ var _gravedad: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _ultimo_ataque_ms := -100000
 var _invulnerable_hasta_ms := 0
 var _color: Color
+var _visual: Node3D        # todo lo que gira y se anima (no afecta la física)
 var _malla: MeshInstance3D
 var _etiqueta: Label3D
 var _hud: Label
 var _modo_bot := ""
 var _espera_bot := 0.0
 var _reglas: Dictionary = {}
+
+# Cámara (solo el jugador local)
+var _pivote_camara: Node3D
+var _brazo: SpringArm3D
+var _yaw_camara := 0.0
+var _pitch_camara := -25.0
 
 
 ## Datos que manda Cardinal al crear el jugador (se usan igual en servidor y clientes):
@@ -50,6 +65,7 @@ func configurar(d: Dictionary) -> void:
 	peer_id = int(d["id"])
 	name = str(peer_id)
 	position = d["pos"]
+	pos_red = position
 	nombre = str(d.get("nombre", "Jugador"))
 	tono = float(d.get("tono", 0.5))
 	nivel = maxi(1, int(d.get("nivel", 1)))
@@ -72,7 +88,7 @@ func _ready() -> void:
 	_color = Color.from_hsv(tono, 0.7, 0.95)
 	_construir_cuerpo()
 	add_child(Sincronia.crear(
-		["position"],
+		["pos_red", "orientacion"],
 		["vida", "vida_max", "nivel", "experiencia", "ataque", "defensa"]))
 	if _es_local():
 		_crear_camara()
@@ -86,11 +102,21 @@ func _ready() -> void:
 				_modo_bot = "portal"
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# Interpolación: los clientes se deslizan hacia la posición oficial.
+	if not multiplayer.is_server():
+		if position.distance_to(pos_red) > DISTANCIA_TELETRANSPORTE:
+			position = pos_red
+		else:
+			position = position.lerp(pos_red, 1.0 - exp(-SUAVIZADO * delta))
+	_visual.rotation.y = lerp_angle(_visual.rotation.y, orientacion, 1.0 - exp(-12.0 * delta))
+
 	_etiqueta.text = "%s · Nv %d\nHP %d/%d" % [nombre, nivel, vida, vida_max]
 	if _hud:
-		_hud.text = "%s — Nivel %d    EXP %d/%d\nVida %d/%d    Ataque %d    Defensa %d\n[J] o clic izquierdo: atacar · Entra en un portal para viajar" % [
+		_hud.text = "%s — Nivel %d    EXP %d/%d\nVida %d/%d    Ataque %d    Defensa %d\n[J] o clic izquierdo: atacar · Clic derecho + arrastrar: girar cámara · Rueda: zoom" % [
 			nombre, nivel, experiencia, Combate.exp_para_subir(nivel), vida, vida_max, ataque, defensa]
+	if _pivote_camara:
+		_pivote_camara.rotation_degrees = Vector3(_pitch_camara, _yaw_camara, 0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -118,7 +144,12 @@ func _enviar_entrada(delta: float) -> void:
 		dir.x += 1.0
 	var salto := Input.is_physical_key_pressed(KEY_SPACE)
 
-	# Bots de prueba: "caminar" va a la derecha, "portal" va al primer portal;
+	# "Adelante" es hacia donde mira la cámara.
+	if dir != Vector2.ZERO:
+		var en_mundo := Basis(Vector3.UP, deg_to_rad(_yaw_camara)) * Vector3(dir.x, 0.0, dir.y)
+		dir = Vector2(en_mundo.x, en_mundo.z)
+
+	# Bots de prueba: "caminar" va a +X, "portal" va al primer portal;
 	# todos atacan sin parar.
 	if _modo_bot != "":
 		dir = Vector2.ZERO
@@ -146,13 +177,19 @@ func _direccion_al_portal() -> Vector2:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _es_local():
 		return
-	var atacar := false
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
-		atacar = true
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		atacar = true
-	if atacar:
 		pedir_ataque.rpc_id(1)
+	elif event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_LEFT:
+				pedir_ataque.rpc_id(1)
+			MOUSE_BUTTON_WHEEL_UP:
+				_brazo.spring_length = clampf(_brazo.spring_length - 0.6, 2.5, 16.0)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				_brazo.spring_length = clampf(_brazo.spring_length + 0.6, 2.5, 16.0)
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		_yaw_camara -= event.relative.x * SENSIBILIDAD_RATON
+		_pitch_camara = clampf(_pitch_camara - event.relative.y * SENSIBILIDAD_RATON, -75.0, 10.0)
 
 
 # --- Servidor (Cardinal) -----------------------------------------------------
@@ -195,6 +232,9 @@ func _simular(delta: float) -> void:
 	velocity.x = _entrada.x * VELOCIDAD
 	velocity.z = _entrada.y * VELOCIDAD
 	move_and_slide()
+	pos_red = position
+	if _entrada.length() > 0.1:
+		orientacion = atan2(-_entrada.x, -_entrada.y)
 
 
 ## Servidor: aplica daño ya calculado por las reglas de combate.
@@ -226,6 +266,7 @@ func revivir(posicion: Vector3) -> void:
 	_invulnerable_hasta_ms = Time.get_ticks_msec() + INVULNERABLE_AL_REVIVIR_MS
 	vida = vida_max
 	position = posicion
+	pos_red = posicion
 	velocity = Vector3.ZERO
 
 
@@ -235,21 +276,28 @@ func revivir(posicion: Vector3) -> void:
 func mostrar_golpe(cantidad: int) -> void:
 	Efectos.numero(self, "-%d" % cantidad, Color(1.0, 0.35, 0.35))
 	Efectos.parpadeo(_malla, _color)
+	Efectos.aplastar(_visual)
 
 
 @rpc("authority", "call_local", "unreliable")
 func mostrar_ataque() -> void:
 	Efectos.onda(self, ALCANCE_ATAQUE, _color)
+	Efectos.embestida(_visual)
 
 
 @rpc("authority", "call_local", "reliable")
 func mostrar_subida(nuevo_nivel: int) -> void:
 	Efectos.numero(self, "¡Nivel %d!" % nuevo_nivel, Color(1.0, 0.85, 0.2))
+	Efectos.onda(self, 3.5, Color(1.0, 0.85, 0.2))
 
 
 # --- Construcción ------------------------------------------------------------
 
 func _construir_cuerpo() -> void:
+	_visual = Node3D.new()
+	_visual.name = "Visual"
+	add_child(_visual)
+
 	_malla = MeshInstance3D.new()
 	var capsula := CapsuleMesh.new()
 	capsula.radius = 0.4
@@ -259,7 +307,20 @@ func _construir_cuerpo() -> void:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = _color
 	_malla.material_override = material
-	add_child(_malla)
+	_visual.add_child(_malla)
+
+	# Visor: marca el frente del personaje (mira hacia -Z).
+	var visor := MeshInstance3D.new()
+	var caja := BoxMesh.new()
+	caja.size = Vector3(0.55, 0.16, 0.2)
+	visor.mesh = caja
+	visor.position = Vector3(0.0, 1.45, -0.33)
+	var material_visor := StandardMaterial3D.new()
+	material_visor.albedo_color = Color(0.08, 0.1, 0.16)
+	material_visor.metallic = 0.6
+	material_visor.roughness = 0.2
+	visor.material_override = material_visor
+	_visual.add_child(visor)
 
 	var colision := CollisionShape3D.new()
 	var forma := CapsuleShape3D.new()
@@ -277,11 +338,19 @@ func _construir_cuerpo() -> void:
 	add_child(_etiqueta)
 
 
+## Cámara en tercera persona que orbita al jugador. El SpringArm3D la acerca
+## automáticamente si hay una pared entre ella y el personaje.
 func _crear_camara() -> void:
+	_pivote_camara = Node3D.new()
+	_pivote_camara.position.y = 1.5
+	add_child(_pivote_camara)
+	_brazo = SpringArm3D.new()
+	_brazo.spring_length = 7.0
+	_brazo.margin = 0.2
+	_brazo.add_excluded_object(get_rid())
+	_pivote_camara.add_child(_brazo)
 	var camara := Camera3D.new()
-	camara.position = Vector3(0.0, 5.0, 7.0)
-	camara.rotation_degrees.x = -32.0
-	add_child(camara)
+	_brazo.add_child(camara)
 	camara.make_current()
 
 
