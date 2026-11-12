@@ -32,6 +32,7 @@ static func crear_personaje(nombre: String) -> Dictionary:
 		"tono": randf(),  # color del personaje, igual en todos los mundos
 		"inventario": {},  # id de objeto -> cantidad (viaja entre mundos)
 		"equipo": {},      # "arma" / "armadura" -> id de objeto
+		"misiones": {},    # "mundo/mision" -> {estado, progreso}
 		"mundo": "",
 		"creado": Time.get_datetime_string_from_system(),
 	}
@@ -62,6 +63,8 @@ static func cargar_personaje(nombre: String) -> Dictionary:
 			if id != "" and inventario.has(id):
 				equipo[ranura] = id
 	d["equipo"] = equipo
+	var misiones: Variant = d.get("misiones", {})
+	d["misiones"] = misiones if misiones is Dictionary else {}
 	return d
 
 

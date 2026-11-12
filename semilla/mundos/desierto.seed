@@ -40,6 +40,26 @@
 		"armadura_hierro": { "defensa": 8 },
 		"reliquia_solar": { "nombre": "Reliquia Solar", "tipo": "arma", "ataque": 18, "color": "#ffd34d" }
 	},
+	"npcs": [
+		{
+			"id": "said", "nombre": "Nómada Saïd", "pos": [-13, 0, 14], "giro": 120, "color": "#3a8a9a",
+			"dialogo": [ "El desierto no perdona a los distraídos.", "Los escorpiones atacan a las caravanas, y algo despertó en la pirámide..." ],
+			"misiones": [ "cazar_escorpiones", "el_guardian" ],
+			"despedida": "Las caravanas vuelven a cruzar gracias a ti. Que el sol te guíe."
+		}
+	],
+	"misiones": {
+		"cazar_escorpiones": {
+			"nombre": "Cazador de escorpiones", "tipo": "derrotar", "objetivo": "escorpion", "cantidad": 4,
+			"descripcion": "Derrota 4 escorpiones y vuelve con Saïd.",
+			"recompensa": { "experiencia": 120, "objetos": { "pocion_grande": 2 } }
+		},
+		"el_guardian": {
+			"nombre": "El Guardián de la Pirámide", "tipo": "derrotar", "objetivo": "guardian", "cantidad": 1,
+			"descripcion": "Sube a la cima de la pirámide y derrota al Guardián.",
+			"recompensa": { "experiencia": 300, "objetos": { "pocion_grande": 3 } }
+		}
+	},
 	"objetos_en_suelo": [
 		{ "objeto": "pocion", "pos": [-8, 0, 12], "reaparicion": 40 }
 	],

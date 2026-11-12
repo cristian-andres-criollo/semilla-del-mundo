@@ -4,6 +4,7 @@ extends Node3D
 ## Así crear un mundo nuevo no requiere programar (la idea central de la Semilla).
 
 const Objetos = preload("res://core/objetos.gd")
+const Misiones = preload("res://cardinal/misiones.gd")
 
 const FORMATO := "semilla-mundo"
 const VERSION := 1
@@ -15,6 +16,8 @@ const CARPETA_PROYECTO := "res://mundos"
 const CARPETA_USUARIO := "user://mundos"
 
 var datos: Dictionary = {}
+## id de NPC -> Label3D sobre su cabeza ("!", "?", "…"); lo actualiza el jugador local.
+var marcadores_npc := {}
 
 
 # --- Carga y validación ------------------------------------------------------
@@ -137,7 +140,7 @@ static func validar(d: Dictionary) -> String:
 		var p: Variant = portales[i]
 		if not p is Dictionary or not _es_v3(p.get("pos")) or str(p.get("destino", "")) == "":
 			return "el portal %d necesita 'pos' como [x, y, z] y un 'destino'" % i
-	return ""
+	return Misiones.validar(d, catalogo)
 
 
 static func _es_v3(v: Variant) -> bool:
@@ -202,6 +205,23 @@ func objetos_en_suelo() -> Array:
 	return datos.get("objetos_en_suelo", [])
 
 
+## Personajes no jugadores: {id, nombre, pos, color, giro, dialogo[], misiones[], despedida}.
+func npcs() -> Array:
+	return datos.get("npcs", [])
+
+
+func npc(id: String) -> Dictionary:
+	for n in npcs():
+		if str(n.get("id")) == id:
+			return n
+	return {}
+
+
+## Definiciones de misiones de este mundo (id -> {nombre, tipo, objetivo, ...}).
+func misiones() -> Dictionary:
+	return datos.get("misiones", {})
+
+
 ## Lista de {pos, destino, nombre, radio, color}: puertas hacia otros mundos.
 func portales() -> Array:
 	return datos.get("portales", [])
@@ -225,6 +245,9 @@ func construir(d: Dictionary, anunciar := true) -> void:
 		_construir_bloque(bloques[i], i)
 	for p in d.get("portales", []):
 		_construir_portal(p)
+	marcadores_npc = {}
+	for n in d.get("npcs", []):
+		_construir_npc(n)
 	if anunciar:
 		print("[Mundo] Construido '%s' con %d bloques." % [nombre(), bloques.size()])
 
@@ -287,6 +310,59 @@ func _construir_portal(p: Dictionary) -> void:
 	etiqueta.font_size = 44
 	etiqueta.outline_size = 10
 	base.add_child(etiqueta)
+
+
+## NPC: figura con sombrero, nombre y un marcador de misión encima.
+## Es solo visual (sin colisión); hablar con él lo valida Cardinal.
+func _construir_npc(n: Dictionary) -> void:
+	var color := _color(n.get("color"), Color("#d9c27a"))
+	var base := Node3D.new()
+	base.position = _v3(n.get("pos"), Vector3.ZERO)
+	base.rotation_degrees.y = float(n.get("giro", 0.0))
+	add_child(base)
+
+	var cuerpo := MeshInstance3D.new()
+	var capsula := CapsuleMesh.new()
+	capsula.radius = 0.42
+	capsula.height = 1.8
+	cuerpo.mesh = capsula
+	cuerpo.position.y = 0.9
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	cuerpo.material_override = material
+	base.add_child(cuerpo)
+
+	var sombrero := MeshInstance3D.new()
+	var cono := CylinderMesh.new()
+	cono.top_radius = 0.04
+	cono.bottom_radius = 0.55
+	cono.height = 0.55
+	sombrero.mesh = cono
+	sombrero.position.y = 1.95
+	var material_sombrero := StandardMaterial3D.new()
+	material_sombrero.albedo_color = color.darkened(0.45)
+	sombrero.material_override = material_sombrero
+	base.add_child(sombrero)
+
+	var etiqueta := Label3D.new()
+	etiqueta.text = str(n.get("nombre", n.get("id", "")))
+	etiqueta.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	etiqueta.position.y = 2.55
+	etiqueta.modulate = color.lightened(0.35)
+	etiqueta.font_size = 40
+	etiqueta.pixel_size = 0.007
+	etiqueta.outline_size = 10
+	base.add_child(etiqueta)
+
+	var marcador := Label3D.new()
+	marcador.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	marcador.position.y = 3.15
+	marcador.modulate = Color(1.0, 0.85, 0.2)
+	marcador.font_size = 96
+	marcador.pixel_size = 0.009
+	marcador.outline_size = 18
+	base.add_child(marcador)
+	marcadores_npc[str(n.get("id"))] = marcador
 
 
 func _construir_bloque(b: Dictionary, indice: int) -> void:

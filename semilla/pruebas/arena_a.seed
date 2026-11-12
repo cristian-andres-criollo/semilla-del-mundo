@@ -17,6 +17,16 @@
 			]
 		}
 	},
+	"npcs": [
+		{ "id": "guia", "nombre": "Guía", "pos": [-3, 0, -2], "dialogo": [ "Hola, soy el guía de pruebas." ],
+		  "misiones": [ "primer_encargo", "traer_espada" ], "despedida": "¡Pruebas superadas!" }
+	],
+	"misiones": {
+		"primer_encargo": { "nombre": "Primer encargo", "tipo": "derrotar", "objetivo": "blanco", "cantidad": 1,
+			"descripcion": "Derrota un blanco.", "recompensa": { "experiencia": 10, "objetos": { "pocion_grande": 1 } } },
+		"traer_espada": { "nombre": "Traer una espada", "tipo": "recolectar", "objetivo": "espada_madera", "cantidad": 1,
+			"descripcion": "Trae una espada de madera.", "recompensa": { "objetos": { "armadura_hierro": 1 } } }
+	},
 	"objetos_en_suelo": [ { "objeto": "armadura_cuero", "pos": [0, 0, -4], "reaparicion": 5 } ],
 	"enemigos": [ { "tipo": "blanco", "pos": [2.5, 1, 0] } ],
 	"portales": [ { "pos": [0, 0, -9], "destino": "arena_b", "nombre": "Arena B" } ],

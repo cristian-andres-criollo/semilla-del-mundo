@@ -31,6 +31,37 @@
 			]
 		}
 	},
+	"npcs": [
+		{
+			"id": "kaede", "nombre": "Anciana Kaede", "pos": [-3, 0, -6], "giro": 160, "color": "#c9a0dc",
+			"dialogo": [ "¡Bienvenido a la Pradera, viajero!", "Los limos se han vuelto muy atrevidos últimamente..." ],
+			"misiones": [ "plaga_de_limos", "prueba_de_valor" ],
+			"despedida": "Gracias a ti la pradera vuelve a estar en calma."
+		},
+		{
+			"id": "bran", "nombre": "Herrero Bran", "pos": [9, 0, -4], "giro": 250, "color": "#d08a4a",
+			"dialogo": [ "¿Una espada de madera? Puedo hacer algo mejor con ella." ],
+			"misiones": [ "forjar_espada" ],
+			"despedida": "Que esa espada te sirva bien. Vuelve si necesitas algo."
+		}
+	],
+	"misiones": {
+		"plaga_de_limos": {
+			"nombre": "Plaga de limos", "tipo": "derrotar", "objetivo": "limo", "cantidad": 3,
+			"descripcion": "Derrota 3 limos y vuelve con Kaede.",
+			"recompensa": { "experiencia": 40, "objetos": { "pocion": 2 } }
+		},
+		"prueba_de_valor": {
+			"nombre": "Prueba de valor", "tipo": "derrotar", "objetivo": "limo_rojo", "cantidad": 1,
+			"descripcion": "Derrota a un Limo Rojo. Son más fuertes: lleva pociones.",
+			"recompensa": { "experiencia": 60, "objetos": { "armadura_cuero": 1 } }
+		},
+		"forjar_espada": {
+			"nombre": "Material para la forja", "tipo": "recolectar", "objetivo": "espada_madera", "cantidad": 1,
+			"descripcion": "Lleva una Espada de madera al herrero Bran.",
+			"recompensa": { "objetos": { "espada_hierro": 1 } }
+		}
+	},
 	"objetos_en_suelo": [
 		{ "objeto": "espada_madera", "pos": [3, 0, -3], "reaparicion": 60 },
 		{ "objeto": "pocion", "pos": [-3, 0, 3], "reaparicion": 45 }

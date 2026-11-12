@@ -41,11 +41,15 @@ arrancar "$TMP/viaje_b.log" $((DURACION + 5)) --server --mundo=res://pruebas/are
 # --- 3. Persistencia: jugar, salir y volver a entrar con el mismo nombre ---------
 N3="$(ruta "$TMP/nexus3")"
 arrancar "$TMP/persistencia_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7904 --nexus="$N3"
+# --- 4. Misiones: hablar con el NPC, cumplir y entregar dos misiones -------------
+N4="$(ruta "$TMP/nexus4")"
+arrancar "$TMP/misiones_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7905 --nexus="$N4"
 sleep 4
+arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --bot=npc --diagnostico
 arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --bot=quieto --diagnostico
 arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --bot=portal --diagnostico
-arrancar "$TMP/persistencia_1.log" 20 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --bot=quieto --salir-tras=11
-( sleep 14; arrancar "$TMP/persistencia_2.log" 12 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --diagnostico --salir-tras=7 ) &
+arrancar "$TMP/persistencia_1.log" 20 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --bot=quieto --salir-tras=13
+( sleep 16; arrancar "$TMP/persistencia_2.log" 12 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --diagnostico --salir-tras=7 ) &
 sleep $((DURACION + 7))
 
 echo "Combate:"
@@ -59,7 +63,16 @@ comprobar "$TMP/combate_cliente.log"  "Luchador Nv[2-9]" "el cliente recibe el n
 echo "Objetos e inventario:"
 comprobar "$TMP/combate_servidor.log" "Luchador recogió Espada de madera" "recoge el botín que suelta el enemigo"
 comprobar "$TMP/combate_servidor.log" "Luchador equipó Espada de madera" "Cardinal valida y equipa el arma"
-comprobar "$TMP/combate_cliente.log"  "Luchador Nv2 HP[0-9]+/110 ATK15" "el arma suma ataque (12 de nivel + 3 de la espada)"
+# El arma suma ataque: con la espada equipada, ATK = 10 + 2 × (nivel − 1) + 3, sea cual sea el nivel.
+ultima=$(grep "Luchador Nv" "$TMP/combate_cliente.log" | grep 'EQ{"arma":"espada_madera"}' | tail -1)
+nv=$(echo "$ultima" | sed -nE 's/.*Luchador Nv([0-9]+).*/\1/p')
+atk=$(echo "$ultima" | sed -nE 's/.*ATK([0-9]+).*/\1/p')
+if [ -n "$nv" ] && [ -n "$atk" ] && [ "$atk" -eq $((10 + 2 * (nv - 1) + 3)) ]; then
+	echo "  OK    el arma suma ataque (nivel $nv: $((10 + 2 * (nv - 1))) + 3 de la espada = $atk)"
+else
+	echo "  FALLO el arma suma ataque (última línea: ${ultima:-ninguna con la espada equipada})"
+	fallos=$((fallos + 1))
+fi
 comprobar "$TMP/combate_cliente.log"  "INV\{[^}]*\"pocion\"" "las pociones llegan al inventario del cliente"
 comprobar "$TMP/combate_servidor.log" "Luchador usó Poción \(\+40 vida\)" "beber una poción cura y la gasta"
 comprobar "$TMP/viaje_a.log" "Viajero recogió Armadura de cuero" "recoge un objeto colocado en el suelo"
@@ -76,6 +89,15 @@ comprobar "$TMP/persistencia_1.log" "Bienvenido a la Semilla, Persistente" "prim
 comprobar "$TMP/persistencia_servidor.log" "Persistente salió del mundo. Progreso guardado" "al salir, Cardinal guarda en el Nexus"
 comprobar "$TMP/persistencia_2.log" "Bienvenido de vuelta a Arena de pruebas A, Persistente \(nivel [2-9]\)" "al volver, conserva el nivel ganado"
 comprobar "$TMP/persistencia_2.log" "Persistente .*EQ\{\"arma\":\"espada_madera\"\}" "al volver, conserva el inventario y el equipo"
+
+echo "NPCs y misiones:"
+comprobar "$TMP/misiones_cliente.log"  "\[Diálogo\] Guía: Hola, soy el guía" "el NPC responde con su diálogo"
+comprobar "$TMP/misiones_servidor.log" "Aventurero aceptó la misión 'Primer encargo'" "hablar acepta la primera misión"
+comprobar "$TMP/misiones_servidor.log" "Aventurero cumplió el objetivo de 'Primer encargo'" "derrotar al enemigo cuenta para la misión"
+comprobar "$TMP/misiones_servidor.log" "Aventurero completó la misión 'Primer encargo'" "volver a hablar entrega la misión"
+comprobar "$TMP/misiones_servidor.log" "Aventurero completó la misión 'Traer una espada'" "misión de recolectar: entrega el objeto"
+comprobar "$TMP/misiones_cliente.log"  "INV\{[^}]*armadura_hierro" "la recompensa llega al inventario"
+comprobar "$TMP/misiones_cliente.log"  "Pruebas superadas" "con todo hecho, el NPC se despide"
 
 echo "Errores de script:"
 if grep -l "SCRIPT ERROR" "$TMP"/*.log >/dev/null 2>&1; then

@@ -11,6 +11,7 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Hito 5 ✅ Editor de mundos dentro del juego**: crea o modifica mundos con el ratón (bloques, enemigos, portales, punto de aparición, cielo), pruébalos al instante y publícalos con cualquier servidor. Sin escribir JSON ni programar.
 - **Fase A ✅ Pulido**: movimiento fluido (interpolación a 30 envíos/s), cámara en tercera persona con ratón, personajes que miran hacia donde van, animaciones de ataque, golpe y derrota, y pruebas automáticas en GitHub Actions.
 - **Fase B (en curso) — Objetos e inventario ✅**: botín de enemigos y objetos en el suelo, pociones, armas y armaduras. El inventario **viaja entre mundos** y cada mundo puede **convertir** los objetos (la espada de hierro corta más en el desierto).
+- **Fase B (en curso) — NPCs y misiones ✅**: personajes con diálogo (tecla **E**) que ofrecen misiones de derrotar enemigos o recolectar objetos, con recompensas de EXP y objetos. Marcadores `!` `?` `…` sobre cada NPC y seguimiento en el HUD; el progreso se guarda en el Nexus.
 
 ## Estructura
 ```
@@ -20,6 +21,7 @@ semilla/
 ├── red/red.gd         # autoload "Red": crea servidor / cliente ENet
 ├── red/sincronia.gd   # ayuda para replicar propiedades
 ├── cardinal/          # lógica que SOLO corre en el servidor
+│   ├── misiones.gd    #   aceptar, progreso y entrega de misiones
 │   ├── cardinal.gd    #   entradas, salidas, muertes, experiencia, reapariciones
 │   └── combate.gd     #   fórmulas de daño y niveles (el balance del juego)
 ├── core/jugador.gd    # jugador: movimiento, ataque y estadísticas autoritativas
@@ -55,6 +57,7 @@ Opciones extra (después de `--`):
 - `--bot`: el jugador camina solo y ataca sin parar (pruebas).
 - `--bot=quieto`: el jugador se queda quieto y ataca sin parar.
 - `--bot=portal`: el jugador camina hacia el portal (prueba de viajes).
+- `--bot=npc`: el jugador camina hacia el primer NPC y le habla (prueba de misiones).
 - `--diagnostico`: imprime cada segundo lo que ve esa máquina (vida, nivel, enemigos vivos).
 - `--nexus=RUTA`: usa otra carpeta como Nexus (las pruebas usan una temporal para no tocar tus personajes).
 - `--captura=archivo.png` (`--captura-espera=SEGUNDOS`): guarda una imagen de la pantalla y cierra el juego.
@@ -64,7 +67,8 @@ Opciones extra (después de `--`):
 Controles: WASD o flechas para moverte (relativo a la cámara), Espacio para saltar,
 **J o clic izquierdo para atacar** (ataque en área a tu alrededor, una vez cada medio segundo),
 **clic derecho + arrastrar** para girar la cámara y **rueda** para acercarla o alejarla,
-**1** para beber una poción e **I** para abrir el inventario (usar, equipar o quitar objetos).
+**1** para beber una poción, **I** para abrir el inventario (usar, equipar o quitar objetos)
+y **E** para hablar con un NPC cercano.
 Los objetos del suelo se recogen solos al pasar cerca.
 Para detener: cierra la ventana o pulsa Ctrl + C en la terminal.
 
@@ -129,7 +133,7 @@ bash pruebas/prueba_red.sh
 | Prueba | Qué comprueba |
 |---|---|
 | `prueba_editor.gd` | 20 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar |
-| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, y que no haya errores de script (22 comprobaciones) |
+| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), y que no haya errores de script (29 comprobaciones) |
 
 Ambas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.
 Si `godot` no es el comando de tu PC, indica la ruta: `GODOT=/ruta/a/godot bash pruebas/prueba_red.sh`.
@@ -165,6 +169,8 @@ También puedes copiar `mundos/inicio.seed`, cambiarle el nombre y editarlo como
 | `jugador` | no | Estadísticas en nivel 1 (`vida`, `ataque`, `defensa`) y cuánto suben por nivel (`por_nivel`). Así se convierte el nivel universal en este mundo |
 | `objetos` | no | Objetos propios del mundo, o cambios a los del catálogo base (ver abajo) |
 | `objetos_en_suelo` | no | Objetos colocados: `{ "objeto": "pocion", "pos": [x, y, z], "reaparicion": 45 }` |
+| `npcs` | no | Personajes con diálogo y misiones (ver abajo) |
+| `misiones` | no | Misiones que ofrecen los NPC (ver abajo) |
 | `portales` | no | Puertas a otros mundos: `{ "pos": [x, y, z], "destino": "desierto", "nombre": "Desierto Carmesí", "color": "#ff9a4d", "radio": 1.5 }` |
 | `tipos_enemigo` | no | Catálogo de enemigos (ver abajo) |
 | `enemigos` | no | Dónde aparece cada uno: `{ "tipo": "limo", "pos": [x, y, z] }` |
@@ -204,6 +210,28 @@ En el `.seed` puedes **añadir** objetos o **convertir** los existentes:
 ```
 Botín de un enemigo: en su tipo, `"botin": [ { "objeto": "pocion", "probabilidad": 0.35 } ]`.
 El inventario se guarda en el Nexus y viaja contigo. Un objeto que un mundo no conoce se conserva, pero ahí no sirve.
+
+### NPCs y misiones
+```json
+"npcs": [
+  { "id": "kaede", "nombre": "Anciana Kaede", "pos": [-3, 0, -6], "giro": 160, "color": "#c9a0dc",
+    "dialogo": [ "¡Bienvenido a la Pradera, viajero!" ],
+    "misiones": [ "plaga_de_limos" ],
+    "despedida": "Gracias a ti la pradera vuelve a estar en calma." }
+],
+"misiones": {
+  "plaga_de_limos": {
+    "nombre": "Plaga de limos", "tipo": "derrotar", "objetivo": "limo", "cantidad": 3,
+    "descripcion": "Derrota 3 limos y vuelve con Kaede.",
+    "recompensa": { "experiencia": 40, "objetos": { "pocion": 2 } }
+  }
+}
+```
+- `tipo`: **`derrotar`** (el `objetivo` es un tipo de enemigo) o **`recolectar`** (el `objetivo` es un objeto que se entrega).
+- Al hablar con un NPC (**E**): la primera vez aceptas su misión; luego ves tu progreso; cuando la cumples, al volver recibes la recompensa. Un NPC ofrece sus misiones en orden.
+- `"repetible": true` permite volver a hacer una misión.
+- Sobre cada NPC: **!** misión nueva · **?** lista para entregar · **…** en curso.
+- El progreso se guarda en el Nexus por mundo (`inicio/plaga_de_limos`), así misiones de mundos distintos no se mezclan.
 
 ### Reglas de combate (cardinal/combate.gd)
 - Daño = ataque − defensa (±1), mínimo 1.
