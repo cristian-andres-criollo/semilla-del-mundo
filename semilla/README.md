@@ -8,6 +8,7 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Hito 2 ✅ El mundo como datos**: los mundos son archivos `.seed` (JSON). El servidor carga uno y **se lo envía a cada cliente**, así los jugadores no necesitan tenerlo instalado.
 - **Hito 3 ✅ Combate validado por Cardinal**: vida, ataque, defensa, experiencia y niveles. Los enemigos se definen en el `.seed` y su IA corre en el servidor. El cliente solo *pide* atacar: el servidor valida distancia y ritmo, y calcula el daño.
 - **Hito 4 ✅ Viajar entre mundos (la conversión de la Semilla)**: cada mundo corre en su propio servidor. Tu personaje (nombre, nivel, experiencia) vive en el **Nexus** y viaja por **portales**. El nivel es universal, pero cada mundo lo **convierte** a sus propias estadísticas.
+- **Hito 5 ✅ Editor de mundos dentro del juego**: crea o modifica mundos con el ratón (bloques, enemigos, portales, punto de aparición, cielo), pruébalos al instante y publícalos con cualquier servidor. Sin escribir JSON ni programar.
 
 ## Estructura
 ```
@@ -24,6 +25,8 @@ semilla/
 ├── core/efectos.gd    # números de daño, destellos y ondas (solo visual)
 ├── core/mundo.gd      # lee, valida y construye mundos .seed (incluye portales)
 ├── nexus/nexus.gd     # personajes universales y registro de mundos en línea
+├── editor/            # editor de mundos dentro del juego
+├── pruebas/           # pruebas automáticas (ver más abajo)
 ├── mundos/            # inicio.seed, desierto.seed, ...
 └── cliente/main.gd    # menú, modos de arranque y envío del mundo
 ```
@@ -38,6 +41,7 @@ Los comandos asumen que la terminal está **dentro de la carpeta `semilla`** (po
 | Cliente con ventana | `godot --path . -- --join=127.0.0.1` |
 | Servidor + jugar (anfitrión) | `godot --path . -- --host --mundo=desierto` |
 | Menú (elige mundo, crea o únete) | `godot --path .` |
+| Editor de mundos | `godot --path . -- --editor=inicio` (o `--editor` para uno nuevo) |
 
 Opciones extra (después de `--`):
 - `--nombre=NOMBRE`: tu personaje (3 a 16 letras, números o `_`). También se escribe en el menú.
@@ -82,8 +86,34 @@ y te envía al servidor del desierto. Tu nivel se conserva, pero tus estadístic
 - No hay contraseñas: quien conozca un nombre puede usar ese personaje.
 - Si un servidor se cierra de golpe, durante unos segundos el Nexus aún lo da por encendido. Quien viaje en ese momento verá «No se pudo conectar».
 
-## Crear un mundo (formato .seed v1)
-Copia `mundos/inicio.seed`, cámbiale el nombre y edítalo. No hace falta programar.
+## Editor de mundos
+Ábrelo desde el menú («Editor de mundos») o con `--editor=NOMBRE`.
+
+| Herramienta (tecla) | Qué hace con clic izquierdo |
+|---|---|
+| **1 Bloque** | Pone un bloque apoyado sobre la superficie señalada (tamaño, color y giro en el panel; **R** gira 15°) |
+| **2 Enemigo** | Pone un enemigo del tipo elegido. Hay un catálogo listo (limo, lobo, escorpión, gólem…) que se copia al mundo |
+| **3 Portal** | Pone un portal hacia otro mundo (escribe el archivo de destino, por ejemplo `desierto`) |
+| **4 Aparición** | Mueve el lugar donde aparecen los jugadores |
+| **5 Borrar** | Borra el enemigo o portal más cercano, o el bloque señalado |
+
+Cámara: WASD mover · Q/E bajar/subir · Shift más rápido · clic derecho + arrastrar para girar · rueda para el zoom.
+**Ctrl+Z** deshace (hasta 60 pasos) · **Ctrl+S** guarda · **Probar** guarda y te mete a jugar ese mundo (**F5** vuelve al editor).
+
+**Dónde se guarda**
+- Con «Guardar en el proyecto» marcado: `res://mundos/` (junto al código; se sube a git).
+- Desmarcado: carpeta del usuario (`%APPDATA%\Godot\app_userdata\Semilla del Mundo\mundos\`). Un mundo del usuario con el mismo nombre que uno del proyecto **lo reemplaza** al cargar.
+
+Para publicar tu mundo: `godot --path . --headless -- --server --mundo=NOMBRE --puerto=7779`.
+
+## Pruebas automáticas
+```
+godot --path . --headless -s res://pruebas/prueba_editor.gd
+```
+Crea un mundo con el editor, lo guarda, lo carga con el código del juego y comprueba 20 casos. Termina con `RESULTADO: TODO BIEN`.
+
+## Crear un mundo a mano (formato .seed v1)
+También puedes copiar `mundos/inicio.seed`, cambiarle el nombre y editarlo como texto.
 
 ```json
 {
@@ -138,5 +168,9 @@ Si un enemigo se aleja más del doble de su visión desde donde apareció, deja 
 - Estadística = base del mundo + (nivel − 1) × `por_nivel` del mundo (si no se indica: +10 vida, +2 ataque, +1 defensa).
 - Al morir reapareces en el punto de inicio con la vida llena y 2 segundos de invulnerabilidad.
 
-## Próximo: Hito 5, editor dentro del juego
-Colocar bloques, enemigos y portales desde el propio juego y guardar el resultado como `.seed`.
+## Después de los 5 hitos: ideas para seguir
+- **Nexus en red** (un pequeño servicio HTTP) para que los mundos corran en PCs distintas, con cuentas y contraseñas.
+- **Interpolación** del movimiento para que los demás jugadores se vean fluidos.
+- **Objetos e inventario**, misiones simples y diálogos de NPC definidos en el `.seed`.
+- **Edición colaborativa**: varios creadores editando el mismo mundo en vivo, validado por Cardinal.
+- **Modelos 3D y avatares VRM** en lugar de cápsulas, y soporte de **realidad virtual (OpenXR)**.

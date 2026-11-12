@@ -9,6 +9,7 @@ extends Node3D
 ##   --ip-publica=IP     dirección que el servidor anuncia en el Nexus (por defecto 127.0.0.1)
 ##   --bot / --bot=quieto / --bot=portal   jugador automático para pruebas
 ##   --diagnostico       imprime cada segundo lo que ve esta máquina
+##   --editor[=NOMBRE]   abre el editor de mundos (vacío o con ese mundo)
 ## Sin argumentos muestra el menú.
 ##
 ## El mundo NO está en el código: el servidor lo lee de mundos/*.seed
@@ -72,11 +73,19 @@ func _ready() -> void:
 		_poner_estado("Viajando a %s ..." % viaje["nombre"])
 		return
 
+	# Probar un mundo desde el editor: anfitrión de ese mundo.
+	if Red.mundo_en_prueba != "":
+		_iniciar_servidor(true, Red.mundo_en_prueba)
+		mostrar_mensaje.call_deferred("Probando '%s'. Pulsa F5 para volver al editor." % Red.mundo_en_prueba)
+		return
+
 	# El modo de arranque por argumentos se aplica solo la primera vez.
 	if Red.arranque_hecho:
 		return
 	Red.arranque_hecho = true
-	if opciones.has("join"):
+	if opciones.has("editor"):
+		_abrir_editor(opciones["editor"] if opciones["editor"] is String else "")
+	elif opciones.has("join"):
 		_unirse(str(opciones["join"]))
 	elif opciones.has("host"):
 		_iniciar_servidor(true, str(opciones.get("mundo", "inicio")))
@@ -119,6 +128,20 @@ func _unirse(ip: String) -> void:
 		_poner_estado("No se pudo iniciar la conexión.")
 		return
 	_poner_estado("Conectando a %s:%d ..." % [ip, _puerto])
+
+
+func _abrir_editor(nombre_mundo: String) -> void:
+	Red.editar_mundo = nombre_mundo
+	get_tree().change_scene_to_file.call_deferred("res://editor/editor.tscn")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# F5 durante una prueba desde el editor: volver al editor.
+	if Red.mundo_en_prueba != "" and event is InputEventKey and event.pressed \
+			and event.physical_keycode == KEY_F5:
+		Red.mundo_en_prueba = ""
+		Red.cerrar()
+		get_tree().change_scene_to_file("res://editor/editor.tscn")
 
 
 func _on_conectado() -> void:
@@ -278,12 +301,17 @@ func _construir_menu(mundo_inicial: String) -> void:
 	caja.add_child(_campo_nombre)
 
 	_selector_mundo = OptionButton.new()
-	for archivo in DirAccess.get_files_at("res://mundos"):
-		if archivo.ends_with(".seed"):
-			_selector_mundo.add_item(archivo.trim_suffix(".seed"))
-			if archivo.trim_suffix(".seed") == mundo_inicial:
-				_selector_mundo.select(_selector_mundo.item_count - 1)
+	for nombre_mundo in Mundo.listar():
+		_selector_mundo.add_item(nombre_mundo)
+		if nombre_mundo == mundo_inicial:
+			_selector_mundo.select(_selector_mundo.item_count - 1)
 	caja.add_child(_selector_mundo)
+
+	var boton_editor := Button.new()
+	boton_editor.text = "Editor de mundos (editar el elegido)"
+	boton_editor.pressed.connect(func() -> void:
+		_abrir_editor(_selector_mundo.get_item_text(_selector_mundo.selected)))
+	caja.add_child(boton_editor)
 
 	var boton_host := Button.new()
 	boton_host.text = "Crear mundo (servidor + jugar)"

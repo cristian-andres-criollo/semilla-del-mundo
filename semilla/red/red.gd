@@ -19,6 +19,11 @@ var puerto_actual := PUERTO_POR_DEFECTO
 var viaje_pendiente := {}
 ## Último aviso recibido (se muestra en el menú si nos desconectan).
 var ultimo_aviso := ""
+## Mundo que el editor debe abrir ("" = mundo nuevo).
+var editar_mundo := ""
+## Si no está vacío, la escena principal arranca como anfitrión de este mundo
+## para probarlo desde el editor (F5 vuelve al editor).
+var mundo_en_prueba := ""
 
 
 func _ready() -> void:

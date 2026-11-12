@@ -7,6 +7,10 @@ const FORMATO := "semilla-mundo"
 const VERSION := 1
 const MAX_BLOQUES := 5000
 const MAX_ENEMIGOS := 300
+## Mundos incluidos en el proyecto (se suben a git).
+const CARPETA_PROYECTO := "res://mundos"
+## Mundos creados con el editor por el usuario (funciona también en juegos exportados).
+const CARPETA_USUARIO := "user://mundos"
 
 var datos: Dictionary = {}
 
@@ -14,14 +18,38 @@ var datos: Dictionary = {}
 # --- Carga y validación ------------------------------------------------------
 
 ## Lee un mundo por nombre ("desierto") o por ruta ("res://mundos/desierto.seed").
+## Por nombre busca primero en los mundos del usuario y luego en los del proyecto.
 static func cargar(nombre_o_ruta: String) -> Dictionary:
-	var ruta := nombre_o_ruta
-	if not ruta.ends_with(".seed"):
-		ruta = "res://mundos/%s.seed" % nombre_o_ruta
-	if not FileAccess.file_exists(ruta):
-		push_error("[Mundo] No existe el archivo %s" % ruta)
+	var ruta := ruta_de(nombre_o_ruta)
+	if ruta == "":
+		push_error("[Mundo] No existe el mundo '%s'" % nombre_o_ruta)
 		return {}
 	return desde_texto(FileAccess.get_file_as_string(ruta))
+
+
+## Devuelve la ruta del archivo de un mundo, o "" si no existe.
+static func ruta_de(nombre_o_ruta: String) -> String:
+	if nombre_o_ruta.ends_with(".seed"):
+		return nombre_o_ruta if FileAccess.file_exists(nombre_o_ruta) else ""
+	for carpeta in [CARPETA_USUARIO, CARPETA_PROYECTO]:
+		var ruta := "%s/%s.seed" % [carpeta, nombre_o_ruta]
+		if FileAccess.file_exists(ruta):
+			return ruta
+	return ""
+
+
+## Nombres de todos los mundos disponibles (proyecto + usuario), sin repetir.
+static func listar() -> PackedStringArray:
+	var nombres: PackedStringArray = []
+	for carpeta in [CARPETA_PROYECTO, CARPETA_USUARIO]:
+		if not DirAccess.dir_exists_absolute(carpeta):
+			continue
+		for archivo in DirAccess.get_files_at(carpeta):
+			var nombre := archivo.trim_suffix(".seed")
+			if archivo.ends_with(".seed") and not nombres.has(nombre):
+				nombres.append(nombre)
+	nombres.sort()
+	return nombres
 
 
 static func desde_texto(texto: String) -> Dictionary:
@@ -149,17 +177,20 @@ static func vector(v: Variant) -> Vector3:
 
 # --- Construcción ------------------------------------------------------------
 
-func construir(d: Dictionary) -> void:
+func construir(d: Dictionary, anunciar := true) -> void:
 	for hijo in get_children():
+		remove_child(hijo)
 		hijo.queue_free()
 	datos = d
 	_construir_cielo(d.get("cielo", {}))
 	_construir_sol(d.get("sol", {}))
-	for b in d["bloques"]:
-		_construir_bloque(b)
+	var bloques: Array = d["bloques"]
+	for i in bloques.size():
+		_construir_bloque(bloques[i], i)
 	for p in d.get("portales", []):
 		_construir_portal(p)
-	print("[Mundo] Construido '%s' con %d bloques." % [nombre(), d["bloques"].size()])
+	if anunciar:
+		print("[Mundo] Construido '%s' con %d bloques." % [nombre(), bloques.size()])
 
 
 func _construir_cielo(c: Dictionary) -> void:
@@ -222,9 +253,10 @@ func _construir_portal(p: Dictionary) -> void:
 	base.add_child(etiqueta)
 
 
-func _construir_bloque(b: Dictionary) -> void:
+func _construir_bloque(b: Dictionary, indice: int) -> void:
 	var tamano := _v3(b.get("tam"), Vector3.ONE)
 	var cuerpo := StaticBody3D.new()
+	cuerpo.set_meta("indice_bloque", indice)  # el editor lo usa para saber qué bloque borrar
 	cuerpo.position = _v3(b.get("pos"), Vector3.ZERO)
 	cuerpo.rotation_degrees.y = float(b.get("giro", 0.0))
 
