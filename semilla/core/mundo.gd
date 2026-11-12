@@ -6,6 +6,7 @@ extends Node3D
 const FORMATO := "semilla-mundo"
 const VERSION := 1
 const MAX_BLOQUES := 5000
+const MAX_ENEMIGOS := 300
 
 var datos: Dictionary = {}
 
@@ -54,6 +55,26 @@ static func validar(d: Dictionary) -> String:
 			return "el bloque %d no es un objeto { }" % i
 		if not _es_v3(b.get("pos")) or not _es_v3(b.get("tam")):
 			return "el bloque %d necesita 'pos' y 'tam' como [x, y, z]" % i
+
+	if d.has("jugador") and not d["jugador"] is Dictionary:
+		return "'jugador' debe ser un objeto { }"
+	var tipos: Variant = d.get("tipos_enemigo", {})
+	if not tipos is Dictionary:
+		return "'tipos_enemigo' debe ser un objeto { }"
+	for nombre_tipo in tipos:
+		if not tipos[nombre_tipo] is Dictionary:
+			return "el tipo de enemigo '%s' debe ser un objeto { }" % nombre_tipo
+	var enemigos: Variant = d.get("enemigos", [])
+	if not enemigos is Array:
+		return "'enemigos' debe ser una lista [ ]"
+	if enemigos.size() > MAX_ENEMIGOS:
+		return "demasiados enemigos (%d, máximo %d)" % [enemigos.size(), MAX_ENEMIGOS]
+	for i in enemigos.size():
+		var e: Variant = enemigos[i]
+		if not e is Dictionary or not _es_v3(e.get("pos")):
+			return "el enemigo %d necesita 'tipo' y 'pos' como [x, y, z]" % i
+		if not tipos.has(str(e.get("tipo", ""))):
+			return "el enemigo %d usa el tipo '%s', que no está en 'tipos_enemigo'" % [i, e.get("tipo", "")]
 	return ""
 
 
@@ -93,6 +114,24 @@ func punto_aparicion() -> Vector3:
 
 func limite_caida() -> float:
 	return float(datos.get("limite_caida", -20.0))
+
+
+## Estadísticas iniciales de los jugadores en este mundo.
+func reglas_jugador() -> Dictionary:
+	return datos.get("jugador", {})
+
+
+func tipos_enemigo() -> Dictionary:
+	return datos.get("tipos_enemigo", {})
+
+
+## Lista de {tipo, pos} con dónde aparece cada enemigo.
+func enemigos() -> Array:
+	return datos.get("enemigos", [])
+
+
+static func vector(v: Variant) -> Vector3:
+	return _v3(v, Vector3.ZERO)
 
 
 # --- Construcción ------------------------------------------------------------

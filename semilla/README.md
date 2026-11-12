@@ -6,6 +6,7 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 ## Estado
 - **Hito 1 ✅ Servidor y clientes en red**: servidor dedicado o anfitrión; los clientes solo envían su entrada y el servidor simula, valida y replica.
 - **Hito 2 ✅ El mundo como datos**: los mundos son archivos `.seed` (JSON). El servidor carga uno y **se lo envía a cada cliente**, así los jugadores no necesitan tenerlo instalado.
+- **Hito 3 ✅ Combate validado por Cardinal**: vida, ataque, defensa, experiencia y niveles. Los enemigos se definen en el `.seed` y su IA corre en el servidor. El cliente solo *pide* atacar: el servidor valida distancia y ritmo, y calcula el daño.
 
 ## Estructura
 ```
@@ -13,8 +14,13 @@ semilla/
 ├── project.godot
 ├── main.tscn          # escena principal (todo se arma por código)
 ├── red/red.gd         # autoload "Red": crea servidor / cliente ENet
-├── cardinal/          # lógica que SOLO corre en el servidor (entradas, salidas, reglas)
-├── core/jugador.gd    # jugador con movimiento autoritativo
+├── red/sincronia.gd   # ayuda para replicar propiedades
+├── cardinal/          # lógica que SOLO corre en el servidor
+│   ├── cardinal.gd    #   entradas, salidas, muertes, experiencia, reapariciones
+│   └── combate.gd     #   fórmulas de daño y niveles (el balance del juego)
+├── core/jugador.gd    # jugador: movimiento, ataque y estadísticas autoritativas
+├── core/enemigo.gd    # enemigo definido por datos, con IA en el servidor
+├── core/efectos.gd    # números de daño, destellos y ondas (solo visual)
 ├── core/mundo.gd      # lee, valida y construye mundos .seed
 ├── mundos/            # inicio.seed, desierto.seed, ...
 └── cliente/main.gd    # menú, modos de arranque y envío del mundo
@@ -34,10 +40,12 @@ Los comandos asumen que la terminal está **dentro de la carpeta `semilla`** (po
 Opciones extra (después de `--`):
 - `--mundo=NOMBRE`: mundo de `mundos/` (por defecto `inicio`), o la ruta a un archivo `.seed`.
 - `--puerto=N`: puerto UDP (por defecto 7777).
-- `--bot`: el jugador camina solo (sirve para pruebas).
-- `--diagnostico`: imprime cada segundo lo que ve esa máquina.
+- `--bot`: el jugador camina solo y ataca sin parar (pruebas).
+- `--bot=quieto`: el jugador se queda quieto y ataca sin parar.
+- `--diagnostico`: imprime cada segundo lo que ve esa máquina (vida, nivel, enemigos vivos).
 
-Controles: WASD o flechas para moverte, Espacio para saltar.
+Controles: WASD o flechas para moverte, Espacio para saltar, **J o clic izquierdo para atacar**
+(ataque en área a tu alrededor, una vez cada medio segundo).
 Para detener: cierra la ventana o pulsa Ctrl + C en la terminal.
 
 Para jugar con otra PC en la misma red, usa la IP local del servidor (`ipconfig`) y abre el puerto UDP 7777 en el firewall.
@@ -70,9 +78,31 @@ Copia `mundos/inicio.seed`, cámbiale el nombre y edítalo. No hace falta progra
 | `sol` | no | Dirección (grados), color e intensidad de la luz |
 | `aparicion` | no | Dónde aparecen los jugadores (centro y radio aleatorio) |
 | `limite_caida` | no | Altura a la que Cardinal reaparece a quien cae |
+| `jugador` | no | Estadísticas iniciales: `vida`, `ataque`, `defensa` |
+| `tipos_enemigo` | no | Catálogo de enemigos (ver abajo) |
+| `enemigos` | no | Dónde aparece cada uno: `{ "tipo": "limo", "pos": [x, y, z] }` |
 
 Datos útiles: un jugador mide 1.8 de alto y salta unos 1.2, así que los escalones de 1 se suben saltando.
-Si el archivo tiene un error, la consola dice exactamente cuál (por ejemplo: `el bloque 3 necesita 'pos' y 'tam' como [x, y, z]`).
+Si el archivo tiene un error, la consola dice exactamente cuál (por ejemplo: `el enemigo 2 usa el tipo 'lobo', que no está en 'tipos_enemigo'`).
 
-## Próximo: Hito 3, combate y estadísticas validadas por Cardinal
-Vida, ataque y enemigos simples definidos en el `.seed`. El servidor decide los golpes y el daño.
+### Enemigos
+```json
+"tipos_enemigo": {
+  "limo": {
+    "nombre": "Limo", "color": "#4fc36a", "tamano": 1.0,
+    "vida": 30, "ataque": 6, "defensa": 0,
+    "velocidad": 2.5, "vision": 9, "experiencia": 10, "reaparicion": 8
+  }
+},
+"enemigos": [ { "tipo": "limo", "pos": [6, 1, 6] } ]
+```
+`vision` = distancia a la que te detecta · `experiencia` = EXP que da al morir · `reaparicion` = segundos hasta que vuelve.
+Si un enemigo se aleja más del doble de su visión desde donde apareció, deja de perseguir y regresa.
+
+### Reglas de combate (cardinal/combate.gd)
+- Daño = ataque − defensa (±1), mínimo 1.
+- Para subir de nivel se necesitan 20 × nivel de EXP. Cada nivel da +10 vida, +2 ataque, +1 defensa y cura por completo.
+- Al morir reapareces en el punto de inicio con la vida llena y 2 segundos de invulnerabilidad.
+
+## Próximo: Hito 4, viajar entre mundos con el mismo personaje
+Dos mundos con reglas distintas y un personaje que conserva su progreso al cambiar de uno a otro (la "conversión" de la Semilla).

@@ -15,11 +15,14 @@ extends Node3D
 const Jugador = preload("res://core/jugador.gd")
 const Cardinal = preload("res://cardinal/cardinal.gd")
 const Mundo = preload("res://core/mundo.gd")
+const Enemigo = preload("res://core/enemigo.gd")
 
 var _mundo: Mundo
 var _texto_mundo := ""
 var _jugadores: Node3D
 var _spawner: MultiplayerSpawner
+var _enemigos: Node3D
+var _spawner_enemigos: MultiplayerSpawner
 var _menu: Control
 var _campo_ip: LineEdit
 var _selector_mundo: OptionButton
@@ -84,7 +87,7 @@ func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
 	multiplayer.peer_connected.connect(_enviar_mundo)
 
 	var cardinal := Cardinal.new()
-	cardinal.configurar(_spawner, _jugadores, _mundo, anfitrion_juega)
+	cardinal.configurar(_spawner, _jugadores, _spawner_enemigos, _mundo, anfitrion_juega)
 	add_child(cardinal)
 	_ocultar_menu()
 	if not anfitrion_juega:
@@ -148,6 +151,16 @@ func _construir_red_de_escena() -> void:
 	add_child(_spawner)
 	_spawner.spawn_path = _spawner.get_path_to(_jugadores)
 
+	_enemigos = Node3D.new()
+	_enemigos.name = "Enemigos"
+	add_child(_enemigos)
+
+	_spawner_enemigos = MultiplayerSpawner.new()
+	_spawner_enemigos.name = "SpawnerEnemigos"
+	_spawner_enemigos.spawn_function = _crear_enemigo
+	add_child(_spawner_enemigos)
+	_spawner_enemigos.spawn_path = _spawner_enemigos.get_path_to(_enemigos)
+
 
 ## Se ejecuta en el servidor Y en cada cliente con los mismos datos.
 func _crear_jugador(datos: Variant) -> Node:
@@ -155,7 +168,15 @@ func _crear_jugador(datos: Variant) -> Node:
 	jugador.peer_id = datos["id"]
 	jugador.name = str(datos["id"])
 	jugador.position = datos["pos"]
+	jugador.configurar_estadisticas(datos.get("stats", {}))
 	return jugador
+
+
+func _crear_enemigo(datos: Variant) -> Node:
+	var enemigo := Enemigo.new()
+	enemigo.name = "Enemigo_%d" % datos["n"]
+	enemigo.configurar(datos["tipo"], datos["def"], datos["pos"])
+	return enemigo
 
 
 func _construir_camara_general() -> void:
@@ -170,9 +191,13 @@ func _imprimir_diagnostico() -> void:
 	var quien := "Servidor" if multiplayer.is_server() else "Cliente %d" % multiplayer.get_unique_id()
 	var partes: PackedStringArray = []
 	for jugador in _jugadores.get_children():
-		partes.append("%s(%.1f, %.1f, %.1f)" % [jugador.name, jugador.position.x, jugador.position.y, jugador.position.z])
-	print("[Diag] %s | mundo '%s' (%d piezas) | %d jugadores: %s" % [
-		quien, _mundo.nombre(), _mundo.get_child_count(), _jugadores.get_child_count(), ", ".join(partes)])
+		partes.append("%s Nv%d HP%d/%d EXP%d" % [jugador.name, jugador.nivel, jugador.vida, jugador.vida_max, jugador.experiencia])
+	var vivos := 0
+	for enemigo in _enemigos.get_children():
+		if enemigo.esta_vivo():
+			vivos += 1
+	print("[Diag] %s | '%s' | enemigos vivos %d | jugadores: %s" % [
+		quien, _mundo.nombre(), vivos, ", ".join(partes)])
 
 
 # --- Interfaz ----------------------------------------------------------------
