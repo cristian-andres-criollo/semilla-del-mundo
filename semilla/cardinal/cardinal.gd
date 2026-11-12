@@ -247,6 +247,7 @@ func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
 	if is_instance_valid(atacante) and atacante.has_method("ganar_experiencia"):
 		atacante.ganar_experiencia(enemigo.experiencia)
 		print("[Cardinal] %s derrotó a %s (+%d EXP)." % [atacante.nombre, enemigo.nombre_visible, enemigo.experiencia])
+	_main.mostrar_estallido.rpc(enemigo.position, enemigo.color)
 	var tipo: String = enemigo.tipo
 	var casa: Vector3 = enemigo.casa
 	get_tree().create_timer(enemigo.reaparicion).timeout.connect(_crear_enemigo.bind(tipo, casa))

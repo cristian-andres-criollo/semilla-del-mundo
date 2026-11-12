@@ -1,0 +1,19 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Arena de pruebas A",
+	"descripcion": "Mundo pequeño y predecible para las pruebas automáticas.",
+	"aparicion": { "centro": [0, 1, 0], "radio": 0 },
+	"limite_caida": -20,
+	"jugador": { "vida": 100, "ataque": 10, "defensa": 2 },
+	"tipos_enemigo": {
+		"blanco": {
+			"nombre": "Blanco", "color": "#e0e040", "tamano": 1.0,
+			"vida": 12, "ataque": 3, "defensa": 0,
+			"velocidad": 2.0, "vision": 12, "experiencia": 25, "reaparicion": 3
+		}
+	},
+	"enemigos": [ { "tipo": "blanco", "pos": [2.5, 1, 0] } ],
+	"portales": [ { "pos": [0, 0, -9], "destino": "arena_b", "nombre": "Arena B" } ],
+	"bloques": [ { "pos": [0, -0.5, 0], "tam": [24, 1, 24], "color": "#808890" } ]
+}

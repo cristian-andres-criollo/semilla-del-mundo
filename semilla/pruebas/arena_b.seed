@@ -1,0 +1,11 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Arena de pruebas B",
+	"descripcion": "Segundo mundo de pruebas, con reglas de jugador distintas.",
+	"aparicion": { "centro": [0, 1, 0], "radio": 0 },
+	"limite_caida": -20,
+	"jugador": { "vida": 300, "ataque": 30, "defensa": 9 },
+	"portales": [ { "pos": [0, 0, -9], "destino": "arena_a", "nombre": "Arena A" } ],
+	"bloques": [ { "pos": [0, -0.5, 0], "tam": [24, 1, 24], "color": "#906050" } ]
+}

@@ -9,6 +9,7 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Hito 3 ✅ Combate validado por Cardinal**: vida, ataque, defensa, experiencia y niveles. Los enemigos se definen en el `.seed` y su IA corre en el servidor. El cliente solo *pide* atacar: el servidor valida distancia y ritmo, y calcula el daño.
 - **Hito 4 ✅ Viajar entre mundos (la conversión de la Semilla)**: cada mundo corre en su propio servidor. Tu personaje (nombre, nivel, experiencia) vive en el **Nexus** y viaja por **portales**. El nivel es universal, pero cada mundo lo **convierte** a sus propias estadísticas.
 - **Hito 5 ✅ Editor de mundos dentro del juego**: crea o modifica mundos con el ratón (bloques, enemigos, portales, punto de aparición, cielo), pruébalos al instante y publícalos con cualquier servidor. Sin escribir JSON ni programar.
+- **Fase A ✅ Pulido**: movimiento fluido (interpolación a 30 envíos/s), cámara en tercera persona con ratón, personajes que miran hacia donde van, animaciones de ataque, golpe y derrota, y pruebas automáticas en GitHub Actions.
 
 ## Estructura
 ```
@@ -52,9 +53,12 @@ Opciones extra (después de `--`):
 - `--bot=quieto`: el jugador se queda quieto y ataca sin parar.
 - `--bot=portal`: el jugador camina hacia el portal (prueba de viajes).
 - `--diagnostico`: imprime cada segundo lo que ve esa máquina (vida, nivel, enemigos vivos).
+- `--nexus=RUTA`: usa otra carpeta como Nexus (las pruebas usan una temporal para no tocar tus personajes).
+- `--captura=archivo.png` (`--captura-espera=SEGUNDOS`): guarda una imagen de la pantalla y cierra el juego.
 
-Controles: WASD o flechas para moverte, Espacio para saltar, **J o clic izquierdo para atacar**
-(ataque en área a tu alrededor, una vez cada medio segundo).
+Controles: WASD o flechas para moverte (relativo a la cámara), Espacio para saltar,
+**J o clic izquierdo para atacar** (ataque en área a tu alrededor, una vez cada medio segundo),
+**clic derecho + arrastrar** para girar la cámara y **rueda** para acercarla o alejarla.
 Para detener: cierra la ventana o pulsa Ctrl + C en la terminal.
 
 Para jugar con otra PC en la misma red, usa la IP local del servidor (`ipconfig`) y abre el puerto UDP 7777 en el firewall.
@@ -107,10 +111,21 @@ Cámara: WASD mover · Q/E bajar/subir · Shift más rápido · clic derecho + a
 Para publicar tu mundo: `godot --path . --headless -- --server --mundo=NOMBRE --puerto=7779`.
 
 ## Pruebas automáticas
+Se ejecutan solas en **GitHub Actions** en cada push y Pull Request (`.github/workflows/pruebas.yml`).
+Para correrlas en tu PC (desde `semilla`, con Git Bash):
+
 ```
 godot --path . --headless -s res://pruebas/prueba_editor.gd
+bash pruebas/prueba_red.sh
 ```
-Crea un mundo con el editor, lo guarda, lo carga con el código del juego y comprueba 20 casos. Termina con `RESULTADO: TODO BIEN`.
+
+| Prueba | Qué comprueba |
+|---|---|
+| `prueba_editor.gd` | 20 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar |
+| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, viaje de ida y vuelta entre dos mundos con conversión, y que no haya errores de script |
+
+Ambas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.
+Si `godot` no es el comando de tu PC, indica la ruta: `GODOT=/ruta/a/godot bash pruebas/prueba_red.sh`.
 
 ## Crear un mundo a mano (formato .seed v1)
 También puedes copiar `mundos/inicio.seed`, cambiarle el nombre y editarlo como texto.

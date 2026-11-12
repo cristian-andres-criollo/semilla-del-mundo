@@ -96,7 +96,6 @@ func _ready() -> void:
 	else:
 		nuevo_mundo("mi_mundo")
 	_elegir_herramienta(Herramienta.BLOQUE)
-	_preparar_captura()
 
 
 # =============================================================================
@@ -712,14 +711,3 @@ func _on_salir() -> void:
 		red.editar_mundo = ""
 	get_tree().change_scene_to_file("res://main.tscn")
 
-
-# --- Captura de pantalla para pruebas: --captura=ruta.png --------------------
-
-func _preparar_captura() -> void:
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--captura="):
-			var ruta := arg.trim_prefix("--captura=")
-			await get_tree().create_timer(2.5).timeout
-			get_viewport().get_texture().get_image().save_png(ruta)
-			print("[Editor] Captura guardada en %s" % ruta)
-			get_tree().quit()

@@ -9,7 +9,8 @@ extends RefCounted
 ## Para varias PCs, se reemplaza este archivo por un servicio en red con las
 ## mismas funciones, sin cambiar el resto del proyecto.
 
-const RAIZ := "user://nexus"
+## Carpeta del Nexus. Se puede cambiar con --nexus=RUTA (las pruebas usan una aparte).
+static var raiz := "user://nexus"
 const CADUCIDAD_MUNDO_S := 15.0  # un mundo sin latido en este tiempo se considera apagado
 
 static var _regex_nombre := RegEx.create_from_string("^[A-Za-z0-9_]{3,16}$")
@@ -50,7 +51,7 @@ static func guardar_personaje(personaje: Dictionary) -> void:
 
 
 static func _ruta_personaje(nombre: String) -> String:
-	return "%s/personajes/%s.json" % [RAIZ, nombre.to_lower()]
+	return "%s/personajes/%s.json" % [raiz, nombre.to_lower()]
 
 
 # --- Mundos en línea ---------------------------------------------------------
@@ -82,7 +83,7 @@ static func buscar_mundo(id: String) -> Dictionary:
 
 
 static func _ruta_mundo(id: String) -> String:
-	return "%s/mundos/%s.json" % [RAIZ, id]
+	return "%s/mundos/%s.json" % [raiz, id]
 
 
 # --- Archivos ----------------------------------------------------------------
