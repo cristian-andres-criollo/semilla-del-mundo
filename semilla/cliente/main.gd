@@ -20,6 +20,7 @@ const Cardinal = preload("res://cardinal/cardinal.gd")
 const Mundo = preload("res://core/mundo.gd")
 const Enemigo = preload("res://core/enemigo.gd")
 const Efectos = preload("res://core/efectos.gd")
+const Botin = preload("res://core/botin.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -29,6 +30,8 @@ var _jugadores: Node3D
 var _spawner: MultiplayerSpawner
 var _enemigos: Node3D
 var _spawner_enemigos: MultiplayerSpawner
+var _botines: Node3D
+var _spawner_botin: MultiplayerSpawner
 var _menu: Control
 var _campo_nombre: LineEdit
 var _campo_ip: LineEdit
@@ -117,6 +120,7 @@ func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
 
 	_cardinal = Cardinal.new()
 	_cardinal.configurar(self, _spawner, _jugadores, _spawner_enemigos, _mundo, _id_mundo, anfitrion_juega)
+	_cardinal.configurar_botines(_spawner_botin, _botines)
 	add_child(_cardinal)
 	_ocultar_menu()
 	if not anfitrion_juega:
@@ -250,6 +254,16 @@ func _construir_red_de_escena() -> void:
 	add_child(_spawner_enemigos)
 	_spawner_enemigos.spawn_path = _spawner_enemigos.get_path_to(_enemigos)
 
+	_botines = Node3D.new()
+	_botines.name = "Botines"
+	add_child(_botines)
+
+	_spawner_botin = MultiplayerSpawner.new()
+	_spawner_botin.name = "SpawnerBotin"
+	_spawner_botin.spawn_function = _crear_botin
+	add_child(_spawner_botin)
+	_spawner_botin.spawn_path = _spawner_botin.get_path_to(_botines)
+
 
 ## Se ejecuta en el servidor Y en cada cliente con los mismos datos.
 func _crear_jugador(datos: Variant) -> Node:
@@ -265,6 +279,13 @@ func _crear_enemigo(datos: Variant) -> Node:
 	return enemigo
 
 
+func _crear_botin(datos: Variant) -> Node:
+	var botin := Botin.new()
+	botin.name = "Botin_%d" % datos["n"]
+	botin.configurar(datos["objeto"], datos["def"], datos["pos"])
+	return botin
+
+
 func _construir_camara_general() -> void:
 	# Vista general (antes de entrar al mundo o en el servidor).
 	var camara := Camera3D.new()
@@ -277,8 +298,9 @@ func _imprimir_diagnostico() -> void:
 	var quien := "Servidor" if multiplayer.is_server() else "Cliente %s" % Red.nombre_jugador
 	var partes: PackedStringArray = []
 	for jugador in _jugadores.get_children():
-		partes.append("%s Nv%d HP%d/%d ATK%d DEF%d EXP%d" % [jugador.nombre, jugador.nivel,
-			jugador.vida, jugador.vida_max, jugador.ataque, jugador.defensa, jugador.experiencia])
+		partes.append("%s Nv%d HP%d/%d ATK%d DEF%d EXP%d INV%s EQ%s" % [jugador.nombre, jugador.nivel,
+			jugador.vida, jugador.vida_max, jugador.ataque, jugador.defensa, jugador.experiencia,
+			JSON.stringify(jugador.inventario), JSON.stringify(jugador.equipo)])
 	var vivos := 0
 	for enemigo in _enemigos.get_children():
 		if enemigo.esta_vivo():
@@ -352,7 +374,7 @@ func _construir_aviso() -> void:
 	add_child(capa)
 	_aviso = Label.new()
 	_aviso.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_aviso.position.y = 90
+	_aviso.position.y = 200  # debajo del HUD y del panel de inventario
 	_aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_aviso.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_aviso.add_theme_font_size_override("font_size", 22)

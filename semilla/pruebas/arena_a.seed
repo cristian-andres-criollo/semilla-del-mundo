@@ -10,9 +10,14 @@
 		"blanco": {
 			"nombre": "Blanco", "color": "#e0e040", "tamano": 1.0,
 			"vida": 12, "ataque": 3, "defensa": 0,
-			"velocidad": 2.0, "vision": 12, "experiencia": 25, "reaparicion": 3
+			"velocidad": 2.0, "vision": 12, "experiencia": 25, "reaparicion": 3,
+			"botin": [
+				{ "objeto": "pocion", "probabilidad": 1.0 },
+				{ "objeto": "espada_madera", "probabilidad": 1.0 }
+			]
 		}
 	},
+	"objetos_en_suelo": [ { "objeto": "armadura_cuero", "pos": [0, 0, -4], "reaparicion": 5 } ],
 	"enemigos": [ { "tipo": "blanco", "pos": [2.5, 1, 0] } ],
 	"portales": [ { "pos": [0, 0, -9], "destino": "arena_b", "nombre": "Arena B" } ],
 	"bloques": [ { "pos": [0, -0.5, 0], "tam": [24, 1, 24], "color": "#808890" } ]

@@ -30,6 +30,8 @@ static func crear_personaje(nombre: String) -> Dictionary:
 		"nivel": 1,
 		"experiencia": 0,
 		"tono": randf(),  # color del personaje, igual en todos los mundos
+		"inventario": {},  # id de objeto -> cantidad (viaja entre mundos)
+		"equipo": {},      # "arma" / "armadura" -> id de objeto
 		"mundo": "",
 		"creado": Time.get_datetime_string_from_system(),
 	}
@@ -43,6 +45,23 @@ static func cargar_personaje(nombre: String) -> Dictionary:
 	d["nivel"] = maxi(1, int(d.get("nivel", 1)))
 	d["experiencia"] = maxi(0, int(d.get("experiencia", 0)))
 	d["tono"] = float(d.get("tono", 0.5))
+	# Inventario: solo cantidades enteras positivas (JSON las lee como decimales).
+	var inventario := {}
+	var guardado: Variant = d.get("inventario", {})
+	if guardado is Dictionary:
+		for id in guardado:
+			var cantidad := clampi(int(guardado[id]), 0, 99)
+			if cantidad > 0:
+				inventario[str(id)] = cantidad
+	d["inventario"] = inventario
+	var equipo := {}
+	var equipado: Variant = d.get("equipo", {})
+	if equipado is Dictionary:
+		for ranura in ["arma", "armadura"]:
+			var id := str(equipado.get(ranura, ""))
+			if id != "" and inventario.has(id):
+				equipo[ranura] = id
+	d["equipo"] = equipo
 	return d
 
 

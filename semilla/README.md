@@ -10,6 +10,7 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Hito 4 ✅ Viajar entre mundos (la conversión de la Semilla)**: cada mundo corre en su propio servidor. Tu personaje (nombre, nivel, experiencia) vive en el **Nexus** y viaja por **portales**. El nivel es universal, pero cada mundo lo **convierte** a sus propias estadísticas.
 - **Hito 5 ✅ Editor de mundos dentro del juego**: crea o modifica mundos con el ratón (bloques, enemigos, portales, punto de aparición, cielo), pruébalos al instante y publícalos con cualquier servidor. Sin escribir JSON ni programar.
 - **Fase A ✅ Pulido**: movimiento fluido (interpolación a 30 envíos/s), cámara en tercera persona con ratón, personajes que miran hacia donde van, animaciones de ataque, golpe y derrota, y pruebas automáticas en GitHub Actions.
+- **Fase B (en curso) — Objetos e inventario ✅**: botín de enemigos y objetos en el suelo, pociones, armas y armaduras. El inventario **viaja entre mundos** y cada mundo puede **convertir** los objetos (la espada de hierro corta más en el desierto).
 
 ## Estructura
 ```
@@ -24,6 +25,8 @@ semilla/
 ├── core/jugador.gd    # jugador: movimiento, ataque y estadísticas autoritativas
 ├── core/enemigo.gd    # enemigo definido por datos, con IA en el servidor
 ├── core/efectos.gd    # números de daño, destellos y ondas (solo visual)
+├── core/objetos.gd    # catálogo de objetos que entienden todos los mundos
+├── core/botin.gd      # objeto tirado en el suelo
 ├── core/mundo.gd      # lee, valida y construye mundos .seed (incluye portales)
 ├── nexus/nexus.gd     # personajes universales y registro de mundos en línea
 ├── editor/            # editor de mundos dentro del juego
@@ -55,10 +58,14 @@ Opciones extra (después de `--`):
 - `--diagnostico`: imprime cada segundo lo que ve esa máquina (vida, nivel, enemigos vivos).
 - `--nexus=RUTA`: usa otra carpeta como Nexus (las pruebas usan una temporal para no tocar tus personajes).
 - `--captura=archivo.png` (`--captura-espera=SEGUNDOS`): guarda una imagen de la pantalla y cierra el juego.
+- `--salir-tras=SEGUNDOS`: se desconecta ordenadamente y cierra el juego (pruebas de guardado).
+- `--abrir-inventario`: empieza con el panel de inventario abierto (capturas).
 
 Controles: WASD o flechas para moverte (relativo a la cámara), Espacio para saltar,
 **J o clic izquierdo para atacar** (ataque en área a tu alrededor, una vez cada medio segundo),
-**clic derecho + arrastrar** para girar la cámara y **rueda** para acercarla o alejarla.
+**clic derecho + arrastrar** para girar la cámara y **rueda** para acercarla o alejarla,
+**1** para beber una poción e **I** para abrir el inventario (usar, equipar o quitar objetos).
+Los objetos del suelo se recogen solos al pasar cerca.
 Para detener: cierra la ventana o pulsa Ctrl + C en la terminal.
 
 Para jugar con otra PC en la misma red, usa la IP local del servidor (`ipconfig`) y abre el puerto UDP 7777 en el firewall.
@@ -122,7 +129,7 @@ bash pruebas/prueba_red.sh
 | Prueba | Qué comprueba |
 |---|---|
 | `prueba_editor.gd` | 20 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar |
-| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, viaje de ida y vuelta entre dos mundos con conversión, y que no haya errores de script |
+| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, y que no haya errores de script (22 comprobaciones) |
 
 Ambas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.
 Si `godot` no es el comando de tu PC, indica la ruta: `GODOT=/ruta/a/godot bash pruebas/prueba_red.sh`.
@@ -156,6 +163,8 @@ También puedes copiar `mundos/inicio.seed`, cambiarle el nombre y editarlo como
 | `aparicion` | no | Dónde aparecen los jugadores (centro y radio aleatorio) |
 | `limite_caida` | no | Altura a la que Cardinal reaparece a quien cae |
 | `jugador` | no | Estadísticas en nivel 1 (`vida`, `ataque`, `defensa`) y cuánto suben por nivel (`por_nivel`). Así se convierte el nivel universal en este mundo |
+| `objetos` | no | Objetos propios del mundo, o cambios a los del catálogo base (ver abajo) |
+| `objetos_en_suelo` | no | Objetos colocados: `{ "objeto": "pocion", "pos": [x, y, z], "reaparicion": 45 }` |
 | `portales` | no | Puertas a otros mundos: `{ "pos": [x, y, z], "destino": "desierto", "nombre": "Desierto Carmesí", "color": "#ff9a4d", "radio": 1.5 }` |
 | `tipos_enemigo` | no | Catálogo de enemigos (ver abajo) |
 | `enemigos` | no | Dónde aparece cada uno: `{ "tipo": "limo", "pos": [x, y, z] }` |
@@ -176,6 +185,25 @@ Si el archivo tiene un error, la consola dice exactamente cuál (por ejemplo: `e
 ```
 `vision` = distancia a la que te detecta · `experiencia` = EXP que da al morir · `reaparicion` = segundos hasta que vuelve.
 Si un enemigo se aleja más del doble de su visión desde donde apareció, deja de perseguir y regresa.
+
+### Objetos
+Catálogo base (`core/objetos.gd`), válido en todos los mundos:
+
+| id | Tipo | Efecto |
+|---|---|---|
+| `pocion` / `pocion_grande` | consumible | cura 40 / 120 |
+| `espada_madera` / `espada_hierro` | arma | +3 / +7 ataque |
+| `armadura_cuero` / `armadura_hierro` | armadura | +3 / +6 defensa |
+
+En el `.seed` puedes **añadir** objetos o **convertir** los existentes:
+```json
+"objetos": {
+  "espada_hierro": { "ataque": 10 },
+  "reliquia_solar": { "nombre": "Reliquia Solar", "tipo": "arma", "ataque": 18, "color": "#ffd34d" }
+}
+```
+Botín de un enemigo: en su tipo, `"botin": [ { "objeto": "pocion", "probabilidad": 0.35 } ]`.
+El inventario se guarda en el Nexus y viaja contigo. Un objeto que un mundo no conoce se conserva, pero ahí no sirve.
 
 ### Reglas de combate (cardinal/combate.gd)
 - Daño = ataque − defensa (±1), mínimo 1.

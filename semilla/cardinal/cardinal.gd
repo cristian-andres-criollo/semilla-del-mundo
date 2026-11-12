@@ -8,6 +8,8 @@ extends Node
 const Mundo = preload("res://core/mundo.gd")
 const Nexus = preload("res://nexus/nexus.gd")
 
+const RADIO_RECOGER := 2.0             # distancia para recoger un objeto del suelo
+const DURACION_BOTIN_MS := 60000       # el botín de enemigos desaparece tras 1 minuto
 const ESPERA_PRESENTACION_S := 10.0   # quien no dice su nombre en este tiempo es expulsado
 const GRACIA_PORTAL_MS := 3000         # al llegar, los portales no se activan de inmediato
 const INTERVALO_LATIDO_S := 5.0        # cada cuánto se anuncia el mundo y se guarda el progreso
@@ -20,6 +22,9 @@ var _mundo: Mundo
 var _id_mundo := ""
 var _anfitrion_juega: bool
 var _contador_enemigos := 0
+var _spawner_botin: MultiplayerSpawner
+var _botines: Node
+var _contador_botin := 0
 
 var _personajes := {}      # peer_id -> personaje (formato del Nexus)
 var _llegada_ms := {}      # peer_id -> momento en que apareció
@@ -38,12 +43,19 @@ func configurar(main: Node, spawner_jugadores: MultiplayerSpawner, jugadores: No
 	_anfitrion_juega = anfitrion_juega
 
 
+func configurar_botines(spawner: MultiplayerSpawner, contenedor: Node) -> void:
+	_spawner_botin = spawner
+	_botines = contenedor
+
+
 func _ready() -> void:
 	name = "Cardinal"
 	multiplayer.peer_connected.connect(_on_jugador_conectado)
 	multiplayer.peer_disconnected.connect(_on_jugador_desconectado)
 	for e in _mundo.enemigos():
 		_crear_enemigo(str(e["tipo"]), Mundo.vector(e["pos"]))
+	for o in _mundo.objetos_en_suelo():
+		_crear_botin(str(o["objeto"]), Mundo.vector(o["pos"]), float(o.get("reaparicion", 30.0)))
 
 	_latido()
 	var reloj := Timer.new()
@@ -86,6 +98,7 @@ func _physics_process(_delta: float) -> void:
 			if distancia <= float(portal.get("radio", 1.5)) and absf(jugador.position.y - p.y) < 3.0:
 				_usar_portal(id, portal)
 				break
+	_revisar_botines(ahora)
 
 
 # --- Identidad ---------------------------------------------------------------
@@ -159,6 +172,9 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 		"tono": personaje["tono"],
 		"nivel": personaje["nivel"],
 		"experiencia": personaje["experiencia"],
+		"inventario": personaje.get("inventario", {}),
+		"equipo": personaje.get("equipo", {}),
+		"catalogo": _mundo.catalogo_objetos(),
 		"reglas": _mundo.reglas_jugador(),
 	})
 	jugador.murio.connect(_on_jugador_murio)
@@ -190,6 +206,8 @@ func _actualizar_personaje(id: int) -> Dictionary:
 	if jugador:
 		personaje["nivel"] = jugador.nivel
 		personaje["experiencia"] = jugador.experiencia
+		personaje["inventario"] = jugador.inventario.duplicate()
+		personaje["equipo"] = jugador.equipo.duplicate()
 	return personaje
 
 
@@ -248,7 +266,55 @@ func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
 		atacante.ganar_experiencia(enemigo.experiencia)
 		print("[Cardinal] %s derrotó a %s (+%d EXP)." % [atacante.nombre, enemigo.nombre_visible, enemigo.experiencia])
 	_main.mostrar_estallido.rpc(enemigo.position, enemigo.color)
+	# Botín: cada entrada tiene su probabilidad de caer.
+	for b in _mundo.tipos_enemigo()[enemigo.tipo].get("botin", []):
+		if randf() < float(b.get("probabilidad", 1.0)):
+			var desvio := Vector3(randf_range(-0.6, 0.6), 0.0, randf_range(-0.6, 0.6))
+			_crear_botin(str(b["objeto"]), enemigo.position + desvio, -1.0)
 	var tipo: String = enemigo.tipo
 	var casa: Vector3 = enemigo.casa
 	get_tree().create_timer(enemigo.reaparicion).timeout.connect(_crear_enemigo.bind(tipo, casa))
 	enemigo.queue_free()
+
+
+# --- Objetos en el suelo -----------------------------------------------------
+
+## reaparicion > 0: objeto fijo del mundo que vuelve a aparecer tras recogerlo.
+## reaparicion < 0: botín de un enemigo, que desaparece si nadie lo recoge.
+func _crear_botin(id: String, posicion: Vector3, reaparicion: float) -> void:
+	var catalogo := _mundo.catalogo_objetos()
+	if not catalogo.has(id):
+		return
+	_contador_botin += 1
+	var botin := _spawner_botin.spawn({
+		"n": _contador_botin,
+		"objeto": id,
+		"def": catalogo[id],
+		"pos": posicion,
+	})
+	botin.set_meta("reaparicion", reaparicion)
+	botin.set_meta("origen", posicion)
+	botin.set_meta("nacio_ms", Time.get_ticks_msec())
+
+
+func _revisar_botines(ahora: int) -> void:
+	for botin in _botines.get_children():
+		if botin.is_queued_for_deletion():
+			continue
+		var reaparicion: float = botin.get_meta("reaparicion", -1.0)
+		if reaparicion < 0.0 and ahora - int(botin.get_meta("nacio_ms", ahora)) > DURACION_BOTIN_MS:
+			botin.queue_free()
+			continue
+		for jugador in _jugadores.get_children():
+			if jugador.vida <= 0:
+				continue
+			var hacia: Vector3 = jugador.position - botin.position
+			if Vector2(hacia.x, hacia.z).length() > RADIO_RECOGER or absf(hacia.y) > 2.0:
+				continue
+			if jugador.dar_objeto(botin.objeto):
+				print("[Cardinal] %s recogió %s." % [jugador.nombre, botin.nombre_visible])
+				if reaparicion > 0.0:
+					get_tree().create_timer(reaparicion).timeout.connect(
+						_crear_botin.bind(botin.objeto, botin.get_meta("origen"), reaparicion))
+				botin.queue_free()
+				break
