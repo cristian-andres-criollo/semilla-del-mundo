@@ -1,12 +1,14 @@
 extends Node3D
 ## Escena principal. Arma la interfaz y decide el modo de arranque:
-##   --server          servidor dedicado (sin jugador), ideal con --headless
-##   --host            servidor + jugador local
-##   --join=IP         cliente que se conecta a IP
-##   --mundo=NOMBRE    mundo que carga el servidor (por defecto "inicio")
-##   --puerto=N        puerto de red (por defecto 7777)
-##   --bot             el jugador local camina solo (pruebas)
-##   --diagnostico     imprime cada segundo lo que ve esta máquina
+##   --server            servidor dedicado (sin jugador), ideal con --headless
+##   --host              servidor + jugador local
+##   --join=IP           cliente que se conecta a IP
+##   --nombre=NOMBRE     nombre del personaje (3-16 letras, números o _)
+##   --mundo=NOMBRE      mundo que carga el servidor (por defecto "inicio")
+##   --puerto=N          puerto de red (por defecto 7777)
+##   --ip-publica=IP     dirección que el servidor anuncia en el Nexus (por defecto 127.0.0.1)
+##   --bot / --bot=quieto / --bot=portal   jugador automático para pruebas
+##   --diagnostico       imprime cada segundo lo que ve esta máquina
 ## Sin argumentos muestra el menú.
 ##
 ## El mundo NO está en el código: el servidor lo lee de mundos/*.seed
@@ -18,15 +20,19 @@ const Mundo = preload("res://core/mundo.gd")
 const Enemigo = preload("res://core/enemigo.gd")
 
 var _mundo: Mundo
+var _id_mundo := ""
 var _texto_mundo := ""
+var _cardinal: Node
 var _jugadores: Node3D
 var _spawner: MultiplayerSpawner
 var _enemigos: Node3D
 var _spawner_enemigos: MultiplayerSpawner
 var _menu: Control
+var _campo_nombre: LineEdit
 var _campo_ip: LineEdit
 var _selector_mundo: OptionButton
 var _estado: Label
+var _aviso: Label
 var _puerto := Red.PUERTO_POR_DEFECTO
 
 
@@ -40,18 +46,15 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_on_fallo_conexion)
 	multiplayer.server_disconnected.connect(_on_servidor_perdido)
 
-	var opciones := _leer_argumentos()
+	var opciones := Red.opciones
 	_puerto = int(opciones.get("puerto", Red.PUERTO_POR_DEFECTO))
 	var es_headless := DisplayServer.get_name() == "headless"
 	if not es_headless:
 		_construir_menu(str(opciones.get("mundo", "inicio")))
-
-	if opciones.has("join"):
-		_unirse(str(opciones["join"]))
-	elif opciones.has("host"):
-		_iniciar_servidor(true, str(opciones.get("mundo", "inicio")))
-	elif opciones.has("server") or es_headless:
-		_iniciar_servidor(false, str(opciones.get("mundo", "inicio")))
+		_construir_aviso()
+		if Red.ultimo_aviso != "":
+			_poner_estado(Red.ultimo_aviso)
+			Red.ultimo_aviso = ""
 
 	if opciones.has("diagnostico"):
 		var reloj := Timer.new()
@@ -60,52 +63,67 @@ func _ready() -> void:
 		reloj.timeout.connect(_imprimir_diagnostico)
 		add_child(reloj)
 
+	# Viaje entre mundos: la escena se recargó y hay que conectarse al nuevo servidor.
+	if not Red.viaje_pendiente.is_empty():
+		var viaje: Dictionary = Red.viaje_pendiente
+		Red.viaje_pendiente = {}
+		_puerto = int(viaje["puerto"])
+		_unirse(str(viaje["ip"]))
+		_poner_estado("Viajando a %s ..." % viaje["nombre"])
+		return
 
-## Convierte "--clave=valor" y "--bandera" en un diccionario.
-func _leer_argumentos() -> Dictionary:
-	var opciones := {}
-	for arg in OS.get_cmdline_user_args():
-		if not arg.begins_with("--"):
-			continue
-		var partes := arg.trim_prefix("--").split("=", true, 1)
-		opciones[partes[0]] = partes[1] if partes.size() > 1 else true
-	return opciones
+	# El modo de arranque por argumentos se aplica solo la primera vez.
+	if Red.arranque_hecho:
+		return
+	Red.arranque_hecho = true
+	if opciones.has("join"):
+		_unirse(str(opciones["join"]))
+	elif opciones.has("host"):
+		_iniciar_servidor(true, str(opciones.get("mundo", "inicio")))
+	elif opciones.has("server") or es_headless:
+		_iniciar_servidor(false, str(opciones.get("mundo", "inicio")))
 
 
 # --- Modos -------------------------------------------------------------------
 
 func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
+	if _campo_nombre and _campo_nombre.text.strip_edges() != "":
+		Red.nombre_jugador = _campo_nombre.text.strip_edges()
 	var datos := Mundo.cargar(nombre_mundo)
 	if datos.is_empty():
 		_poner_estado("No se pudo cargar el mundo '%s'. Revisa la consola." % nombre_mundo)
 		return
 	if Red.iniciar_servidor(_puerto) != OK:
-		_poner_estado("No se pudo crear el servidor (¿puerto ocupado?).")
+		_poner_estado("No se pudo crear el servidor (¿puerto %d ocupado?)." % _puerto)
 		return
+	_id_mundo = nombre_mundo.get_file().trim_suffix(".seed")
 	_mundo.construir(datos)
 	_texto_mundo = JSON.stringify(datos)
 	multiplayer.peer_connected.connect(_enviar_mundo)
 
-	var cardinal := Cardinal.new()
-	cardinal.configurar(_spawner, _jugadores, _spawner_enemigos, _mundo, anfitrion_juega)
-	add_child(cardinal)
+	_cardinal = Cardinal.new()
+	_cardinal.configurar(self, _spawner, _jugadores, _spawner_enemigos, _mundo, _id_mundo, anfitrion_juega)
+	add_child(_cardinal)
 	_ocultar_menu()
 	if not anfitrion_juega:
 		get_window().title = "Semilla — Servidor: %s" % _mundo.nombre()
 
 
 func _unirse(ip: String) -> void:
+	if _campo_nombre and _campo_nombre.text.strip_edges() != "":
+		Red.nombre_jugador = _campo_nombre.text.strip_edges()
 	ip = ip.strip_edges()
 	if ip.is_empty():
 		ip = "127.0.0.1"
 	if Red.unirse(ip, _puerto) != OK:
 		_poner_estado("No se pudo iniciar la conexión.")
 		return
-	_poner_estado("Conectando a %s ..." % ip)
+	_poner_estado("Conectando a %s:%d ..." % [ip, _puerto])
 
 
 func _on_conectado() -> void:
-	print("[Cliente] Conectado. Mi id es %d" % multiplayer.get_unique_id())
+	print("[Cliente] Conectado como '%s' (id %d)." % [Red.nombre_jugador, multiplayer.get_unique_id()])
+	presentarse.rpc_id(1, Red.nombre_jugador)
 	_ocultar_menu()
 
 
@@ -116,6 +134,42 @@ func _on_fallo_conexion() -> void:
 
 func _on_servidor_perdido() -> void:
 	print("[Cliente] Se perdió la conexión con el servidor.")
+	Red.cerrar()
+	get_tree().reload_current_scene()
+
+
+# --- Mensajes entre cliente y servidor ---------------------------------------
+
+## Cliente → servidor: "soy este personaje".
+@rpc("any_peer", "call_remote", "reliable")
+func presentarse(nombre: String) -> void:
+	if multiplayer.is_server() and _cardinal:
+		_cardinal.presentar_jugador(multiplayer.get_remote_sender_id(), nombre)
+
+
+## Servidor → cliente: aviso en pantalla.
+@rpc("authority", "call_local", "reliable")
+func mostrar_mensaje(texto: String) -> void:
+	print("[Aviso] " + texto)
+	Red.ultimo_aviso = texto
+	if _aviso == null:
+		return
+	_aviso.text = texto
+	_aviso.modulate.a = 1.0
+	var tween := _aviso.create_tween()
+	tween.tween_interval(4.0)
+	tween.tween_property(_aviso, "modulate:a", 0.0, 1.0)
+
+
+## Servidor → cliente: "ve a este otro servidor" (portal entre mundos).
+@rpc("authority", "call_remote", "reliable")
+func viajar(ip: String, puerto: int, nombre_destino: String) -> void:
+	print("[Cliente] Viajando a '%s' (%s:%d)..." % [nombre_destino, ip, puerto])
+	Red.viaje_pendiente = {"ip": ip, "puerto": puerto, "nombre": nombre_destino}
+	_cambiar_de_servidor.call_deferred()
+
+
+func _cambiar_de_servidor() -> void:
 	Red.cerrar()
 	get_tree().reload_current_scene()
 
@@ -135,10 +189,10 @@ func recibir_mundo(texto: String) -> void:
 		push_error("[Cliente] El servidor envió un mundo inválido.")
 		return
 	_mundo.construir(datos)
-	get_window().title = "Semilla — %s — Jugador %d" % [_mundo.nombre(), multiplayer.get_unique_id()]
+	get_window().title = "Semilla — %s — %s" % [_mundo.nombre(), Red.nombre_jugador]
 
 
-# --- Replicación de jugadores ------------------------------------------------
+# --- Replicación de jugadores y enemigos -------------------------------------
 
 func _construir_red_de_escena() -> void:
 	_jugadores = Node3D.new()
@@ -165,10 +219,7 @@ func _construir_red_de_escena() -> void:
 ## Se ejecuta en el servidor Y en cada cliente con los mismos datos.
 func _crear_jugador(datos: Variant) -> Node:
 	var jugador := Jugador.new()
-	jugador.peer_id = datos["id"]
-	jugador.name = str(datos["id"])
-	jugador.position = datos["pos"]
-	jugador.configurar_estadisticas(datos.get("stats", {}))
+	jugador.configurar(datos)
 	return jugador
 
 
@@ -188,10 +239,11 @@ func _construir_camara_general() -> void:
 
 
 func _imprimir_diagnostico() -> void:
-	var quien := "Servidor" if multiplayer.is_server() else "Cliente %d" % multiplayer.get_unique_id()
+	var quien := "Servidor" if multiplayer.is_server() else "Cliente %s" % Red.nombre_jugador
 	var partes: PackedStringArray = []
 	for jugador in _jugadores.get_children():
-		partes.append("%s Nv%d HP%d/%d EXP%d" % [jugador.name, jugador.nivel, jugador.vida, jugador.vida_max, jugador.experiencia])
+		partes.append("%s Nv%d HP%d/%d ATK%d DEF%d EXP%d" % [jugador.nombre, jugador.nivel,
+			jugador.vida, jugador.vida_max, jugador.ataque, jugador.defensa, jugador.experiencia])
 	var vivos := 0
 	for enemigo in _enemigos.get_children():
 		if enemigo.esta_vivo():
@@ -219,6 +271,12 @@ func _construir_menu(mundo_inicial: String) -> void:
 	titulo.text = "Semilla del Mundo"
 	caja.add_child(titulo)
 
+	_campo_nombre = LineEdit.new()
+	_campo_nombre.placeholder_text = "Tu nombre (3-16 letras, números o _)"
+	_campo_nombre.text = Red.nombre_jugador
+	_campo_nombre.custom_minimum_size.x = 280
+	caja.add_child(_campo_nombre)
+
 	_selector_mundo = OptionButton.new()
 	for archivo in DirAccess.get_files_at("res://mundos"):
 		if archivo.ends_with(".seed"):
@@ -235,7 +293,6 @@ func _construir_menu(mundo_inicial: String) -> void:
 
 	_campo_ip = LineEdit.new()
 	_campo_ip.placeholder_text = "IP del servidor (127.0.0.1)"
-	_campo_ip.custom_minimum_size.x = 260
 	caja.add_child(_campo_ip)
 
 	var boton_unirse := Button.new()
@@ -244,7 +301,24 @@ func _construir_menu(mundo_inicial: String) -> void:
 	caja.add_child(boton_unirse)
 
 	_estado = Label.new()
+	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_estado.custom_minimum_size.x = 280
 	caja.add_child(_estado)
+
+
+func _construir_aviso() -> void:
+	var capa := CanvasLayer.new()
+	capa.layer = 2
+	add_child(capa)
+	_aviso = Label.new()
+	_aviso.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_aviso.position.y = 90
+	_aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_aviso.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_aviso.add_theme_font_size_override("font_size", 22)
+	_aviso.add_theme_color_override("font_outline_color", Color.BLACK)
+	_aviso.add_theme_constant_override("outline_size", 8)
+	capa.add_child(_aviso)
 
 
 func _ocultar_menu() -> void:

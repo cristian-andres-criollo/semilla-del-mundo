@@ -10,6 +10,7 @@ const Efectos = preload("res://core/efectos.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 
 signal murio(jugador: Node)
+signal subio_nivel(jugador: Node)
 
 const VELOCIDAD := 6.0
 const FUERZA_SALTO := 5.0
@@ -18,6 +19,8 @@ const ESPERA_ATAQUE_MS := 500
 const INVULNERABLE_AL_REVIVIR_MS := 2000
 
 var peer_id: int = 1
+var nombre := "Jugador"
+var tono := 0.5  # color del personaje (viene del Nexus, igual en todos los mundos)
 
 # Estadísticas: solo el servidor las cambia; se replican a todos.
 var nivel: int = 1
@@ -38,19 +41,35 @@ var _etiqueta: Label3D
 var _hud: Label
 var _modo_bot := ""
 var _espera_bot := 0.0
+var _reglas: Dictionary = {}
 
 
-## Estadísticas iniciales que define el mundo (.seed → "jugador").
-func configurar_estadisticas(stats: Dictionary) -> void:
-	vida_max = int(stats.get("vida", vida_max))
+## Datos que manda Cardinal al crear el jugador (se usan igual en servidor y clientes):
+## id, pos, nombre, tono, nivel y experiencia universales, y las reglas de ESTE mundo.
+func configurar(d: Dictionary) -> void:
+	peer_id = int(d["id"])
+	name = str(peer_id)
+	position = d["pos"]
+	nombre = str(d.get("nombre", "Jugador"))
+	tono = float(d.get("tono", 0.5))
+	nivel = maxi(1, int(d.get("nivel", 1)))
+	experiencia = maxi(0, int(d.get("experiencia", 0)))
+	_reglas = d.get("reglas", {})
+	_aplicar_reglas()
 	vida = vida_max
-	ataque = int(stats.get("ataque", ataque))
-	defensa = int(stats.get("defensa", defensa))
+
+
+## Convierte el nivel universal en estadísticas según las reglas del mundo actual.
+func _aplicar_reglas() -> void:
+	var stats := Combate.stats_para_nivel(_reglas, nivel)
+	vida_max = stats["vida"]
+	ataque = stats["ataque"]
+	defensa = stats["defensa"]
 
 
 func _ready() -> void:
 	add_to_group("jugadores")
-	_color = Color.from_hsv(fmod(peer_id * 0.618034, 1.0), 0.7, 0.95)
+	_color = Color.from_hsv(tono, 0.7, 0.95)
 	_construir_cuerpo()
 	add_child(Sincronia.crear(
 		["position"],
@@ -63,13 +82,15 @@ func _ready() -> void:
 				_modo_bot = "caminar"
 			elif arg == "--bot=quieto":
 				_modo_bot = "quieto"
+			elif arg == "--bot=portal":
+				_modo_bot = "portal"
 
 
 func _process(_delta: float) -> void:
-	_etiqueta.text = "Jugador %d · Nv %d\nHP %d/%d" % [peer_id, nivel, vida, vida_max]
+	_etiqueta.text = "%s · Nv %d\nHP %d/%d" % [nombre, nivel, vida, vida_max]
 	if _hud:
-		_hud.text = "Nivel %d    EXP %d/%d\nVida %d/%d    Ataque %d    Defensa %d\n[J] o clic izquierdo: atacar" % [
-			nivel, experiencia, Combate.exp_para_subir(nivel), vida, vida_max, ataque, defensa]
+		_hud.text = "%s — Nivel %d    EXP %d/%d\nVida %d/%d    Ataque %d    Defensa %d\n[J] o clic izquierdo: atacar · Entra en un portal para viajar" % [
+			nombre, nivel, experiencia, Combate.exp_para_subir(nivel), vida, vida_max, ataque, defensa]
 
 
 func _physics_process(delta: float) -> void:
@@ -97,15 +118,29 @@ func _enviar_entrada(delta: float) -> void:
 		dir.x += 1.0
 	var salto := Input.is_physical_key_pressed(KEY_SPACE)
 
-	# Bots de prueba: "caminar" va a la derecha; ambos atacan sin parar.
+	# Bots de prueba: "caminar" va a la derecha, "portal" va al primer portal;
+	# todos atacan sin parar.
 	if _modo_bot != "":
-		dir = Vector2(1.0, 0.0) if _modo_bot == "caminar" else Vector2.ZERO
+		dir = Vector2.ZERO
+		if _modo_bot == "caminar":
+			dir = Vector2(1.0, 0.0)
+		elif _modo_bot == "portal":
+			dir = _direccion_al_portal()
 		_espera_bot -= delta
 		if _espera_bot <= 0.0:
 			_espera_bot = 0.6
 			pedir_ataque.rpc_id(1)
 
 	recibir_entrada.rpc_id(1, dir, salto)
+
+
+func _direccion_al_portal() -> Vector2:
+	var mundo := get_node_or_null("../../Mundo")
+	if mundo == null or mundo.portales().is_empty():
+		return Vector2.ZERO
+	var p: Array = mundo.portales()[0]["pos"]
+	var hacia := Vector2(float(p[0]) - position.x, float(p[2]) - position.z)
+	return hacia.normalized() if hacia.length() > 0.2 else Vector2.ZERO
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -178,12 +213,11 @@ func ganar_experiencia(cantidad: int) -> void:
 	while experiencia >= Combate.exp_para_subir(nivel):
 		experiencia -= Combate.exp_para_subir(nivel)
 		nivel += 1
-		vida_max += Combate.VIDA_POR_NIVEL
-		ataque += Combate.ATAQUE_POR_NIVEL
-		defensa += Combate.DEFENSA_POR_NIVEL
+		_aplicar_reglas()
 		vida = vida_max
-		print("[Cardinal] Jugador %d subió a nivel %d." % [peer_id, nivel])
+		print("[Cardinal] %s subió a nivel %d." % [nombre, nivel])
 		mostrar_subida.rpc(nivel)
+		subio_nivel.emit(self)
 
 
 ## Servidor: vuelve a la vida con la vida llena en otra posición,

@@ -7,7 +7,13 @@
 	"sol": { "rotacion": [-50, -30, 0], "color": "#fff6e0", "energia": 1.0 },
 	"aparicion": { "centro": [0, 1, 0], "radio": 4 },
 	"limite_caida": -20,
-	"jugador": { "vida": 100, "ataque": 10, "defensa": 2 },
+	"jugador": {
+		"vida": 100, "ataque": 10, "defensa": 2,
+		"por_nivel": { "vida": 10, "ataque": 2, "defensa": 1 }
+	},
+	"portales": [
+		{ "pos": [0, 0, 15], "destino": "desierto", "nombre": "Desierto Carmesí", "color": "#ff9a4d" }
+	],
 	"tipos_enemigo": {
 		"limo": {
 			"nombre": "Limo", "color": "#4fc36a", "tamano": 1.0,

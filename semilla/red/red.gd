@@ -1,11 +1,34 @@
 extends Node
 ## Capa de red (autoload "Red").
-## Crea el servidor o conecta un cliente usando ENet.
-## Es la única parte del proyecto que sabe "cómo" se conectan las máquinas;
-## el resto solo usa la API de alto nivel de Godot (RPC, Spawner, Synchronizer).
+## Crea el servidor o conecta un cliente usando ENet, y guarda el estado que
+## debe sobrevivir cuando la escena se recarga (por ejemplo, al viajar entre mundos).
 
 const PUERTO_POR_DEFECTO := 7777
 const MAX_JUGADORES := 32
+
+## Argumentos de la línea de comandos ("--clave=valor" / "--bandera").
+var opciones := {}
+## true después de aplicar el modo de arranque una vez (no repetir tras recargar).
+var arranque_hecho := false
+## Nombre con el que este cliente se presenta ante los mundos.
+var nombre_jugador := ""
+## Dirección que los servidores anuncian en el Nexus para que otros lleguen.
+var ip_publica := "127.0.0.1"
+var puerto_actual := PUERTO_POR_DEFECTO
+## Si no está vacío, al recargar la escena se conecta a {ip, puerto, nombre}.
+var viaje_pendiente := {}
+## Último aviso recibido (se muestra en el menú si nos desconectan).
+var ultimo_aviso := ""
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--"):
+			continue
+		var partes := arg.trim_prefix("--").split("=", true, 1)
+		opciones[partes[0]] = partes[1] if partes.size() > 1 else true
+	nombre_jugador = str(opciones.get("nombre", "Jugador%d" % randi_range(1000, 9999)))
+	ip_publica = str(opciones.get("ip-publica", "127.0.0.1"))
 
 
 func iniciar_servidor(puerto: int = PUERTO_POR_DEFECTO) -> Error:
@@ -15,6 +38,7 @@ func iniciar_servidor(puerto: int = PUERTO_POR_DEFECTO) -> Error:
 		push_error("[Red] No se pudo abrir el puerto %d (error %d)" % [puerto, err])
 		return err
 	multiplayer.multiplayer_peer = peer
+	puerto_actual = puerto
 	print("[Red] Servidor escuchando en el puerto %d" % puerto)
 	return OK
 
@@ -26,6 +50,7 @@ func unirse(ip: String, puerto: int = PUERTO_POR_DEFECTO) -> Error:
 		push_error("[Red] No se pudo crear el cliente hacia %s:%d (error %d)" % [ip, puerto, err])
 		return err
 	multiplayer.multiplayer_peer = peer
+	puerto_actual = puerto
 	print("[Red] Conectando a %s:%d ..." % [ip, puerto])
 	return OK
 

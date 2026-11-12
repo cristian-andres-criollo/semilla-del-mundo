@@ -75,6 +75,14 @@ static func validar(d: Dictionary) -> String:
 			return "el enemigo %d necesita 'tipo' y 'pos' como [x, y, z]" % i
 		if not tipos.has(str(e.get("tipo", ""))):
 			return "el enemigo %d usa el tipo '%s', que no está en 'tipos_enemigo'" % [i, e.get("tipo", "")]
+
+	var portales: Variant = d.get("portales", [])
+	if not portales is Array:
+		return "'portales' debe ser una lista [ ]"
+	for i in portales.size():
+		var p: Variant = portales[i]
+		if not p is Dictionary or not _es_v3(p.get("pos")) or str(p.get("destino", "")) == "":
+			return "el portal %d necesita 'pos' como [x, y, z] y un 'destino'" % i
 	return ""
 
 
@@ -130,6 +138,11 @@ func enemigos() -> Array:
 	return datos.get("enemigos", [])
 
 
+## Lista de {pos, destino, nombre, radio, color}: puertas hacia otros mundos.
+func portales() -> Array:
+	return datos.get("portales", [])
+
+
 static func vector(v: Variant) -> Vector3:
 	return _v3(v, Vector3.ZERO)
 
@@ -144,6 +157,8 @@ func construir(d: Dictionary) -> void:
 	_construir_sol(d.get("sol", {}))
 	for b in d["bloques"]:
 		_construir_bloque(b)
+	for p in d.get("portales", []):
+		_construir_portal(p)
 	print("[Mundo] Construido '%s' con %d bloques." % [nombre(), d["bloques"].size()])
 
 
@@ -171,6 +186,40 @@ func _construir_sol(s: Dictionary) -> void:
 	sol.light_energy = float(s.get("energia", 1.0))
 	sol.shadow_enabled = true
 	add_child(sol)
+
+
+## Portal: un anillo brillante con el nombre del mundo de destino.
+## Solo es visual; quien decide el viaje es Cardinal en el servidor.
+func _construir_portal(p: Dictionary) -> void:
+	var radio := float(p.get("radio", 1.5))
+	var color := _color(p.get("color"), Color("#7fd4ff"))
+	var base := Node3D.new()
+	base.position = _v3(p.get("pos"), Vector3.ZERO)
+	add_child(base)
+
+	var anillo := MeshInstance3D.new()
+	var toro := TorusMesh.new()
+	toro.inner_radius = radio * 0.85
+	toro.outer_radius = radio
+	anillo.mesh = toro
+	anillo.rotation_degrees.x = 90.0
+	anillo.position.y = radio + 0.1
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = 2.5
+	anillo.material_override = material
+	base.add_child(anillo)
+
+	var etiqueta := Label3D.new()
+	etiqueta.text = "→ " + str(p.get("nombre", p.get("destino", "")))
+	etiqueta.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	etiqueta.position.y = radio * 2.0 + 0.6
+	etiqueta.modulate = color
+	etiqueta.font_size = 44
+	etiqueta.outline_size = 10
+	base.add_child(etiqueta)
 
 
 func _construir_bloque(b: Dictionary) -> void:
