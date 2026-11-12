@@ -1,0 +1,278 @@
+extends Node3D
+## Constructor de mundos: convierte datos de un archivo .seed en un mundo 3D.
+## El mismo código construye CUALQUIER mundo; lo que cambia son los datos.
+## Así crear un mundo nuevo no requiere programar (la idea central de la Semilla).
+
+const FORMATO := "semilla-mundo"
+const VERSION := 1
+const MAX_BLOQUES := 5000
+const MAX_ENEMIGOS := 300
+## Mundos incluidos en el proyecto (se suben a git).
+const CARPETA_PROYECTO := "res://mundos"
+## Mundos creados con el editor por el usuario (funciona también en juegos exportados).
+const CARPETA_USUARIO := "user://mundos"
+
+var datos: Dictionary = {}
+
+
+# --- Carga y validación ------------------------------------------------------
+
+## Lee un mundo por nombre ("desierto") o por ruta ("res://mundos/desierto.seed").
+## Por nombre busca primero en los mundos del usuario y luego en los del proyecto.
+static func cargar(nombre_o_ruta: String) -> Dictionary:
+	var ruta := ruta_de(nombre_o_ruta)
+	if ruta == "":
+		push_error("[Mundo] No existe el mundo '%s'" % nombre_o_ruta)
+		return {}
+	return desde_texto(FileAccess.get_file_as_string(ruta))
+
+
+## Devuelve la ruta del archivo de un mundo, o "" si no existe.
+static func ruta_de(nombre_o_ruta: String) -> String:
+	if nombre_o_ruta.ends_with(".seed"):
+		return nombre_o_ruta if FileAccess.file_exists(nombre_o_ruta) else ""
+	for carpeta in [CARPETA_USUARIO, CARPETA_PROYECTO]:
+		var ruta := "%s/%s.seed" % [carpeta, nombre_o_ruta]
+		if FileAccess.file_exists(ruta):
+			return ruta
+	return ""
+
+
+## Nombres de todos los mundos disponibles (proyecto + usuario), sin repetir.
+static func listar() -> PackedStringArray:
+	var nombres: PackedStringArray = []
+	for carpeta in [CARPETA_PROYECTO, CARPETA_USUARIO]:
+		if not DirAccess.dir_exists_absolute(carpeta):
+			continue
+		for archivo in DirAccess.get_files_at(carpeta):
+			var nombre := archivo.trim_suffix(".seed")
+			if archivo.ends_with(".seed") and not nombres.has(nombre):
+				nombres.append(nombre)
+	nombres.sort()
+	return nombres
+
+
+static func desde_texto(texto: String) -> Dictionary:
+	var d: Variant = JSON.parse_string(texto)
+	if not d is Dictionary:
+		push_error("[Mundo] El archivo no es un JSON válido.")
+		return {}
+	var error := validar(d)
+	if error != "":
+		push_error("[Mundo] " + error)
+		return {}
+	return d
+
+
+## Devuelve "" si el mundo es válido, o un mensaje que explica el problema.
+static func validar(d: Dictionary) -> String:
+	if str(d.get("formato", "")) != FORMATO:
+		return "'formato' debe ser \"%s\"" % FORMATO
+	if int(d.get("version", 0)) < 1 or int(d.get("version", 0)) > VERSION:
+		return "'version' no soportada (esta Semilla lee hasta la %d)" % VERSION
+	if not d.get("nombre") is String:
+		return "falta 'nombre'"
+	var bloques: Variant = d.get("bloques")
+	if not bloques is Array:
+		return "falta la lista 'bloques'"
+	if bloques.size() > MAX_BLOQUES:
+		return "demasiados bloques (%d, máximo %d)" % [bloques.size(), MAX_BLOQUES]
+	for i in bloques.size():
+		var b: Variant = bloques[i]
+		if not b is Dictionary:
+			return "el bloque %d no es un objeto { }" % i
+		if not _es_v3(b.get("pos")) or not _es_v3(b.get("tam")):
+			return "el bloque %d necesita 'pos' y 'tam' como [x, y, z]" % i
+
+	if d.has("jugador") and not d["jugador"] is Dictionary:
+		return "'jugador' debe ser un objeto { }"
+	var tipos: Variant = d.get("tipos_enemigo", {})
+	if not tipos is Dictionary:
+		return "'tipos_enemigo' debe ser un objeto { }"
+	for nombre_tipo in tipos:
+		if not tipos[nombre_tipo] is Dictionary:
+			return "el tipo de enemigo '%s' debe ser un objeto { }" % nombre_tipo
+	var enemigos: Variant = d.get("enemigos", [])
+	if not enemigos is Array:
+		return "'enemigos' debe ser una lista [ ]"
+	if enemigos.size() > MAX_ENEMIGOS:
+		return "demasiados enemigos (%d, máximo %d)" % [enemigos.size(), MAX_ENEMIGOS]
+	for i in enemigos.size():
+		var e: Variant = enemigos[i]
+		if not e is Dictionary or not _es_v3(e.get("pos")):
+			return "el enemigo %d necesita 'tipo' y 'pos' como [x, y, z]" % i
+		if not tipos.has(str(e.get("tipo", ""))):
+			return "el enemigo %d usa el tipo '%s', que no está en 'tipos_enemigo'" % [i, e.get("tipo", "")]
+
+	var portales: Variant = d.get("portales", [])
+	if not portales is Array:
+		return "'portales' debe ser una lista [ ]"
+	for i in portales.size():
+		var p: Variant = portales[i]
+		if not p is Dictionary or not _es_v3(p.get("pos")) or str(p.get("destino", "")) == "":
+			return "el portal %d necesita 'pos' como [x, y, z] y un 'destino'" % i
+	return ""
+
+
+static func _es_v3(v: Variant) -> bool:
+	if not v is Array or v.size() != 3:
+		return false
+	for x in v:
+		if not (x is float or x is int):
+			return false
+	return true
+
+
+static func _v3(v: Variant, defecto: Vector3) -> Vector3:
+	if not _es_v3(v):
+		return defecto
+	return Vector3(float(v[0]), float(v[1]), float(v[2]))
+
+
+static func _color(v: Variant, defecto: Color) -> Color:
+	if v == null:
+		return defecto
+	return Color.from_string(str(v), defecto)
+
+
+# --- Consultas que usa Cardinal ----------------------------------------------
+
+func nombre() -> String:
+	return str(datos.get("nombre", "Mundo sin nombre"))
+
+
+func punto_aparicion() -> Vector3:
+	var aparicion: Dictionary = datos.get("aparicion", {})
+	var centro := _v3(aparicion.get("centro"), Vector3(0.0, 1.0, 0.0))
+	var radio := float(aparicion.get("radio", 3.0))
+	return centro + Vector3(randf_range(-radio, radio), 0.0, randf_range(-radio, radio))
+
+
+func limite_caida() -> float:
+	return float(datos.get("limite_caida", -20.0))
+
+
+## Estadísticas iniciales de los jugadores en este mundo.
+func reglas_jugador() -> Dictionary:
+	return datos.get("jugador", {})
+
+
+func tipos_enemigo() -> Dictionary:
+	return datos.get("tipos_enemigo", {})
+
+
+## Lista de {tipo, pos} con dónde aparece cada enemigo.
+func enemigos() -> Array:
+	return datos.get("enemigos", [])
+
+
+## Lista de {pos, destino, nombre, radio, color}: puertas hacia otros mundos.
+func portales() -> Array:
+	return datos.get("portales", [])
+
+
+static func vector(v: Variant) -> Vector3:
+	return _v3(v, Vector3.ZERO)
+
+
+# --- Construcción ------------------------------------------------------------
+
+func construir(d: Dictionary, anunciar := true) -> void:
+	for hijo in get_children():
+		remove_child(hijo)
+		hijo.queue_free()
+	datos = d
+	_construir_cielo(d.get("cielo", {}))
+	_construir_sol(d.get("sol", {}))
+	var bloques: Array = d["bloques"]
+	for i in bloques.size():
+		_construir_bloque(bloques[i], i)
+	for p in d.get("portales", []):
+		_construir_portal(p)
+	if anunciar:
+		print("[Mundo] Construido '%s' con %d bloques." % [nombre(), bloques.size()])
+
+
+func _construir_cielo(c: Dictionary) -> void:
+	var material := ProceduralSkyMaterial.new()
+	material.sky_top_color = _color(c.get("arriba"), Color("#3a6fb5"))
+	material.sky_horizon_color = _color(c.get("horizonte"), Color("#a9c8e8"))
+	material.ground_horizon_color = material.sky_horizon_color
+	material.ground_bottom_color = _color(c.get("suelo"), Color("#3b4a2f"))
+	var cielo := Sky.new()
+	cielo.sky_material = material
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = cielo
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	var entorno := WorldEnvironment.new()
+	entorno.environment = env
+	add_child(entorno)
+
+
+func _construir_sol(s: Dictionary) -> void:
+	var sol := DirectionalLight3D.new()
+	sol.rotation_degrees = _v3(s.get("rotacion"), Vector3(-50.0, -30.0, 0.0))
+	sol.light_color = _color(s.get("color"), Color.WHITE)
+	sol.light_energy = float(s.get("energia", 1.0))
+	sol.shadow_enabled = true
+	add_child(sol)
+
+
+## Portal: un anillo brillante con el nombre del mundo de destino.
+## Solo es visual; quien decide el viaje es Cardinal en el servidor.
+func _construir_portal(p: Dictionary) -> void:
+	var radio := float(p.get("radio", 1.5))
+	var color := _color(p.get("color"), Color("#7fd4ff"))
+	var base := Node3D.new()
+	base.position = _v3(p.get("pos"), Vector3.ZERO)
+	add_child(base)
+
+	var anillo := MeshInstance3D.new()
+	var toro := TorusMesh.new()
+	toro.inner_radius = radio * 0.85
+	toro.outer_radius = radio
+	anillo.mesh = toro
+	anillo.rotation_degrees.x = 90.0
+	anillo.position.y = radio + 0.1
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = 2.5
+	anillo.material_override = material
+	base.add_child(anillo)
+
+	var etiqueta := Label3D.new()
+	etiqueta.text = "→ " + str(p.get("nombre", p.get("destino", "")))
+	etiqueta.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	etiqueta.position.y = radio * 2.0 + 0.6
+	etiqueta.modulate = color
+	etiqueta.font_size = 44
+	etiqueta.outline_size = 10
+	base.add_child(etiqueta)
+
+
+func _construir_bloque(b: Dictionary, indice: int) -> void:
+	var tamano := _v3(b.get("tam"), Vector3.ONE)
+	var cuerpo := StaticBody3D.new()
+	cuerpo.set_meta("indice_bloque", indice)  # el editor lo usa para saber qué bloque borrar
+	cuerpo.position = _v3(b.get("pos"), Vector3.ZERO)
+	cuerpo.rotation_degrees.y = float(b.get("giro", 0.0))
+
+	var colision := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = tamano
+	colision.shape = forma
+	cuerpo.add_child(colision)
+
+	var malla := MeshInstance3D.new()
+	var caja := BoxMesh.new()
+	caja.size = tamano
+	malla.mesh = caja
+	var material := StandardMaterial3D.new()
+	material.albedo_color = _color(b.get("color"), Color(0.6, 0.6, 0.6))
+	malla.material_override = material
+	cuerpo.add_child(malla)
+
+	add_child(cuerpo)

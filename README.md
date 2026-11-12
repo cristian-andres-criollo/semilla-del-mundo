@@ -25,9 +25,9 @@ Este proyecto construye una versión realista de esa idea sobre el motor **Godot
 ## Ramas del repositorio
 | Rama | Contenido |
 |---|---|
-| `main` | Solo esta presentación del proyecto |
-| `feature/codigo` | Código del proyecto Godot (carpeta `semilla/`, con su propio README de uso) |
+| `main` | Rama principal: presentación y código estable del proyecto Godot (carpeta `semilla/`) |
+| `feature/codigo` | Rama de trabajo del código; los avances se fusionan a `main` |
 | `feature/documentos` | Documentos de planificación y cronograma (.docx) |
 
 ## Probarlo
-Cambia a la rama `feature/codigo`, instala [Godot 4](https://godotengine.org/) y sigue el README de la carpeta `semilla/`.
+Instala [Godot 4](https://godotengine.org/) y sigue el README de la carpeta [`semilla/`](semilla/README.md).

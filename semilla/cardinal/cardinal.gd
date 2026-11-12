@@ -1,0 +1,253 @@
+extends Node
+## Cardinal: la autoridad del mundo. Solo existe en el servidor.
+## Hito 1: decide quién entra, dónde aparece y quién sale.
+## Hito 2: usa las reglas del mundo cargado (punto de aparición, límite de caída).
+## Hito 3: hace aparecer enemigos, reparte experiencia y gestiona muertes y reapariciones.
+## Hito 4: identidad de los jugadores, guardado en el Nexus y viaje entre mundos.
+
+const Mundo = preload("res://core/mundo.gd")
+const Nexus = preload("res://nexus/nexus.gd")
+
+const ESPERA_PRESENTACION_S := 10.0   # quien no dice su nombre en este tiempo es expulsado
+const GRACIA_PORTAL_MS := 3000         # al llegar, los portales no se activan de inmediato
+const INTERVALO_LATIDO_S := 5.0        # cada cuánto se anuncia el mundo y se guarda el progreso
+
+var _main: Node
+var _spawner_jugadores: MultiplayerSpawner
+var _jugadores: Node
+var _spawner_enemigos: MultiplayerSpawner
+var _mundo: Mundo
+var _id_mundo := ""
+var _anfitrion_juega: bool
+var _contador_enemigos := 0
+
+var _personajes := {}      # peer_id -> personaje (formato del Nexus)
+var _llegada_ms := {}      # peer_id -> momento en que apareció
+var _viajando := {}        # peer_id -> true mientras viaja
+var _aviso_portal_ms := {} # peer_id -> último aviso de portal (para no repetir)
+
+
+func configurar(main: Node, spawner_jugadores: MultiplayerSpawner, jugadores: Node,
+		spawner_enemigos: MultiplayerSpawner, mundo: Mundo, id_mundo: String, anfitrion_juega: bool) -> void:
+	_main = main
+	_spawner_jugadores = spawner_jugadores
+	_jugadores = jugadores
+	_spawner_enemigos = spawner_enemigos
+	_mundo = mundo
+	_id_mundo = id_mundo
+	_anfitrion_juega = anfitrion_juega
+
+
+func _ready() -> void:
+	name = "Cardinal"
+	multiplayer.peer_connected.connect(_on_jugador_conectado)
+	multiplayer.peer_disconnected.connect(_on_jugador_desconectado)
+	for e in _mundo.enemigos():
+		_crear_enemigo(str(e["tipo"]), Mundo.vector(e["pos"]))
+
+	_latido()
+	var reloj := Timer.new()
+	reloj.wait_time = INTERVALO_LATIDO_S
+	reloj.autostart = true
+	reloj.timeout.connect(_latido)
+	add_child(reloj)
+
+	if _anfitrion_juega:
+		presentar_jugador(multiplayer.get_unique_id(), Red.nombre_jugador)
+	print("[Cardinal] Mundo '%s' (%s) en línea con %d enemigos. Anunciado en el Nexus como %s:%d." % [
+		_mundo.nombre(), _id_mundo, _mundo.enemigos().size(), Red.ip_publica, Red.puerto_actual])
+
+
+func _exit_tree() -> void:
+	_guardar_todos()
+	Nexus.quitar_mundo(_id_mundo)
+
+
+## Anuncia el mundo en el Nexus y guarda el progreso de todos.
+func _latido() -> void:
+	Nexus.registrar_mundo(_id_mundo, _mundo.nombre(), Red.ip_publica, Red.puerto_actual)
+	_guardar_todos()
+
+
+func _physics_process(_delta: float) -> void:
+	var ahora := Time.get_ticks_msec()
+	for jugador in _jugadores.get_children():
+		# Regla del mundo: quien cae por debajo del límite reaparece.
+		if jugador.position.y < _mundo.limite_caida():
+			jugador.revivir(_mundo.punto_aparicion())
+			print("[Cardinal] %s cayó y reapareció." % jugador.nombre)
+		# Portales.
+		var id: int = jugador.peer_id
+		if _viajando.has(id) or ahora - int(_llegada_ms.get(id, 0)) < GRACIA_PORTAL_MS:
+			continue
+		for portal in _mundo.portales():
+			var p := Mundo.vector(portal["pos"])
+			var distancia := Vector2(jugador.position.x - p.x, jugador.position.z - p.z).length()
+			if distancia <= float(portal.get("radio", 1.5)) and absf(jugador.position.y - p.y) < 3.0:
+				_usar_portal(id, portal)
+				break
+
+
+# --- Identidad ---------------------------------------------------------------
+
+func _on_jugador_conectado(id: int) -> void:
+	print("[Cardinal] Conexión %d: esperando su nombre..." % id)
+	get_tree().create_timer(ESPERA_PRESENTACION_S).timeout.connect(_verificar_presentacion.bind(id))
+
+
+func _verificar_presentacion(id: int) -> void:
+	if not _personajes.has(id) and id in multiplayer.get_peers():
+		print("[Cardinal] Conexión %d no se presentó. Expulsada." % id)
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+
+
+## El cliente dice quién es. Cardinal carga (o crea) su personaje en el Nexus.
+func presentar_jugador(id: int, nombre: String) -> void:
+	if _personajes.has(id):
+		return
+	nombre = nombre.strip_edges()
+	if not Nexus.nombre_valido(nombre):
+		_rechazar(id, "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes).")
+		return
+	for otro in _personajes.values():
+		if str(otro["nombre"]).to_lower() == nombre.to_lower():
+			_rechazar(id, "'%s' ya está conectado en este mundo." % nombre)
+			return
+
+	var personaje := Nexus.cargar_personaje(nombre)
+	var es_nuevo := personaje.is_empty()
+	if es_nuevo:
+		personaje = Nexus.crear_personaje(nombre)
+	var venia_de := str(personaje.get("viene_de", ""))
+	personaje.erase("viene_de")
+	personaje["mundo"] = _id_mundo
+	_personajes[id] = personaje
+	_llegada_ms[id] = Time.get_ticks_msec()
+	Nexus.guardar_personaje(personaje)
+	_crear_jugador(id, personaje)
+
+	var nivel := int(personaje["nivel"])
+	var texto: String
+	if es_nuevo:
+		texto = "¡Bienvenido a la Semilla, %s! Estás en %s." % [nombre, _mundo.nombre()]
+	elif venia_de != "" and venia_de != _id_mundo:
+		texto = "%s llegó desde '%s'. Su nivel %d fue convertido a las reglas de %s." % [
+			nombre, venia_de, nivel, _mundo.nombre()]
+	else:
+		texto = "Bienvenido de vuelta a %s, %s (nivel %d)." % [_mundo.nombre(), nombre, nivel]
+	print("[Cardinal] " + texto)
+	_main.mostrar_mensaje.rpc_id(id, texto)
+
+
+func _rechazar(id: int, motivo: String) -> void:
+	print("[Cardinal] Conexión %d rechazada: %s" % [id, motivo])
+	_main.mostrar_mensaje.rpc_id(id, motivo)
+	if id != multiplayer.get_unique_id():
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			if id in multiplayer.get_peers():
+				multiplayer.multiplayer_peer.disconnect_peer(id))
+
+
+# --- Jugadores ---------------------------------------------------------------
+
+func _crear_jugador(id: int, personaje: Dictionary) -> void:
+	# Los datos viajan a todos los clientes; cada uno construye el mismo jugador.
+	var jugador := _spawner_jugadores.spawn({
+		"id": id,
+		"pos": _mundo.punto_aparicion(),
+		"nombre": personaje["nombre"],
+		"tono": personaje["tono"],
+		"nivel": personaje["nivel"],
+		"experiencia": personaje["experiencia"],
+		"reglas": _mundo.reglas_jugador(),
+	})
+	jugador.murio.connect(_on_jugador_murio)
+	jugador.subio_nivel.connect(func(j: Node) -> void: _guardar(j.peer_id))
+
+
+func _on_jugador_desconectado(id: int) -> void:
+	if _personajes.has(id):
+		_guardar(id)
+		print("[Cardinal] %s salió del mundo. Progreso guardado en el Nexus." % _personajes[id]["nombre"])
+	_personajes.erase(id)
+	_llegada_ms.erase(id)
+	_viajando.erase(id)
+	_aviso_portal_ms.erase(id)
+	var jugador := _jugadores.get_node_or_null(str(id))
+	if jugador:
+		jugador.queue_free()
+
+
+func _on_jugador_murio(jugador: Node) -> void:
+	print("[Cardinal] %s fue derrotado. Reaparece en el inicio." % jugador.nombre)
+	jugador.revivir(_mundo.punto_aparicion())
+
+
+## Copia el nivel y la experiencia actuales del jugador a su personaje universal.
+func _actualizar_personaje(id: int) -> Dictionary:
+	var personaje: Dictionary = _personajes[id]
+	var jugador := _jugadores.get_node_or_null(str(id))
+	if jugador:
+		personaje["nivel"] = jugador.nivel
+		personaje["experiencia"] = jugador.experiencia
+	return personaje
+
+
+func _guardar(id: int) -> void:
+	if _personajes.has(id):
+		Nexus.guardar_personaje(_actualizar_personaje(id))
+
+
+func _guardar_todos() -> void:
+	for id in _personajes:
+		_guardar(id)
+
+
+# --- Viaje entre mundos ------------------------------------------------------
+
+func _usar_portal(id: int, portal: Dictionary) -> void:
+	var destino := str(portal["destino"])
+	var ahora := Time.get_ticks_msec()
+
+	var motivo := ""
+	if id == multiplayer.get_unique_id():
+		motivo = "El anfitrión no puede viajar: su PC es el servidor de este mundo."
+	var servidor := Nexus.buscar_mundo(destino)
+	if motivo == "" and servidor.is_empty():
+		motivo = "El mundo '%s' no está en línea. Arranca su servidor: --server --mundo=%s --puerto=OTRO" % [destino, destino]
+	if motivo != "":
+		if ahora - int(_aviso_portal_ms.get(id, -100000)) > 4000:
+			_aviso_portal_ms[id] = ahora
+			_main.mostrar_mensaje.rpc_id(id, motivo)
+		return
+
+	_viajando[id] = true
+	var personaje := _actualizar_personaje(id)
+	personaje["mundo"] = destino
+	personaje["viene_de"] = _id_mundo
+	Nexus.guardar_personaje(personaje)
+	print("[Cardinal] %s viaja a '%s' (%s:%d)." % [personaje["nombre"], destino, servidor["ip"], int(servidor["puerto"])])
+	_main.viajar.rpc_id(id, str(servidor["ip"]), int(servidor["puerto"]), str(servidor.get("nombre", destino)))
+
+
+# --- Enemigos ----------------------------------------------------------------
+
+func _crear_enemigo(tipo: String, posicion: Vector3) -> void:
+	_contador_enemigos += 1
+	var enemigo := _spawner_enemigos.spawn({
+		"n": _contador_enemigos,
+		"tipo": tipo,
+		"def": _mundo.tipos_enemigo()[tipo],
+		"pos": posicion,
+	})
+	enemigo.murio.connect(_on_enemigo_murio)
+
+
+func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
+	if is_instance_valid(atacante) and atacante.has_method("ganar_experiencia"):
+		atacante.ganar_experiencia(enemigo.experiencia)
+		print("[Cardinal] %s derrotó a %s (+%d EXP)." % [atacante.nombre, enemigo.nombre_visible, enemigo.experiencia])
+	var tipo: String = enemigo.tipo
+	var casa: Vector3 = enemigo.casa
+	get_tree().create_timer(enemigo.reaparicion).timeout.connect(_crear_enemigo.bind(tipo, casa))
+	enemigo.queue_free()
