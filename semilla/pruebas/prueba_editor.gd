@@ -63,6 +63,10 @@ func _probar() -> void:
 	var error: String = editor.guardar(false)
 	_comprobar(error == "", "guardar en la carpeta del usuario " + error)
 
+	var texto := FileAccess.get_file_as_string(Mundo.ruta_de(ID))
+	_comprobar(texto.contains("\"version\": 1,") and not texto.contains("30.0"),
+		"los números enteros se guardan sin decimales")
+
 	var cargado := Mundo.cargar(ID)
 	_comprobar(not cargado.is_empty(), "el juego puede cargar el mundo guardado")
 	_comprobar(cargado.get("nombre") == "Mundo de prueba del editor", "conserva el nombre")

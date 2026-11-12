@@ -159,6 +159,7 @@ func colocar_enemigo(tipo: String, posicion: Vector3) -> bool:
 			_poner_estado("No existe el tipo de enemigo '%s'." % tipo)
 			return false
 		datos["tipos_enemigo"][tipo] = CATALOGO_ENEMIGOS[tipo].duplicate(true)
+		datos["tipos_enemigo"][tipo]["botin"] = [{"objeto": "pocion", "probabilidad": 0.3}]
 	_guardar_historial()
 	datos["enemigos"].append({"tipo": tipo, "pos": _a_lista(posicion)})
 	_reconstruir()
@@ -230,7 +231,7 @@ func guardar(en_proyecto: bool) -> String:
 	var archivo := FileAccess.open(ruta, FileAccess.WRITE)
 	if archivo == null:
 		return "No se pudo escribir %s" % ruta
-	archivo.store_string(JSON.stringify(datos, "\t", false))
+	archivo.store_string(JSON.stringify(_sin_decimales_inutiles(datos), "\t", false))
 	archivo.close()
 	# Una copia vieja en la carpeta del usuario taparía la versión del proyecto.
 	var copia_usuario := "%s/%s.seed" % [Mundo.CARPETA_USUARIO, id_mundo]
@@ -238,6 +239,21 @@ func guardar(en_proyecto: bool) -> String:
 		DirAccess.remove_absolute(copia_usuario)
 	print("[Editor] Guardado %s" % ruta)
 	return ""
+
+
+## JSON guarda todos los números como decimales (100.0). Para que el archivo
+## se lea mejor, los que son enteros se escriben como enteros (100).
+func _sin_decimales_inutiles(v: Variant) -> Variant:
+	if v is float and is_finite(v) and v == floorf(v) and absf(v) < 1e12:
+		return int(v)
+	if v is Array:
+		return v.map(_sin_decimales_inutiles)
+	if v is Dictionary:
+		var limpio := {}
+		for clave in v:
+			limpio[clave] = _sin_decimales_inutiles(v[clave])
+		return limpio
+	return v
 
 
 func _guardar_historial() -> void:

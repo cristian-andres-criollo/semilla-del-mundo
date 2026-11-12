@@ -40,6 +40,18 @@ func _ready() -> void:
 		Nexus.raiz = opciones["nexus"]
 	if opciones.get("captura") is String:
 		_capturar(opciones["captura"], float(opciones.get("captura-espera", 3.0)))
+	if opciones.get("salir-tras") is String:
+		_salir_tras(float(opciones["salir-tras"]))
+
+
+## Pruebas: --salir-tras=SEGUNDOS se desconecta ordenadamente y cierra el juego,
+## para que el servidor guarde el progreso al instante (como un jugador que sale).
+func _salir_tras(segundos: float) -> void:
+	await get_tree().create_timer(segundos).timeout
+	print("[Red] Saliendo ordenadamente tras %.0f s." % segundos)
+	cerrar()
+	await get_tree().create_timer(0.5).timeout
+	get_tree().quit()
 
 
 ## Pruebas: --captura=archivo.png [--captura-espera=SEGUNDOS] guarda una

@@ -18,14 +18,31 @@
 		"escorpion": {
 			"nombre": "Escorpión", "color": "#7a2a1a", "tamano": 1.2,
 			"vida": 60, "ataque": 14, "defensa": 3,
-			"velocidad": 3.5, "vision": 10, "experiencia": 25, "reaparicion": 12
+			"velocidad": 3.5, "vision": 10, "experiencia": 25, "reaparicion": 12,
+			"botin": [
+				{ "objeto": "pocion", "probabilidad": 0.45 },
+				{ "objeto": "espada_hierro", "probabilidad": 0.15 }
+			]
 		},
 		"guardian": {
 			"nombre": "Guardián de la Pirámide", "color": "#e8c33a", "tamano": 2.2,
 			"vida": 300, "ataque": 22, "defensa": 6,
-			"velocidad": 2.0, "vision": 6, "experiencia": 150, "reaparicion": 60
+			"velocidad": 2.0, "vision": 6, "experiencia": 150, "reaparicion": 60,
+			"botin": [
+				{ "objeto": "pocion_grande", "probabilidad": 1.0 },
+				{ "objeto": "armadura_hierro", "probabilidad": 1.0 },
+				{ "objeto": "reliquia_solar", "probabilidad": 1.0 }
+			]
 		}
 	},
+	"objetos": {
+		"espada_hierro": { "ataque": 10 },
+		"armadura_hierro": { "defensa": 8 },
+		"reliquia_solar": { "nombre": "Reliquia Solar", "tipo": "arma", "ataque": 18, "color": "#ffd34d" }
+	},
+	"objetos_en_suelo": [
+		{ "objeto": "pocion", "pos": [-8, 0, 12], "reaparicion": 40 }
+	],
 	"enemigos": [
 		{ "tipo": "escorpion", "pos": [-2, 1, 4] },
 		{ "tipo": "escorpion", "pos": [4, 1, 8] },

@@ -3,6 +3,8 @@ extends Node3D
 ## El mismo código construye CUALQUIER mundo; lo que cambia son los datos.
 ## Así crear un mundo nuevo no requiere programar (la idea central de la Semilla).
 
+const Objetos = preload("res://core/objetos.gd")
+
 const FORMATO := "semilla-mundo"
 const VERSION := 1
 const MAX_BLOQUES := 5000
@@ -86,12 +88,36 @@ static func validar(d: Dictionary) -> String:
 
 	if d.has("jugador") and not d["jugador"] is Dictionary:
 		return "'jugador' debe ser un objeto { }"
+
+	var propios: Variant = d.get("objetos", {})
+	if not propios is Dictionary:
+		return "'objetos' debe ser un objeto { }"
+	var catalogo := Objetos.catalogo(d)
+	for id in propios:
+		var error_objeto := Objetos.validar(str(id), catalogo[id])
+		if error_objeto != "":
+			return error_objeto
+
 	var tipos: Variant = d.get("tipos_enemigo", {})
 	if not tipos is Dictionary:
 		return "'tipos_enemigo' debe ser un objeto { }"
 	for nombre_tipo in tipos:
 		if not tipos[nombre_tipo] is Dictionary:
 			return "el tipo de enemigo '%s' debe ser un objeto { }" % nombre_tipo
+		var botin: Variant = tipos[nombre_tipo].get("botin", [])
+		if not botin is Array:
+			return "el 'botin' de '%s' debe ser una lista [ ]" % nombre_tipo
+		for b in botin:
+			if not b is Dictionary or not catalogo.has(str(b.get("objeto", ""))):
+				return "el botín de '%s' usa un objeto que no existe: %s" % [nombre_tipo, b]
+
+	var en_suelo: Variant = d.get("objetos_en_suelo", [])
+	if not en_suelo is Array:
+		return "'objetos_en_suelo' debe ser una lista [ ]"
+	for i in en_suelo.size():
+		var o: Variant = en_suelo[i]
+		if not o is Dictionary or not _es_v3(o.get("pos")) or not catalogo.has(str(o.get("objeto", ""))):
+			return "el objeto en el suelo %d necesita 'pos' y un 'objeto' que exista" % i
 	var enemigos: Variant = d.get("enemigos", [])
 	if not enemigos is Array:
 		return "'enemigos' debe ser una lista [ ]"
@@ -164,6 +190,16 @@ func tipos_enemigo() -> Dictionary:
 ## Lista de {tipo, pos} con dónde aparece cada enemigo.
 func enemigos() -> Array:
 	return datos.get("enemigos", [])
+
+
+## Objetos válidos en este mundo (catálogo base + los del .seed).
+func catalogo_objetos() -> Dictionary:
+	return Objetos.catalogo(datos)
+
+
+## Lista de {objeto, pos, reaparicion}: objetos colocados en el suelo.
+func objetos_en_suelo() -> Array:
+	return datos.get("objetos_en_suelo", [])
 
 
 ## Lista de {pos, destino, nombre, radio, color}: puertas hacia otros mundos.

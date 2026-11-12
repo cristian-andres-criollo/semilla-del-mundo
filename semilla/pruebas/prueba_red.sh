@@ -38,9 +38,14 @@ arrancar "$TMP/combate_servidor.log" $((DURACION + 5)) --server --mundo=res://pr
 N2="$(ruta "$TMP/nexus2")"
 arrancar "$TMP/viaje_a.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7902 --nexus="$N2"
 arrancar "$TMP/viaje_b.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_b.seed --puerto=7903 --nexus="$N2"
+# --- 3. Persistencia: jugar, salir y volver a entrar con el mismo nombre ---------
+N3="$(ruta "$TMP/nexus3")"
+arrancar "$TMP/persistencia_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7904 --nexus="$N3"
 sleep 4
 arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --bot=quieto --diagnostico
 arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --bot=portal --diagnostico
+arrancar "$TMP/persistencia_1.log" 20 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --bot=quieto --salir-tras=11
+( sleep 14; arrancar "$TMP/persistencia_2.log" 12 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --diagnostico --salir-tras=7 ) &
 sleep $((DURACION + 7))
 
 echo "Combate:"
@@ -51,11 +56,26 @@ comprobar "$TMP/combate_servidor.log" "Luchador derrotó a Blanco" "el bot derro
 comprobar "$TMP/combate_servidor.log" "Luchador subió a nivel 2" "sube de nivel con la experiencia"
 comprobar "$TMP/combate_cliente.log"  "Luchador Nv[2-9]" "el cliente recibe el nivel replicado"
 
+echo "Objetos e inventario:"
+comprobar "$TMP/combate_servidor.log" "Luchador recogió Espada de madera" "recoge el botín que suelta el enemigo"
+comprobar "$TMP/combate_servidor.log" "Luchador equipó Espada de madera" "Cardinal valida y equipa el arma"
+comprobar "$TMP/combate_cliente.log"  "Luchador Nv2 HP[0-9]+/110 ATK15" "el arma suma ataque (12 de nivel + 3 de la espada)"
+comprobar "$TMP/combate_cliente.log"  "INV\{[^}]*\"pocion\"" "las pociones llegan al inventario del cliente"
+comprobar "$TMP/combate_servidor.log" "Luchador usó Poción \(\+40 vida\)" "beber una poción cura y la gasta"
+comprobar "$TMP/viaje_a.log" "Viajero recogió Armadura de cuero" "recoge un objeto colocado en el suelo"
+comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero.*DEF(19|2[0-9]).*EQ\{\"armadura\":\"armadura_cuero\"\}" "la armadura viaja y se convierte (vale +10 en la arena B)"
+
 echo "Viaje entre mundos:"
 comprobar "$TMP/viaje_cliente.log" "Viajando a 'Arena de pruebas B'" "el portal envía al cliente al otro servidor"
 comprobar "$TMP/viaje_cliente.log" "llegó desde 'arena_a'" "llega a la arena B recordando el origen"
 comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero Nv[0-9]+ HP3[0-9][0-9]/" "la arena B convierte sus estadísticas"
 comprobar "$TMP/viaje_cliente.log" "llegó desde 'arena_b'" "vuelve a la arena A por el otro portal"
+
+echo "Guardar y reconectar:"
+comprobar "$TMP/persistencia_1.log" "Bienvenido a la Semilla, Persistente" "primera conexión: personaje nuevo"
+comprobar "$TMP/persistencia_servidor.log" "Persistente salió del mundo. Progreso guardado" "al salir, Cardinal guarda en el Nexus"
+comprobar "$TMP/persistencia_2.log" "Bienvenido de vuelta a Arena de pruebas A, Persistente \(nivel [2-9]\)" "al volver, conserva el nivel ganado"
+comprobar "$TMP/persistencia_2.log" "Persistente .*EQ\{\"arma\":\"espada_madera\"\}" "al volver, conserva el inventario y el equipo"
 
 echo "Errores de script:"
 if grep -l "SCRIPT ERROR" "$TMP"/*.log >/dev/null 2>&1; then
