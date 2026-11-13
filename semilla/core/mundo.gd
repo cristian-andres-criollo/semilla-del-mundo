@@ -10,6 +10,7 @@ const FORMATO := "semilla-mundo"
 const VERSION := 1
 const MAX_BLOQUES := 5000
 const MAX_ENEMIGOS := 300
+const MAX_PERSONALIDAD := 800
 ## Mundos incluidos en el proyecto (se suben a git).
 const CARPETA_PROYECTO := "res://mundos"
 ## Mundos creados con el editor por el usuario (funciona también en juegos exportados).
@@ -140,7 +141,19 @@ static func validar(d: Dictionary) -> String:
 		var p: Variant = portales[i]
 		if not p is Dictionary or not _es_v3(p.get("pos")) or str(p.get("destino", "")) == "":
 			return "el portal %d necesita 'pos' como [x, y, z] y un 'destino'" % i
-	return Misiones.validar(d, catalogo)
+	var error_misiones := Misiones.validar(d, catalogo)
+	if error_misiones != "":
+		return error_misiones
+	# "personalidad" (opcional): quién es el NPC, para conversar con IA (cardinal/ia.gd).
+	for n in d.get("npcs", []):
+		if n.has("personalidad"):
+			var personalidad: Variant = n["personalidad"]
+			if not personalidad is String:
+				return "la 'personalidad' del NPC '%s' debe ser un texto" % n["id"]
+			if personalidad.length() > MAX_PERSONALIDAD:
+				return "la 'personalidad' del NPC '%s' es muy larga (%d caracteres, máximo %d)" % [
+					n["id"], personalidad.length(), MAX_PERSONALIDAD]
+	return ""
 
 
 static func _es_v3(v: Variant) -> bool:

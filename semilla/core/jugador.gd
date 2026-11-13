@@ -125,7 +125,11 @@ func _ready() -> void:
 		_crear_panel_dialogo()
 		_chat = Chat.new()
 		add_child(_chat)
-		_chat.enviar.connect(func(texto: String) -> void: enviar_chat.rpc_id(1, texto))
+		_chat.enviar.connect(func(texto: String) -> void:
+			# Con el diálogo de un NPC abierto, lo que escribes se lo dices a él.
+			if _panel_dialogo.visible and not texto.begins_with("/"):
+				texto = "/decir " + texto
+			enviar_chat.rpc_id(1, texto))
 		for arg in OS.get_cmdline_user_args():
 			if arg == "--bot":
 				_modo_bot = "caminar"
@@ -137,6 +141,8 @@ func _ready() -> void:
 				_modo_bot = "npc"
 			elif arg == "--bot=grupo":
 				_modo_bot = "grupo"
+			elif arg == "--bot=ia":
+				_modo_bot = "ia"
 
 
 func _process(delta: float) -> void:
@@ -205,8 +211,10 @@ func _enviar_entrada(delta: float) -> void:
 			dir = _bot_ir_al_npc(delta)
 		elif _modo_bot == "grupo":
 			_bot_social(delta)
+		elif _modo_bot == "ia":
+			dir = _bot_ir_al_npc(delta, true)
 		_espera_bot -= delta
-		if _espera_bot <= 0.0:
+		if _espera_bot <= 0.0 and _modo_bot != "ia":
 			_espera_bot = 0.6
 			pedir_ataque.rpc_id(1)
 			_bot_usar_inventario()
@@ -798,8 +806,9 @@ func _actualizar_interaccion(delta: float) -> void:
 			marcador.text = _simbolo_npc(n)
 
 
-## Bot de pruebas: camina hacia el primer NPC y le habla cada poco tiempo.
-func _bot_ir_al_npc(delta: float) -> Vector2:
+## Bot de pruebas: camina hacia el primer NPC y le habla cada poco tiempo
+## (con_ia: en vez de pulsar E, le escribe con /decir; ver _bot_conversar).
+func _bot_ir_al_npc(delta: float, con_ia := false) -> Vector2:
 	var mundo := _mundo()
 	if mundo == null or mundo.npcs().is_empty():
 		return Vector2.ZERO
@@ -807,10 +816,31 @@ func _bot_ir_al_npc(delta: float) -> Vector2:
 	var p: Vector3 = mundo.vector(n["pos"])
 	var hacia := Vector2(p.x - position.x, p.z - position.z)
 	_espera_hablar_bot -= delta
-	if hacia.length() <= DISTANCIA_HABLAR - 0.5 and _espera_hablar_bot <= 0.0:
+	if con_ia:
+		if hacia.length() <= DISTANCIA_HABLAR - 0.5:
+			_bot_conversar(delta)
+	elif hacia.length() <= DISTANCIA_HABLAR - 0.5 and _espera_hablar_bot <= 0.0:
 		_espera_hablar_bot = 1.5
 		hablar.rpc_id(1, str(n["id"]))
 	return hacia.normalized() if hacia.length() > 2.0 else Vector2.ZERO
+
+
+# Bot de pruebas "ia": ya junto al NPC, le habla, insiste enseguida (el límite
+# debe frenarlo) y luego pide algo "lento" (el Ollama falso de las pruebas no
+# contesta, así se prueba el respaldo por tiempo).
+var _bot_charla := -1.0
+
+
+func _bot_conversar(delta: float) -> void:
+	if _bot_charla < 0.0:
+		_bot_charla = 0.0
+		enviar_chat.rpc_id(1, "/decir Hola, ¿quién eres?")
+		enviar_chat.rpc_id(1, "/decir ¿Sigues ahí?")
+		return
+	var antes := _bot_charla
+	_bot_charla += delta
+	if antes < 5.0 and _bot_charla >= 5.0:
+		enviar_chat.rpc_id(1, "/decir Cuéntame algo lento")
 
 
 func _crear_panel_dialogo() -> void:
@@ -839,7 +869,7 @@ func _crear_panel_dialogo() -> void:
 	_mision_dialogo.add_theme_color_override("font_color", Color("#9fe08a"))
 	caja.add_child(_mision_dialogo)
 	var pie := Label.new()
-	pie.text = "[E] cerrar"
+	pie.text = "[Enter] responder · [E] cerrar"
 	pie.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	pie.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	caja.add_child(pie)
