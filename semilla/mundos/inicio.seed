@@ -35,12 +35,14 @@
 		{
 			"id": "kaede", "nombre": "Anciana Kaede", "pos": [-3, 0, -6], "giro": 160, "color": "#c9a0dc",
 			"dialogo": [ "¡Bienvenido a la Pradera, viajero!", "Los limos se han vuelto muy atrevidos últimamente..." ],
+			"personalidad": "Eres la anciana del pueblo de la Pradera de Inicio: sabia, cariñosa y un poco cascarrabias. Llevas setenta años viendo llegar aventureros novatos y les hablas como una abuela que los regaña con ternura. Te preocupan los limos que se acercan a los cultivos y el Limo Rojo que ronda el este. Te encanta el té de hierbas y recordar tu juventud como exploradora.",
 			"misiones": [ "plaga_de_limos", "prueba_de_valor" ],
 			"despedida": "Gracias a ti la pradera vuelve a estar en calma."
 		},
 		{
 			"id": "bran", "nombre": "Herrero Bran", "pos": [9, 0, -4], "giro": 250, "color": "#d08a4a",
 			"dialogo": [ "¿Una espada de madera? Puedo hacer algo mejor con ella." ],
+			"personalidad": "Eres el herrero de la Pradera de Inicio: fornido, de pocas palabras y orgulloso de tu oficio. Hablas con frases cortas y francas, a veces con humor seco. Desprecias las armas mal hechas y adoras el olor del hierro caliente. Si te traen una Espada de madera, la usas como base para forjar una de hierro.",
 			"misiones": [ "forjar_espada" ],
 			"despedida": "Que esa espada te sirva bien. Vuelve si necesitas algo."
 		}

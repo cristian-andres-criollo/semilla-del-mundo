@@ -47,7 +47,18 @@ arrancar "$TMP/misiones_servidor.log" $((DURACION + 5)) --server --mundo=res://p
 # --- 5. Chat y grupos: dos bots se saludan, forman grupo y cazan juntos ---------
 N5="$(ruta "$TMP/nexus5")"
 arrancar "$TMP/grupo_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7906 --nexus="$N5"
+# --- 6. NPC con IA: un Ollama falso (no hace falta Ollama), y otro --ia sin nada ---
+N6="$(ruta "$TMP/nexus6")"
+timeout $((DURACION + 5)) "$GODOT" --headless --path . --script res://pruebas/ollama_falso.gd -- --puerto=7990 >"$TMP/ia_ollama_falso.log" 2>&1 &
+arrancar "$TMP/ia_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7907 --nexus="$N6" --ia=http://127.0.0.1:7990 --ia-espera=3
+N7="$(ruta "$TMP/nexus7")"
+arrancar "$TMP/ia_caida_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7908 --nexus="$N7" --ia=http://127.0.0.1:7991 --ia-espera=3
+N8="$(ruta "$TMP/nexus8")"
+arrancar "$TMP/ia_apagada_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7909 --nexus="$N8"
 sleep 4
+arrancar "$TMP/ia_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7907 --nombre=Charlador --bot=ia
+arrancar "$TMP/ia_caida_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7908 --nombre=Charlador --bot=ia
+arrancar "$TMP/ia_apagada_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7909 --nombre=Callado --bot=ia
 arrancar "$TMP/grupo_alfa.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nombre=Alfa --bot=grupo
 arrancar "$TMP/grupo_beta.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nombre=Beta --bot=grupo
 arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --bot=npc --diagnostico
@@ -114,6 +125,18 @@ comprobar "$TMP/grupo_alfa.log"     "\[Chat\] grupo Beta: Listos para cazar" "el
 comprobar "$TMP/grupo_beta.log"     "\[Chat\] privado_de Alfa: Te cubro la espalda" "el mensaje privado llega a su destino"
 comprobar "$TMP/grupo_alfa.log"     "Vas demasiado rápido" "el límite anti-spam frena una ráfaga larga"
 comprobar "$TMP/grupo_servidor.log" "El grupo de (Alfa|Beta) reparte [0-9]+ EXP entre 2 jugadores" "el grupo comparte la experiencia"
+
+echo "NPC con IA (Ollama falso, sin Ollama de verdad):"
+comprobar "$TMP/ia_servidor.log"        "\[IA\] Modelo .* listo" "Cardinal se conecta con la IA al arrancar"
+comprobar "$TMP/ia_cliente.log"         "\[Diálogo\] Guía: Tú: Hola, ¿quién eres\? / Soy un guía falso" "el NPC con personalidad responde con la IA"
+comprobar "$TMP/ia_ollama_falso.log"    "Eres un guia de pruebas muy amable" "el prompt lleva la personalidad del NPC"
+comprobar "$TMP/ia_ollama_falso.log"    "Primer encargo.*aún no se la has encargado" "el prompt lleva el estado de las misiones del jugador"
+comprobar "$TMP/ia_ollama_falso.log"    "\"role\":\"assistant\"" "la IA recuerda la conversación (historial corto)"
+comprobar "$TMP/ia_cliente.log"         "\[Chat\] sistema : Espera" "el límite por jugador frena preguntas seguidas"
+comprobar "$TMP/ia_servidor.log"        "tardó más de 3 s" "si la IA tarda demasiado, Cardinal deja de esperar"
+comprobar "$TMP/ia_cliente.log"         "Tú: Cuéntame algo lento / Hola, soy el guía de pruebas" "si la IA tarda, el NPC usa su diálogo fijo"
+comprobar "$TMP/ia_caida_cliente.log"   "Tú: Hola, ¿quién eres\? / Hola, soy el guía de pruebas" "si no hay IA en esa dirección, el NPC usa su diálogo fijo"
+comprobar "$TMP/ia_apagada_cliente.log" "Tú: Hola, ¿quién eres\? / Hola, soy el guía de pruebas" "sin --ia, el NPC usa su diálogo fijo"
 
 echo "Errores de script:"
 if grep -l "SCRIPT ERROR" "$TMP"/*.log >/dev/null 2>&1; then

@@ -44,6 +44,7 @@
 		{
 			"id": "said", "nombre": "Nómada Saïd", "pos": [-13, 0, 14], "giro": 120, "color": "#3a8a9a",
 			"dialogo": [ "El desierto no perdona a los distraídos.", "Los escorpiones atacan a las caravanas, y algo despertó en la pirámide..." ],
+			"personalidad": "Eres un nómada del Desierto Carmesí que guía caravanas entre los oasis. Hablas con calma y con refranes sobre el sol, la arena y las estrellas. Eres hospitalario pero desconfías de los imprudentes. Los escorpiones atacan a las caravanas y temes al Guardián que despertó en la cima de la pirámide.",
 			"misiones": [ "cazar_escorpiones", "el_guardian" ],
 			"despedida": "Las caravanas vuelven a cruzar gracias a ti. Que el sol te guíe."
 		}

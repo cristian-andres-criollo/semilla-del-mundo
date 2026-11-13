@@ -112,6 +112,30 @@ static func hablar(jugador: Node, npc: Dictionary, defs: Dictionary, catalogo: D
 	return str(npc.get("despedida", "Gracias por todo, viajero."))
 
 
+## Solo lectura (para la IA): cómo van las misiones de este NPC con el jugador.
+## No cambia nada; aceptar y entregar siguen ocurriendo solo en hablar().
+static func resumen(jugador: Node, npc: Dictionary, defs: Dictionary, id_mundo: String) -> String:
+	var lineas: PackedStringArray = []
+	for mid in npc.get("misiones", []):
+		var def: Dictionary = defs.get(str(mid), {})
+		var estado: Dictionary = jugador.misiones.get(clave(id_mundo, str(mid)), {})
+		var nombre := "«%s» (%s)" % [def.get("nombre", mid), def.get("descripcion", "")]
+		var cantidad := int(def.get("cantidad", 1))
+		if estado.is_empty():
+			lineas.append("- %s: aún no se la has encargado." % nombre)
+		elif estado.get("estado") == "activa":
+			var hecho := progreso(jugador, def, estado)
+			if hecho >= cantidad:
+				lineas.append("- %s: ya la cumplió y debe entregártela." % nombre)
+			else:
+				lineas.append("- %s: la está haciendo, lleva %d de %d." % [nombre, hecho, cantidad])
+		else:
+			lineas.append("- %s: ya la completó." % nombre)
+	if lineas.is_empty():
+		return "No tienes misiones para el aventurero."
+	return "\n".join(lineas)
+
+
 static func _entregar(jugador: Node, def: Dictionary, k: String, catalogo: Dictionary) -> String:
 	var nombre := str(def.get("nombre", k))
 	if str(def.get("tipo")) == "recolectar":

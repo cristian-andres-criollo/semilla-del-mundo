@@ -19,6 +19,7 @@
 	},
 	"npcs": [
 		{ "id": "guia", "nombre": "Guía", "pos": [-3, 0, -2], "dialogo": [ "Hola, soy el guía de pruebas." ],
+		  "personalidad": "Eres un guia de pruebas muy amable.",
 		  "misiones": [ "primer_encargo", "traer_espada" ], "despedida": "¡Pruebas superadas!" }
 	],
 	"misiones": {
