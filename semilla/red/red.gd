@@ -14,6 +14,12 @@ var opciones := {}
 var arranque_hecho := false
 ## Nombre con el que este cliente se presenta ante los mundos.
 var nombre_jugador := ""
+## Contraseña del personaje. Solo se guarda en memoria (para volver a
+## presentarse al viajar entre mundos); nunca se escribe en disco.
+var contrasena := ""
+## Nexus remoto (--nexus=http://IP:7800) y su clave; "" = carpeta local.
+var nexus_url := ""
+var nexus_clave := ""
 ## Dirección que los servidores anuncian en el Nexus para que otros lleguen.
 var ip_publica := "127.0.0.1"
 var puerto_actual := PUERTO_POR_DEFECTO
@@ -36,8 +42,13 @@ func _ready() -> void:
 		opciones[partes[0]] = partes[1] if partes.size() > 1 else true
 	nombre_jugador = str(opciones.get("nombre", "Jugador%d" % randi_range(1000, 9999)))
 	ip_publica = str(opciones.get("ip-publica", "127.0.0.1"))
-	if opciones.get("nexus") is String:
-		Nexus.raiz = opciones["nexus"]
+	contrasena = str(opciones.get("contrasena", ""))
+	var nexus: Variant = opciones.get("nexus")
+	if nexus is String and (nexus.begins_with("http://") or nexus.begins_with("https://")):
+		nexus_url = nexus
+	elif nexus is String:
+		Nexus.raiz = nexus
+	nexus_clave = str(opciones.get("nexus-clave", ""))
 	if opciones.get("captura") is String:
 		_capturar(opciones["captura"], float(opciones.get("captura-espera", 3.0)))
 	if opciones.get("salir-tras") is String:

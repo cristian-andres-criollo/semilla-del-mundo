@@ -10,6 +10,7 @@ GODOT="${GODOT:-godot}"
 TMP="$(mktemp -d)"
 DURACION=25
 fallos=0
+CLAVE_NEXUS="clave-de-prueba-123"
 
 # En Windows (Git Bash) Godot necesita rutas tipo C:/...
 ruta() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
@@ -33,28 +34,39 @@ echo "Prueba de red (Godot: $GODOT, registros en $TMP)"
 
 # --- 1. Combate: un bot quieto derrota al enemigo que se le acerca ---------------
 N1="$(ruta "$TMP/nexus1")"
-arrancar "$TMP/combate_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7901 --nexus="$N1"
+arrancar "$TMP/combate_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7901 --nexus="$N1"
 # --- 2. Viaje: dos mundos y un bot que camina hacia los portales ----------------
 N2="$(ruta "$TMP/nexus2")"
-arrancar "$TMP/viaje_a.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7902 --nexus="$N2"
-arrancar "$TMP/viaje_b.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_b.seed --puerto=7903 --nexus="$N2"
+arrancar "$TMP/viaje_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7902 --nexus="$N2"
+arrancar "$TMP/viaje_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7903 --nexus="$N2"
 # --- 3. Persistencia: jugar, salir y volver a entrar con el mismo nombre ---------
 N3="$(ruta "$TMP/nexus3")"
-arrancar "$TMP/persistencia_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7904 --nexus="$N3"
+arrancar "$TMP/persistencia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7904 --nexus="$N3"
 # --- 4. Misiones: hablar con el NPC, cumplir y entregar dos misiones -------------
 N4="$(ruta "$TMP/nexus4")"
-arrancar "$TMP/misiones_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7905 --nexus="$N4"
+arrancar "$TMP/misiones_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7905 --nexus="$N4"
 # --- 5. Chat y grupos: dos bots se saludan, forman grupo y cazan juntos ---------
 N5="$(ruta "$TMP/nexus5")"
-arrancar "$TMP/grupo_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7906 --nexus="$N5"
+arrancar "$TMP/grupo_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7906 --nexus="$N5"
+# --- 6. Nexus en red: un servicio y dos mundos que lo comparten por HTTP --------
+N6="$(ruta "$TMP/nexus6")"
+NX="http://127.0.0.1:7810"
+arrancar "$TMP/nexus_servicio.log" $((DURACION + 14)) --nexus-servicio --puerto-nexus=7810 --nexus="$N6" --nexus-clave="$CLAVE_NEXUS"
+sleep 2
+arrancar "$TMP/red_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7907 --nexus="$NX" --nexus-clave="$CLAVE_NEXUS"
+arrancar "$TMP/red_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7908 --nexus="$NX" --nexus-clave="$CLAVE_NEXUS"
+arrancar "$TMP/intruso.log" 10 --server --mundo=res://pruebas/arena_b.seed --puerto=7909 --nexus="$NX" --nexus-clave=clave-equivocada
 sleep 4
-arrancar "$TMP/grupo_alfa.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nombre=Alfa --bot=grupo
-arrancar "$TMP/grupo_beta.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nombre=Beta --bot=grupo
-arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --bot=npc --diagnostico
-arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --bot=quieto --diagnostico
-arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --bot=portal --diagnostico
-arrancar "$TMP/persistencia_1.log" 20 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --bot=quieto --salir-tras=13
-( sleep 16; arrancar "$TMP/persistencia_2.log" 12 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --diagnostico --salir-tras=7 ) &
+arrancar "$TMP/grupo_alfa.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nombre=Alfa --contrasena=clave123 --bot=grupo
+arrancar "$TMP/grupo_beta.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nombre=Beta --contrasena=clave123 --bot=grupo
+arrancar "$TMP/red_viajera.log" "$DURACION" --join=127.0.0.1 --puerto=7907 --nombre=Viajera --contrasena=secreta99 --bot=portal --diagnostico
+( sleep 6; arrancar "$TMP/red_impostor.log" 8 --join=127.0.0.1 --puerto=7907 --nombre=Viajera --contrasena=otra-clave --diagnostico ) &
+( sleep 6; arrancar "$TMP/red_corta.log" 8 --join=127.0.0.1 --puerto=7907 --nombre=Novato --contrasena=123 ) &
+arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --contrasena=clave123 --bot=npc --diagnostico
+arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --contrasena=clave123 --bot=quieto --diagnostico
+arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --contrasena=clave123 --bot=portal --diagnostico
+arrancar "$TMP/persistencia_1.log" 20 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --bot=quieto --salir-tras=13
+( sleep 16; arrancar "$TMP/persistencia_2.log" 12 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --diagnostico --salir-tras=7 ) &
 sleep $((DURACION + 7))
 
 echo "Combate:"
@@ -114,6 +126,26 @@ comprobar "$TMP/grupo_alfa.log"     "\[Chat\] grupo Beta: Listos para cazar" "el
 comprobar "$TMP/grupo_beta.log"     "\[Chat\] privado_de Alfa: Te cubro la espalda" "el mensaje privado llega a su destino"
 comprobar "$TMP/grupo_alfa.log"     "Vas demasiado rápido" "el límite anti-spam frena una ráfaga larga"
 comprobar "$TMP/grupo_servidor.log" "El grupo de (Alfa|Beta) reparte [0-9]+ EXP entre 2 jugadores" "el grupo comparte la experiencia"
+
+echo "Nexus en red y cuentas:"
+comprobar "$TMP/nexus_servicio.log" "\\[Nexus\\] Servicio en el puerto 7810" "el servicio del Nexus arranca"
+comprobar "$TMP/red_a.log"          "Anunciado en el Nexus \\(http://127.0.0.1:7810\\)" "el mundo usa el Nexus remoto"
+comprobar "$TMP/nexus_servicio.log" "Entrada de 'Viajera': aceptada" "el Nexus crea la cuenta con contraseña"
+comprobar "$TMP/red_viajera.log"    "Viajando a 'Arena de pruebas B'" "viaja entre dos mundos que comparten el Nexus por red"
+comprobar "$TMP/red_viajera.log"    "llegó desde 'arena_a'" "el otro mundo recibe el personaje desde el Nexus remoto"
+comprobar "$TMP/red_impostor.log"   "Contraseña incorrecta para 'Viajera'" "una contraseña equivocada no entra"
+comprobar "$TMP/red_corta.log"      "La contraseña debe tener de 6 a 64 caracteres" "una contraseña demasiado corta se rechaza"
+comprobar "$TMP/nexus_servicio.log" "rechazado a /latido: clave incorrecta" "un mundo sin la clave del Nexus no puede anunciarse"
+if grep -q '"cuenta"' "$TMP"/red_*.log "$TMP"/nexus_servicio.log; then
+	echo "  FALLO la contraseña (hash) nunca sale del Nexus"; fallos=$((fallos + 1))
+elif grep -q '"hash"' "$TMP"/nexus6/personajes/viajera.json 2>/dev/null; then
+	echo "  OK    la contraseña se guarda solo como hash con sal"
+else
+	echo "  FALLO la contraseña se guarda solo como hash con sal"; fallos=$((fallos + 1))
+fi
+if grep -q "secreta99" "$TMP"/nexus6/personajes/viajera.json 2>/dev/null; then
+	echo "  FALLO la contraseña aparece en claro en el Nexus"; fallos=$((fallos + 1))
+fi
 
 echo "Errores de script:"
 if grep -l "SCRIPT ERROR" "$TMP"/*.log >/dev/null 2>&1; then

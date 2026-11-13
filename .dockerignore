@@ -1,0 +1,5 @@
+# Solo el proyecto de Godot entra en la imagen.
+*
+!semilla/
+semilla/.godot/
+semilla/pruebas/

@@ -6,8 +6,9 @@ config_version=5
 [application]
 
 config/name="Semilla del Mundo"
-config/description="Framework inspirado en La Semilla de SAO. Hito 1: servidor autoritativo y clientes."
+config/description="Framework inspirado en La Semilla de SAO: mundos como datos, servidor autoritativo (Cardinal) y Nexus compartido."
 run/main_scene="res://main.tscn"
+run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.3", "Forward Plus")
 
 [autoload]
