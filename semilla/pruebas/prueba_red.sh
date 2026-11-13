@@ -44,7 +44,12 @@ arrancar "$TMP/persistencia_servidor.log" $((DURACION + 5)) --server --mundo=res
 # --- 4. Misiones: hablar con el NPC, cumplir y entregar dos misiones -------------
 N4="$(ruta "$TMP/nexus4")"
 arrancar "$TMP/misiones_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7905 --nexus="$N4"
+# --- 5. Chat y grupos: dos bots se saludan, forman grupo y cazan juntos ---------
+N5="$(ruta "$TMP/nexus5")"
+arrancar "$TMP/grupo_servidor.log" $((DURACION + 5)) --server --mundo=res://pruebas/arena_a.seed --puerto=7906 --nexus="$N5"
 sleep 4
+arrancar "$TMP/grupo_alfa.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nombre=Alfa --bot=grupo
+arrancar "$TMP/grupo_beta.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nombre=Beta --bot=grupo
 arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --bot=npc --diagnostico
 arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --bot=quieto --diagnostico
 arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --bot=portal --diagnostico
@@ -98,6 +103,17 @@ comprobar "$TMP/misiones_servidor.log" "Aventurero completó la misión 'Primer 
 comprobar "$TMP/misiones_servidor.log" "Aventurero completó la misión 'Traer una espada'" "misión de recolectar: entrega el objeto"
 comprobar "$TMP/misiones_cliente.log"  "INV\{[^}]*armadura_hierro" "la recompensa llega al inventario"
 comprobar "$TMP/misiones_cliente.log"  "Pruebas superadas" "con todo hecho, el NPC se despide"
+
+echo "Chat y grupos:"
+comprobar "$TMP/grupo_servidor.log" "\[Chat\] General Alfa: Hola a todos" "Cardinal recibe el mensaje del canal general"
+comprobar "$TMP/grupo_beta.log"     "\[Chat\] general Alfa: Hola a todos" "el mensaje general llega a los demás jugadores"
+comprobar "$TMP/grupo_alfa.log"     "\[Chat\] sistema : 'Fantasma' no está en este mundo" "un privado a alguien ausente se rechaza"
+comprobar "$TMP/grupo_servidor.log" "Beta se unió al grupo de Alfa" "invitar y aceptar forman un grupo"
+comprobar "$TMP/grupo_beta.log"     "\[Grupo\] Alfa, Beta \(líder: Alfa\)" "los miembros reciben la lista del grupo"
+comprobar "$TMP/grupo_alfa.log"     "\[Chat\] grupo Beta: Listos para cazar" "el canal de grupo llega a los compañeros"
+comprobar "$TMP/grupo_beta.log"     "\[Chat\] privado_de Alfa: Te cubro la espalda" "el mensaje privado llega a su destino"
+comprobar "$TMP/grupo_alfa.log"     "Vas demasiado rápido" "el límite anti-spam frena una ráfaga larga"
+comprobar "$TMP/grupo_servidor.log" "El grupo de (Alfa|Beta) reparte [0-9]+ EXP entre 2 jugadores" "el grupo comparte la experiencia"
 
 echo "Errores de script:"
 if grep -l "SCRIPT ERROR" "$TMP"/*.log >/dev/null 2>&1; then
