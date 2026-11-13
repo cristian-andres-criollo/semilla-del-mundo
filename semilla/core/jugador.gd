@@ -13,6 +13,7 @@ const Objetos = preload("res://core/objetos.gd")
 
 signal murio(jugador: Node)
 signal subio_nivel(jugador: Node)
+signal quiere_hablar(jugador: Node, npc_id: String)
 
 const VELOCIDAD := 6.0
 const FUERZA_SALTO := 5.0
@@ -22,6 +23,7 @@ const INVULNERABLE_AL_REVIVIR_MS := 2000
 const SUAVIZADO := 14.0           # qué tan rápido se alcanza la posición oficial
 const DISTANCIA_TELETRANSPORTE := 4.0  # más lejos que esto: saltar sin deslizar
 const SENSIBILIDAD_RATON := 0.3
+const DISTANCIA_HABLAR := 3.5
 
 var peer_id: int = 1
 var nombre := "Jugador"
@@ -42,6 +44,10 @@ var defensa: int = 2
 # diccionario nuevo al cambiar, para que la red detecte el cambio.
 var inventario: Dictionary = {}  # id -> cantidad
 var equipo: Dictionary = {}      # "arma" / "armadura" -> id
+# Misiones: "mundo/mision" -> {estado, progreso}. Las decide Cardinal.
+var misiones: Dictionary = {}
+var id_mundo := ""
+var _misiones_def: Dictionary = {}  # misiones de este mundo (para el HUD)
 
 var _catalogo: Dictionary = {}   # objetos válidos en este mundo
 var _entrada := Vector2.ZERO
@@ -79,6 +85,9 @@ func configurar(d: Dictionary) -> void:
 	inventario = d.get("inventario", {}).duplicate()
 	equipo = d.get("equipo", {}).duplicate()
 	_catalogo = d.get("catalogo", {})
+	misiones = d.get("misiones", {}).duplicate(true)
+	id_mundo = str(d.get("id_mundo", ""))
+	_misiones_def = d.get("misiones_def", {})
 	_reglas = d.get("reglas", {})
 	_aplicar_reglas()
 	vida = vida_max
@@ -104,11 +113,12 @@ func _ready() -> void:
 	_construir_cuerpo()
 	add_child(Sincronia.crear(
 		["pos_red", "orientacion"],
-		["vida", "vida_max", "nivel", "experiencia", "ataque", "defensa", "inventario", "equipo"]))
+		["vida", "vida_max", "nivel", "experiencia", "ataque", "defensa", "inventario", "equipo", "misiones"]))
 	if _es_local():
 		_crear_camara()
 		_crear_hud()
 		_crear_panel_inventario()
+		_crear_panel_dialogo()
 		for arg in OS.get_cmdline_user_args():
 			if arg == "--bot":
 				_modo_bot = "caminar"
@@ -116,6 +126,8 @@ func _ready() -> void:
 				_modo_bot = "quieto"
 			elif arg == "--bot=portal":
 				_modo_bot = "portal"
+			elif arg == "--bot=npc":
+				_modo_bot = "npc"
 
 
 func _process(delta: float) -> void:
@@ -129,10 +141,12 @@ func _process(delta: float) -> void:
 
 	_etiqueta.text = "%s · Nv %d\nHP %d/%d" % [nombre, nivel, vida, vida_max]
 	if _hud:
-		_hud.text = "%s — Nivel %d    EXP %d/%d\nVida %d/%d    Ataque %d    Defensa %d\nArma: %s    Armadura: %s    Pociones: %d\n[J]/clic: atacar · [1]: beber poción · [I]: inventario · Clic derecho: girar cámara" % [
+		_hud.text = "%s — Nivel %d    EXP %d/%d\nVida %d/%d    Ataque %d    Defensa %d\nArma: %s    Armadura: %s    Pociones: %d\n[J]/clic: atacar · [1]: beber poción · [I]: inventario · [E]: hablar · Clic derecho: girar cámara%s" % [
 			nombre, nivel, experiencia, Combate.exp_para_subir(nivel), vida, vida_max, ataque, defensa,
-			_nombre_objeto(equipo.get("arma", "")), _nombre_objeto(equipo.get("armadura", "")), _contar_consumibles()]
+			_nombre_objeto(equipo.get("arma", "")), _nombre_objeto(equipo.get("armadura", "")), _contar_consumibles(),
+			_texto_seguimiento_misiones()]
 		_actualizar_panel_inventario()
+		_actualizar_interaccion(delta)
 	if _pivote_camara:
 		_pivote_camara.rotation_degrees = Vector3(_pitch_camara, _yaw_camara, 0.0)
 
@@ -175,6 +189,8 @@ func _enviar_entrada(delta: float) -> void:
 			dir = Vector2(1.0, 0.0)
 		elif _modo_bot == "portal":
 			dir = _direccion_al_portal()
+		elif _modo_bot == "npc":
+			dir = _bot_ir_al_npc(delta)
 		_espera_bot -= delta
 		if _espera_bot <= 0.0:
 			_espera_bot = 0.6
@@ -230,6 +246,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_1:
 		_beber_pocion()
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
+		if _panel_dialogo.visible:
+			_panel_dialogo.visible = false
+		else:
+			var cercano := _npc_cercano()
+			if not cercano.is_empty():
+				hablar.rpc_id(1, str(cercano["id"]))
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_I:
 		_panel_inventario.visible = not _panel_inventario.visible
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
@@ -326,6 +349,37 @@ func revivir(posicion: Vector3) -> void:
 
 
 # --- Objetos (servidor) ------------------------------------------------------
+
+## Servidor: quita objetos (por ejemplo, al entregar una misión de recolectar).
+## Si se queda sin un objeto que tenía equipado, se lo quita del equipo.
+func quitar_objeto(id: String, cantidad: int = 1) -> bool:
+	var actual := int(inventario.get(id, 0))
+	if actual < cantidad:
+		return false
+	var nuevo := inventario.duplicate()
+	nuevo[id] = actual - cantidad
+	if nuevo[id] <= 0:
+		nuevo.erase(id)
+	inventario = nuevo
+	if not nuevo.has(id) and equipo.values().has(id):
+		var nuevo_equipo := equipo.duplicate()
+		for ranura in nuevo_equipo.keys():
+			if nuevo_equipo[ranura] == id:
+				nuevo_equipo.erase(ranura)
+		equipo = nuevo_equipo
+		_aplicar_reglas()
+	return true
+
+
+## Cliente → servidor: "quiero hablar con este NPC". Cardinal comprueba la distancia.
+@rpc("any_peer", "call_local", "reliable")
+func hablar(npc_id: String) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
+		return
+	quiere_hablar.emit(self, npc_id)
+
 
 ## Servidor: añade un objeto al inventario. Devuelve false si ya está lleno.
 func dar_objeto(id: String, cantidad: int = 1) -> bool:
@@ -557,3 +611,159 @@ func _crear_hud() -> void:
 	_hud.add_theme_color_override("font_outline_color", Color.BLACK)
 	_hud.add_theme_constant_override("outline_size", 6)
 	capa.add_child(_hud)
+
+
+# --- NPCs, diálogo y misiones (jugador local) --------------------------------
+
+var _panel_dialogo: PanelContainer
+var _titulo_dialogo: Label
+var _cuerpo_dialogo: Label
+var _mision_dialogo: Label
+var _pista: Label
+var _pos_dialogo := Vector3.ZERO
+var _espera_marcadores := 0.0
+var _espera_hablar_bot := 0.0
+
+
+## Servidor → dueño: muestra lo que dice el NPC y el estado de la misión.
+@rpc("authority", "call_local", "reliable")
+func mostrar_dialogo(titulo: String, lineas: PackedStringArray, texto_mision: String) -> void:
+	print("[Diálogo] %s: %s | %s" % [titulo, " / ".join(lineas), texto_mision.replace("\n", " — ")])
+	if _panel_dialogo == null:
+		return
+	_titulo_dialogo.text = titulo
+	_cuerpo_dialogo.text = "\n".join(lineas)
+	_cuerpo_dialogo.visible = not lineas.is_empty()
+	_mision_dialogo.text = texto_mision
+	_panel_dialogo.visible = true
+	_pos_dialogo = position
+
+
+func _mundo() -> Node:
+	return get_node_or_null("../../Mundo")
+
+
+## El NPC más cercano dentro de la distancia para hablar, o {}.
+func _npc_cercano() -> Dictionary:
+	var mundo := _mundo()
+	if mundo == null:
+		return {}
+	var mejor := {}
+	var mejor_distancia := DISTANCIA_HABLAR
+	for n in mundo.npcs():
+		var distancia := position.distance_to(mundo.vector(n["pos"]))
+		if distancia <= mejor_distancia:
+			mejor = n
+			mejor_distancia = distancia
+	return mejor
+
+
+## Progreso que el cliente puede mostrar (el servidor decide de verdad al entregar).
+func _progreso_local(def: Dictionary, estado: Dictionary) -> int:
+	var cantidad := int(def.get("cantidad", 1))
+	if def.get("tipo") == "recolectar":
+		return mini(int(inventario.get(str(def.get("objetivo")), 0)), cantidad)
+	return mini(int(estado.get("progreso", 0)), cantidad)
+
+
+## Líneas del HUD con las misiones activas de este mundo.
+func _texto_seguimiento_misiones() -> String:
+	var lineas := ""
+	for mid in _misiones_def:
+		var estado: Dictionary = misiones.get(id_mundo + "/" + mid, {})
+		if estado.get("estado") != "activa":
+			continue
+		var def: Dictionary = _misiones_def[mid]
+		var cantidad := int(def.get("cantidad", 1))
+		var hecho := _progreso_local(def, estado)
+		lineas += "\n◆ %s: %d/%d%s" % [def.get("nombre", mid), hecho, cantidad,
+			"  (¡vuelve a entregarla!)" if hecho >= cantidad else ""]
+	return lineas
+
+
+## Símbolo sobre un NPC: "!" misión nueva, "?" lista para entregar, "…" en curso.
+func _simbolo_npc(n: Dictionary) -> String:
+	for mid in n.get("misiones", []):
+		var def: Dictionary = _misiones_def.get(str(mid), {})
+		var estado: Dictionary = misiones.get(id_mundo + "/" + str(mid), {})
+		if estado.is_empty():
+			return "!"
+		if estado.get("estado") == "activa":
+			return "?" if _progreso_local(def, estado) >= int(def.get("cantidad", 1)) else "…"
+	return ""
+
+
+func _actualizar_interaccion(delta: float) -> void:
+	var cercano := _npc_cercano()
+	_pista.text = "" if cercano.is_empty() or _panel_dialogo.visible else "[E] Hablar con %s" % cercano.get("nombre", "")
+	if _panel_dialogo.visible and position.distance_to(_pos_dialogo) > 6.0:
+		_panel_dialogo.visible = false
+	_espera_marcadores -= delta
+	if _espera_marcadores > 0.0:
+		return
+	_espera_marcadores = 0.4
+	var mundo := _mundo()
+	if mundo == null:
+		return
+	for n in mundo.npcs():
+		var marcador: Label3D = mundo.marcadores_npc.get(str(n["id"]))
+		if marcador:
+			marcador.text = _simbolo_npc(n)
+
+
+## Bot de pruebas: camina hacia el primer NPC y le habla cada poco tiempo.
+func _bot_ir_al_npc(delta: float) -> Vector2:
+	var mundo := _mundo()
+	if mundo == null or mundo.npcs().is_empty():
+		return Vector2.ZERO
+	var n: Dictionary = mundo.npcs()[0]
+	var p: Vector3 = mundo.vector(n["pos"])
+	var hacia := Vector2(p.x - position.x, p.z - position.z)
+	_espera_hablar_bot -= delta
+	if hacia.length() <= DISTANCIA_HABLAR - 0.5 and _espera_hablar_bot <= 0.0:
+		_espera_hablar_bot = 1.5
+		hablar.rpc_id(1, str(n["id"]))
+	return hacia.normalized() if hacia.length() > 2.0 else Vector2.ZERO
+
+
+func _crear_panel_dialogo() -> void:
+	var capa := CanvasLayer.new()
+	add_child(capa)
+	_panel_dialogo = PanelContainer.new()
+	_panel_dialogo.visible = false
+	_panel_dialogo.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_panel_dialogo.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel_dialogo.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_panel_dialogo.offset_bottom = -24
+	_panel_dialogo.custom_minimum_size = Vector2(560, 0)
+	capa.add_child(_panel_dialogo)
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 6)
+	_panel_dialogo.add_child(caja)
+	_titulo_dialogo = Label.new()
+	_titulo_dialogo.add_theme_font_size_override("font_size", 20)
+	_titulo_dialogo.add_theme_color_override("font_color", Color("#ffd98a"))
+	caja.add_child(_titulo_dialogo)
+	_cuerpo_dialogo = Label.new()
+	_cuerpo_dialogo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	caja.add_child(_cuerpo_dialogo)
+	_mision_dialogo = Label.new()
+	_mision_dialogo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mision_dialogo.add_theme_color_override("font_color", Color("#9fe08a"))
+	caja.add_child(_mision_dialogo)
+	var pie := Label.new()
+	pie.text = "[E] cerrar"
+	pie.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	pie.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	caja.add_child(pie)
+
+	_pista = Label.new()
+	_pista.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_pista.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_pista.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_pista.offset_bottom = -40
+	_pista.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pista.add_theme_font_size_override("font_size", 20)
+	_pista.add_theme_color_override("font_outline_color", Color.BLACK)
+	_pista.add_theme_constant_override("outline_size", 8)
+	capa.add_child(_pista)

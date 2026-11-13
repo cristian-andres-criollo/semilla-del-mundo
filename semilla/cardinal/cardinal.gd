@@ -7,8 +7,9 @@ extends Node
 
 const Mundo = preload("res://core/mundo.gd")
 const Nexus = preload("res://nexus/nexus.gd")
+const Misiones = preload("res://cardinal/misiones.gd")
 
-const RADIO_RECOGER := 2.0             # distancia para recoger un objeto del suelo
+const RADIO_RECOGER := 2.5             # distancia para recoger un objeto del suelo
 const DURACION_BOTIN_MS := 60000       # el botín de enemigos desaparece tras 1 minuto
 const ESPERA_PRESENTACION_S := 10.0   # quien no dice su nombre en este tiempo es expulsado
 const GRACIA_PORTAL_MS := 3000         # al llegar, los portales no se activan de inmediato
@@ -175,9 +176,13 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 		"inventario": personaje.get("inventario", {}),
 		"equipo": personaje.get("equipo", {}),
 		"catalogo": _mundo.catalogo_objetos(),
+		"misiones": personaje.get("misiones", {}),
+		"misiones_def": _mundo.misiones(),
+		"id_mundo": _id_mundo,
 		"reglas": _mundo.reglas_jugador(),
 	})
 	jugador.murio.connect(_on_jugador_murio)
+	jugador.quiere_hablar.connect(_on_quiere_hablar)
 	jugador.subio_nivel.connect(func(j: Node) -> void: _guardar(j.peer_id))
 
 
@@ -194,6 +199,22 @@ func _on_jugador_desconectado(id: int) -> void:
 		jugador.queue_free()
 
 
+## Un jugador pidió hablar con un NPC: Cardinal comprueba que esté cerca
+## y decide qué pasa con sus misiones.
+func _on_quiere_hablar(jugador: Node, npc_id: String) -> void:
+	var npc := _mundo.npc(npc_id)
+	if npc.is_empty():
+		return
+	var p := Mundo.vector(npc["pos"])
+	if Vector2(jugador.position.x - p.x, jugador.position.z - p.z).length() > jugador.DISTANCIA_HABLAR + 0.5:
+		return
+	var texto := Misiones.hablar(jugador, npc, _mundo.misiones(), _mundo.catalogo_objetos(), _id_mundo)
+	var lineas: PackedStringArray = []
+	for linea in npc.get("dialogo", []):
+		lineas.append(str(linea))
+	jugador.mostrar_dialogo.rpc_id(jugador.peer_id, str(npc.get("nombre", npc_id)), lineas, texto)
+
+
 func _on_jugador_murio(jugador: Node) -> void:
 	print("[Cardinal] %s fue derrotado. Reaparece en el inicio." % jugador.nombre)
 	jugador.revivir(_mundo.punto_aparicion())
@@ -208,6 +229,7 @@ func _actualizar_personaje(id: int) -> Dictionary:
 		personaje["experiencia"] = jugador.experiencia
 		personaje["inventario"] = jugador.inventario.duplicate()
 		personaje["equipo"] = jugador.equipo.duplicate()
+		personaje["misiones"] = jugador.misiones.duplicate(true)
 	return personaje
 
 
@@ -265,11 +287,12 @@ func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
 	if is_instance_valid(atacante) and atacante.has_method("ganar_experiencia"):
 		atacante.ganar_experiencia(enemigo.experiencia)
 		print("[Cardinal] %s derrotó a %s (+%d EXP)." % [atacante.nombre, enemigo.nombre_visible, enemigo.experiencia])
+		Misiones.registrar_derrota(atacante, enemigo.tipo, _mundo.misiones(), _id_mundo)
 	_main.mostrar_estallido.rpc(enemigo.position, enemigo.color)
 	# Botín: cada entrada tiene su probabilidad de caer.
 	for b in _mundo.tipos_enemigo()[enemigo.tipo].get("botin", []):
 		if randf() < float(b.get("probabilidad", 1.0)):
-			var desvio := Vector3(randf_range(-0.6, 0.6), 0.0, randf_range(-0.6, 0.6))
+			var desvio := Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3))
 			_crear_botin(str(b["objeto"]), enemigo.position + desvio, -1.0)
 	var tipo: String = enemigo.tipo
 	var casa: Vector3 = enemigo.casa
