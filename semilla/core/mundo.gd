@@ -381,7 +381,8 @@ func _construir_npc(n: Dictionary) -> void:
 func _construir_bloque(b: Dictionary, indice: int) -> void:
 	var tamano := _v3(b.get("tam"), Vector3.ONE)
 	var cuerpo := StaticBody3D.new()
-	cuerpo.set_meta("indice_bloque", indice)  # el editor lo usa para saber qué bloque borrar
+	cuerpo.set_meta("indice_bloque", indice)
+	cuerpo.set_meta("id_bloque", str(b.get("_id", "")))  # el editor lo usa para saber qué bloque borrar
 	cuerpo.position = _v3(b.get("pos"), Vector3.ZERO)
 	cuerpo.rotation_degrees.y = float(b.get("giro", 0.0))
 

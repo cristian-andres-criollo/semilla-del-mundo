@@ -15,6 +15,7 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Fase B ✅ Chat y grupos**: chat en el juego (tecla **Enter**) con canal general, privado y de grupo. Forma grupos de hasta 4 jugadores: la experiencia de cada enemigo se **reparte** entre los compañeros cercanos (con un 20 % extra por compañero) y las derrotas cuentan para las misiones de todos. Panel de grupo con el nivel y la vida de cada miembro.
 - **Fase C ✅ Nexus en red y cuentas**: el Nexus puede ser un **servicio en red** al que se conectan mundos de varias PCs (protegido con una clave). Cada personaje tiene **contraseña** (guardada con sal y hash, con bloqueo tras varios intentos fallidos). **Imagen Docker** y `docker-compose.yml` para levantar el Nexus y los mundos, y **ejecutables** de Windows y Linux generados por GitHub Actions.
 - **Fase D (parte 1) ✅ NPCs que conversan con IA local** (opcional): con [Ollama](https://ollama.com) en el servidor, los NPC con `personalidad` responden lo que les escribes, en personaje y sabiendo cómo van tus misiones. Sin Ollama (o si tarda o falla) responden con su diálogo fijo: el juego nunca depende de la IA.
+- **Fase D (parte 2) ✅ Edición colaborativa**: varios creadores editan el mismo mundo en vivo. El anfitrión de la sesión valida cada cambio con las reglas del juego y lo reparte a todos; se ven los cursores y nombres de los demás, cada uno deshace solo lo suyo y el anfitrión guarda un archivo idéntico a la copia de todos (ver [Editar entre varios](#editar-entre-varios-en-red)).
 
 ## Estructura
 ```
@@ -39,6 +40,9 @@ semilla/
 ├── nexus/conexion.gd  # cómo habla Cardinal con el Nexus: carpeta local o servicio en red
 ├── nexus/servicio.gd  # el Nexus como servicio HTTP para mundos en varias PCs
 ├── editor/            # editor de mundos dentro del juego
+│   ├── editor.gd      #   herramientas, cámara e interfaz
+│   ├── operaciones.gd #   cada cambio como operación: revisar, aplicar, deshacer
+│   └── colaboracion.gd#   sesión de edición en red (anfitrión + invitados)
 ├── pruebas/           # pruebas automáticas (ver más abajo)
 ├── mundos/            # inicio.seed, desierto.seed, ...
 ├── cliente/chat.gd    # ventana de chat y panel de grupo (solo muestra y envía)
@@ -57,6 +61,8 @@ Los comandos asumen que la terminal está **dentro de la carpeta `semilla`** (po
 | Servidor + jugar (anfitrión) | `godot --path . -- --host --mundo=desierto` |
 | Menú (elige mundo, crea o únete) | `godot --path .` |
 | Editor de mundos | `godot --path . -- --editor=inicio` (o `--editor` para uno nuevo) |
+| Editar en red (anfitrión) | `godot --path . -- --editor-servidor=inicio --puerto=7780 --nombre=Ana` |
+| Editar en red (unirse) | `godot --path . -- --editor-unirse=IP --puerto=7780 --nombre=Beto` |
 
 Opciones extra (después de `--`):
 - `--nombre=NOMBRE`: tu personaje (3 a 16 letras, números o `_`). También se escribe en el menú.
@@ -216,6 +222,41 @@ Cámara: WASD mover · Q/E bajar/subir · Shift más rápido · clic derecho + a
 
 Para publicar tu mundo: `godot --path . --headless -- --server --mundo=NOMBRE --puerto=7779`.
 
+### Editar entre varios (en red)
+Varios creadores pueden editar **el mismo mundo a la vez**. Uno es el **anfitrión**: su PC hace de
+servidor de la sesión (como Cardinal en el juego) y es quien guarda. Los demás se unen por red.
+
+- **Desde el editor**: en «Editar en red» escribe tu nombre (y, si quieres, una clave). El anfitrión
+  pulsa **Abrir sesión**; los demás escriben su IP y el mismo puerto y pulsan **Unirse**.
+- **Por argumentos**: `--editor-servidor=MUNDO` abre una sesión con ese mundo y `--editor-unirse=IP`
+  se une a una. Con `--puerto=N` (por defecto 7777), `--nombre=NOMBRE` y, opcional,
+  `--clave-edicion=CLAVE` (sin ella cualquiera que llegue al puerto puede editar).
+
+Cómo funciona:
+- **Al unirte recibes el mundo completo** (lo que tenías abierto se reemplaza).
+- **Cada cambio es una operación** (poner o borrar un bloque, enemigo o portal, mover la aparición,
+  cambiar el cielo o el nombre). Tu editor no cambia el mundo: envía la operación al anfitrión, que la
+  **revisa** (campos y tipos conocidos, coordenadas a menos de 2000, tamaños de 0,05 a 500, colores,
+  destinos válidos, tipos de enemigo del catálogo), la aplica, comprueba que el mundo **siga siendo
+  válido** con las mismas reglas que usa el juego (`Mundo.validar`: máximo 5000 bloques, 300 enemigos…;
+  y 100 portales) y la **reparte a todos en el mismo orden**. Si algo no cuadra se rechaza y se te avisa.
+  Así todos ven exactamente lo mismo y nadie puede meter un mundo inválido. Hay un límite
+  anti-spam (ráfagas de 40 cambios, luego 20 por segundo).
+- Cada bloque, enemigo y portal lleva un identificador mientras se edita (`_id`; no se guarda en el
+  `.seed`), así borrar «ese bloque» funciona aunque otro creador haya cambiado la lista a la vez. Si dos
+  borran lo mismo, gana el primero y al segundo se le avisa.
+- **Quién edita**: arriba a la derecha está la lista de creadores con su color; en el mundo ves el
+  cursor de cada uno con su nombre, y un aviso cuando alguien entra o sale.
+- **Ctrl+Z deshace solo tus cambios**, no los de los demás. Si otro ya borró lo que ibas a deshacer,
+  se salta y se deshace tu cambio anterior.
+- **Solo el anfitrión guarda** (el botón Guardar se desactiva para los invitados): así hay un único
+  archivo y nadie pisa el trabajo de otro. Al guardar, el anfitrión envía la huella (MD5) del archivo y
+  cada invitado comprueba que su copia es idéntica (si no, la pide de nuevo).
+- En una sesión no se puede usar Nuevo ni Probar (sal de la sesión primero). El nombre visible del
+  mundo se envía al dejar de escribir y los colores del cielo al cerrar el selector de color.
+- Si el anfitrión cierra la sesión, los invitados siguen con una copia local que pueden guardar como suya.
+- Los NPC y las misiones todavía no se editan con el ratón (ni a solas ni en red): se escriben en el `.seed`.
+
 ## Pruebas automáticas
 Se ejecutan solas en **GitHub Actions** en cada push y Pull Request (`.github/workflows/pruebas.yml`).
 Para correrlas en tu PC (desde `semilla`, con Git Bash):
@@ -224,11 +265,13 @@ Para correrlas en tu PC (desde `semilla`, con Git Bash):
 godot --path . --headless -s res://pruebas/prueba_editor.gd
 godot --path . --headless -s res://pruebas/prueba_nexus.gd
 bash pruebas/prueba_red.sh
+bash pruebas/prueba_colaboracion.sh
 ```
 
 | Prueba | Qué comprueba |
 |---|---|
-| `prueba_editor.gd` | 20 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar |
+| `prueba_editor.gd` | 45 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
+| `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, y que las cuatro copias y el archivo guardado sean idénticos (26 comprobaciones) |
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres (13 casos) |
 | `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red (servicio, dos mundos que lo comparten, viaje, contraseñas, clave del Nexus) y que no haya errores de script (57 comprobaciones) |
 

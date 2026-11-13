@@ -12,6 +12,7 @@ extends Node3D
 ##   --bot / --bot=quieto / --bot=portal   jugador automático para pruebas
 ##   --diagnostico       imprime cada segundo lo que ve esta máquina
 ##   --editor[=NOMBRE]   abre el editor de mundos (vacío o con ese mundo)
+##   --editor-servidor=NOMBRE / --editor-unirse=IP   edición colaborativa (editor/colaboracion.gd)
 ## Sin argumentos muestra el menú.
 ##
 ## El mundo NO está en el código: el servidor lo lee de mundos/*.seed
@@ -101,8 +102,8 @@ func _ready() -> void:
 	if Red.arranque_hecho:
 		return
 	Red.arranque_hecho = true
-	if opciones.has("editor"):
-		_abrir_editor(opciones["editor"] if opciones["editor"] is String else "")
+	if opciones.has("editor") or opciones.has("editor-servidor") or opciones.has("editor-unirse"):
+		_abrir_editor(opciones["editor"] if opciones.get("editor") is String else "")
 	elif opciones.has("join"):
 		_unirse(str(opciones["join"]))
 	elif opciones.has("host"):

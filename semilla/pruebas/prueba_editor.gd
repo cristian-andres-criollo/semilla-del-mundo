@@ -3,9 +3,12 @@ extends SceneTree
 ##   godot --path . --headless -s res://pruebas/prueba_editor.gd
 ## Crea un mundo con la API del editor, lo guarda en la carpeta del usuario,
 ## lo vuelve a cargar con el mismo código que usa el juego y revisa el resultado.
+## También prueba las operaciones de la edición colaborativa (editor/operaciones.gd):
+## deshacer por creador, rechazo de operaciones inválidas y copias idénticas.
 
 const Editor = preload("res://editor/editor.gd")
 const Mundo = preload("res://core/mundo.gd")
+const Operaciones = preload("res://editor/operaciones.gd")
 
 const ID := "prueba_editor"
 
@@ -73,6 +76,98 @@ func _probar() -> void:
 	_comprobar(cargado["bloques"].size() == 2 and cargado["enemigos"].size() == 1 and cargado["portales"].size() == 1,
 		"conserva bloques, enemigos y portales")
 	_comprobar(Mundo.listar().has(ID), "aparece en la lista de mundos del menú")
+	_comprobar(not texto.contains("_id"), "los identificadores de edición no se guardan en el .seed")
+
+	_probar_operaciones()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
+
+
+## El motor de operaciones que usa el anfitrión de una sesión de edición.
+func _probar_operaciones() -> void:
+	print("Operaciones de edición colaborativa:")
+	var inicial := Mundo.cargar("res://pruebas/arena_a.seed")
+	var motor := Operaciones.new()
+	motor.reiniciar(inicial.duplicate(true))
+	# Un invitado arranca con la copia que manda el anfitrión (con sus "_id").
+	var invitado: Dictionary = motor.datos.duplicate(true)
+	var repartidas := []
+	var procesar := func(op: Dictionary, autor: int) -> Dictionary:
+		var r: Dictionary = motor.procesar(op, autor)
+		if r.has("op"):
+			repartidas.append(r["op"])
+		return r
+	var deshacer := func(autor: int) -> Dictionary:
+		var r: Dictionary = motor.deshacer(autor)
+		if r.has("op"):
+			repartidas.append(r["op"])
+		return r
+	var bloques_al_inicio: int = motor.datos["bloques"].size()
+	var bloque := func(x: float) -> Dictionary:
+		return {"op": "agregar", "lista": "bloques", "elemento": {"pos": [x, 0.5, 5], "tam": [1, 1, 1], "color": "#ff0000"}}
+
+	procesar.call(bloque.call(1.0), 1)
+	procesar.call(bloque.call(2.0), 2)
+	procesar.call(bloque.call(3.0), 1)
+	_comprobar(motor.datos["bloques"].size() == bloques_al_inicio + 3, "dos creadores agregan bloques")
+	deshacer.call(2)
+	var xs: Array = motor.datos["bloques"].map(func(b: Dictionary) -> float: return b["pos"][0])
+	_comprobar(xs.has(1.0) and xs.has(3.0) and not xs.has(2.0), "cada creador deshace solo lo suyo")
+	_comprobar(deshacer.call(2).has("error"), "sin cambios propios no hay nada que deshacer")
+
+	# Ana pone un bloque, Beto lo borra: Ana ya no puede deshacer ese bloque.
+	var r: Dictionary = procesar.call(bloque.call(9.0), 3)
+	var id: String = r["op"]["elemento"]["_id"]
+	_comprobar(procesar.call({"op": "borrar", "lista": "bloques", "id": id}, 4).has("op"), "un creador borra el bloque de otro")
+	_comprobar(procesar.call({"op": "borrar", "lista": "bloques", "id": id}, 4).has("error"), "borrar dos veces lo mismo se rechaza")
+	_comprobar(deshacer.call(3).has("error"), "deshacer algo que otro ya borró se salta")
+	# Beto deshace su borrado: el bloque vuelve al mismo lugar de la lista.
+	deshacer.call(4)
+	_comprobar(Operaciones.buscar(motor.datos["bloques"], id) == bloques_al_inicio + 2, "deshacer un borrado lo devuelve a su lugar")
+
+	r = procesar.call({"op": "agregar", "lista": "enemigos", "elemento": {"tipo": "golem", "pos": [4, 1, 4]}}, 2)
+	_comprobar(r.has("op") and motor.datos["tipos_enemigo"].has("golem"), "un enemigo del catálogo trae su tipo")
+	deshacer.call(2)
+	_comprobar(not motor.datos["tipos_enemigo"].has("golem"), "deshacerlo quita también el tipo que ya nadie usa")
+	procesar.call({"op": "cielo", "clave": "arriba", "color": "#112233"}, 1)
+	procesar.call({"op": "aparicion", "centro": [5, 1, 5]}, 2)
+	procesar.call({"op": "nombre", "texto": "Arena editada"}, 1)
+
+	var invalidas := {
+		"posición mal escrita": {"op": "agregar", "lista": "bloques", "elemento": {"pos": [1, 2], "tam": [1, 1, 1]}},
+		"posición fuera de los límites": {"op": "agregar", "lista": "bloques", "elemento": {"pos": [1e9, 0, 0], "tam": [1, 1, 1]}},
+		"tamaño cero": {"op": "agregar", "lista": "bloques", "elemento": {"pos": [0, 0, 0], "tam": [0, 1, 1]}},
+		"color que no es color": {"op": "agregar", "lista": "bloques", "elemento": {"pos": [0, 0, 0], "tam": [1, 1, 1], "color": "rojo"}},
+		"tipo de enemigo inexistente": {"op": "agregar", "lista": "enemigos", "elemento": {"tipo": "dragon", "pos": [0, 1, 0]}},
+		"portal sin destino válido": {"op": "agregar", "lista": "portales", "elemento": {"pos": [0, 0, 0], "destino": "../../x"}},
+		"lista desconocida": {"op": "agregar", "lista": "npcs", "elemento": {"pos": [0, 0, 0]}},
+		"operación desconocida": {"op": "borrar_todo"},
+		"no es un objeto": "hola",
+	}
+	var antes := Operaciones.huella(motor.datos)
+	for descripcion in invalidas:
+		_comprobar(motor.procesar(invalidas[descripcion], 2).has("error"), "se rechaza: " + descripcion)
+	_comprobar(Operaciones.huella(motor.datos) == antes, "las operaciones rechazadas no cambian nada")
+	var limpia: Dictionary = Operaciones.sanear({"op": "agregar", "lista": "bloques", "elemento":
+		{"pos": [0, 0, 0], "tam": [1, 1, 1], "_id": "trampa", "script": "x"}})["op"]
+	_comprobar(not limpia["elemento"].has("_id") and not limpia["elemento"].has("script"), "se descartan los campos desconocidos")
+
+	# Si el mundo dejara de ser válido (Mundo.validar), se revierte y se rechaza.
+	var lleno := Operaciones.new()
+	var datos_llenos: Dictionary = inicial.duplicate(true)
+	while datos_llenos["bloques"].size() < Mundo.MAX_BLOQUES:
+		datos_llenos["bloques"].append({"pos": [0, 0, 0], "tam": [1, 1, 1]})
+	lleno.reiniciar(datos_llenos)
+	var resultado := lleno.procesar(bloque.call(1.0), 1)
+	_comprobar(resultado.has("error") and str(resultado["error"]).contains("demasiados bloques")
+		and lleno.datos["bloques"].size() == Mundo.MAX_BLOQUES, "pasar el máximo de bloques se rechaza y se revierte")
+
+	# El invitado aplica en orden lo que repartió el anfitrión: misma copia exacta.
+	var errores := 0
+	for op in repartidas:
+		if Operaciones.aplicar(invitado, op).has("error"):
+			errores += 1
+	_comprobar(errores == 0, "el invitado aplica los %d cambios repartidos sin errores" % repartidas.size())
+	_comprobar(Operaciones.huella(invitado) == Operaciones.huella(motor.datos), "anfitrión e invitado terminan con el mismo mundo")
+	_comprobar(Operaciones.texto_seed(invitado) == Operaciones.texto_seed(motor.datos), "y guardarían el mismo archivo")
