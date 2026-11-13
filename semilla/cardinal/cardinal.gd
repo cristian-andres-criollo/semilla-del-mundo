@@ -10,6 +10,7 @@ const Mundo = preload("res://core/mundo.gd")
 const Nexus = preload("res://nexus/nexus.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
 const Social = preload("res://cardinal/social.gd")
+const ConexionNexus = preload("res://nexus/conexion.gd")
 
 const RADIO_RECOGER := 2.5             # distancia para recoger un objeto del suelo
 const DURACION_BOTIN_MS := 60000       # el botín de enemigos desaparece tras 1 minuto
@@ -29,6 +30,8 @@ var _spawner_botin: MultiplayerSpawner
 var _botines: Node
 var _contador_botin := 0
 var _social: Social
+var _nexus: ConexionNexus
+var _presentando := {}     # peer_id -> nombre, mientras el Nexus responde
 
 var _personajes := {}      # peer_id -> personaje (formato del Nexus)
 var _llegada_ms := {}      # peer_id -> momento en que apareció
@@ -55,6 +58,8 @@ func configurar_botines(spawner: MultiplayerSpawner, contenedor: Node) -> void:
 func _ready() -> void:
 	name = "Cardinal"
 	_social = Social.new(_jugadores)
+	_nexus = ConexionNexus.new(Red.nexus_url, Red.nexus_clave)
+	add_child(_nexus)
 	multiplayer.peer_connected.connect(_on_jugador_conectado)
 	multiplayer.peer_disconnected.connect(_on_jugador_desconectado)
 	for e in _mundo.enemigos():
@@ -70,19 +75,19 @@ func _ready() -> void:
 	add_child(reloj)
 
 	if _anfitrion_juega:
-		presentar_jugador(multiplayer.get_unique_id(), Red.nombre_jugador)
-	print("[Cardinal] Mundo '%s' (%s) en línea con %d enemigos. Anunciado en el Nexus como %s:%d." % [
-		_mundo.nombre(), _id_mundo, _mundo.enemigos().size(), Red.ip_publica, Red.puerto_actual])
+		presentar_jugador(multiplayer.get_unique_id(), Red.nombre_jugador, "")
+	print("[Cardinal] Mundo '%s' (%s) en línea con %d enemigos. Anunciado en el Nexus (%s) como %s:%d." % [
+		_mundo.nombre(), _id_mundo, _mundo.enemigos().size(), _nexus.descripcion(), Red.ip_publica, Red.puerto_actual])
 
 
 func _exit_tree() -> void:
 	_guardar_todos()
-	Nexus.quitar_mundo(_id_mundo)
+	_nexus.quitar_mundo(_id_mundo)
 
 
 ## Anuncia el mundo en el Nexus y guarda el progreso de todos.
 func _latido() -> void:
-	Nexus.registrar_mundo(_id_mundo, _mundo.nombre(), Red.ip_publica, Red.puerto_actual)
+	_nexus.latido(_id_mundo, _mundo.nombre(), Red.ip_publica, Red.puerto_actual)
 	_guardar_todos()
 
 
@@ -119,29 +124,38 @@ func _verificar_presentacion(id: int) -> void:
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 
 
-## El cliente dice quién es. Cardinal carga (o crea) su personaje en el Nexus.
-func presentar_jugador(id: int, nombre: String) -> void:
-	if _personajes.has(id):
+## El cliente dice quién es y da su contraseña. El Nexus la comprueba y
+## devuelve su personaje (o lo crea). El anfitrión entra sin contraseña:
+## su PC es el propio servidor del mundo.
+func presentar_jugador(id: int, nombre: String, contrasena: String) -> void:
+	if _personajes.has(id) or _presentando.has(id):
 		return
 	nombre = nombre.strip_edges()
 	if not Nexus.nombre_valido(nombre):
 		_rechazar(id, "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes).")
 		return
+	_presentando[id] = nombre
+	var anfitrion := id == multiplayer.get_unique_id()
+	var r: Dictionary = await _nexus.entrar(nombre, contrasena, anfitrion)
+	_presentando.erase(id)
+	if not anfitrion and not id in multiplayer.get_peers():
+		return  # se desconectó mientras esperaba
+	if not r.get("ok", false):
+		_rechazar(id, str(r.get("motivo", "El Nexus rechazó la entrada.")))
+		return
+	# Se comprueba DESPUÉS de la contraseña: así nadie averigua quién está conectado.
 	for otro in _personajes.values():
 		if str(otro["nombre"]).to_lower() == nombre.to_lower():
 			_rechazar(id, "'%s' ya está conectado en este mundo." % nombre)
 			return
-
-	var personaje := Nexus.cargar_personaje(nombre)
-	var es_nuevo := personaje.is_empty()
-	if es_nuevo:
-		personaje = Nexus.crear_personaje(nombre)
+	var personaje: Dictionary = r["personaje"]
+	var es_nuevo := bool(r.get("nuevo", false))
 	var venia_de := str(personaje.get("viene_de", ""))
 	personaje.erase("viene_de")
 	personaje["mundo"] = _id_mundo
 	_personajes[id] = personaje
 	_llegada_ms[id] = Time.get_ticks_msec()
-	Nexus.guardar_personaje(personaje)
+	_nexus.guardar(personaje.duplicate(true))
 	_crear_jugador(id, personaje)
 
 	var nivel := int(personaje["nivel"])
@@ -215,6 +229,7 @@ func _on_jugador_desconectado(id: int) -> void:
 		_guardar(id)
 		print("[Cardinal] %s salió del mundo. Progreso guardado en el Nexus." % _personajes[id]["nombre"])
 	_social.salir(id, false)
+	_presentando.erase(id)
 	_personajes.erase(id)
 	_llegada_ms.erase(id)
 	_viajando.erase(id)
@@ -260,7 +275,7 @@ func _actualizar_personaje(id: int) -> Dictionary:
 
 func _guardar(id: int) -> void:
 	if _personajes.has(id):
-		Nexus.guardar_personaje(_actualizar_personaje(id))
+		_nexus.guardar(_actualizar_personaje(id).duplicate(true))
 
 
 func _guardar_todos() -> void:
@@ -277,7 +292,7 @@ func _usar_portal(id: int, portal: Dictionary) -> void:
 	var motivo := ""
 	if id == multiplayer.get_unique_id():
 		motivo = "El anfitrión no puede viajar: su PC es el servidor de este mundo."
-	var servidor := Nexus.buscar_mundo(destino)
+	var servidor := _nexus.buscar_mundo(destino)
 	if motivo == "" and servidor.is_empty():
 		motivo = "El mundo '%s' no está en línea. Arranca su servidor: --server --mundo=%s --puerto=OTRO" % [destino, destino]
 	if motivo != "":
@@ -291,7 +306,13 @@ func _usar_portal(id: int, portal: Dictionary) -> void:
 	var personaje := _actualizar_personaje(id)
 	personaje["mundo"] = destino
 	personaje["viene_de"] = _id_mundo
-	Nexus.guardar_personaje(personaje)
+	# Se espera a que el Nexus confirme el guardado: el otro mundo lo leerá enseguida.
+	if not await _nexus.guardar(personaje.duplicate(true)):
+		_viajando.erase(id)
+		_main.mostrar_mensaje.rpc_id(id, "El Nexus no responde: no se puede viajar ahora.")
+		return
+	if not id in multiplayer.get_peers():
+		return
 	print("[Cardinal] %s viaja a '%s' (%s:%d)." % [personaje["nombre"], destino, servidor["ip"], int(servidor["puerto"])])
 	_main.viajar.rpc_id(id, str(servidor["ip"]), int(servidor["puerto"]), str(servidor.get("nombre", destino)))
 

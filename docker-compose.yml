@@ -1,0 +1,34 @@
+# Una Semilla completa en una sola máquina: el Nexus y dos mundos que lo comparten.
+#
+#   1. Copia .env.ejemplo a .env y cambia NEXUS_CLAVE (y IP_PUBLICA si otros
+#      jugadores se conectan desde otras PCs: pon la IP de esta máquina).
+#   2. docker compose up -d --build
+#   3. Los jugadores se unen a IP_PUBLICA:7777 (pradera) y viajan al desierto por el portal.
+#
+# El Nexus no se publica fuera: solo los mundos hablan con él (red interna de Docker).
+services:
+  nexus:
+    build: .
+    command: ["--nexus-servicio", "--puerto-nexus=7800", "--nexus=/home/semilla/datos/nexus", "--nexus-clave=${NEXUS_CLAVE:?Define NEXUS_CLAVE en el archivo .env}"]
+    volumes:
+      - datos-nexus:/home/semilla/datos
+    restart: unless-stopped
+
+  inicio:
+    build: .
+    command: ["--server", "--mundo=inicio", "--puerto=7777", "--ip-publica=${IP_PUBLICA:-127.0.0.1}", "--nexus=http://nexus:7800", "--nexus-clave=${NEXUS_CLAVE}"]
+    ports:
+      - "7777:7777/udp"
+    depends_on: [nexus]
+    restart: unless-stopped
+
+  desierto:
+    build: .
+    command: ["--server", "--mundo=desierto", "--puerto=7778", "--ip-publica=${IP_PUBLICA:-127.0.0.1}", "--nexus=http://nexus:7800", "--nexus-clave=${NEXUS_CLAVE}"]
+    ports:
+      - "7778:7778/udp"
+    depends_on: [nexus]
+    restart: unless-stopped
+
+volumes:
+  datos-nexus:

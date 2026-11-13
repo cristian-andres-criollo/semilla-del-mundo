@@ -4,6 +4,8 @@ extends Node3D
 ##   --host              servidor + jugador local
 ##   --join=IP           cliente que se conecta a IP
 ##   --nombre=NOMBRE     nombre del personaje (3-16 letras, números o _)
+##   --contrasena=CLAVE  contraseña del personaje (6-64 caracteres)
+##   --nexus-servicio    arranca el servicio del Nexus en red (ver nexus/servicio.gd)
 ##   --mundo=NOMBRE      mundo que carga el servidor (por defecto "inicio")
 ##   --puerto=N          puerto de red (por defecto 7777)
 ##   --ip-publica=IP     dirección que el servidor anuncia en el Nexus (por defecto 127.0.0.1)
@@ -21,6 +23,7 @@ const Mundo = preload("res://core/mundo.gd")
 const Enemigo = preload("res://core/enemigo.gd")
 const Efectos = preload("res://core/efectos.gd")
 const Botin = preload("res://core/botin.gd")
+const ServicioNexus = preload("res://nexus/servicio.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -34,6 +37,7 @@ var _botines: Node3D
 var _spawner_botin: MultiplayerSpawner
 var _menu: Control
 var _campo_nombre: LineEdit
+var _campo_contrasena: LineEdit
 var _campo_ip: LineEdit
 var _selector_mundo: OptionButton
 var _estado: Label
@@ -58,6 +62,12 @@ func _ready() -> void:
 		# Sin pantalla no hay vsync: sin este límite un servidor gastaría
 		# un núcleo entero dando miles de vueltas por segundo.
 		Engine.max_fps = 60
+	if opciones.has("nexus-servicio"):
+		var servicio := ServicioNexus.new()
+		add_child(servicio)
+		if servicio.iniciar(int(opciones.get("puerto-nexus", ServicioNexus.PUERTO_POR_DEFECTO)), Red.nexus_clave) != OK:
+			get_tree().quit(1)
+		return
 	if not es_headless:
 		_construir_menu(str(opciones.get("mundo", "inicio")))
 		_construir_aviso()
@@ -130,6 +140,8 @@ func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
 func _unirse(ip: String) -> void:
 	if _campo_nombre and _campo_nombre.text.strip_edges() != "":
 		Red.nombre_jugador = _campo_nombre.text.strip_edges()
+	if _campo_contrasena and _campo_contrasena.text != "":
+		Red.contrasena = _campo_contrasena.text
 	ip = ip.strip_edges()
 	if ip.is_empty():
 		ip = "127.0.0.1"
@@ -155,7 +167,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_conectado() -> void:
 	print("[Cliente] Conectado como '%s' (id %d)." % [Red.nombre_jugador, multiplayer.get_unique_id()])
-	presentarse.rpc_id(1, Red.nombre_jugador)
+	presentarse.rpc_id(1, Red.nombre_jugador, Red.contrasena)
 	_ocultar_menu()
 
 
@@ -172,11 +184,11 @@ func _on_servidor_perdido() -> void:
 
 # --- Mensajes entre cliente y servidor ---------------------------------------
 
-## Cliente → servidor: "soy este personaje".
+## Cliente → servidor: "soy este personaje" (con su contraseña).
 @rpc("any_peer", "call_remote", "reliable")
-func presentarse(nombre: String) -> void:
+func presentarse(nombre: String, contrasena: String) -> void:
 	if multiplayer.is_server() and _cardinal:
-		_cardinal.presentar_jugador(multiplayer.get_remote_sender_id(), nombre)
+		_cardinal.presentar_jugador(multiplayer.get_remote_sender_id(), nombre.left(32), contrasena.left(128))
 
 
 ## Servidor → cliente: aviso en pantalla.
@@ -295,6 +307,8 @@ func _construir_camara_general() -> void:
 
 
 func _imprimir_diagnostico() -> void:
+	if multiplayer.multiplayer_peer == null:
+		return  # sin conexión (por ejemplo, tras ser rechazado)
 	var quien := "Servidor" if multiplayer.is_server() else "Cliente %s" % Red.nombre_jugador
 	var partes: PackedStringArray = []
 	for jugador in _jugadores.get_children():
@@ -333,6 +347,12 @@ func _construir_menu(mundo_inicial: String) -> void:
 	_campo_nombre.text = Red.nombre_jugador
 	_campo_nombre.custom_minimum_size.x = 280
 	caja.add_child(_campo_nombre)
+
+	_campo_contrasena = LineEdit.new()
+	_campo_contrasena.placeholder_text = "Contraseña (6 o más caracteres)"
+	_campo_contrasena.secret = true
+	_campo_contrasena.text = Red.contrasena
+	caja.add_child(_campo_contrasena)
 
 	_selector_mundo = OptionButton.new()
 	for nombre_mundo in Mundo.listar():

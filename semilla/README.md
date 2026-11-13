@@ -14,6 +14,8 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Fase B (en curso) — NPCs y misiones ✅**: personajes con diálogo (tecla **E**) que ofrecen misiones de derrotar enemigos o recolectar objetos, con recompensas de EXP y objetos. Marcadores `!` `?` `…` sobre cada NPC y seguimiento en el HUD; el progreso se guarda en el Nexus.
 - **Fase B ✅ Chat y grupos**: chat en el juego (tecla **Enter**) con canal general, privado y de grupo. Forma grupos de hasta 4 jugadores: la experiencia de cada enemigo se **reparte** entre los compañeros cercanos (con un 20 % extra por compañero) y las derrotas cuentan para las misiones de todos. Panel de grupo con el nivel y la vida de cada miembro.
 
+- **Fase C ✅ Nexus en red y cuentas**: el Nexus puede ser un **servicio en red** al que se conectan mundos de varias PCs (protegido con una clave). Cada personaje tiene **contraseña** (guardada con sal y hash, con bloqueo tras varios intentos fallidos). **Imagen Docker** y `docker-compose.yml` para levantar el Nexus y los mundos, y **ejecutables** de Windows y Linux generados por GitHub Actions.
+
 ## Estructura
 ```
 semilla/
@@ -32,7 +34,9 @@ semilla/
 ├── core/objetos.gd    # catálogo de objetos que entienden todos los mundos
 ├── core/botin.gd      # objeto tirado en el suelo
 ├── core/mundo.gd      # lee, valida y construye mundos .seed (incluye portales)
-├── nexus/nexus.gd     # personajes universales y registro de mundos en línea
+├── nexus/nexus.gd     # personajes, cuentas (contraseñas) y registro de mundos (en una carpeta)
+├── nexus/conexion.gd  # cómo habla Cardinal con el Nexus: carpeta local o servicio en red
+├── nexus/servicio.gd  # el Nexus como servicio HTTP para mundos en varias PCs
 ├── editor/            # editor de mundos dentro del juego
 ├── pruebas/           # pruebas automáticas (ver más abajo)
 ├── mundos/            # inicio.seed, desierto.seed, ...
@@ -48,12 +52,14 @@ Los comandos asumen que la terminal está **dentro de la carpeta `semilla`** (po
 | Servidor dedicado | `godot --path . --headless -- --server` |
 | Servidor con otro mundo | `godot --path . --headless -- --server --mundo=desierto` |
 | Cliente con ventana | `godot --path . -- --join=127.0.0.1` |
+| Nexus en red (servicio) | `godot --path . --headless -- --nexus-servicio --nexus-clave=UNA_CLAVE_LARGA` |
 | Servidor + jugar (anfitrión) | `godot --path . -- --host --mundo=desierto` |
 | Menú (elige mundo, crea o únete) | `godot --path .` |
 | Editor de mundos | `godot --path . -- --editor=inicio` (o `--editor` para uno nuevo) |
 
 Opciones extra (después de `--`):
 - `--nombre=NOMBRE`: tu personaje (3 a 16 letras, números o `_`). También se escribe en el menú.
+- `--contrasena=CLAVE`: la contraseña de tu personaje (6 a 64 caracteres). También se escribe en el menú. La primera vez que entras con un nombre nuevo, esa contraseña queda guardada.
 - `--mundo=NOMBRE`: mundo de `mundos/` (por defecto `inicio`), o la ruta a un archivo `.seed`.
 - `--puerto=N`: puerto UDP (por defecto 7777).
 - `--ip-publica=IP`: dirección que el servidor anuncia para que otros viajen a él (por defecto `127.0.0.1`).
@@ -64,6 +70,8 @@ Opciones extra (después de `--`):
 - `--bot=grupo`: el jugador saluda por el chat, forma grupo con otro bot y caza con él (prueba de chat y grupos).
 - `--diagnostico`: imprime cada segundo lo que ve esa máquina (vida, nivel, enemigos vivos).
 - `--nexus=RUTA`: usa otra carpeta como Nexus (las pruebas usan una temporal para no tocar tus personajes).
+- `--nexus=http://IP:7800` y `--nexus-clave=CLAVE`: el mundo usa un Nexus en red (ver «Nexus en red»).
+- `--nexus-servicio` (`--puerto-nexus=7800`): arranca el servicio del Nexus en lugar de un mundo.
 - `--captura=archivo.png` (`--captura-espera=SEGUNDOS`): guarda una imagen de la pantalla y cierra el juego.
 - `--salir-tras=SEGUNDOS`: se desconecta ordenadamente y cierra el juego (pruebas de guardado).
 - `--abrir-inventario`: empieza con el panel de inventario abierto (capturas).
@@ -101,7 +109,7 @@ Cada mundo es un servidor distinto, con su propio puerto. Abre **tres terminales
 ```
 godot --path . --headless -- --server --mundo=inicio --puerto=7777
 godot --path . --headless -- --server --mundo=desierto --puerto=7778
-godot --path . -- --join=127.0.0.1 --nombre=Kirito
+godot --path . -- --join=127.0.0.1 --nombre=Kirito --contrasena=TuClave
 ```
 
 Camina hasta el anillo brillante («→ Desierto Carmesí»). Cardinal guarda tu personaje en el Nexus
@@ -114,13 +122,48 @@ y te envía al servidor del desierto. Tu nivel se conserva, pero tus estadístic
 
 **Cómo funciona**
 - **Nexus** (`nexus/nexus.gd`): guarda los personajes y qué servidor atiende cada mundo. Los servidores se anuncian cada 5 s («latido»); un mundo sin latido durante 15 s se considera apagado.
-- Solo los **servidores** leen y escriben el Nexus. El cliente únicamente dice su nombre, así que no puede editar su nivel.
+- Solo los **servidores** leen y escriben el Nexus. El cliente únicamente dice su nombre y su contraseña, así que no puede editar su nivel.
 - Los datos están en `%APPDATA%\Godot\app_userdata\Semilla del Mundo\nexus\` (un `.json` por personaje).
 
-**Limitaciones actuales (para hitos futuros)**
-- El Nexus es una carpeta: los mundos deben correr en la **misma PC**. Para varias PCs se reemplaza `nexus.gd` por un servicio en red.
-- No hay contraseñas: quien conozca un nombre puede usar ese personaje.
+**Limitaciones actuales**
 - Si un servidor se cierra de golpe, durante unos segundos el Nexus aún lo da por encendido. Quien viaje en ese momento verá «No se pudo conectar».
+- Un mismo personaje podría entrar a la vez en dos mundos distintos (cada mundo solo evita duplicados dentro de sí mismo).
+
+## Nexus en red y cuentas
+Por defecto el Nexus es una carpeta de tu PC, así que todos los mundos deben correr en ella.
+Con el **servicio del Nexus**, mundos de varias PCs comparten los mismos personajes:
+
+```
+# PC del Nexus (puerto TCP 7800; solo los servidores de mundo deben poder llegar a él)
+godot --path . --headless -- --nexus-servicio --nexus-clave=UNA_CLAVE_LARGA
+
+# Cada PC de mundo (la IP pública es la que usarán los jugadores al viajar)
+godot --path . --headless -- --server --mundo=inicio --puerto=7777 --ip-publica=IP_DE_ESTA_PC --nexus=http://IP_DEL_NEXUS:7800 --nexus-clave=UNA_CLAVE_LARGA
+godot --path . --headless -- --server --mundo=desierto --puerto=7778 --ip-publica=IP_DE_ESTA_PC --nexus=http://IP_DEL_NEXUS:7800 --nexus-clave=UNA_CLAVE_LARGA
+```
+
+- **La clave del Nexus** solo la conocen los servidores de mundo: un mundo sin ella no puede leer personajes ni anunciarse.
+- **Cuentas:** cada personaje tiene contraseña. El Nexus guarda solo un hash con sal (nunca la contraseña), y tras 5 intentos fallidos bloquea ese nombre 30 segundos. Los mundos nunca reciben el hash.
+- **Personajes antiguos** (creados antes de las cuentas, como los de tu PC): la primera contraseña con la que entres queda guardada.
+- **El anfitrión** (opción «Crear mundo» del menú, o `--host`) entra sin contraseña: su PC es el propio servidor.
+- **Importante:** la contraseña viaja del cliente al mundo, y la clave del mundo al Nexus, **sin cifrar**. Úsalo en tu red local o detrás de una VPN; el cifrado (DTLS/HTTPS) queda como mejora futura.
+
+## Docker y ejecutables
+**Docker** (en la raíz del repositorio): una imagen que sirve tanto para el Nexus como para un mundo.
+
+```
+cp .env.ejemplo .env        # y cambia NEXUS_CLAVE (y IP_PUBLICA si juegan desde otras PCs)
+docker compose up -d --build
+```
+
+Levanta el Nexus y dos mundos (pradera en el puerto UDP 7777 y desierto en el 7778) que lo comparten.
+Los personajes se guardan en el volumen `datos-nexus`. Los jugadores se unen con `--join=IP_PUBLICA`.
+
+**Ejecutables:** el flujo `.github/workflows/publicar.yml` exporta el juego para **Windows** y **Linux**
+y comprueba que el ejecutable de Linux arranca un mundo. Se ejecuta a mano desde la pestaña *Actions*
+(«Publicar» → *Run workflow*) o al crear una etiqueta `v*` (por ejemplo `v0.3.0`), que además crea una
+versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta instalar Godot:
+`Semilla.exe -- --join=IP --nombre=TuNombre --contrasena=TuClave` (o sin opciones para ver el menú).
 
 ## Editor de mundos
 Ábrelo desde el menú («Editor de mundos») o con `--editor=NOMBRE`.
@@ -148,15 +191,17 @@ Para correrlas en tu PC (desde `semilla`, con Git Bash):
 
 ```
 godot --path . --headless -s res://pruebas/prueba_editor.gd
+godot --path . --headless -s res://pruebas/prueba_nexus.gd
 bash pruebas/prueba_red.sh
 ```
 
 | Prueba | Qué comprueba |
 |---|---|
 | `prueba_editor.gd` | 20 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar |
-| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), y que no haya errores de script (38 comprobaciones) |
+| `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres (13 casos) |
+| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), Nexus en red (servicio, dos mundos que lo comparten, viaje, contraseñas, clave del Nexus) y que no haya errores de script (48 comprobaciones) |
 
-Ambas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.
+Todas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.
 Si `godot` no es el comando de tu PC, indica la ruta: `GODOT=/ruta/a/godot bash pruebas/prueba_red.sh`.
 
 ## Crear un mundo a mano (formato .seed v1)
@@ -261,6 +306,6 @@ El inventario se guarda en el Nexus y viaja contigo. Un objeto que un mundo no c
 - Al morir reapareces en el punto de inicio con la vida llena y 2 segundos de invulnerabilidad.
 
 ## Después de los 5 hitos: ideas para seguir
-- **Nexus en red** (un pequeño servicio HTTP) para que los mundos corran en PCs distintas, con cuentas y contraseñas.
+- **Cifrado** de las contraseñas en tránsito (DTLS en ENet y HTTPS para el Nexus).
 - **Edición colaborativa**: varios creadores editando el mismo mundo en vivo, validado por Cardinal.
 - **Modelos 3D y avatares VRM** en lugar de cápsulas, y soporte de **realidad virtual (OpenXR)**.
