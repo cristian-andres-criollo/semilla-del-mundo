@@ -12,6 +12,7 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Fase A ✅ Pulido**: movimiento fluido (interpolación a 30 envíos/s), cámara en tercera persona con ratón, personajes que miran hacia donde van, animaciones de ataque, golpe y derrota, y pruebas automáticas en GitHub Actions.
 - **Fase B (en curso) — Objetos e inventario ✅**: botín de enemigos y objetos en el suelo, pociones, armas y armaduras. El inventario **viaja entre mundos** y cada mundo puede **convertir** los objetos (la espada de hierro corta más en el desierto).
 - **Fase B (en curso) — NPCs y misiones ✅**: personajes con diálogo (tecla **E**) que ofrecen misiones de derrotar enemigos o recolectar objetos, con recompensas de EXP y objetos. Marcadores `!` `?` `…` sobre cada NPC y seguimiento en el HUD; el progreso se guarda en el Nexus.
+- **Fase B ✅ Chat y grupos**: chat en el juego (tecla **Enter**) con canal general, privado y de grupo. Forma grupos de hasta 4 jugadores: la experiencia de cada enemigo se **reparte** entre los compañeros cercanos (con un 20 % extra por compañero) y las derrotas cuentan para las misiones de todos. Panel de grupo con el nivel y la vida de cada miembro.
 
 ## Estructura
 ```
@@ -22,6 +23,7 @@ semilla/
 ├── red/sincronia.gd   # ayuda para replicar propiedades
 ├── cardinal/          # lógica que SOLO corre en el servidor
 │   ├── misiones.gd    #   aceptar, progreso y entrega de misiones
+│   ├── social.gd      #   chat (validación, canales, anti-spam) y grupos
 │   ├── cardinal.gd    #   entradas, salidas, muertes, experiencia, reapariciones
 │   └── combate.gd     #   fórmulas de daño y niveles (el balance del juego)
 ├── core/jugador.gd    # jugador: movimiento, ataque y estadísticas autoritativas
@@ -34,6 +36,7 @@ semilla/
 ├── editor/            # editor de mundos dentro del juego
 ├── pruebas/           # pruebas automáticas (ver más abajo)
 ├── mundos/            # inicio.seed, desierto.seed, ...
+├── cliente/chat.gd    # ventana de chat y panel de grupo (solo muestra y envía)
 └── cliente/main.gd    # menú, modos de arranque y envío del mundo
 ```
 
@@ -58,6 +61,7 @@ Opciones extra (después de `--`):
 - `--bot=quieto`: el jugador se queda quieto y ataca sin parar.
 - `--bot=portal`: el jugador camina hacia el portal (prueba de viajes).
 - `--bot=npc`: el jugador camina hacia el primer NPC y le habla (prueba de misiones).
+- `--bot=grupo`: el jugador saluda por el chat, forma grupo con otro bot y caza con él (prueba de chat y grupos).
 - `--diagnostico`: imprime cada segundo lo que ve esa máquina (vida, nivel, enemigos vivos).
 - `--nexus=RUTA`: usa otra carpeta como Nexus (las pruebas usan una temporal para no tocar tus personajes).
 - `--captura=archivo.png` (`--captura-espera=SEGUNDOS`): guarda una imagen de la pantalla y cierra el juego.
@@ -73,6 +77,23 @@ Los objetos del suelo se recogen solos al pasar cerca.
 Para detener: cierra la ventana o pulsa Ctrl + C en la terminal.
 
 Para jugar con otra PC en la misma red, usa la IP local del servidor (`ipconfig`) y abre el puerto UDP 7777 en el firewall.
+
+## Chat y grupos
+Pulsa **Enter** para escribir (Enter envía, Esc cancela; mientras escribes el personaje no se mueve).
+
+| Escribe | Qué hace |
+|---|---|
+| `texto` | Canal general: lo leen todos los jugadores de este mundo |
+| `/p Nombre texto` | Mensaje privado |
+| `/g texto` | Canal del grupo |
+| `/invitar Nombre` | Invita a tu grupo (si no tienes, se crea contigo de líder) |
+| `/aceptar` · `/rechazar` | Responde a una invitación |
+| `/salir` | Deja el grupo |
+| `/ayuda` | Lista de comandos |
+
+- Cardinal valida todo: limpia el texto, recorta a 140 caracteres y frena el spam (ráfagas cortas sí, largas no). El texto de los jugadores nunca se interpreta como formato.
+- Grupos de hasta 4. La experiencia de un enemigo se reparte entre los miembros vivos a menos de 25 m, con un 20 % extra por cada compañero; la derrota cuenta para las misiones de «derrotar» de todos.
+- Los grupos y el chat son de cada mundo: al cruzar un portal dejas el grupo.
 
 ## Viajar entre mundos
 Cada mundo es un servidor distinto, con su propio puerto. Abre **tres terminales** en `semilla`:
@@ -133,7 +154,7 @@ bash pruebas/prueba_red.sh
 | Prueba | Qué comprueba |
 |---|---|
 | `prueba_editor.gd` | 20 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar |
-| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), y que no haya errores de script (29 comprobaciones) |
+| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), y que no haya errores de script (38 comprobaciones) |
 
 Ambas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.
 Si `godot` no es el comando de tu PC, indica la ruta: `GODOT=/ruta/a/godot bash pruebas/prueba_red.sh`.
@@ -241,7 +262,5 @@ El inventario se guarda en el Nexus y viaja contigo. Un objeto que un mundo no c
 
 ## Después de los 5 hitos: ideas para seguir
 - **Nexus en red** (un pequeño servicio HTTP) para que los mundos corran en PCs distintas, con cuentas y contraseñas.
-- **Interpolación** del movimiento para que los demás jugadores se vean fluidos.
-- **Objetos e inventario**, misiones simples y diálogos de NPC definidos en el `.seed`.
 - **Edición colaborativa**: varios creadores editando el mismo mundo en vivo, validado por Cardinal.
 - **Modelos 3D y avatares VRM** en lugar de cápsulas, y soporte de **realidad virtual (OpenXR)**.

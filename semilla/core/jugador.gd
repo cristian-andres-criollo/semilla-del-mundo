@@ -10,10 +10,12 @@ const Combate = preload("res://cardinal/combate.gd")
 const Efectos = preload("res://core/efectos.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
+const Chat = preload("res://cliente/chat.gd")
 
 signal murio(jugador: Node)
 signal subio_nivel(jugador: Node)
 signal quiere_hablar(jugador: Node, npc_id: String)
+signal quiere_chatear(jugador: Node, texto: String)
 
 const VELOCIDAD := 6.0
 const FUERZA_SALTO := 5.0
@@ -63,6 +65,8 @@ var _hud: Label
 var _modo_bot := ""
 var _espera_bot := 0.0
 var _reglas: Dictionary = {}
+var _chat: Chat                # chat y panel de grupo (solo el jugador local)
+var _grupo := PackedStringArray()
 
 # Cámara (solo el jugador local)
 var _pivote_camara: Node3D
@@ -119,6 +123,9 @@ func _ready() -> void:
 		_crear_hud()
 		_crear_panel_inventario()
 		_crear_panel_dialogo()
+		_chat = Chat.new()
+		add_child(_chat)
+		_chat.enviar.connect(func(texto: String) -> void: enviar_chat.rpc_id(1, texto))
 		for arg in OS.get_cmdline_user_args():
 			if arg == "--bot":
 				_modo_bot = "caminar"
@@ -128,6 +135,8 @@ func _ready() -> void:
 				_modo_bot = "portal"
 			elif arg == "--bot=npc":
 				_modo_bot = "npc"
+			elif arg == "--bot=grupo":
+				_modo_bot = "grupo"
 
 
 func _process(delta: float) -> void:
@@ -141,7 +150,7 @@ func _process(delta: float) -> void:
 
 	_etiqueta.text = "%s · Nv %d\nHP %d/%d" % [nombre, nivel, vida, vida_max]
 	if _hud:
-		_hud.text = "%s — Nivel %d    EXP %d/%d\nVida %d/%d    Ataque %d    Defensa %d\nArma: %s    Armadura: %s    Pociones: %d\n[J]/clic: atacar · [1]: beber poción · [I]: inventario · [E]: hablar · Clic derecho: girar cámara%s" % [
+		_hud.text = "%s — Nivel %d    EXP %d/%d\nVida %d/%d    Ataque %d    Defensa %d\nArma: %s    Armadura: %s    Pociones: %d\n[J]/clic: atacar · [1]: beber poción · [I]: inventario · [E]: hablar · [Enter]: chat · Clic derecho: girar cámara%s" % [
 			nombre, nivel, experiencia, Combate.exp_para_subir(nivel), vida, vida_max, ataque, defensa,
 			_nombre_objeto(equipo.get("arma", "")), _nombre_objeto(equipo.get("armadura", "")), _contar_consumibles(),
 			_texto_seguimiento_misiones()]
@@ -175,6 +184,9 @@ func _enviar_entrada(delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
 		dir.x += 1.0
 	var salto := Input.is_physical_key_pressed(KEY_SPACE)
+	if _chat and _chat.escribiendo():
+		dir = Vector2.ZERO  # mientras se escribe, las teclas son para el chat
+		salto = false
 
 	# "Adelante" es hacia donde mira la cámara.
 	if dir != Vector2.ZERO:
@@ -191,6 +203,8 @@ func _enviar_entrada(delta: float) -> void:
 			dir = _direccion_al_portal()
 		elif _modo_bot == "npc":
 			dir = _bot_ir_al_npc(delta)
+		elif _modo_bot == "grupo":
+			_bot_social(delta)
 		_espera_bot -= delta
 		if _espera_bot <= 0.0:
 			_espera_bot = 0.6
@@ -611,6 +625,79 @@ func _crear_hud() -> void:
 	_hud.add_theme_color_override("font_outline_color", Color.BLACK)
 	_hud.add_theme_constant_override("outline_size", 6)
 	capa.add_child(_hud)
+
+
+# --- Chat y grupos -----------------------------------------------------------
+
+## Cliente → servidor: una línea de chat. Cardinal la valida y la reparte.
+@rpc("any_peer", "call_local", "reliable")
+func enviar_chat(texto: String) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != peer_id:
+		return
+	quiere_chatear.emit(self, texto.left(500))
+
+
+## Servidor → dueño: un mensaje del chat.
+@rpc("authority", "call_local", "reliable")
+func recibir_chat(canal: String, autor: String, texto: String) -> void:
+	print("[Chat] %s %s: %s" % [canal, autor, texto])
+	if _chat:
+		_chat.agregar(canal, autor, texto)
+	if _modo_bot == "grupo":
+		_bot_leer_chat(canal, texto)
+
+
+## Servidor → dueño: quiénes forman su grupo (vacío = sin grupo).
+@rpc("authority", "call_local", "reliable")
+func recibir_grupo(nombres: PackedStringArray, lider: String) -> void:
+	_grupo = nombres
+	print("[Grupo] %s (líder: %s)" % [", ".join(nombres) if not nombres.is_empty() else "sin grupo", lider])
+	if _chat:
+		_chat.poner_grupo(nombres, lider)
+
+
+# Bot de pruebas "grupo": saluda, invita al otro jugador, acepta invitaciones
+# y, ya en grupo, habla por el canal del grupo y por privado.
+var _bot_tiempo := 0.0
+var _bot_pasos := {}
+var _bot_invitado := false
+
+
+func _bot_social(delta: float) -> void:
+	_bot_tiempo += delta
+	var otro := ""
+	for j in get_tree().get_nodes_in_group("jugadores"):
+		if j != self:
+			otro = str(j.nombre)
+	if _bot_tiempo > 1.5 and not _bot_pasos.has("hola"):
+		_bot_pasos["hola"] = true
+		enviar_chat.rpc_id(1, "Hola a todos, soy %s" % nombre)
+	if _bot_tiempo > 2.5 and not _bot_pasos.has("nadie"):
+		_bot_pasos["nadie"] = true
+		enviar_chat.rpc_id(1, "/p Fantasma hola?")
+	# El de nombre "menor" prueba también el límite anti-spam (una ráfaga larga).
+	if _bot_tiempo > 12.0 and otro != "" and nombre < otro and not _bot_pasos.has("spam"):
+		_bot_pasos["spam"] = true
+		for i in 8:
+			enviar_chat.rpc_id(1, "spam %d" % i)
+	# Solo invita el de nombre "menor", así uno invita y el otro acepta.
+	if _bot_tiempo > 3.5 and otro != "" and nombre < otro and _grupo.is_empty() and not _bot_invitado:
+		_bot_invitado = true
+		enviar_chat.rpc_id(1, "/invitar " + otro)
+	if not _grupo.is_empty() and not _bot_pasos.has("grupo"):
+		_bot_pasos["grupo"] = true
+		get_tree().create_timer(1.0).timeout.connect(func() -> void:
+			enviar_chat.rpc_id(1, "/g Listos para cazar"))
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			if otro != "":
+				enviar_chat.rpc_id(1, "/p %s Te cubro la espalda" % otro))
+
+
+func _bot_leer_chat(canal: String, texto: String) -> void:
+	if canal == "sistema" and texto.contains("te invita a su grupo"):
+		enviar_chat.rpc_id(1, "/aceptar")
 
 
 # --- NPCs, diálogo y misiones (jugador local) --------------------------------

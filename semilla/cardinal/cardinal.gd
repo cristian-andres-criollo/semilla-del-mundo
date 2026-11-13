@@ -4,10 +4,12 @@ extends Node
 ## Hito 2: usa las reglas del mundo cargado (punto de aparición, límite de caída).
 ## Hito 3: hace aparecer enemigos, reparte experiencia y gestiona muertes y reapariciones.
 ## Hito 4: identidad de los jugadores, guardado en el Nexus y viaje entre mundos.
+## Fase B: objetos y botín, NPCs y misiones, chat y grupos (social.gd).
 
 const Mundo = preload("res://core/mundo.gd")
 const Nexus = preload("res://nexus/nexus.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
+const Social = preload("res://cardinal/social.gd")
 
 const RADIO_RECOGER := 2.5             # distancia para recoger un objeto del suelo
 const DURACION_BOTIN_MS := 60000       # el botín de enemigos desaparece tras 1 minuto
@@ -26,6 +28,7 @@ var _contador_enemigos := 0
 var _spawner_botin: MultiplayerSpawner
 var _botines: Node
 var _contador_botin := 0
+var _social: Social
 
 var _personajes := {}      # peer_id -> personaje (formato del Nexus)
 var _llegada_ms := {}      # peer_id -> momento en que apareció
@@ -51,6 +54,7 @@ func configurar_botines(spawner: MultiplayerSpawner, contenedor: Node) -> void:
 
 func _ready() -> void:
 	name = "Cardinal"
+	_social = Social.new(_jugadores)
 	multiplayer.peer_connected.connect(_on_jugador_conectado)
 	multiplayer.peer_disconnected.connect(_on_jugador_desconectado)
 	for e in _mundo.enemigos():
@@ -87,7 +91,7 @@ func _physics_process(_delta: float) -> void:
 	for jugador in _jugadores.get_children():
 		# Regla del mundo: quien cae por debajo del límite reaparece.
 		if jugador.position.y < _mundo.limite_caida():
-			jugador.revivir(_mundo.punto_aparicion())
+			jugador.revivir(_punto_libre(jugador))
 			print("[Cardinal] %s cayó y reapareció." % jugador.nombre)
 		# Portales.
 		var id: int = jugador.peer_id
@@ -168,7 +172,7 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 	# Los datos viajan a todos los clientes; cada uno construye el mismo jugador.
 	var jugador := _spawner_jugadores.spawn({
 		"id": id,
-		"pos": _mundo.punto_aparicion(),
+		"pos": _punto_libre(),
 		"nombre": personaje["nombre"],
 		"tono": personaje["tono"],
 		"nivel": personaje["nivel"],
@@ -183,13 +187,34 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 	})
 	jugador.murio.connect(_on_jugador_murio)
 	jugador.quiere_hablar.connect(_on_quiere_hablar)
+	jugador.quiere_chatear.connect(_social.recibir)
 	jugador.subio_nivel.connect(func(j: Node) -> void: _guardar(j.peer_id))
+
+
+## Un punto de aparición sin nadie encima: dos cuerpos en el mismo sitio se
+## empujan entre sí y pueden salir disparados hacia arriba.
+func _punto_libre(excluir: Node = null) -> Vector3:
+	var base := _mundo.punto_aparicion()
+	for intento in 13:
+		var p := base
+		if intento > 0:
+			var angulo := intento * 2.4
+			p += Vector3(cos(angulo), 0.0, sin(angulo)) * (1.2 + 0.25 * intento)
+		var libre := true
+		for j in _jugadores.get_children():
+			if j != excluir and Vector2(j.position.x - p.x, j.position.z - p.z).length() < 1.0 					and absf(j.position.y - p.y) < 2.5:
+				libre = false
+				break
+		if libre:
+			return p
+	return base
 
 
 func _on_jugador_desconectado(id: int) -> void:
 	if _personajes.has(id):
 		_guardar(id)
 		print("[Cardinal] %s salió del mundo. Progreso guardado en el Nexus." % _personajes[id]["nombre"])
+	_social.salir(id, false)
 	_personajes.erase(id)
 	_llegada_ms.erase(id)
 	_viajando.erase(id)
@@ -217,7 +242,7 @@ func _on_quiere_hablar(jugador: Node, npc_id: String) -> void:
 
 func _on_jugador_murio(jugador: Node) -> void:
 	print("[Cardinal] %s fue derrotado. Reaparece en el inicio." % jugador.nombre)
-	jugador.revivir(_mundo.punto_aparicion())
+	jugador.revivir(_punto_libre(jugador))
 
 
 ## Copia el nivel y la experiencia actuales del jugador a su personaje universal.
@@ -262,6 +287,7 @@ func _usar_portal(id: int, portal: Dictionary) -> void:
 		return
 
 	_viajando[id] = true
+	_social.salir(id)  # los grupos son de este mundo
 	var personaje := _actualizar_personaje(id)
 	personaje["mundo"] = destino
 	personaje["viene_de"] = _id_mundo
@@ -285,9 +311,18 @@ func _crear_enemigo(tipo: String, posicion: Vector3) -> void:
 
 func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
 	if is_instance_valid(atacante) and atacante.has_method("ganar_experiencia"):
-		atacante.ganar_experiencia(enemigo.experiencia)
-		print("[Cardinal] %s derrotó a %s (+%d EXP)." % [atacante.nombre, enemigo.nombre_visible, enemigo.experiencia])
-		Misiones.registrar_derrota(atacante, enemigo.tipo, _mundo.misiones(), _id_mundo)
+		# En grupo, la experiencia se reparte entre los compañeros cercanos
+		# y la derrota cuenta para las misiones de todos.
+		var reparto := _social.repartir(atacante, enemigo.experiencia, enemigo.position)
+		var receptores: Array = reparto[0]
+		var cada_uno: int = reparto[1]
+		print("[Cardinal] %s derrotó a %s (+%d EXP)." % [atacante.nombre, enemigo.nombre_visible, cada_uno])
+		if receptores.size() > 1:
+			print("[Cardinal] El grupo de %s reparte %d EXP entre %d jugadores." % [
+				atacante.nombre, cada_uno * receptores.size(), receptores.size()])
+		for j in receptores:
+			j.ganar_experiencia(cada_uno)
+			Misiones.registrar_derrota(j, enemigo.tipo, _mundo.misiones(), _id_mundo)
 	_main.mostrar_estallido.rpc(enemigo.position, enemigo.color)
 	# Botín: cada entrada tiene su probabilidad de caer.
 	for b in _mundo.tipos_enemigo()[enemigo.tipo].get("botin", []):
