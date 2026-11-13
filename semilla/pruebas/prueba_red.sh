@@ -56,7 +56,18 @@ sleep 2
 arrancar "$TMP/red_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7907 --nexus="$NX" --nexus-clave="$CLAVE_NEXUS"
 arrancar "$TMP/red_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7908 --nexus="$NX" --nexus-clave="$CLAVE_NEXUS"
 arrancar "$TMP/intruso.log" 10 --server --mundo=res://pruebas/arena_b.seed --puerto=7909 --nexus="$NX" --nexus-clave=clave-equivocada
+# --- 7. NPC con IA: un Ollama falso (no hace falta Ollama), y otro --ia sin nada ---
+N9="$(ruta "$TMP/nexus9")"
+timeout $((DURACION + 12)) "$GODOT" --headless --path . --script res://pruebas/ollama_falso.gd -- --puerto=7990 >"$TMP/ia_ollama_falso.log" 2>&1 &
+arrancar "$TMP/ia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7911 --nexus="$N9" --ia=http://127.0.0.1:7990 --ia-espera=3
+N10="$(ruta "$TMP/nexus10")"
+arrancar "$TMP/ia_caida_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7912 --nexus="$N10" --ia=http://127.0.0.1:7991 --ia-espera=3
+N11="$(ruta "$TMP/nexus11")"
+arrancar "$TMP/ia_apagada_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7913 --nexus="$N11"
 sleep 4
+arrancar "$TMP/ia_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7911 --nombre=Charlador --contrasena=clave123 --bot=ia
+arrancar "$TMP/ia_caida_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7912 --nombre=Charlador --contrasena=clave123 --bot=ia
+arrancar "$TMP/ia_apagada_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7913 --nombre=Callado --contrasena=clave123 --bot=ia
 arrancar "$TMP/grupo_alfa.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nombre=Alfa --contrasena=clave123 --bot=grupo
 arrancar "$TMP/grupo_beta.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nombre=Beta --contrasena=clave123 --bot=grupo
 arrancar "$TMP/red_viajera.log" "$DURACION" --join=127.0.0.1 --puerto=7907 --nombre=Viajera --contrasena=secreta99 --bot=portal --diagnostico
@@ -146,6 +157,18 @@ fi
 if grep -q "secreta99" "$TMP"/nexus6/personajes/viajera.json 2>/dev/null; then
 	echo "  FALLO la contraseña aparece en claro en el Nexus"; fallos=$((fallos + 1))
 fi
+
+echo "NPC con IA (Ollama falso, sin Ollama de verdad):"
+comprobar "$TMP/ia_servidor.log"        "\[IA\] Modelo .* listo" "Cardinal se conecta con la IA al arrancar"
+comprobar "$TMP/ia_cliente.log"         "\[Diálogo\] Guía: Tú: Hola, ¿quién eres\? / Soy un guía falso" "el NPC con personalidad responde con la IA"
+comprobar "$TMP/ia_ollama_falso.log"    "Eres un guia de pruebas muy amable" "el prompt lleva la personalidad del NPC"
+comprobar "$TMP/ia_ollama_falso.log"    "Primer encargo.*aún no se la has encargado" "el prompt lleva el estado de las misiones del jugador"
+comprobar "$TMP/ia_ollama_falso.log"    "\"role\":\"assistant\"" "la IA recuerda la conversación (historial corto)"
+comprobar "$TMP/ia_cliente.log"         "\[Chat\] sistema : Espera" "el límite por jugador frena preguntas seguidas"
+comprobar "$TMP/ia_servidor.log"        "tardó más de 3 s" "si la IA tarda demasiado, Cardinal deja de esperar"
+comprobar "$TMP/ia_cliente.log"         "Tú: Cuéntame algo lento / Hola, soy el guía de pruebas" "si la IA tarda, el NPC usa su diálogo fijo"
+comprobar "$TMP/ia_caida_cliente.log"   "Tú: Hola, ¿quién eres\? / Hola, soy el guía de pruebas" "si no hay IA en esa dirección, el NPC usa su diálogo fijo"
+comprobar "$TMP/ia_apagada_cliente.log" "Tú: Hola, ¿quién eres\? / Hola, soy el guía de pruebas" "sin --ia, el NPC usa su diálogo fijo"
 
 echo "Errores de script:"
 if grep -l "SCRIPT ERROR" "$TMP"/*.log >/dev/null 2>&1; then

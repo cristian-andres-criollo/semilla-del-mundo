@@ -13,8 +13,8 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Fase B (en curso) — Objetos e inventario ✅**: botín de enemigos y objetos en el suelo, pociones, armas y armaduras. El inventario **viaja entre mundos** y cada mundo puede **convertir** los objetos (la espada de hierro corta más en el desierto).
 - **Fase B (en curso) — NPCs y misiones ✅**: personajes con diálogo (tecla **E**) que ofrecen misiones de derrotar enemigos o recolectar objetos, con recompensas de EXP y objetos. Marcadores `!` `?` `…` sobre cada NPC y seguimiento en el HUD; el progreso se guarda en el Nexus.
 - **Fase B ✅ Chat y grupos**: chat en el juego (tecla **Enter**) con canal general, privado y de grupo. Forma grupos de hasta 4 jugadores: la experiencia de cada enemigo se **reparte** entre los compañeros cercanos (con un 20 % extra por compañero) y las derrotas cuentan para las misiones de todos. Panel de grupo con el nivel y la vida de cada miembro.
-
 - **Fase C ✅ Nexus en red y cuentas**: el Nexus puede ser un **servicio en red** al que se conectan mundos de varias PCs (protegido con una clave). Cada personaje tiene **contraseña** (guardada con sal y hash, con bloqueo tras varios intentos fallidos). **Imagen Docker** y `docker-compose.yml` para levantar el Nexus y los mundos, y **ejecutables** de Windows y Linux generados por GitHub Actions.
+- **Fase D (parte 1) ✅ NPCs que conversan con IA local** (opcional): con [Ollama](https://ollama.com) en el servidor, los NPC con `personalidad` responden lo que les escribes, en personaje y sabiendo cómo van tus misiones. Sin Ollama (o si tarda o falla) responden con su diálogo fijo: el juego nunca depende de la IA.
 
 ## Estructura
 ```
@@ -26,6 +26,7 @@ semilla/
 ├── cardinal/          # lógica que SOLO corre en el servidor
 │   ├── misiones.gd    #   aceptar, progreso y entrega de misiones
 │   ├── social.gd      #   chat (validación, canales, anti-spam) y grupos
+│   ├── ia.gd          #   conversación de los NPC con IA local (Ollama), opcional
 │   ├── cardinal.gd    #   entradas, salidas, muertes, experiencia, reapariciones
 │   └── combate.gd     #   fórmulas de daño y niveles (el balance del juego)
 ├── core/jugador.gd    # jugador: movimiento, ataque y estadísticas autoritativas
@@ -68,6 +69,8 @@ Opciones extra (después de `--`):
 - `--bot=portal`: el jugador camina hacia el portal (prueba de viajes).
 - `--bot=npc`: el jugador camina hacia el primer NPC y le habla (prueba de misiones).
 - `--bot=grupo`: el jugador saluda por el chat, forma grupo con otro bot y caza con él (prueba de chat y grupos).
+- `--bot=ia`: el jugador camina hacia el primer NPC y le escribe con `/decir` (prueba de la IA).
+- `--ia`, `--ia=URL`, `--ia-modelo=NOMBRE`, `--ia-espera=SEGUNDOS` (servidor): NPCs que conversan con IA local (ver «NPCs con IA»).
 - `--diagnostico`: imprime cada segundo lo que ve esa máquina (vida, nivel, enemigos vivos).
 - `--nexus=RUTA`: usa otra carpeta como Nexus (las pruebas usan una temporal para no tocar tus personajes).
 - `--nexus=http://IP:7800` y `--nexus-clave=CLAVE`: el mundo usa un Nexus en red (ver «Nexus en red»).
@@ -97,11 +100,39 @@ Pulsa **Enter** para escribir (Enter envía, Esc cancela; mientras escribes el p
 | `/invitar Nombre` | Invita a tu grupo (si no tienes, se crea contigo de líder) |
 | `/aceptar` · `/rechazar` | Responde a una invitación |
 | `/salir` | Deja el grupo |
+| `/decir texto` | Le hablas al NPC cercano (con su diálogo abierto basta con escribir) |
 | `/ayuda` | Lista de comandos |
 
 - Cardinal valida todo: limpia el texto, recorta a 140 caracteres y frena el spam (ráfagas cortas sí, largas no). El texto de los jugadores nunca se interpreta como formato.
 - Grupos de hasta 4. La experiencia de un enemigo se reparte entre los miembros vivos a menos de 25 m, con un 20 % extra por cada compañero; la derrota cuenta para las misiones de «derrotar» de todos.
 - Los grupos y el chat son de cada mundo: al cruzar un portal dejas el grupo.
+
+## NPCs con IA (opcional, Ollama)
+Los NPC que tienen `personalidad` en el `.seed` pueden conversar con una IA que corre **en la PC del servidor**
+(los jugadores no necesitan instalar nada). Kaede y Bran (Pradera) y Saïd (Desierto) ya la tienen.
+
+1. Instala [Ollama](https://ollama.com) y descarga un modelo: `ollama pull llama3.1:8b`
+   (en una PC sin tarjeta gráfica es lento; un modelo pequeño como `llama3.2:3b` o `qwen2.5:1.5b` responde mucho antes).
+2. Arranca el servidor con `--ia`:
+   ```
+   godot --path . --headless -- --server --mundo=inicio --ia
+   godot --path . --headless -- --server --mundo=inicio --ia --ia-modelo=llama3.2:3b --ia-espera=20
+   ```
+3. En el juego, acércate a un NPC y pulsa **E**; con el diálogo abierto, **Enter** y escribe. También sirve `/decir texto` en el chat.
+
+| Opción (servidor) | Qué hace |
+|---|---|
+| `--ia` | Activa la IA en `http://127.0.0.1:11434` (Ollama en la misma PC) |
+| `--ia=URL` | Activa la IA en otra dirección, por ejemplo `--ia=http://192.168.1.5:11434` |
+| `--ia-modelo=NOMBRE` | Modelo de Ollama (por defecto `llama3.1:8b`) |
+| `--ia-espera=SEGUNDOS` | Cuánto se espera una respuesta antes de usar el diálogo fijo (por defecto 8, máximo 180) |
+
+**Cómo funciona** (`cardinal/ia.gd`)
+- Cardinal comprueba que estés cerca del NPC y arma las instrucciones con su `personalidad`, su diálogo, tu nombre y nivel, cómo van tus misiones con él (`Misiones.resumen`, de solo lectura) y los últimos 3 intercambios de **tu** conversación con él.
+- La IA **solo conversa**: no puede dar objetos, EXP ni aceptar o entregar misiones; eso sigue haciéndolo `misiones.gd` cuando pulsas **E**.
+- **Respaldo**: sin `--ia`, si Ollama no está, falla o tarda más que `--ia-espera`, el NPC responde con su `dialogo` fijo. Al arrancar, el servidor pide a Ollama que cargue el modelo, así la primera pregunta no espera la carga.
+- **Límites**: tu texto se recorta a 120 caracteres; una pregunta a la vez y como mucho una cada 2,5 s por jugador; hasta 4 peticiones simultáneas por servidor (las demás reciben el diálogo fijo); respuestas de ~110 tokens recortadas a 320 caracteres, sin saltos de línea ni formato.
+- La conversación se olvida al salir del mundo.
 
 ## Viajar entre mundos
 Cada mundo es un servidor distinto, con su propio puerto. Abre **tres terminales** en `semilla`:
@@ -199,7 +230,7 @@ bash pruebas/prueba_red.sh
 |---|---|
 | `prueba_editor.gd` | 20 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar |
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres (13 casos) |
-| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), Nexus en red (servicio, dos mundos que lo comparten, viaje, contraseñas, clave del Nexus) y que no haya errores de script (48 comprobaciones) |
+| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red (servicio, dos mundos que lo comparten, viaje, contraseñas, clave del Nexus) y que no haya errores de script (57 comprobaciones) |
 
 Todas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.
 Si `godot` no es el comando de tu PC, indica la ruta: `GODOT=/ruta/a/godot bash pruebas/prueba_red.sh`.
@@ -296,6 +327,7 @@ El inventario se guarda en el Nexus y viaja contigo. Un objeto que un mundo no c
 - `tipo`: **`derrotar`** (el `objetivo` es un tipo de enemigo) o **`recolectar`** (el `objetivo` es un objeto que se entrega).
 - Al hablar con un NPC (**E**): la primera vez aceptas su misión; luego ves tu progreso; cuando la cumples, al volver recibes la recompensa. Un NPC ofrece sus misiones en orden.
 - `"repetible": true` permite volver a hacer una misión.
+- `"personalidad"` (opcional, texto de hasta 800 caracteres): quién es el NPC y cómo habla. Solo los NPC con personalidad conversan con IA (ver «NPCs con IA»).
 - Sobre cada NPC: **!** misión nueva · **?** lista para entregar · **…** en curso.
 - El progreso se guarda en el Nexus por mundo (`inicio/plaga_de_limos`), así misiones de mundos distintos no se mezclan.
 
