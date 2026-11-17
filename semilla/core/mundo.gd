@@ -5,9 +5,11 @@ extends Node3D
 
 const Objetos = preload("res://core/objetos.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
+const Reglas = preload("res://core/reglas.gd")
 
 const FORMATO := "semilla-mundo"
-const VERSION := 1
+## v2 (Fase F): el mundo puede traer sus propias "reglas" (ver core/reglas.gd).
+const VERSION := 2
 const MAX_BLOQUES := 5000
 const MAX_ENEMIGOS := 300
 const MAX_PERSONALIDAD := 800
@@ -19,6 +21,7 @@ const CARPETA_USUARIO := "user://mundos"
 var datos: Dictionary = {}
 ## id de NPC -> Label3D sobre su cabeza ("!", "?", "…"); lo actualiza el jugador local.
 var marcadores_npc := {}
+var _reglas: RefCounted  # core/reglas.gd, calculadas una vez por mundo
 
 
 # --- Carga y validación ------------------------------------------------------
@@ -92,13 +95,18 @@ static func validar(d: Dictionary) -> String:
 
 	if d.has("jugador") and not d["jugador"] is Dictionary:
 		return "'jugador' debe ser un objeto { }"
+	if d.has("reglas") and int(d.get("version", 1)) < 2:
+		return "un mundo con 'reglas' debe ser \"version\": 2"
+	var reglas := Reglas.desde_mundo(d)
+	if reglas.error != "":
+		return "reglas: " + reglas.error
 
 	var propios: Variant = d.get("objetos", {})
 	if not propios is Dictionary:
 		return "'objetos' debe ser un objeto { }"
 	var catalogo := Objetos.catalogo(d)
 	for id in propios:
-		var error_objeto := Objetos.validar(str(id), catalogo[id])
+		var error_objeto := Objetos.validar(str(id), catalogo[id], reglas.ranuras())
 		if error_objeto != "":
 			return error_objeto
 
@@ -194,9 +202,21 @@ func limite_caida() -> float:
 	return float(datos.get("limite_caida", -20.0))
 
 
-## Estadísticas iniciales de los jugadores en este mundo.
-func reglas_jugador() -> Dictionary:
-	return datos.get("jugador", {})
+## Las reglas de juego de este mundo (core/reglas.gd). Ya validadas al cargarlo.
+func reglas() -> RefCounted:
+	if _reglas == null:
+		_reglas = Reglas.desde_mundo(datos)
+	return _reglas
+
+
+## Solo la parte del .seed que define las reglas (para enviarla con cada jugador
+## y enemigo: así no dependen de que el mundo haya llegado antes).
+func datos_reglas() -> Dictionary:
+	var d := {}
+	for clave in ["reglas", "jugador"]:
+		if datos.has(clave):
+			d[clave] = datos[clave]
+	return d
 
 
 func tipos_enemigo() -> Dictionary:
@@ -251,6 +271,7 @@ func construir(d: Dictionary, anunciar := true) -> void:
 		remove_child(hijo)
 		hijo.queue_free()
 	datos = d
+	_reglas = null
 	_construir_cielo(d.get("cielo", {}))
 	_construir_sol(d.get("sol", {}))
 	var bloques: Array = d["bloques"]

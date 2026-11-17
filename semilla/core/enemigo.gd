@@ -3,22 +3,27 @@ extends CharacterBody3D
 ## Su inteligencia corre SOLO en el servidor; los clientes ven el resultado.
 ## Comportamiento: persigue al jugador vivo más cercano dentro de su visión,
 ## lo ataca al estar cerca y vuelve a su "casa" si se aleja demasiado.
+## Sus estadísticas y su daño siguen las reglas del mundo (core/reglas.gd):
+## en "tipos_enemigo" cada tipo da un valor a las estadísticas del mundo
+## ("vida", "fuerza"...), y opcionalmente "nivel", "alcance_ataque" y "espera_ataque".
 
-const Combate = preload("res://cardinal/combate.gd")
+const Reglas = preload("res://core/reglas.gd")
 const Efectos = preload("res://core/efectos.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 
 signal murio(enemigo: Node, atacante: Node)
 
-const ALCANCE_ATAQUE := 1.5
-const ESPERA_ATAQUE_MS := 1200
+## Las pone main.gd antes de configurar (las mismas en servidor y clientes).
+var reglas: RefCounted
+var alcance_ataque := 1.5
+var espera_ataque_ms := 1200
 
 var tipo := ""
 var nombre_visible := ""
 var vida: int = 30
 var vida_max: int = 30
-var ataque: int = 5
-var defensa: int = 0
+var nivel := 1
+var stats := {}   # estadística del mundo -> valor (solo el servidor la usa)
 var velocidad: float = 2.5
 var vision: float = 8.0
 var experiencia: int = 10
@@ -41,10 +46,16 @@ var _etiqueta: Label3D
 func configurar(nombre_tipo: String, d: Dictionary, posicion: Vector3) -> void:
 	tipo = nombre_tipo
 	nombre_visible = str(d.get("nombre", nombre_tipo))
-	vida_max = int(d.get("vida", vida_max))
+	if reglas == null:
+		reglas = Reglas.desde_mundo({})
+	for id in reglas.estadisticas():
+		var v: Variant = d.get(id, 30 if id == "vida" else 0)
+		stats[id] = int(v) if (v is int or v is float) else 0
+	vida_max = maxi(1, int(stats["vida"]))
 	vida = vida_max
-	ataque = int(d.get("ataque", ataque))
-	defensa = int(d.get("defensa", defensa))
+	nivel = maxi(1, int(d.get("nivel", 1)))
+	alcance_ataque = clampf(float(d.get("alcance_ataque", alcance_ataque)), 0.5, 20.0)
+	espera_ataque_ms = int(clampf(float(d.get("espera_ataque", espera_ataque_ms / 1000.0)), 0.2, 30.0) * 1000.0)
 	velocidad = float(d.get("velocidad", velocidad))
 	vision = float(d.get("vision", vision))
 	experiencia = int(d.get("experiencia", experiencia))
@@ -90,7 +101,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = 0.0
 	if hacia.length() > 0.3:
 		orientacion = atan2(-hacia.x, -hacia.z)  # mira hacia su destino
-	if objetivo and hacia.length() <= ALCANCE_ATAQUE + tamano * 0.5:
+	if objetivo and hacia.length() <= alcance_ataque + tamano * 0.5:
 		_intentar_atacar(objetivo)
 	elif hacia.length() > 0.3:
 		var dir := hacia.normalized()
@@ -120,11 +131,22 @@ func _buscar_objetivo() -> Node3D:
 
 func _intentar_atacar(objetivo: Node3D) -> void:
 	var ahora := Time.get_ticks_msec()
-	if ahora - _ultimo_ataque_ms < ESPERA_ATAQUE_MS:
+	if ahora - _ultimo_ataque_ms < espera_ataque_ms:
 		return
 	_ultimo_ataque_ms = ahora
 	mostrar_ataque.rpc()
-	objetivo.recibir_danio(Combate.calcular_danio(ataque, objetivo.defensa), self)
+	objetivo.recibir_danio(reglas.danio(variables_combate(), objetivo.variables_combate()), self)
+
+
+## Variables para las fórmulas de combate (ver core/reglas.gd).
+func variables_combate() -> Dictionary:
+	var v := stats.duplicate()
+	v["nivel"] = nivel
+	v["vida_actual"] = vida
+	for id in stats:
+		if reglas.es_recurso(id) and id != "vida":
+			v[id + "_actual"] = stats[id]
+	return v
 
 
 ## Servidor: aplica daño ya calculado por las reglas de combate.

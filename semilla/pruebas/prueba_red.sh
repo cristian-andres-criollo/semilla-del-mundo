@@ -42,6 +42,9 @@ timeout 120 "$GODOT" --headless --path . -- --crear-certificado="$(ruta "$TMP/aj
 timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(ruta "$TMP/avatar_a.vrm")" "Avatar A" >"$TMP/vrm.log" 2>&1
 timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(ruta "$TMP/avatar_b.vrm")" "Avatar B" >>"$TMP/vrm.log" 2>&1
 
+# El Ollama falso (prueba 7) arranca antes que todo: el servidor con IA le habla
+# nada más arrancar, y bajo carga podría llegar antes que él.
+timeout $((DURACION + 20)) "$GODOT" --headless --path . --script res://pruebas/ollama_falso.gd -- --puerto=7990 >"$TMP/ia_ollama_falso.log" 2>&1 &
 # --- 1. Combate: un bot quieto derrota al enemigo que se le acerca ---------------
 N1="$(ruta "$TMP/nexus1")"
 arrancar "$TMP/combate_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7901 --nexus="$N1"
@@ -72,9 +75,12 @@ arrancar "$TMP/sin_cert_nexus.log" 10 --server --mundo=res://pruebas/arena_b.see
 # --- 8. Avatares VRM: dos jugadores con avatar propio y uno sin avatar -------
 N12="$(ruta "$TMP/nexus12")"
 arrancar "$TMP/avatar_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7914 --nexus="$N12" --avatares="$(ruta "$TMP/av_servidor")"
+# --- 9. Reglas por mundo (Fase F): un mundo de magia y la conversión al viajar ---
+N13="$(ruta "$TMP/nexus13")"
+arrancar "$TMP/magia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_magia.seed --puerto=7915 --nexus="$N13"
+arrancar "$TMP/magia_destino.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7916 --nexus="$N13"
 # --- 7. NPC con IA: un Ollama falso (no hace falta Ollama), y otro --ia sin nada ---
 N9="$(ruta "$TMP/nexus9")"
-timeout $((DURACION + 12)) "$GODOT" --headless --path . --script res://pruebas/ollama_falso.gd -- --puerto=7990 >"$TMP/ia_ollama_falso.log" 2>&1 &
 arrancar "$TMP/ia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7911 --nexus="$N9" --ia=http://127.0.0.1:7990 --ia-espera=3
 N10="$(ruta "$TMP/nexus10")"
 arrancar "$TMP/ia_caida_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7912 --nexus="$N10" --ia=http://127.0.0.1:7991 --ia-espera=3
@@ -98,6 +104,8 @@ arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 
 arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --contrasena=clave123 --bot=quieto --diagnostico
 arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --contrasena=clave123 --bot=portal --diagnostico \
 	--avatares="$(ruta "$TMP/av_viajero")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
+arrancar "$TMP/magia_maga.log" "$DURACION" --join=127.0.0.1 --puerto=7915 --nombre=Maga --contrasena=clave123 --bot=quieto --diagnostico
+arrancar "$TMP/magia_viajera.log" "$DURACION" --join=127.0.0.1 --puerto=7915 --nombre=Conversa --contrasena=clave123 --bot=portal --diagnostico
 arrancar "$TMP/avatar_ana.log" "$DURACION" --join=127.0.0.1 --puerto=7914 --nombre=Ana --contrasena=clave123 --bot=quieto \
 	--avatares="$(ruta "$TMP/av_ana")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
 ( sleep 4; arrancar "$TMP/avatar_beto.log" $((DURACION - 4)) --join=127.0.0.1 --puerto=7914 --nombre=Beto --contrasena=clave123 --bot=quieto \
@@ -223,6 +231,19 @@ else
 fi
 comprobar "$TMP/viaje_b.log"          "recibido y validado \\('Avatar A'" "al viajar, el avatar llega al otro mundo"
 comprobar "$TMP/viaje_cliente.log"    "Viajero ahora usa su avatar 'Avatar A'" "y el viajero lo sigue usando"
+
+echo "Reglas por mundo (Fase F):"
+comprobar "$TMP/magia_maga.log"     "Maga Nv1 HP60/60 .*ST\\{\"aguante\":1,\"mana\":40,\"poder\":9,\"vida\":60\\}" "el mundo define sus propias estadísticas (vida, maná, poder, aguante)"
+comprobar "$TMP/magia_maga.log"     "REC\\{\"mana\":[0-9]+\\}" "el maná es un recurso que llega al cliente"
+comprobar "$TMP/magia_servidor.log" "Maga usó Chispa sobre 1 enemigo" "un hechizo del mundo (Chispa) gasta maná y golpea"
+comprobar "$TMP/magia_servidor.log" "Maga derrotó a Gólem de prueba" "los hechizos y su fórmula de daño derrotan enemigos"
+comprobar "$TMP/magia_servidor.log" "Maga subió a nivel 2" "su propia curva de experiencia"
+comprobar "$TMP/magia_servidor.log" "Maga usó Nova sobre" "una habilidad de área que se desbloquea en el nivel 2"
+comprobar "$TMP/magia_servidor.log" "Maga equipó Bastón de roble" "equipa en una ranura propia del mundo (bastón)"
+comprobar "$TMP/magia_maga.log"     "EQ\\{[^}]*\"baston\":\"baston_roble\"" "el equipo en ranuras nuevas llega al cliente"
+comprobar "$TMP/magia_maga.log"     "Maga Nv[2-9] .*\"poder\":(1[5-9]|[2-9][0-9])" "el bastón suma poder a su estadística"
+comprobar "$TMP/magia_viajera.log"  "llegó desde 'arena_magia'" "viaja del mundo de magia a la arena de acción"
+comprobar "$TMP/magia_viajera.log"  "'Arena de pruebas A'.*Conversa Nv1 HP100/100 ATK10 DEF2 .*ST\\{\"ataque\":10,\"defensa\":2,\"vida\":100\\}" "LA CONVERSIÓN: allí es ataque y defensa (sin maná ni poder)"
 
 echo "NPC con IA (Ollama falso, sin Ollama de verdad):"
 comprobar "$TMP/ia_servidor.log"        "\[IA\] Modelo .* listo" "Cardinal se conecta con la IA al arrancar"

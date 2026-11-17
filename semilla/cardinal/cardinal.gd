@@ -198,6 +198,7 @@ func _rechazar(id: int, motivo: String) -> void:
 func _crear_jugador(id: int, personaje: Dictionary) -> void:
 	# Los datos viajan a todos los clientes; cada uno construye el mismo jugador.
 	var jugador := _spawner_jugadores.spawn({
+		"reglas": _mundo.datos_reglas(),  # viajan con él: el cliente puede tenerlo antes que el mundo
 		"id": id,
 		"pos": _punto_libre(),
 		"nombre": personaje["nombre"],
@@ -210,7 +211,6 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 		"misiones": personaje.get("misiones", {}),
 		"misiones_def": _mundo.misiones(),
 		"id_mundo": _id_mundo,
-		"reglas": _mundo.reglas_jugador(),
 	})
 	jugador.murio.connect(_on_jugador_murio)
 	jugador.quiere_hablar.connect(_on_quiere_hablar)
@@ -428,6 +428,7 @@ func _crear_enemigo(tipo: String, posicion: Vector3) -> void:
 	var enemigo := _spawner_enemigos.spawn({
 		"n": _contador_enemigos,
 		"tipo": tipo,
+		"reglas": _mundo.datos_reglas(),
 		"def": _mundo.tipos_enemigo()[tipo],
 		"pos": posicion,
 	})

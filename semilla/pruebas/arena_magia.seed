@@ -1,0 +1,51 @@
+{
+	"formato": "semilla-mundo",
+	"version": 2,
+	"nombre": "Arena de magia",
+	"descripcion": "Mundo de pruebas con reglas propias: maná, poder, aguante, hechizos y otras ranuras de equipo.",
+	"aparicion": { "centro": [0, 1, 0], "radio": 0 },
+	"limite_caida": -20,
+	"reglas": {
+		"estadisticas": {
+			"vida": { "nombre": "Vida", "base": 60, "por_nivel": 8 },
+			"mana": { "nombre": "Maná", "base": 40, "por_nivel": 6, "recurso": true, "regenera": 4 },
+			"poder": { "nombre": "Poder", "formula": "6 + nivel * 3" },
+			"aguante": { "nombre": "Aguante", "base": 1, "por_nivel": 0.5 }
+		},
+		"formulas": {
+			"danio": "max(1, atacante.poder - objetivo.aguante)",
+			"experiencia_para_subir": "redondear(15 * nivel ^ 1.5)"
+		},
+		"ataque_basico": { "alcance": 1.8, "espera": 1.0 },
+		"movimiento": { "velocidad": 7, "salto": 6 },
+		"ranuras": [ "baston", "anillo" ],
+		"habilidades": {
+			"chispa": { "nombre": "Chispa", "objetivo": "enemigo", "alcance": 8, "espera": 1.0,
+				"coste": { "mana": 5 }, "danio": "atacante.poder * 2", "color": "#ffd040" },
+			"nova": { "nombre": "Nova", "objetivo": "area", "alcance": 5, "espera": 4, "nivel_minimo": 2,
+				"coste": { "mana": 15 }, "danio": "atacante.poder * 1.5 + 5", "color": "#a060ff" },
+			"meditar": { "nombre": "Meditar", "objetivo": "propio", "espera": 6,
+				"restaura": { "vida": "5 + atacante.nivel * 2" }, "color": "#60ff90" }
+		}
+	},
+	"tipos_enemigo": {
+		"golem": {
+			"nombre": "Gólem de prueba", "color": "#808080", "tamano": 1.2,
+			"vida": 120, "poder": 8, "aguante": 2,
+			"velocidad": 0, "vision": 6, "experiencia": 40, "reaparicion": 3, "espera_ataque": 1.5,
+			"botin": [
+				{ "objeto": "eter", "probabilidad": 1.0 },
+				{ "objeto": "baston_roble", "probabilidad": 1.0 }
+			]
+		}
+	},
+	"objetos": {
+		"baston_roble": { "nombre": "Bastón de roble", "tipo": "baston", "bonos": { "poder": 4 }, "color": "#8a6a40" },
+		"anillo_mana": { "nombre": "Anillo de maná", "tipo": "anillo", "bonos": { "mana": 20 }, "color": "#4080ff" },
+		"eter": { "nombre": "Éter", "tipo": "consumible", "restaura": { "mana": 30 }, "color": "#80c0ff" }
+	},
+	"objetos_en_suelo": [ { "objeto": "anillo_mana", "pos": [0, 0, 0.5], "reaparicion": 999 } ],
+	"portales": [ { "pos": [0, 0, -9], "destino": "arena_a", "nombre": "Arena A" } ],
+	"enemigos": [ { "tipo": "golem", "pos": [2.5, 1, 0] } ],
+	"bloques": [ { "pos": [0, -0.5, 0], "tam": [24, 1, 24], "color": "#403060" } ]
+}
