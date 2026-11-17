@@ -49,6 +49,11 @@ Con `"eventos"` haces puertas que se abren, trampas, tesoros, enemigos que apare
 medida: «**cuando** pasa algo, **si** se cumple algo, **haz** esto». La plantilla `exploracion` es un buen ejemplo
 para copiar. Guía completa: README, sección «Eventos».
 
+**Conecta tu mundo con otros:** un evento puede leer el *pasaporte* del jugador (lo que hizo en otros mundos):
+`"si": "pasaporte.valle.llave >= 1"` abre una puerta solo a quien consiguió la llave en el mundo «valle», y la
+acción `{ "logro": "heroe", "nombre": "Héroe del templo" }` le da un logro que queda en su pasaporte para siempre.
+Guía: README, sección «Pasaporte universal».
+
 ## 5. Añade tus modelos, texturas y sonidos
 
 Crea la carpeta `mundos/mi_mundo/` junto a `mi_mundo.seed`, copia ahí tus archivos (`.glb`, `.png`/`.jpg`,

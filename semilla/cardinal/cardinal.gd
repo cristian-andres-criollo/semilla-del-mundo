@@ -172,6 +172,12 @@ func presentar_jugador(id: int, nombre: String, contrasena: String) -> void:
 	var venia_de := str(personaje.get("viene_de", ""))
 	personaje.erase("viene_de")
 	personaje["mundo"] = _id_mundo
+	# Pasaporte: este mundo queda en la lista de mundos visitados.
+	var visitados: Dictionary = personaje.get("visitados", {})
+	var visita: Dictionary = visitados.get(_id_mundo, {"primera": Time.get_datetime_string_from_system(true), "veces": 0})
+	visita["veces"] = int(visita["veces"]) + 1
+	visitados[_id_mundo] = visita
+	personaje["visitados"] = visitados
 	_personajes[id] = personaje
 	_llegada_ms[id] = Time.get_ticks_msec()
 	_nexus.guardar(personaje.duplicate(true))
@@ -217,6 +223,8 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 		"catalogo": _mundo.catalogo_objetos(),
 		"misiones": personaje.get("misiones", {}),
 		"marcas": personaje.get("marcas", {}),
+		"visitados": personaje.get("visitados", {}),
+		"logros": personaje.get("logros", {}),
 		"misiones_def": _mundo.misiones(),
 		"id_mundo": _id_mundo,
 	})
@@ -286,6 +294,8 @@ func _on_quiere_chatear(jugador: Node, texto: String) -> void:
 	var comando := limpio.get_slice(" ", 0).to_lower()
 	if comando == "/decir" or comando == "/d":
 		_decir(jugador, limpio.substr(comando.length()))
+	elif comando == "/pasaporte":
+		_aviso_chat(jugador, _texto_pasaporte(jugador))
 	else:
 		_social.recibir(jugador, texto)
 
@@ -364,6 +374,21 @@ func _npc_cercano(jugador: Node) -> Dictionary:
 	return mejor
 
 
+## El pasaporte del personaje: sus mundos visitados y sus logros (de todos los mundos).
+func _texto_pasaporte(jugador: Node) -> String:
+	var personaje := _actualizar_personaje(jugador.peer_id)
+	var mundos := PackedStringArray()
+	var visitados: Dictionary = personaje.get("visitados", {})
+	for mundo in visitados:
+		mundos.append("%s (%d %s)" % [mundo, int(visitados[mundo]["veces"]), "vez" if int(visitados[mundo]["veces"]) == 1 else "veces"])
+	var logros := PackedStringArray()
+	for clave in jugador.logros:
+		logros.append("%s [%s]" % [jugador.logros[clave]["nombre"], str(clave).get_slice("/", 0)])
+	return "Pasaporte de %s — nivel %d. Mundos visitados: %s. Logros (%d): %s." % [
+		jugador.nombre, jugador.nivel, ", ".join(mundos) if not mundos.is_empty() else "ninguno",
+		logros.size(), ", ".join(logros) if not logros.is_empty() else "ninguno todavía"]
+
+
 func _aviso_chat(jugador: Node, texto: String) -> void:
 	jugador.recibir_chat.rpc_id(jugador.peer_id, "sistema", "", texto)
 
@@ -385,6 +410,7 @@ func _actualizar_personaje(id: int) -> Dictionary:
 		personaje["equipo"] = jugador.equipo.duplicate()
 		personaje["misiones"] = jugador.misiones.duplicate(true)
 		personaje["marcas"] = jugador.marcas.duplicate()
+		personaje["logros"] = jugador.logros.duplicate(true)
 	return personaje
 
 

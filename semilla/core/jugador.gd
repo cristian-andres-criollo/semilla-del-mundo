@@ -52,6 +52,10 @@ var equipo: Dictionary = {}      # "arma" / "armadura" -> id
 var misiones: Dictionary = {}
 ## Marcas de los eventos ("mundo/nombre" -> número): las guarda el Nexus. Solo servidor.
 var marcas: Dictionary = {}
+## Pasaporte (solo servidor): mundos visitados {mundo: {primera, veces}} y
+## logros {"mundo/id": {nombre, fecha}}. Los guarda el Nexus.
+var visitados: Dictionary = {}
+var logros: Dictionary = {}
 var id_mundo := ""
 var _misiones_def: Dictionary = {}  # misiones de este mundo (para el HUD)
 
@@ -103,6 +107,8 @@ func configurar(d: Dictionary) -> void:
 	_catalogo = d.get("catalogo", {})
 	misiones = d.get("misiones", {}).duplicate(true)
 	marcas = d.get("marcas", {}).duplicate()
+	visitados = d.get("visitados", {}).duplicate(true)
+	logros = d.get("logros", {}).duplicate(true)
 	id_mundo = str(d.get("id_mundo", ""))
 	_misiones_def = d.get("misiones_def", {})
 	if reglas == null:
@@ -191,6 +197,12 @@ func _ready() -> void:
 				_modo_bot = "grupo"
 			elif arg == "--bot=ia":
 				_modo_bot = "ia"
+		# Pruebas: escribir algo en el chat unos segundos después de entrar.
+		if Red.opciones.get("chat-al-entrar") is String:
+			var texto := str(Red.opciones["chat-al-entrar"])
+			get_tree().create_timer(4.0).timeout.connect(func() -> void:
+				if is_inside_tree():
+					enviar_chat.rpc_id(1, texto))
 
 
 func _process(delta: float) -> void:

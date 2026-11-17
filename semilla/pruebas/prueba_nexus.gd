@@ -60,12 +60,28 @@ func _init() -> void:
 
 	_comprobar(not Nexus.mundo_valido("../x") and Nexus.mundo_valido("desierto"), "los ids de mundo se validan")
 
+	_probar_pasaporte()
 	_probar_sesiones()
 	_probar_certificados()
 
 	_borrar(Nexus.raiz)
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
+
+
+## Fase F: el pasaporte (mundos visitados y logros) se guarda y se sanea.
+func _probar_pasaporte() -> void:
+	var p := Nexus.crear_personaje("Viajante")
+	p["visitados"] = {"inicio": {"primera": "2026-01-01", "veces": 3}, "../malo": {"veces": 1}, "otro": "no es un objeto"}
+	p["logros"] = {"inicio/heroe": {"nombre": "Héroe", "fecha": "2026"}, "sin_barra": {"nombre": "x"}, "inicio/largo": {"nombre": "x".repeat(200)}}
+	p["marcas"] = {"inicio/llave": 1, "inicio/texto": "no es un número"}
+	Nexus.guardar_personaje(p)
+	var leido := Nexus.cargar_personaje("Viajante")
+	_comprobar(leido["visitados"].keys() == ["inicio"] and int(leido["visitados"]["inicio"]["veces"]) == 3,
+		"el pasaporte guarda los mundos visitados (y descarta ids de mundo raros)")
+	_comprobar(leido["logros"].has("inicio/heroe") and not leido["logros"].has("sin_barra")
+		and str(leido["logros"]["inicio/largo"]["nombre"]).length() == 60, "guarda los logros (con límites)")
+	_comprobar(leido["marcas"].keys() == ["inicio/llave"], "las marcas solo pueden ser números")
 
 
 ## Fase E: un personaje juega en un solo mundo a la vez.

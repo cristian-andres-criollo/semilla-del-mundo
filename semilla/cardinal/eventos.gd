@@ -36,10 +36,11 @@ const DISPARADORES := ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_z
 	"derrotar", "recoger", "hablar", "morir"]
 const ACCIONES := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "variable", "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque",
-	"aparecer_enemigo", "esperar", "sonido"]
+	"aparecer_enemigo", "esperar", "sonido", "logro"]
 ## Acciones que necesitan a un jugador (no valen en "inicio" ni "cada").
 const DEL_JUGADOR := ["dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
-	"teletransportar", "marca"]
+	"teletransportar", "marca", "logro"]
+const MAX_LOGROS := 100  # por mundo
 
 static var _regex_nombre := RegEx.create_from_string("^[a-z_][a-z0-9_]{0,29}$")
 static var _datos_validando := {}  # el .seed que se está compilando (para los sonidos)
@@ -244,6 +245,14 @@ static func _compilar_accion(a: Variant, donde: String, con_jugador: bool, permi
 				return "%s: 'aparecer_enemigo' necesita \"pos\": [x, y, z]" % donde
 			r["enemigo"] = str(v)
 			r["pos"] = _v3(a["pos"])
+		"logro":
+			if not _regex_nombre.search(str(v)):
+				return "%s: 'logro' necesita un id en minúsculas" % donde
+			var nombre_logro := str(a.get("nombre", ""))
+			if nombre_logro.strip_edges() == "" or nombre_logro.length() > 60:
+				return "%s: el logro necesita \"nombre\" (hasta 60 caracteres), el que verá el jugador" % donde
+			r["logro"] = str(v)
+			r["nombre"] = nombre_logro
 		"sonido":
 			var error_sonido := Recursos.comprobar_uso(_datos_validando, v, "sonido", donde)
 			if error_sonido != "":
@@ -264,6 +273,9 @@ static func _variables_permitidas(variables: Dictionary, estadisticas: Array, ca
 		p.append("mundo." + str(nombre))
 	if con_jugador:
 		p.append("jugador.nivel")
+		p.append("jugador.logros")
+		# Pasaporte: lo que el jugador hizo en OTROS mundos (solo leer).
+		p.append_array(["pasaporte.*", "visitado.*", "logro.*"])
 		for id in estadisticas:
 			p.append("jugador." + str(id))
 			p.append("jugador." + str(id) + "_actual")
@@ -278,6 +290,12 @@ static func _formula(texto: Variant, permitidas: Array, donde: String) -> Varian
 		return "%s: %s" % [donde, c["motivo"]]
 	for v in c["variables"]:
 		if v in permitidas or str(v).begins_with("marca."):
+			continue
+		var por_prefijo := false
+		for prefijo in ["pasaporte.", "visitado.", "logro."]:
+			if (prefijo + "*") in permitidas and str(v).begins_with(prefijo):
+				por_prefijo = true
+		if por_prefijo:
 			continue
 		return "%s: no existe la variable '%s'%s" % [donde, v,
 			" (declárala en 'variables')" if str(v).begins_with("mundo.") else ""]
@@ -435,6 +453,15 @@ func _accion(a: Dictionary, jugador: Node) -> void:
 				_cardinal.sonido_a_todos(a["sonido"])
 			else:
 				_cardinal.sonido_a(jugador, a["sonido"])
+		"logro":
+			var clave := _clave_marca(a["logro"])
+			if jugador.logros.has(clave) or jugador.logros.size() >= MAX_LOGROS * 10:
+				return
+			var nuevos: Dictionary = jugador.logros.duplicate(true)
+			nuevos[clave] = {"nombre": a["nombre"], "fecha": Time.get_datetime_string_from_system(true)}
+			jugador.logros = nuevos
+			print("[Eventos] %s consiguió el logro '%s'." % [jugador.nombre, a["nombre"]])
+			_cardinal.mensaje_a(jugador, "¡Logro conseguido: %s!" % a["nombre"])
 		"aparecer_enemigo":
 			if _enemigos_de_eventos < MAX_ENEMIGOS_DE_EVENTOS:
 				_enemigos_de_eventos += 1
@@ -502,6 +529,13 @@ func _variables_para(jugador: Node) -> Dictionary:
 		for clave in jugador.marcas:
 			if str(clave).begins_with(prefijo):
 				v["marca." + str(clave).trim_prefix(prefijo)] = jugador.marcas[clave]
+			# Pasaporte: las marcas de todos los mundos, para leer ("pasaporte.desierto.llave").
+			v["pasaporte." + str(clave).replace("/", ".")] = jugador.marcas[clave]
+		for mundo in jugador.visitados:
+			v["visitado." + str(mundo)] = int(jugador.visitados[mundo].get("veces", 0))
+		for clave in jugador.logros:
+			v["logro." + str(clave).replace("/", ".")] = 1
+		v["jugador.logros"] = jugador.logros.size()
 	return v
 
 

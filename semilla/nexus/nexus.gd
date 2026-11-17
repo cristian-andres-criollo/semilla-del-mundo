@@ -99,6 +99,23 @@ static func sanear(d: Dictionary) -> Dictionary:
 			if marcas.size() < 500 and str(clave).length() <= 72 and (v is int or v is float):
 				marcas[str(clave)] = clampf(float(v), -1.0e9, 1.0e9)
 	d["marcas"] = marcas
+	# Pasaporte: mundos visitados y logros (los escribe Cardinal, con límites).
+	var visitados := {}
+	var guardados_v: Variant = d.get("visitados", {})
+	if guardados_v is Dictionary:
+		for mundo in guardados_v:
+			var v: Variant = guardados_v[mundo]
+			if visitados.size() < 200 and mundo_valido(str(mundo)) and v is Dictionary:
+				visitados[str(mundo)] = {"primera": str(v.get("primera", "")).left(25), "veces": clampi(int(v.get("veces", 1)), 1, 1000000)}
+	d["visitados"] = visitados
+	var logros := {}
+	var guardados_l: Variant = d.get("logros", {})
+	if guardados_l is Dictionary:
+		for clave in guardados_l:
+			var l: Variant = guardados_l[clave]
+			if logros.size() < 500 and str(clave).length() <= 72 and str(clave).contains("/") and l is Dictionary:
+				logros[str(clave)] = {"nombre": str(l.get("nombre", "")).left(60), "fecha": str(l.get("fecha", "")).left(25)}
+	d["logros"] = logros
 	return d
 
 

@@ -1,0 +1,17 @@
+{
+	"formato": "semilla-mundo",
+	"version": 2,
+	"nombre": "Valle del pasaporte",
+	"descripcion": "Mundo de pruebas del pasaporte: da una llave (marca) y un logro, y su portal lleva a la Ciudad.",
+	"aparicion": { "centro": [0, 1, 0], "radio": 0 },
+	"limite_caida": -20,
+	"eventos": [
+		{ "id": "llave", "cuando": "entrar_mundo", "hacer": [
+			{ "marca": "llave_antigua", "valor": "1" },
+			{ "logro": "explorador", "nombre": "Explorador del valle" },
+			{ "mensaje": "Encuentras una llave antigua en el valle." }
+		] }
+	],
+	"portales": [ { "pos": [0, 0, -7], "destino": "pasaporte_b", "nombre": "Ciudad", "color": "#ffd060" } ],
+	"bloques": [ { "pos": [0, -0.5, 0], "tam": [20, 1, 20], "color": "#5f8f52" } ]
+}

@@ -24,6 +24,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Fase F (parte 1) ✅ Reglas por mundo — la Semilla como motor**: el motor deja de imponer un juego. Cada `.seed` (formato v2) define sus **estadísticas** (vida, maná, poder… lo que quiera), sus **fórmulas** de daño y de experiencia, el ataque básico, la velocidad, sus **ranuras de equipo** y sus **habilidades** (teclas 2-9). Las fórmulas las escribe el creador y Cardinal las calcula con una calculadora segura. Al viajar, el nivel universal se **convierte** a las estadísticas del mundo de destino (ver [Reglas del mundo](#reglas-del-mundo-el-juego-lo-define-cada-mundo)).
 - **Fase F (parte 2) ✅ Eventos: la lógica de cada mundo**: el creador programa su mundo **sin código**, con eventos «cuando pasa X, si se cumple Y, haz Z»: zonas, puertas que se abren, trampas, enemigos que aparecen, temporizadores, variables del mundo y marcas de cada jugador que se guardan en el Nexus (ver [Eventos](#eventos-la-lógica-de-cada-mundo)).
 - **Fase F (parte 3) ✅ Contenido propio**: cada mundo trae sus **modelos 3D** (`.glb`), **texturas** (`.png`/`.jpg`) y **sonidos** (`.ogg`/`.wav`/`.mp3`) en una carpeta junto a su `.seed`. El servidor los revisa y los reparte; cada jugador los descarga una vez. Texturas en bloques, modelos colocados (sólidos o no), modelos para enemigos y NPC, música y sonidos en los eventos (ver [Contenido propio](#contenido-propio-modelos-texturas-y-sonidos)).
+- **Fase F (parte 5) ✅ Pasaporte universal**: el Nexus guarda en cada personaje los **mundos visitados** y sus **logros**, y un mundo puede **reconocer lo que hiciste en otros** (una puerta que se abre con la llave que conseguiste en el mundo vecino). El comando `/pasaporte` del chat lo muestra (ver [Pasaporte universal](#pasaporte-universal-lo-que-hiciste-en-otros-mundos)).
 - **Fase F (parte 4) ✅ Kit del creador**: **plantillas** de mundo (acción, magia y exploración), crear un mundo desde una plantilla (también desde el editor), **revisar** un mundo antes de publicarlo (errores y avisos), **empaquetar** un mundo con sus archivos en un solo `.semilla` e **instalar** los que te compartan, revisándolos antes. Paso a paso en la [Guía del creador](GUIA_DEL_CREADOR.md).
 - **Fase E ✅ Seguridad**: las conexiones van **cifradas**: DTLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
@@ -410,13 +411,13 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 |---|---|
 | `prueba_editor.gd` | 45 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
 | `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, y que las cuatro copias y el archivo guardado sean idénticos (26 comprobaciones) |
-| `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad) y certificados (38 casos) |
+| `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad), certificados y el pasaporte (mundos visitados, logros y marcas saneados) (41 casos) |
 | `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar) y elegir o quitar el avatar propio (25 casos) |
 | `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
-| `prueba_eventos.gd` | Eventos: el mundo de ejemplo es válido, 22 errores del creador que se explican (disparadores, zonas, enemigos, objetos, NPC, variables, bloques, fórmulas, límites) y lo que sí se permite (26 casos) |
+| `prueba_eventos.gd` | Eventos: el mundo de ejemplo es válido, 26 errores del creador que se explican (disparadores, zonas, enemigos, objetos, NPC, variables, bloques, fórmulas, límites, logros y pasaporte) y lo que sí se permite (30 casos) |
 | `prueba_recursos.gd` | Contenido propio con archivos creados por código (`pruebas/recursos_de_prueba.gd`): construir un modelo, una textura y un sonido; rechazar archivos dañados, cambiados de tipo, gigantes o demasiado pesados; los errores del creador (archivos fuera de la carpeta, extensiones, recursos que no existen o de otro tipo) y que el servidor diga qué archivo falta o está dañado (23 casos) |
 | `prueba_kit.gd` | Kit del creador: las plantillas son válidas, crear un mundo desde una plantilla (sin sobrescribir), revisar (errores y avisos), empaquetar e instalar con recursos idénticos, y rechazar paquetes peligrosos o dañados (rutas con `..`, subcarpetas, código, archivos sin declarar, ids raros, recursos falsos o cambiados) sin dejar nada instalado (34 casos) |
-| `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos), reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) y eventos (zonas, puerta que se abre y se mueve, temporizador, enemigos que aparecen, trampa, marcas guardadas en el Nexus y quien llega tarde ve el estado actual) y contenido propio (el servidor revisa y reparte un castillo con modelos, textura y sonido; el jugador los descarga idénticos, los ve y oye, un evento hace sonar un sonido, y al volver los usa desde su caché) (46 comprobaciones) |
+| `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos), reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) y eventos (zonas, puerta que se abre y se mueve, temporizador, enemigos que aparecen, trampa, marcas guardadas en el Nexus y quien llega tarde ve el estado actual) y contenido propio (el servidor revisa y reparte un castillo con modelos, textura y sonido; el jugador los descarga idénticos, los ve y oye, un evento hace sonar un sonido, y al volver los usa desde su caché) y pasaporte universal (logros, otro mundo que reconoce una marca, las visitas y los logros, `/pasaporte`, y quien no estuvo allí no tiene la llave) (51 comprobaciones) |
 | `prueba_vr.sh` | Realidad virtual: sin visor avisa y juega en la pantalla; con un visor simulado (Monado) entra en modo VR, recibe la posición de la cabeza y entra en un servidor normal |
 | `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (DTLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez) y que no haya errores de script (66 comprobaciones) |
 
@@ -619,8 +620,9 @@ condición, **haz** estas cosas». Cardinal los ejecuta en el servidor. Ejemplo 
 antes de que el mismo jugador pueda volver a dispararlo).
 
 **Condición** (`si`, opcional): una fórmula (como las de las reglas) que puede usar `jugador.nivel`,
-`jugador.X` y `jugador.X_actual` (sus estadísticas), `objeto.ID` (cuántos tiene), `marca.NOMBRE`, `mundo.NOMBRE` y
-`jugadores` (cuántos hay en el mundo).
+`jugador.X` y `jugador.X_actual` (sus estadísticas), `objeto.ID` (cuántos tiene), `marca.NOMBRE`, `mundo.NOMBRE`,
+`jugadores` (cuántos hay en el mundo) y el **pasaporte**: `pasaporte.MUNDO.MARCA`, `visitado.MUNDO`,
+`logro.MUNDO.ID` y `jugador.logros` (ver «Pasaporte universal»).
 
 **Acciones** (`hacer`, de 1 a 20, en orden; una por objeto):
 
@@ -637,6 +639,7 @@ antes de que el mismo jugador pueda volver a dispararlo).
 | `{ "mover_bloque": "id", "a": [x, y, z], "duracion": 2 }` | Mueve un bloque con suavidad (plataformas, ascensores) |
 | `{ "aparecer_enemigo": "limo", "pos": [x, y, z] }` | Hace aparecer un enemigo (estos no reaparecen solos; máximo 50 a la vez) |
 | `{ "sonido": "campana", "a": "todos" }` | Hace sonar un sonido del mundo (ver «Contenido propio») |
+| `{ "logro": "heroe", "nombre": "Héroe del templo" }` | Da un logro (una sola vez; se guarda en el pasaporte del personaje) |
 | `{ "esperar": 3 }` | Pausa esta secuencia (hasta 300 s); el resto del mundo sigue |
 
 - `inicio` y `cada` no tienen jugador: solo pueden avisar a todos, cambiar variables, bloques y enemigos.
@@ -645,6 +648,35 @@ antes de que el mismo jugador pueda volver a dispararlo).
   vez, 400 acciones por segundo, sin bucles ni acceso al motor. Las marcas y variables son solo números.
 - Si algo está mal, el mundo no carga y la consola dice qué: `eventos: el evento 'abrir', acción 1: no hay ningún
   bloque con "id": "puertaa"`.
+
+## Pasaporte universal: lo que hiciste en otros mundos
+El personaje es el mismo en toda la Semilla, y el Nexus guarda su **pasaporte**: los mundos que visitó (cuántas
+veces y desde cuándo), sus **logros** y sus **marcas** de cada mundo. Así un mundo puede reaccionar a lo que hiciste
+en otro. Ejemplo: `pruebas/pasaporte_a.seed` (el Valle da una llave) y `pruebas/pasaporte_b.seed` (la Ciudad la
+reconoce).
+
+```json
+"eventos": [
+  { "cuando": "entrar_mundo", "si": "pasaporte.valle.llave_antigua >= 1", "hacer": [
+      { "mensaje": "La puerta reconoce tu llave del valle." },
+      { "logro": "viajero", "nombre": "Viajero entre mundos" } ] },
+  { "cuando": "entrar_mundo", "si": "visitado.desierto == 0", "hacer": [
+      { "mensaje": "Nunca has visto el desierto. Cruza el portal del sur." } ] }
+]
+```
+
+| En las condiciones de los eventos | Vale |
+|---|---|
+| `pasaporte.MUNDO.MARCA` | La marca `MARCA` que el jugador tiene en el mundo `MUNDO` (0 si no la tiene) |
+| `visitado.MUNDO` | Cuántas veces entró en ese mundo (0 si nunca) |
+| `logro.MUNDO.ID` | 1 si consiguió ese logro en ese mundo |
+| `jugador.logros` | Cuántos logros tiene en total |
+
+- Un mundo **lee** el pasaporte, pero solo **escribe** sus propias marcas y logros: ningún mundo puede cambiar lo que
+  pasó en otro.
+- **`/pasaporte`** en el chat muestra los mundos visitados y los logros del personaje.
+- Las marcas, visitas y logros se guardan en el Nexus con límites (solo números en las marcas, nombres de hasta 60
+  caracteres en los logros).
 
 ## Contenido propio: modelos, texturas y sonidos
 Cada mundo puede traer sus propios archivos. Un mundo `castillo.seed` los guarda en la carpeta `castillo/`, al
