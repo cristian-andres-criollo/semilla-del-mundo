@@ -33,6 +33,7 @@ var _derecha: XRController3D
 var _datos: Label3D
 var _giro_listo := true
 var _saltar := false
+var _cabeza_avisada := false
 
 
 ## true si OpenXR arrancó (con "--xr-mode on" y un visor conectado).
@@ -82,10 +83,6 @@ func _ready() -> void:
 	_datos.rotation_degrees = Vector3(-50.0, 0.0, 0.0)
 	_izquierda.add_child(_datos)
 	print("[VR] Modo realidad virtual activo.")
-	# Diagnóstico: confirma que el visor ya envía su posición.
-	get_tree().create_timer(3.0).timeout.connect(func() -> void:
-		print("[VR] Cabeza a %.2f m del suelo; mandos: %s / %s." % [_camara.position.y,
-			"sí" if _izquierda.get_has_tracking_data() else "no", "sí" if _derecha.get_has_tracking_data() else "no"]))
 
 
 func _crear_mano(rastreador: String, color: Color) -> XRController3D:
@@ -131,6 +128,11 @@ func mostrar_datos(texto: String) -> void:
 
 
 func _process(_delta: float) -> void:
+	# Diagnóstico (una vez): confirma que el visor ya envía la posición de la cabeza.
+	if not _cabeza_avisada and _camara.position.y > 0.1:
+		_cabeza_avisada = true
+		print("[VR] Cabeza a %.2f m del suelo; mandos: %s / %s." % [_camara.position.y,
+			"sí" if _izquierda.get_has_tracking_data() else "no", "sí" if _derecha.get_has_tracking_data() else "no"])
 	# Giro por pasos (marea menos que girar suave).
 	var x := _derecha.get_vector2("primary").x
 	if absf(x) > 0.7 and _giro_listo:
