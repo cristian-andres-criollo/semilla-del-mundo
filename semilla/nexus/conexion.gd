@@ -22,6 +22,7 @@ var _url := ""
 var _clave := ""
 var _id_mundo := ""
 var _tls: TLSOptions  # remoto con https://
+var _ruta_cert := ""  # --nexus-cert pendiente de leer (puede no existir aún)
 var _mundos := {}   # remoto: mundos en línea según el último latido
 
 
@@ -32,13 +33,24 @@ func _init(id_mundo: String, url: String = "", clave: String = "", ruta_cert := 
 	_clave = clave
 	if _url.begins_with("https://"):
 		if ruta_cert != "":
-			var cert := Certificados.cargar_cert(ruta_cert)
-			if cert:
-				_tls = TLSOptions.client(cert, Certificados.NOMBRE_COMUN)
-		if _tls == null:
+			_ruta_cert = ruta_cert
+			_cargar_cert()
+		else:
 			_tls = TLSOptions.client()
 	elif _url != "":
 		push_warning("[Nexus] La conexión con %s va SIN CIFRAR: la clave del Nexus y las contraseñas viajan a la vista. Usa https://." % _url)
+
+
+## El certificado del Nexus puede no existir todavía (si el Nexus y los mundos
+## arrancan a la vez, el Nexus lo crea al arrancar): se vuelve a buscar en
+## cada pedido hasta encontrarlo.
+func _cargar_cert() -> void:
+	if not FileAccess.file_exists(_ruta_cert):
+		return
+	var cert := Certificados.cargar_cert(_ruta_cert)
+	if cert:
+		_tls = TLSOptions.client(cert, Certificados.NOMBRE_COMUN)
+		_ruta_cert = ""
 
 
 func es_remoto() -> bool:
@@ -110,6 +122,10 @@ func buscar_mundo(id: String) -> Dictionary:
 func _pedir(ruta: String, datos: Dictionary) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = ESPERA_MAXIMA_S
+	if _ruta_cert != "":
+		_cargar_cert()
+		if _ruta_cert != "":
+			return {"ok": false, "motivo": "Aún no está el certificado del Nexus (%s)." % _ruta_cert}
 	if _tls:
 		http.set_tls_options(_tls)
 	add_child(http)

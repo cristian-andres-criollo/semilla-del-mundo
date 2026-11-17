@@ -65,7 +65,9 @@ N6="$(ruta "$TMP/nexus6")"
 NX="https://127.0.0.1:7810"
 NXCERT="$N6/tls/nexus.crt"   # el servicio lo crea al arrancar; los mundos confían en él
 arrancar "$TMP/nexus_servicio.log" $((DURACION + 14)) --nexus-servicio --puerto-nexus=7810 --nexus="$N6" --nexus-clave="$CLAVE_NEXUS"
-sleep 3
+# El servicio crea su certificado al arrancar (crear la llave puede tardar en una máquina lenta).
+for _ in $(seq 1 40); do [ -f "$TMP/nexus6/tls/nexus.crt" ] && break; sleep 0.5; done
+sleep 1
 arrancar "$TMP/red_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7907 --nexus="$NX" --nexus-cert="$NXCERT" --nexus-clave="$CLAVE_NEXUS"
 arrancar "$TMP/red_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7908 --nexus="$NX" --nexus-cert="$NXCERT" --nexus-clave="$CLAVE_NEXUS"
 arrancar "$TMP/intruso.log" 10 --server --mundo=res://pruebas/arena_b.seed --puerto=7909 --nexus="$NX" --nexus-cert="$NXCERT" --nexus-clave=clave-equivocada
@@ -96,8 +98,11 @@ arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 
 arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --contrasena=clave123 --bot=quieto --diagnostico
 arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --contrasena=clave123 --bot=portal --diagnostico
 arrancar "$TMP/persistencia_1.log" 20 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --bot=quieto --salir-tras=13
-( sleep 16; arrancar "$TMP/persistencia_2.log" 12 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --diagnostico --salir-tras=7 ) &
+( sleep 19; arrancar "$TMP/persistencia_2.log" 12 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --diagnostico --salir-tras=7 ) &
 sleep $((DURACION + 7))
+# Los servidores y el Ollama falso siguen unos segundos más: se espera a que terminen
+# para no dejar puertos ocupados (por ejemplo, si se corre la prueba dos veces seguidas).
+wait
 
 echo "Combate:"
 comprobar "$TMP/combate_servidor.log" "en línea con 1 enemigos" "el servidor carga el mundo y su enemigo"
