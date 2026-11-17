@@ -1,0 +1,321 @@
+extends RefCounted
+## Operaciones de edición: la única forma de cambiar un mundo en el editor.
+##
+## Cada cambio (poner o borrar un bloque, mover la aparición, cambiar el cielo…)
+## es un diccionario pequeño, una "operación". Así el mismo código sirve para
+## editar a solas y para editar en red (editor/colaboracion.gd):
+##   - sanear():   revisa una operación que llegó de afuera (tipos, límites, textos)
+##                 y arma una copia limpia; lo que no conoce lo descarta.
+##   - aplicar():  cambia los datos del mundo y devuelve la operación inversa.
+##   - procesar(): sanear + completar + aplicar + Mundo.validar(). Si el mundo
+##                 dejaría de ser válido, se revierte y se rechaza. Lo usa el
+##                 anfitrión (y el editor a solas); los invitados solo aplican
+##                 lo que el anfitrión ya aceptó.
+##
+## Para que dos creadores no se confundan de elemento, cada bloque, enemigo y
+## portal lleva un identificador "_id" mientras se edita. No se guarda en el .seed.
+
+const Mundo = preload("res://core/mundo.gd")
+
+const LISTAS := ["bloques", "enemigos", "portales"]
+const CLAVES_CIELO := ["arriba", "horizonte", "suelo"]
+const MAX_HISTORIAL := 60
+const MAX_PORTALES := 100
+const LIMITE_COORDENADA := 2000.0
+const MAX_TAMANO := 500.0
+const MIN_TAMANO := 0.05
+const MAX_TEXTO := 60
+
+## Enemigos listos para usar en cualquier mundo; al colocar uno se copia al .seed.
+const CATALOGO_ENEMIGOS := {
+	"limo": {"nombre": "Limo", "color": "#4fc36a", "tamano": 1.0, "vida": 30, "ataque": 6,
+		"defensa": 0, "velocidad": 2.5, "vision": 9, "experiencia": 10, "reaparicion": 8},
+	"limo_rojo": {"nombre": "Limo Rojo", "color": "#d24a3a", "tamano": 1.3, "vida": 55, "ataque": 10,
+		"defensa": 1, "velocidad": 3.0, "vision": 9, "experiencia": 22, "reaparicion": 15},
+	"lobo": {"nombre": "Lobo", "color": "#8a8f99", "tamano": 1.1, "vida": 45, "ataque": 12,
+		"defensa": 2, "velocidad": 4.5, "vision": 12, "experiencia": 20, "reaparicion": 12},
+	"escorpion": {"nombre": "Escorpión", "color": "#7a2a1a", "tamano": 1.2, "vida": 60, "ataque": 14,
+		"defensa": 3, "velocidad": 3.5, "vision": 10, "experiencia": 25, "reaparicion": 12},
+	"golem": {"nombre": "Gólem", "color": "#6b6b5a", "tamano": 2.0, "vida": 180, "ataque": 18,
+		"defensa": 8, "velocidad": 1.5, "vision": 7, "experiencia": 80, "reaparicion": 40},
+}
+
+static var _regex_id := RegEx.create_from_string("^[a-z0-9_]{1,32}$")
+
+## Mundo que se edita (es el mismo diccionario que `datos` del editor).
+var datos: Dictionary = {}
+var _siguiente_id := 1
+## Por cada creador (id de red; 1 = anfitrión o editor a solas), las
+## operaciones inversas de sus cambios, para que cada uno deshaga solo lo suyo.
+var _pilas := {}
+
+
+# --- El motor (anfitrión o editor a solas) ------------------------------------
+
+## Empieza a editar `d`: da un "_id" nuevo a cada elemento y olvida el historial.
+func reiniciar(d: Dictionary) -> void:
+	datos = d
+	_pilas.clear()
+	_siguiente_id = 1
+	if not datos.get("tipos_enemigo") is Dictionary:
+		datos["tipos_enemigo"] = {}
+	for lista in LISTAS:
+		if not datos.get(lista) is Array:
+			datos[lista] = []
+		for e in datos[lista]:
+			if e is Dictionary:
+				e["_id"] = _nuevo_id()
+
+
+## Revisa, completa, aplica y valida una operación pedida por `autor`.
+## Devuelve {"op": operación aplicada} (para repartirla tal cual a todos)
+## o {"error": motivo}. Si hay error, `datos` queda como estaba.
+func procesar(op: Variant, autor: int) -> Dictionary:
+	var revisada := sanear(op)
+	if revisada.has("error"):
+		return revisada
+	var limpia: Dictionary = revisada["op"]
+	if limpia["op"] == "agregar":
+		var lista: Array = datos[limpia["lista"]]
+		if limpia["lista"] == "portales" and lista.size() >= MAX_PORTALES:
+			return {"error": "demasiados portales (máximo %d)" % MAX_PORTALES}
+		var elemento: Dictionary = limpia["elemento"]
+		if limpia["lista"] == "enemigos" and not datos["tipos_enemigo"].has(elemento["tipo"]):
+			# Los tipos nuevos salen del catálogo del anfitrión, nunca del que pide.
+			if not CATALOGO_ENEMIGOS.has(elemento["tipo"]):
+				return {"error": "no existe el tipo de enemigo '%s'" % elemento["tipo"]}
+			var definicion: Dictionary = CATALOGO_ENEMIGOS[elemento["tipo"]].duplicate(true)
+			definicion["botin"] = [{"objeto": "pocion", "probabilidad": 0.3}]
+			limpia["definicion"] = definicion
+		elemento["_id"] = _nuevo_id()
+	var resultado := _aplicar_y_validar(limpia)
+	if resultado.has("error"):
+		return resultado
+	_apilar(autor, resultado["inversa"])
+	return {"op": limpia}
+
+
+## Deshace el último cambio de `autor` que todavía se pueda deshacer (si otro
+## creador ya borró ese elemento, lo salta). Devuelve {"op"} o {"error"}.
+func deshacer(autor: int) -> Dictionary:
+	var pila: Array = _pilas.get(autor, [])
+	while not pila.is_empty():
+		var inversa: Dictionary = pila.pop_back()
+		var resultado := _aplicar_y_validar(inversa)
+		if not resultado.has("error"):
+			return {"op": inversa}
+	return {"error": "No hay nada tuyo que deshacer."}
+
+
+func puede_deshacer(autor: int) -> bool:
+	return not _pilas.get(autor, []).is_empty()
+
+
+## Un creador se fue: ya no podrá deshacer.
+func olvidar(autor: int) -> void:
+	_pilas.erase(autor)
+
+
+func _aplicar_y_validar(op: Dictionary) -> Dictionary:
+	var inversa := aplicar(datos, op)
+	if inversa.has("error"):
+		return inversa
+	var error := Mundo.validar(datos)
+	if error != "":
+		aplicar(datos, inversa)
+		return {"error": "el mundo dejaría de ser válido: " + error}
+	return {"inversa": inversa}
+
+
+func _apilar(autor: int, inversa: Dictionary) -> void:
+	if not _pilas.has(autor):
+		_pilas[autor] = []
+	_pilas[autor].append(inversa)
+	if _pilas[autor].size() > MAX_HISTORIAL:
+		_pilas[autor].pop_front()
+
+
+func _nuevo_id() -> String:
+	_siguiente_id += 1
+	return "e%d" % (_siguiente_id - 1)
+
+
+# --- Aplicar (anfitrión e invitados, siempre igual) ---------------------------
+
+## Cambia `d` según una operación ya revisada. Devuelve la operación inversa
+## (la que deja todo como estaba) o {"error": motivo} sin cambiar nada.
+## Es determinista: con el mismo mundo y la misma operación, todos los
+## creadores terminan con exactamente el mismo resultado.
+static func aplicar(d: Dictionary, op: Dictionary) -> Dictionary:
+	match str(op.get("op", "")):
+		"agregar":
+			var lista: Array = d[op["lista"]]
+			var elemento: Dictionary = op["elemento"].duplicate(true)
+			if buscar(lista, str(elemento.get("_id", ""))) >= 0:
+				return {"error": "ese elemento ya existe"}
+			var inversa := {"op": "borrar", "lista": op["lista"], "id": elemento["_id"]}
+			if op.has("definicion") and not d["tipos_enemigo"].has(elemento["tipo"]):
+				d["tipos_enemigo"][elemento["tipo"]] = op["definicion"].duplicate(true)
+				inversa["quitar_tipo"] = elemento["tipo"]
+			lista.insert(clampi(int(op.get("indice", lista.size())), 0, lista.size()), elemento)
+			return inversa
+		"borrar":
+			var lista: Array = d[op["lista"]]
+			var i := buscar(lista, str(op["id"]))
+			if i < 0:
+				return {"error": "ese elemento ya no existe (quizá otro creador lo borró)"}
+			var elemento: Dictionary = lista[i]
+			lista.remove_at(i)
+			var inversa := {"op": "agregar", "lista": op["lista"], "elemento": elemento, "indice": i}
+			# Al deshacer el primer enemigo de un tipo, se quita también el tipo (si nadie más lo usa).
+			var tipo := str(op.get("quitar_tipo", ""))
+			if tipo != "" and d["tipos_enemigo"].has(tipo) and not lista.any(
+					func(e: Dictionary) -> bool: return str(e.get("tipo")) == tipo):
+				inversa["definicion"] = d["tipos_enemigo"][tipo]
+				d["tipos_enemigo"].erase(tipo)
+			return inversa
+		"aparicion":
+			if not d.get("aparicion") is Dictionary:
+				d["aparicion"] = {"radio": 3}
+			var anterior: Variant = d["aparicion"].get("centro", [0.0, 1.0, 0.0])
+			d["aparicion"]["centro"] = op["centro"].duplicate()
+			return {"op": "aparicion", "centro": anterior}
+		"cielo":
+			if not d.get("cielo") is Dictionary:
+				d["cielo"] = {}
+			var anterior := str(d["cielo"].get(op["clave"], "#3a6fb5"))
+			d["cielo"][op["clave"]] = op["color"]
+			return {"op": "cielo", "clave": op["clave"], "color": anterior}
+		"nombre":
+			var anterior := str(d.get("nombre", ""))
+			d["nombre"] = op["texto"]
+			return {"op": "nombre", "texto": anterior}
+	return {"error": "operación desconocida"}
+
+
+static func buscar(lista: Array, id: String) -> int:
+	for i in lista.size():
+		if lista[i] is Dictionary and str(lista[i].get("_id", "")) == id:
+			return i
+	return -1
+
+
+# --- Revisar lo que llega de afuera ------------------------------------------
+
+## Devuelve {"op": copia limpia} o {"error": motivo}. Solo deja pasar campos
+## conocidos, con el tipo correcto y dentro de los límites.
+static func sanear(op: Variant) -> Dictionary:
+	if not op is Dictionary:
+		return {"error": "la operación no es un objeto { }"}
+	var tipo_op := str(op.get("op", ""))
+	match tipo_op:
+		"agregar":
+			var lista := str(op.get("lista", ""))
+			var e: Variant = op.get("elemento")
+			if not LISTAS.has(lista):
+				return {"error": "no se puede agregar a '%s'" % lista}
+			if not e is Dictionary:
+				return {"error": "falta el elemento a agregar"}
+			var pos: Variant = _v3(e.get("pos"), LIMITE_COORDENADA)
+			if pos == null:
+				return {"error": "la posición debe ser [x, y, z] y estar a menos de %d del centro" % LIMITE_COORDENADA}
+			var limpio := {}
+			match lista:
+				"bloques":
+					var tam: Variant = _v3(e.get("tam"), MAX_TAMANO)
+					if tam == null or tam.any(func(x: float) -> bool: return x < MIN_TAMANO):
+						return {"error": "el tamaño del bloque debe ser [ancho, alto, fondo] entre %.2f y %d" % [MIN_TAMANO, MAX_TAMANO]}
+					var color := _color(e.get("color", "#9a7f66"))
+					if color == "":
+						return {"error": "color de bloque inválido"}
+					limpio = {"pos": pos, "tam": tam, "color": color}
+					var giro: Variant = e.get("giro", 0.0)
+					if not (giro is float or giro is int) or not is_finite(giro):
+						return {"error": "el giro debe ser un número"}
+					if fmod(float(giro), 360.0) != 0.0:
+						limpio["giro"] = snappedf(fposmod(float(giro), 360.0), 0.01)
+				"enemigos":
+					var tipo := str(e.get("tipo", ""))
+					if _regex_id.search(tipo) == null:
+						return {"error": "tipo de enemigo inválido"}
+					limpio = {"tipo": tipo, "pos": pos}
+				"portales":
+					var destino := str(e.get("destino", "")).strip_edges().to_lower()
+					if _regex_id.search(destino) == null:
+						return {"error": "el destino del portal debe ser un nombre de archivo (letras minúsculas, números o _)"}
+					var nombre := str(e.get("nombre", "")).strip_edges().left(MAX_TEXTO)
+					limpio = {"pos": pos, "destino": destino, "nombre": nombre if nombre != "" else destino}
+			return {"op": {"op": "agregar", "lista": lista, "elemento": limpio}}
+		"borrar":
+			var lista := str(op.get("lista", ""))
+			var id: Variant = op.get("id")
+			if not LISTAS.has(lista) or not id is String or id.length() > 16:
+				return {"error": "no se sabe qué borrar"}
+			return {"op": {"op": "borrar", "lista": lista, "id": id}}
+		"aparicion":
+			var centro: Variant = _v3(op.get("centro"), LIMITE_COORDENADA)
+			if centro == null:
+				return {"error": "el punto de aparición debe ser [x, y, z] dentro de los límites"}
+			return {"op": {"op": "aparicion", "centro": centro}}
+		"cielo":
+			var clave := str(op.get("clave", ""))
+			var color := _color(op.get("color"))
+			if not CLAVES_CIELO.has(clave) or color == "":
+				return {"error": "color de cielo inválido"}
+			return {"op": {"op": "cielo", "clave": clave, "color": color}}
+		"nombre":
+			var texto: Variant = op.get("texto")
+			if not texto is String or texto.strip_edges() == "" or texto.length() > MAX_TEXTO:
+				return {"error": "el nombre del mundo debe tener de 1 a %d caracteres" % MAX_TEXTO}
+			return {"op": {"op": "nombre", "texto": texto}}
+	return {"error": "operación desconocida '%s'" % tipo_op.left(20)}
+
+
+static func _v3(v: Variant, limite: float) -> Variant:
+	if not v is Array or v.size() != 3:
+		return null
+	var r := []
+	for x in v:
+		if not (x is float or x is int) or not is_finite(x) or absf(x) > limite:
+			return null
+		r.append(snappedf(float(x), 0.01))
+	return r
+
+
+static func _color(v: Variant) -> String:
+	if not v is String or not v.begins_with("#") or v.length() > 9 or not Color.html_is_valid(v):
+		return ""
+	return "#" + Color.html(v).to_html(false)
+
+
+# --- Guardar -----------------------------------------------------------------
+
+## Texto del .seed tal como se guarda (sin los "_id" de la edición).
+## Es igual para todos los creadores que tienen el mismo mundo.
+static func texto_seed(d: Dictionary) -> String:
+	var copia := d.duplicate(true)
+	for lista in LISTAS:
+		for e in copia.get(lista, []):
+			if e is Dictionary:
+				e.erase("_id")
+	return JSON.stringify(_sin_decimales_inutiles(copia), "\t", false)
+
+
+## Resumen corto del mundo (MD5 del texto que se guardaría) para comparar copias.
+static func huella(d: Dictionary) -> String:
+	return texto_seed(d).md5_text()
+
+
+## JSON guarda todos los números como decimales (100.0). Para que el archivo
+## se lea mejor, los que son enteros se escriben como enteros (100).
+static func _sin_decimales_inutiles(v: Variant) -> Variant:
+	if v is float and is_finite(v) and v == floorf(v) and absf(v) < 1e12:
+		return int(v)
+	if v is Array:
+		return v.map(_sin_decimales_inutiles)
+	if v is Dictionary:
+		var limpio := {}
+		for clave in v:
+			limpio[clave] = _sin_decimales_inutiles(v[clave])
+		return limpio
+	return v

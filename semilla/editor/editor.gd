@@ -5,29 +5,27 @@ extends Node3D
 ##
 ## Está dividido en dos partes:
 ##   1. API de edición (nuevo_mundo, colocar_*, borrar_en, deshacer, guardar):
-##      cambia el diccionario `datos` con el mismo formato que lee el juego.
+##      cada cambio es una operación (editor/operaciones.gd) que cambia el
+##      diccionario `datos` con el mismo formato que lee el juego.
 ##   2. Interacción (cámara, cursor, teclado e interfaz) que llama a esa API.
+##
+## En una sesión de edición en red (editor/colaboracion.gd) las operaciones
+## no se aplican aquí directamente: las valida y reparte el anfitrión.
 
 const Mundo = preload("res://core/mundo.gd")
+const Operaciones = preload("res://editor/operaciones.gd")
+const Colaboracion = preload("res://editor/colaboracion.gd")
+const RedScript = preload("res://red/red.gd")
 
-const MAX_HISTORIAL := 60
+const MAX_HISTORIAL := Operaciones.MAX_HISTORIAL
 const PASO_REJILLA := 0.25
 const COLOR_FANTASMA := Color(0.4, 0.8, 1.0, 0.45)
 const COLOR_BORRAR := Color(1.0, 0.25, 0.25, 0.5)
 
 ## Enemigos listos para usar en cualquier mundo; al colocar uno se copia al .seed.
-const CATALOGO_ENEMIGOS := {
-	"limo": {"nombre": "Limo", "color": "#4fc36a", "tamano": 1.0, "vida": 30, "ataque": 6,
-		"defensa": 0, "velocidad": 2.5, "vision": 9, "experiencia": 10, "reaparicion": 8},
-	"limo_rojo": {"nombre": "Limo Rojo", "color": "#d24a3a", "tamano": 1.3, "vida": 55, "ataque": 10,
-		"defensa": 1, "velocidad": 3.0, "vision": 9, "experiencia": 22, "reaparicion": 15},
-	"lobo": {"nombre": "Lobo", "color": "#8a8f99", "tamano": 1.1, "vida": 45, "ataque": 12,
-		"defensa": 2, "velocidad": 4.5, "vision": 12, "experiencia": 20, "reaparicion": 12},
-	"escorpion": {"nombre": "Escorpión", "color": "#7a2a1a", "tamano": 1.2, "vida": 60, "ataque": 14,
-		"defensa": 3, "velocidad": 3.5, "vision": 10, "experiencia": 25, "reaparicion": 12},
-	"golem": {"nombre": "Gólem", "color": "#6b6b5a", "tamano": 2.0, "vida": 180, "ataque": 18,
-		"defensa": 8, "velocidad": 1.5, "vision": 7, "experiencia": 80, "reaparicion": 40},
-}
+const CATALOGO_ENEMIGOS := Operaciones.CATALOGO_ENEMIGOS
+## Autor de los cambios hechos en esta PC (1 = anfitrión o editor a solas).
+const AUTOR_LOCAL := 1
 
 enum Herramienta { BLOQUE, ENEMIGO, PORTAL, APARICION, BORRAR }
 const NOMBRES_HERRAMIENTA := ["1 Bloque", "2 Enemigo", "3 Portal", "4 Aparición", "5 Borrar"]
@@ -42,12 +40,20 @@ var tipo_enemigo := "limo"
 var destino_portal := ""
 var nombre_portal := ""
 
+## Valida y aplica las operaciones (a solas o como anfitrión) y guarda el historial.
+var motor := Operaciones.new()
+## Sesión de edición en red (inactiva si editas a solas).
+var colab: Node
+## Pruebas: si no es null, el cursor está fijo aquí (los bots no tienen ratón).
+var cursor_fijo: Variant = null
+
 var _mundo: Mundo
 var _marcadores: Node3D
 var _fantasma: MeshInstance3D
 var _material_fantasma: StandardMaterial3D
-var _historial: Array[Dictionary] = []
 var _regex_id := RegEx.create_from_string("^[a-z0-9_]{2,32}$")
+var _reconstruir_pendiente := false
+var _reloj_nombre: Timer
 
 var _cursor_valido := false
 var _cursor_pos := Vector3.ZERO
@@ -76,6 +82,17 @@ var _campo_nombre_portal: LineEdit
 var _botones_cielo: Array[ColorPickerButton] = []
 var _check_proyecto: CheckBox
 var _estado: Label
+var _botones_archivo := {}
+# Interfaz de la sesión en red
+var _campo_creador: LineEdit
+var _campo_ip: LineEdit
+var _spin_puerto: SpinBox
+var _campo_clave: LineEdit
+var _boton_abrir_sesion: Button
+var _boton_unirse: Button
+var _boton_salir_sesion: Button
+var _lista_creadores: RichTextLabel
+var _panel_creadores: PanelContainer
 
 
 func _ready() -> void:
@@ -85,17 +102,59 @@ func _ready() -> void:
 	_marcadores = Node3D.new()
 	_marcadores.name = "Marcadores"
 	add_child(_marcadores)
+	colab = Colaboracion.new()
+	colab.editor = self
+	add_child(colab)
+	_reloj_nombre = Timer.new()
+	_reloj_nombre.one_shot = true
+	_reloj_nombre.wait_time = 0.6
+	_reloj_nombre.timeout.connect(_enviar_nombre)
+	add_child(_reloj_nombre)
 	_crear_camara()
 	_crear_fantasma()
 	_crear_interfaz()
 
 	var red := get_node_or_null("/root/Red")
+	var opciones: Dictionary = red.opciones if red else {}
+	# La sesión por argumentos se abre solo la primera vez (no al volver al editor).
+	var sesion_por_argumentos := red != null and not red.has_meta("sesion_edicion_hecha") \
+		and (opciones.has("editor-servidor") or opciones.has("editor-unirse"))
 	var a_editar: String = red.editar_mundo if red else ""
+	if sesion_por_argumentos and opciones.get("editor-servidor") is String:
+		a_editar = opciones["editor-servidor"]
 	if a_editar != "":
 		abrir_mundo(a_editar)
 	else:
 		nuevo_mundo("mi_mundo")
 	_elegir_herramienta(Herramienta.BLOQUE)
+	if sesion_por_argumentos:
+		red.set_meta("sesion_edicion_hecha", true)
+		_iniciar_sesion_por_argumentos(opciones)
+
+
+## --editor-servidor=MUNDO abre una sesión; --editor-unirse=IP se une a una.
+## Usan también --puerto, --nombre y --clave-edicion. --bot-editor=GUION (pruebas).
+func _iniciar_sesion_por_argumentos(opciones: Dictionary) -> void:
+	var puerto := int(opciones.get("puerto", RedScript.PUERTO_POR_DEFECTO))
+	var clave := str(opciones.get("clave-edicion", "")) if opciones.get("clave-edicion") is String else ""
+	_spin_puerto.value = puerto
+	_campo_clave.text = clave
+	var error := ""
+	if opciones.has("editor-servidor"):
+		error = colab.abrir(puerto, _nombre_creador(), clave)
+	else:
+		var ip := str(opciones["editor-unirse"]) if opciones["editor-unirse"] is String else "127.0.0.1"
+		_campo_ip.text = ip
+		error = colab.unirse(ip, puerto, _nombre_creador(), clave)
+	if error != "":
+		poner_estado(error)
+	if opciones.get("bot-editor") is String:
+		# Bot de pruebas (pruebas/bot_editor.gd): no se incluye en los ejecutables.
+		var guion: Script = load("res://pruebas/bot_editor.gd")
+		if guion:
+			var bot: Node = guion.new()
+			bot.configurar(self, opciones["bot-editor"])
+			add_child(bot)
 
 
 # =============================================================================
@@ -103,8 +162,11 @@ func _ready() -> void:
 # =============================================================================
 
 func nuevo_mundo(id: String) -> void:
+	if colab.activa:
+		poner_estado("En una sesión de edición no se puede empezar otro mundo; sal de la sesión primero.")
+		return
 	id_mundo = id
-	datos = {
+	_poner_datos({
 		"formato": Mundo.FORMATO,
 		"version": Mundo.VERSION,
 		"nombre": "Mundo nuevo",
@@ -119,107 +181,119 @@ func nuevo_mundo(id: String) -> void:
 		"enemigos": [],
 		"portales": [],
 		"bloques": [{"pos": [0, -0.5, 0], "tam": [30, 1, 30], "color": "#5f8f52"}],
-	}
-	_historial.clear()
-	_reconstruir()
-	_sincronizar_interfaz()
-	_poner_estado("Mundo nuevo. Coloca bloques con clic izquierdo.")
+	})
+	poner_estado("Mundo nuevo. Coloca bloques con clic izquierdo.")
 
 
 func abrir_mundo(nombre: String) -> bool:
+	if colab.activa:
+		poner_estado("En una sesión de edición no se puede abrir otro mundo; sal de la sesión primero.")
+		return false
 	var d := Mundo.cargar(nombre)
 	if d.is_empty():
 		nuevo_mundo(nombre.get_file().trim_suffix(".seed"))
-		_poner_estado("No se pudo abrir '%s'; empiezas uno nuevo con ese nombre." % nombre)
+		poner_estado("No se pudo abrir '%s'; empiezas uno nuevo con ese nombre." % nombre)
 		return false
 	id_mundo = nombre.get_file().trim_suffix(".seed")
-	datos = d
-	for clave in ["tipos_enemigo", "enemigos", "portales"]:
-		if not datos.has(clave):
-			datos[clave] = {} if clave == "tipos_enemigo" else []
-	_historial.clear()
-	_reconstruir()
-	_sincronizar_interfaz()
-	_poner_estado("Editando '%s' (%s)." % [datos["nombre"], Mundo.ruta_de(nombre)])
+	_poner_datos(d)
+	poner_estado("Editando '%s' (%s)." % [datos["nombre"], Mundo.ruta_de(nombre)])
 	return true
 
 
-func colocar_bloque(centro: Vector3) -> void:
-	_guardar_historial()
+func _poner_datos(d: Dictionary) -> void:
+	datos = d
+	motor.reiniciar(datos)
+	_reconstruir()
+	_sincronizar_interfaz()
+
+
+func colocar_bloque(centro: Vector3) -> bool:
 	var bloque := {"pos": _a_lista(centro), "tam": _a_lista(tamano_bloque), "color": "#" + color_bloque.to_html(false)}
 	if giro != 0.0:
 		bloque["giro"] = giro
-	datos["bloques"].append(bloque)
-	_reconstruir()
+	return _enviar({"op": "agregar", "lista": "bloques", "elemento": bloque})
 
 
 func colocar_enemigo(tipo: String, posicion: Vector3) -> bool:
-	if not datos["tipos_enemigo"].has(tipo):
-		if not CATALOGO_ENEMIGOS.has(tipo):
-			_poner_estado("No existe el tipo de enemigo '%s'." % tipo)
-			return false
-		datos["tipos_enemigo"][tipo] = CATALOGO_ENEMIGOS[tipo].duplicate(true)
-		datos["tipos_enemigo"][tipo]["botin"] = [{"objeto": "pocion", "probabilidad": 0.3}]
-	_guardar_historial()
-	datos["enemigos"].append({"tipo": tipo, "pos": _a_lista(posicion)})
-	_reconstruir()
-	return true
+	if not datos["tipos_enemigo"].has(tipo) and not CATALOGO_ENEMIGOS.has(tipo):
+		poner_estado("No existe el tipo de enemigo '%s'." % tipo)
+		return false
+	return _enviar({"op": "agregar", "lista": "enemigos", "elemento": {"tipo": tipo, "pos": _a_lista(posicion)}})
 
 
 func colocar_portal(posicion: Vector3, destino: String, nombre: String) -> bool:
 	destino = destino.strip_edges().to_lower()
 	if destino == "":
-		_poner_estado("Escribe el mundo de destino del portal (por ejemplo: inicio).")
+		poner_estado("Escribe el mundo de destino del portal (por ejemplo: inicio).")
 		return false
-	_guardar_historial()
-	var portal := {"pos": _a_lista(posicion), "destino": destino, "nombre": nombre.strip_edges() if nombre.strip_edges() != "" else destino}
-	datos["portales"].append(portal)
-	_reconstruir()
-	return true
+	return _enviar({"op": "agregar", "lista": "portales",
+		"elemento": {"pos": _a_lista(posicion), "destino": destino, "nombre": nombre}})
 
 
-func poner_aparicion(posicion: Vector3) -> void:
-	_guardar_historial()
-	var aparicion: Dictionary = datos.get("aparicion", {"radio": 3})
-	aparicion["centro"] = _a_lista(posicion + Vector3(0.0, 1.0, 0.0))
-	datos["aparicion"] = aparicion
-	_reconstruir()
+func poner_aparicion(posicion: Vector3) -> bool:
+	return _enviar({"op": "aparicion", "centro": _a_lista(posicion + Vector3(0.0, 1.0, 0.0))})
+
+
+## clave: "arriba", "horizonte" o "suelo".
+func poner_cielo(clave: String, color: Color) -> bool:
+	return _enviar({"op": "cielo", "clave": clave, "color": "#" + color.to_html(false)})
+
+
+func poner_nombre(texto: String) -> bool:
+	return _enviar({"op": "nombre", "texto": texto})
 
 
 ## Borra el enemigo o portal más cercano al punto; si no hay, el bloque señalado.
 ## Devuelve qué se borró ("enemigo", "portal", "bloque") o "".
+## (En una sesión como invitado, qué se pidió borrar: el anfitrión decide.)
 func borrar_en(punto: Vector3, objeto: Object) -> String:
 	for lista_nombre in ["enemigos", "portales"]:
 		var lista: Array = datos[lista_nombre]
 		for i in range(lista.size() - 1, -1, -1):
 			var p := Mundo.vector(lista[i]["pos"])
 			if Vector2(p.x - punto.x, p.z - punto.z).length() <= 1.5 and absf(p.y - punto.y) < 3.0:
-				_guardar_historial()
-				lista.remove_at(i)
-				_reconstruir()
-				return "enemigo" if lista_nombre == "enemigos" else "portal"
-	if objeto and objeto.has_meta("indice_bloque"):
-		var indice: int = objeto.get_meta("indice_bloque")
-		if indice < datos["bloques"].size():
-			_guardar_historial()
-			datos["bloques"].remove_at(indice)
-			_reconstruir()
+				if _enviar({"op": "borrar", "lista": lista_nombre, "id": str(lista[i]["_id"])}):
+					return "enemigo" if lista_nombre == "enemigos" else "portal"
+				return ""
+	if objeto and objeto.has_meta("id_bloque"):
+		var id := str(objeto.get_meta("id_bloque"))
+		if Operaciones.buscar(datos["bloques"], id) >= 0 and _enviar({"op": "borrar", "lista": "bloques", "id": id}):
 			return "bloque"
 	return ""
 
 
+## Deshace tu último cambio (en una sesión, solo los tuyos, no los de los demás).
 func deshacer() -> bool:
-	if _historial.is_empty():
+	if colab.activa:
+		return colab.deshacer()
+	var resultado := motor.deshacer(AUTOR_LOCAL)
+	if resultado.has("error"):
 		return false
-	datos = _historial.pop_back()
-	_reconstruir()
-	_sincronizar_interfaz()
+	al_aplicar_operacion(resultado["op"], AUTOR_LOCAL)
+	return true
+
+
+## Manda una operación: a solas se aplica aquí; en una sesión la decide el anfitrión.
+func _enviar(op: Dictionary) -> bool:
+	if colab.activa:
+		return colab.enviar(op)
+	if colab.es_anfitrion or colab._conectando:
+		poner_estado("Esperando a la sesión de edición...")
+		return false
+	var resultado := motor.procesar(op, AUTOR_LOCAL)
+	if resultado.has("error"):
+		al_rechazar(resultado["error"])
+		return false
+	al_aplicar_operacion(resultado["op"], AUTOR_LOCAL)
 	return true
 
 
 ## Guarda el mundo. Devuelve "" si salió bien, o el motivo del error.
 ## en_proyecto: true → res://mundos (se sube a git); false → carpeta del usuario.
+## En una sesión solo guarda el anfitrión (así hay un único archivo, el suyo).
 func guardar(en_proyecto: bool) -> String:
+	if colab.activa and not colab.es_anfitrion:
+		return "En una sesión de edición solo guarda el anfitrión."
 	if _regex_id.search(id_mundo) == null:
 		return "El nombre de archivo debe tener de 2 a 32 letras minúsculas, números o _ (sin espacios)."
 	var error := Mundo.validar(datos)
@@ -231,35 +305,57 @@ func guardar(en_proyecto: bool) -> String:
 	var archivo := FileAccess.open(ruta, FileAccess.WRITE)
 	if archivo == null:
 		return "No se pudo escribir %s" % ruta
-	archivo.store_string(JSON.stringify(_sin_decimales_inutiles(datos), "\t", false))
+	var texto := Operaciones.texto_seed(datos)
+	archivo.store_string(texto)
 	archivo.close()
 	# Una copia vieja en la carpeta del usuario taparía la versión del proyecto.
 	var copia_usuario := "%s/%s.seed" % [Mundo.CARPETA_USUARIO, id_mundo]
 	if en_proyecto and FileAccess.file_exists(copia_usuario):
 		DirAccess.remove_absolute(copia_usuario)
-	print("[Editor] Guardado %s" % ruta)
+	print("[Editor] Guardado %s (huella %s)" % [ProjectSettings.globalize_path(ruta), texto.md5_text()])
+	colab.avisar_guardado(id_mundo, texto.md5_text())
 	return ""
 
 
-## JSON guarda todos los números como decimales (100.0). Para que el archivo
-## se lea mejor, los que son enteros se escriben como enteros (100).
-func _sin_decimales_inutiles(v: Variant) -> Variant:
-	if v is float and is_finite(v) and v == floorf(v) and absf(v) < 1e12:
-		return int(v)
-	if v is Array:
-		return v.map(_sin_decimales_inutiles)
-	if v is Dictionary:
-		var limpio := {}
-		for clave in v:
-			limpio[clave] = _sin_decimales_inutiles(v[clave])
-		return limpio
-	return v
+# --- Lo que avisa la sesión de edición ----------------------------------------
+
+## Una operación ya aplicada a `datos` (por esta PC o por el anfitrión).
+func al_aplicar_operacion(op: Dictionary, autor: int) -> void:
+	if autor == AUTOR_LOCAL and not colab.activa:
+		_reconstruir()
+	else:
+		_reconstruir_pendiente = true  # varios cambios en un mismo cuadro: una sola reconstrucción
+	if op["op"] in ["cielo", "nombre"] or op.has("definicion") or op.has("quitar_tipo"):
+		_sincronizar_interfaz()
 
 
-func _guardar_historial() -> void:
-	_historial.append(datos.duplicate(true))
-	if _historial.size() > MAX_HISTORIAL:
-		_historial.pop_front()
+func al_rechazar(motivo: String) -> void:
+	poner_estado("Cambio rechazado: " + motivo)
+
+
+## Invitado: llegó el mundo completo del anfitrión (con sus "_id").
+func recibir_mundo(d: Dictionary, id: String) -> void:
+	datos = d
+	id_mundo = id
+	motor.datos = datos
+	_reconstruir()
+	_sincronizar_interfaz()
+
+
+## Se abrió, cerró o perdió una sesión de edición.
+func al_cambiar_sesion() -> void:
+	if not colab.activa and not colab.es_anfitrion and not colab._conectando:
+		motor.reiniciar(datos)  # sin sesión, la copia local se vuelve editable y propia
+	_actualizar_botones_sesion()
+
+
+func al_cambiar_creadores() -> void:
+	_actualizar_botones_sesion()
+
+
+## Dónde está el cursor (para mostrarlo a los demás creadores), o null.
+func posicion_cursor() -> Variant:
+	return _cursor_pos if _cursor_valido else null
 
 
 func _a_lista(v: Vector3) -> Array:
@@ -322,6 +418,9 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _reconstruir_pendiente:
+		_reconstruir_pendiente = false
+		_reconstruir()
 	_mover_camara(delta)
 	_actualizar_fantasma()
 
@@ -340,7 +439,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pitch = clampf(_pitch + event.relative.y * 0.3, 10.0, 89.0)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.ctrl_pressed and event.physical_keycode == KEY_Z:
-			_poner_estado("Deshecho." if deshacer() else "No hay nada que deshacer.")
+			poner_estado("Deshecho." if deshacer() else "No hay nada que deshacer.")
 		elif event.ctrl_pressed and event.physical_keycode == KEY_S:
 			_on_guardar()
 		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_5:
@@ -359,16 +458,16 @@ func _aplicar_herramienta() -> void:
 			colocar_bloque(_posicion_bloque())
 		Herramienta.ENEMIGO:
 			if colocar_enemigo(tipo_enemigo, (_cursor_pos + Vector3(0.0, 0.5, 0.0)).snapped(rejilla)):
-				_poner_estado("Enemigo '%s' colocado." % tipo_enemigo)
+				poner_estado("Enemigo '%s' colocado." % tipo_enemigo)
 		Herramienta.PORTAL:
 			if colocar_portal(_cursor_pos.snapped(rejilla), destino_portal, nombre_portal):
-				_poner_estado("Portal hacia '%s' colocado." % destino_portal)
+				poner_estado("Portal hacia '%s' colocado." % destino_portal)
 		Herramienta.APARICION:
-			poner_aparicion(_cursor_pos.snapped(rejilla))
-			_poner_estado("Punto de aparición movido.")
+			if poner_aparicion(_cursor_pos.snapped(rejilla)):
+				poner_estado("Punto de aparición movido.")
 		Herramienta.BORRAR:
 			var borrado := borrar_en(_cursor_pos, _cursor_objeto)
-			_poner_estado("Borrado: %s." % borrado if borrado != "" else "No hay nada que borrar ahí.")
+			poner_estado("Borrado: %s." % borrado if borrado != "" else "No hay nada que borrar ahí.")
 
 
 ## Centro del bloque para que quede apoyado sobre la cara señalada.
@@ -380,6 +479,12 @@ func _posicion_bloque() -> Vector3:
 
 func _actualizar_cursor() -> void:
 	if _camara == null or not is_inside_tree():
+		return
+	if cursor_fijo is Vector3:
+		_cursor_valido = true
+		_cursor_pos = cursor_fijo
+		_cursor_normal = Vector3.UP
+		_cursor_objeto = null
 		return
 	var raton := get_viewport().get_mouse_position()
 	var origen := _camara.project_ray_origin(raton)
@@ -517,7 +622,10 @@ func _crear_interfaz() -> void:
 	caja.add_child(_texto("Nombre visible del mundo:"))
 	_campo_nombre = LineEdit.new()
 	_campo_nombre.text_changed.connect(func(t: String) -> void:
-		datos["nombre"] = t
+		if colab.activa:
+			_reloj_nombre.start()  # en una sesión, se envía al dejar de escribir
+		else:
+			datos["nombre"] = t
 		_actualizar_titulo())
 	caja.add_child(_campo_nombre)
 
@@ -598,8 +706,13 @@ func _crear_interfaz() -> void:
 		boton.edit_alpha = false
 		boton.custom_minimum_size = Vector2(60, 28)
 		boton.color_changed.connect(func(c: Color) -> void:
-			datos["cielo"][clave] = "#" + c.to_html(false)
-			_reconstruir())
+			if not colab.activa:
+				datos["cielo"][clave] = "#" + c.to_html(false)
+				_reconstruir())
+		# En una sesión se envía un solo cambio, al cerrar el selector de color.
+		boton.popup_closed.connect(func() -> void:
+			if colab.activa:
+				poner_cielo(clave, boton.color))
 		fila_cielo.add_child(boton)
 		_botones_cielo.append(boton)
 
@@ -617,6 +730,9 @@ func _crear_interfaz() -> void:
 		boton.focus_mode = Control.FOCUS_NONE
 		boton.pressed.connect(par[1])
 		botones.add_child(boton)
+		_botones_archivo[par[0]] = boton
+
+	_crear_interfaz_sesion(caja, capa)
 
 	_estado = _texto("")
 	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -662,7 +778,8 @@ func _actualizar_etiqueta_giro() -> void:
 ## Copia los datos del mundo a los campos de la interfaz.
 func _sincronizar_interfaz() -> void:
 	_campo_id.text = id_mundo
-	_campo_nombre.text = str(datos.get("nombre", ""))
+	if not _campo_nombre.has_focus():  # no pisar lo que estás escribiendo
+		_campo_nombre.text = str(datos.get("nombre", ""))
 	var cielo: Dictionary = datos.get("cielo", {})
 	if datos.has("cielo") == false:
 		datos["cielo"] = cielo
@@ -690,7 +807,7 @@ func _actualizar_titulo() -> void:
 			datos.get("nombre", ""), id_mundo, datos["bloques"].size(), datos["enemigos"].size(), datos["portales"].size()]
 
 
-func _poner_estado(texto: String) -> void:
+func poner_estado(texto: String) -> void:
 	print("[Editor] " + texto)
 	if _estado:
 		_estado.text = texto
@@ -705,14 +822,17 @@ func _on_nuevo() -> void:
 func _on_guardar() -> bool:
 	var error := guardar(_check_proyecto.button_pressed)
 	if error != "":
-		_poner_estado(error)
+		poner_estado(error)
 		return false
-	_poner_estado("Guardado como '%s'." % id_mundo)
+	poner_estado("Guardado como '%s'." % id_mundo)
 	return true
 
 
 ## Guarda y abre el mundo en modo anfitrión para jugarlo. F5 vuelve aquí.
 func _on_probar() -> void:
+	if colab.activa:
+		poner_estado("Sal de la sesión de edición para probar el mundo.")
+		return
 	if not _on_guardar():
 		return
 	var red := get_node_or_null("/root/Red")
@@ -722,8 +842,112 @@ func _on_probar() -> void:
 
 
 func _on_salir() -> void:
+	colab.cerrar()
 	var red := get_node_or_null("/root/Red")
 	if red:
 		red.editar_mundo = ""
 	get_tree().change_scene_to_file("res://main.tscn")
 
+
+
+# --- Sesión de edición en red ------------------------------------------------
+
+func _crear_interfaz_sesion(caja: VBoxContainer, capa: CanvasLayer) -> void:
+	_titulo(caja, "Editar en red (con otros)")
+	var fila := HBoxContainer.new()
+	caja.add_child(fila)
+	fila.add_child(_texto("Tu nombre:"))
+	_campo_creador = LineEdit.new()
+	_campo_creador.text = _nombre_creador()
+	_campo_creador.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(_campo_creador)
+	fila = HBoxContainer.new()
+	caja.add_child(fila)
+	_campo_ip = LineEdit.new()
+	_campo_ip.placeholder_text = "IP del anfitrión (127.0.0.1)"
+	_campo_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(_campo_ip)
+	_spin_puerto = SpinBox.new()
+	_spin_puerto.min_value = 1024
+	_spin_puerto.max_value = 65535
+	_spin_puerto.value = RedScript.PUERTO_POR_DEFECTO
+	_spin_puerto.tooltip_text = "Puerto de la sesión de edición"
+	fila.add_child(_spin_puerto)
+	_campo_clave = LineEdit.new()
+	_campo_clave.placeholder_text = "Clave de la sesión (opcional)"
+	_campo_clave.secret = true
+	caja.add_child(_campo_clave)
+	fila = HBoxContainer.new()
+	caja.add_child(fila)
+	_boton_abrir_sesion = Button.new()
+	_boton_abrir_sesion.text = "Abrir sesión"
+	_boton_abrir_sesion.tooltip_text = "Eres el anfitrión: otros se unen a editar este mundo y tú lo guardas."
+	_boton_abrir_sesion.pressed.connect(func() -> void:
+		var error: String = colab.abrir(int(_spin_puerto.value), _campo_creador.text.strip_edges(), _campo_clave.text)
+		if error != "":
+			poner_estado(error))
+	fila.add_child(_boton_abrir_sesion)
+	_boton_unirse = Button.new()
+	_boton_unirse.text = "Unirse"
+	_boton_unirse.tooltip_text = "Edita el mundo del anfitrión (reemplaza lo que tienes abierto)."
+	_boton_unirse.pressed.connect(func() -> void:
+		var error: String = colab.unirse(_campo_ip.text, int(_spin_puerto.value), _campo_creador.text.strip_edges(), _campo_clave.text)
+		poner_estado(error if error != "" else "Uniéndote a la sesión..."))
+	fila.add_child(_boton_unirse)
+	_boton_salir_sesion = Button.new()
+	_boton_salir_sesion.text = "Salir de la sesión"
+	_boton_salir_sesion.pressed.connect(func() -> void: colab.cerrar("Saliste de la sesión de edición."))
+	fila.add_child(_boton_salir_sesion)
+	for boton in [_boton_abrir_sesion, _boton_unirse, _boton_salir_sesion]:
+		boton.focus_mode = Control.FOCUS_NONE
+	# Quién edita: recuadro fijo arriba a la derecha (visible solo en una sesión).
+	_panel_creadores = PanelContainer.new()
+	_panel_creadores.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_panel_creadores.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_panel_creadores.position += Vector2(-12, 12)
+	capa.add_child(_panel_creadores)
+	_lista_creadores = RichTextLabel.new()
+	_lista_creadores.bbcode_enabled = true
+	_lista_creadores.fit_content = true
+	_lista_creadores.scroll_active = false
+	_lista_creadores.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_lista_creadores.custom_minimum_size.x = 230
+	_panel_creadores.add_child(_lista_creadores)
+	_actualizar_botones_sesion()
+
+
+## Activa o desactiva botones según el papel en la sesión.
+func _actualizar_botones_sesion() -> void:
+	if _boton_abrir_sesion == null:
+		return
+	var en_sesion: bool = colab.activa or colab.es_anfitrion or colab._conectando
+	var invitado: bool = en_sesion and not colab.es_anfitrion
+	_boton_abrir_sesion.disabled = en_sesion
+	_boton_unirse.disabled = en_sesion
+	_boton_salir_sesion.disabled = not en_sesion
+	for campo in [_campo_creador, _campo_ip, _campo_clave]:
+		campo.editable = not en_sesion
+	_spin_puerto.editable = not en_sesion
+	_campo_id.editable = not invitado
+	_check_proyecto.disabled = invitado
+	_botones_archivo["Nuevo"].disabled = en_sesion
+	_botones_archivo["Probar"].disabled = en_sesion
+	_botones_archivo["Guardar"].disabled = invitado
+	_botones_archivo["Guardar"].tooltip_text = "En una sesión solo guarda el anfitrión." if invitado else ""
+	_panel_creadores.visible = en_sesion
+	if colab.activa:
+		_lista_creadores.text = "[color=#9fd4ff]Editando en red (%d)[/color]\n%s" % [
+			colab.creadores.size(), colab.texto_creadores()]
+	else:
+		_lista_creadores.text = "Conectando..."
+
+
+func _enviar_nombre() -> void:
+	var texto := _campo_nombre.text
+	if colab.activa and texto != str(datos.get("nombre", "")):
+		poner_nombre(texto)
+
+
+func _nombre_creador() -> String:
+	var red := get_node_or_null("/root/Red")
+	return str(red.nombre_jugador) if red else "Creador"

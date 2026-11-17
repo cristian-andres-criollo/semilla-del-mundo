@@ -37,3 +37,6 @@ jobs:
 
       - name: Prueba de red (servidores + bots)
         run: bash pruebas/prueba_red.sh
+
+      - name: Prueba de edición colaborativa (anfitriona + 3 bots)
+        run: bash pruebas/prueba_colaboracion.sh
