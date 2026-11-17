@@ -1,0 +1,64 @@
+{
+	"formato": "semilla-mundo",
+	"version": 2,
+	"nombre": "Mundo de acción",
+	"descripcion": "Plantilla de acción: vida, ataque y defensa; enemigos, botín, un NPC con una misión y un portal. Cambia lo que quieras.",
+	"cielo": { "arriba": "#3a6fb5", "horizonte": "#b7d3ee", "suelo": "#3b4a2f" },
+	"sol": { "rotacion": [-50, -30, 0], "color": "#fff6e0", "energia": 1.0 },
+	"aparicion": { "centro": [0, 1, 0], "radio": 3 },
+	"limite_caida": -20,
+	"reglas": {
+		"estadisticas": {
+			"vida": { "nombre": "Vida", "base": 100, "por_nivel": 10 },
+			"ataque": { "nombre": "Ataque", "base": 10, "por_nivel": 2 },
+			"defensa": { "nombre": "Defensa", "base": 2, "por_nivel": 1 }
+		},
+		"formulas": {
+			"danio": "max(1, atacante.ataque - objetivo.defensa + aleatorio(-1, 2))",
+			"experiencia_para_subir": "20 * nivel"
+		},
+		"ataque_basico": { "alcance": 2.2, "espera": 0.5 },
+		"movimiento": { "velocidad": 6, "salto": 5 },
+		"ranuras": [ "arma", "armadura" ],
+		"habilidades": {
+			"golpe_fuerte": { "nombre": "Golpe fuerte", "objetivo": "enemigo", "alcance": 2.5, "espera": 4,
+				"danio": "atacante.ataque * 2 - objetivo.defensa", "color": "#ff8040" }
+		}
+	},
+	"tipos_enemigo": {
+		"limo": {
+			"nombre": "Limo", "color": "#4fc36a", "tamano": 1.0,
+			"vida": 30, "ataque": 6, "defensa": 0,
+			"velocidad": 2.5, "vision": 9, "experiencia": 10, "reaparicion": 8,
+			"botin": [ { "objeto": "pocion", "probabilidad": 0.4 }, { "objeto": "espada_madera", "probabilidad": 0.15 } ]
+		}
+	},
+	"enemigos": [
+		{ "tipo": "limo", "pos": [8, 1, 6] },
+		{ "tipo": "limo", "pos": [-8, 1, 7] },
+		{ "tipo": "limo", "pos": [5, 1, -9] }
+	],
+	"objetos_en_suelo": [ { "objeto": "pocion", "pos": [2, 0, 3], "reaparicion": 45 } ],
+	"npcs": [
+		{
+			"id": "guia", "nombre": "Guía", "pos": [-3, 0, -3], "giro": 30, "color": "#d9c27a",
+			"dialogo": [ "¡Bienvenido! Este mundo es tuyo: cambia sus reglas en el archivo .seed." ],
+			"misiones": [ "limpiar_pradera" ],
+			"despedida": "Gracias por ayudar."
+		}
+	],
+	"misiones": {
+		"limpiar_pradera": {
+			"nombre": "Limpiar la pradera", "tipo": "derrotar", "objetivo": "limo", "cantidad": 3,
+			"descripcion": "Derrota 3 limos y vuelve con el Guía.",
+			"recompensa": { "experiencia": 60, "objetos": { "pocion": 2 } }
+		}
+	},
+	"portales": [ { "pos": [0, 0, 13], "destino": "inicio", "nombre": "Pradera de Inicio", "color": "#7fe07f" } ],
+	"bloques": [
+		{ "pos": [0, -0.5, 0], "tam": [32, 1, 32], "color": "#5f8f52" },
+		{ "pos": [-9, 0.5, -9], "tam": [4, 1, 4], "color": "#8a7a62" },
+		{ "pos": [-9, 1.5, -9], "tam": [2, 1, 2], "color": "#9a8a72" },
+		{ "pos": [10, 0.75, -2], "tam": [1.5, 1.5, 6], "color": "#7a6a52" }
+	]
+}

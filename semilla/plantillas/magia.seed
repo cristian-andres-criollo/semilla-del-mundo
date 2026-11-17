@@ -1,0 +1,64 @@
+{
+	"formato": "semilla-mundo",
+	"version": 2,
+	"nombre": "Mundo de magia",
+	"descripcion": "Plantilla de magia: maná que se regenera, poder y aguante, hechizos con las teclas 2-4, bastones y anillos.",
+	"cielo": { "arriba": "#1a1440", "horizonte": "#6a4aa0", "suelo": "#2a2040" },
+	"sol": { "rotacion": [-35, 40, 0], "color": "#c8b8ff", "energia": 0.9 },
+	"aparicion": { "centro": [0, 1, 0], "radio": 2 },
+	"limite_caida": -20,
+	"reglas": {
+		"estadisticas": {
+			"vida": { "nombre": "Vida", "base": 70, "por_nivel": 8 },
+			"mana": { "nombre": "Maná", "base": 50, "por_nivel": 8, "recurso": true, "regenera": 3 },
+			"poder": { "nombre": "Poder", "formula": "6 + nivel * 3" },
+			"aguante": { "nombre": "Aguante", "base": 1, "por_nivel": 0.5 }
+		},
+		"formulas": {
+			"danio": "max(1, atacante.poder - objetivo.aguante)",
+			"experiencia_para_subir": "redondear(15 * nivel ^ 1.5)"
+		},
+		"ataque_basico": { "alcance": 1.8, "espera": 1.0 },
+		"movimiento": { "velocidad": 6.5, "salto": 6 },
+		"ranuras": [ "baston", "anillo" ],
+		"habilidades": {
+			"chispa": { "nombre": "Chispa", "objetivo": "enemigo", "alcance": 9, "espera": 1.2,
+				"coste": { "mana": 6 }, "danio": "atacante.poder * 2", "color": "#ffd040" },
+			"nova": { "nombre": "Nova", "objetivo": "area", "alcance": 5, "espera": 5, "nivel_minimo": 3,
+				"coste": { "mana": 20 }, "danio": "atacante.poder * 1.5 + 5", "color": "#a060ff" },
+			"meditar": { "nombre": "Meditar", "objetivo": "propio", "espera": 8,
+				"restaura": { "vida": "10 + atacante.nivel * 3" }, "color": "#60ff90" }
+		}
+	},
+	"objetos": {
+		"baston_roble": { "nombre": "Bastón de roble", "tipo": "baston", "bonos": { "poder": 4 }, "color": "#8a6a40" },
+		"anillo_mana": { "nombre": "Anillo de maná", "tipo": "anillo", "bonos": { "mana": 25 }, "color": "#4080ff" },
+		"eter": { "nombre": "Éter", "tipo": "consumible", "restaura": { "mana": 30 }, "color": "#80c0ff" }
+	},
+	"tipos_enemigo": {
+		"espiritu": {
+			"nombre": "Espíritu errante", "color": "#90a0ff", "tamano": 1.0,
+			"vida": 50, "poder": 9, "aguante": 2,
+			"velocidad": 2.2, "vision": 10, "experiencia": 20, "reaparicion": 10, "alcance_ataque": 1.8,
+			"botin": [ { "objeto": "eter", "probabilidad": 0.5 }, { "objeto": "baston_roble", "probabilidad": 0.2 } ]
+		}
+	},
+	"enemigos": [
+		{ "tipo": "espiritu", "pos": [8, 1, 4] },
+		{ "tipo": "espiritu", "pos": [-7, 1, 8] },
+		{ "tipo": "espiritu", "pos": [3, 1, -10] }
+	],
+	"objetos_en_suelo": [ { "objeto": "anillo_mana", "pos": [-2, 0, -4], "reaparicion": 300 } ],
+	"npcs": [
+		{
+			"id": "maestra", "nombre": "Maestra Iria", "pos": [-3, 0, 2], "giro": 120, "color": "#b080ff",
+			"dialogo": [ "Usa las teclas 2, 3 y 4 para lanzar hechizos.", "El maná vuelve solo con el tiempo." ]
+		}
+	],
+	"bloques": [
+		{ "pos": [0, -0.5, 0], "tam": [30, 1, 30], "color": "#3a3060" },
+		{ "pos": [0, 0.25, 0], "tam": [5, 0.5, 5], "color": "#6a5aa0" },
+		{ "pos": [9, 1.5, -8], "tam": [1, 3, 1], "color": "#8070c0" },
+		{ "pos": [-9, 1.5, -8], "tam": [1, 3, 1], "color": "#8070c0" }
+	]
+}

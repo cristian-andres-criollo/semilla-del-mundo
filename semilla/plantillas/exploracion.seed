@@ -1,0 +1,61 @@
+{
+	"formato": "semilla-mundo",
+	"version": 2,
+	"nombre": "Mundo de exploración",
+	"descripcion": "Plantilla de exploración sin combate: busca las 3 gemas escondidas (zonas y marcas) y la puerta del templo se abrirá. Todo con eventos, sin código.",
+	"cielo": { "arriba": "#2f7fbf", "horizonte": "#f0d8a8", "suelo": "#4a5a3a" },
+	"sol": { "rotacion": [-40, 60, 0], "color": "#fff0d0", "energia": 1.1 },
+	"aparicion": { "centro": [0, 1, 0], "radio": 2 },
+	"limite_caida": -20,
+	"reglas": {
+		"estadisticas": { "vida": { "nombre": "Vida", "base": 100, "por_nivel": 0 } },
+		"formulas": { "danio": "0", "experiencia_para_subir": "100 * nivel" },
+		"movimiento": { "velocidad": 7, "salto": 7 },
+		"ranuras": []
+	},
+	"zonas": {
+		"gema_norte": { "centro": [0, 0, -12], "radio": 1.5 },
+		"gema_este": { "centro": [12, 3, 0], "radio": 1.5, "alto": 2 },
+		"gema_oeste": { "centro": [-12, 0, 6], "radio": 1.5 },
+		"templo": { "pos": [0, 1, 12], "tam": [4, 3, 3] }
+	},
+	"eventos": [
+		{ "id": "bienvenida", "cuando": "entrar_mundo", "hacer": [
+			{ "mensaje": "Busca las 3 gemas escondidas. Llevas {marca.gemas} de 3." }
+		] },
+		{ "id": "gema_norte", "cuando": "entrar_zona", "zona": "gema_norte", "si": "marca.gema_norte == 0", "hacer": [
+			{ "marca": "gema_norte", "valor": "1" }, { "marca": "gemas", "valor": "marca.gemas + 1" },
+			{ "mensaje": "¡Gema del norte! Llevas {marca.gemas} de 3." }
+		] },
+		{ "id": "gema_este", "cuando": "entrar_zona", "zona": "gema_este", "si": "marca.gema_este == 0", "hacer": [
+			{ "marca": "gema_este", "valor": "1" }, { "marca": "gemas", "valor": "marca.gemas + 1" },
+			{ "mensaje": "¡Gema del este! Llevas {marca.gemas} de 3." }
+		] },
+		{ "id": "gema_oeste", "cuando": "entrar_zona", "zona": "gema_oeste", "si": "marca.gema_oeste == 0", "hacer": [
+			{ "marca": "gema_oeste", "valor": "1" }, { "marca": "gemas", "valor": "marca.gemas + 1" },
+			{ "mensaje": "¡Gema del oeste! Llevas {marca.gemas} de 3." }
+		] },
+		{ "id": "abrir_templo", "cuando": "entrar_zona", "zona": "templo", "si": "marca.gemas >= 3", "hacer": [
+			{ "ocultar_bloque": "puerta_templo" },
+			{ "mensaje": "{jugador} abrió el templo con las 3 gemas.", "a": "todos" },
+			{ "dar_experiencia": "100" },
+			{ "esperar": 8 },
+			{ "mostrar_bloque": "puerta_templo" }
+		] },
+		{ "id": "templo_cerrado", "cuando": "entrar_zona", "zona": "templo", "si": "marca.gemas < 3", "espera": 5, "hacer": [
+			{ "mensaje": "La puerta no se mueve: necesitas las 3 gemas (tienes {marca.gemas})." }
+		] }
+	],
+	"bloques": [
+		{ "pos": [0, -0.5, 0], "tam": [34, 1, 34], "color": "#6a8a4a" },
+		{ "pos": [0, -0.4, -12], "tam": [2, 0.2, 2], "color": "#40c0ff" },
+		{ "pos": [12, 1, 0], "tam": [3, 2, 3], "color": "#8a7a62" },
+		{ "pos": [12, 2.1, 0], "tam": [1.5, 0.2, 1.5], "color": "#ff4060" },
+		{ "pos": [10, 0.5, 0], "tam": [1, 1, 2], "color": "#9a8a72" },
+		{ "pos": [-12, -0.4, 6], "tam": [2, 0.2, 2], "color": "#60ff60" },
+		{ "pos": [-3, 2, 14], "tam": [2, 4, 4], "color": "#c8b080" },
+		{ "pos": [3, 2, 14], "tam": [2, 4, 4], "color": "#c8b080" },
+		{ "pos": [0, 4.5, 14], "tam": [8, 1, 4], "color": "#b8a070" },
+		{ "id": "puerta_templo", "pos": [0, 1.5, 12.6], "tam": [4, 3, 0.4], "color": "#6a4a2a" }
+	]
+}

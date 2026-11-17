@@ -13,6 +13,7 @@ extends Node3D
 ## no se aplican aquí directamente: las valida y reparte el anfitrión.
 
 const Mundo = preload("res://core/mundo.gd")
+const Kit = preload("res://core/kit.gd")
 const Operaciones = preload("res://editor/operaciones.gd")
 const Colaboracion = preload("res://editor/colaboracion.gd")
 const RedScript = preload("res://red/red.gd")
@@ -81,6 +82,7 @@ var _campo_destino: LineEdit
 var _campo_nombre_portal: LineEdit
 var _botones_cielo: Array[ColorPickerButton] = []
 var _check_proyecto: CheckBox
+var _selector_plantilla: OptionButton  # plantilla para «Nuevo» (core/kit.gd)
 var _estado: Label
 var _botones_archivo := {}
 # Interfaz de la sesión en red
@@ -161,11 +163,18 @@ func _iniciar_sesion_por_argumentos(opciones: Dictionary) -> void:
 # 1. API DE EDICIÓN
 # =============================================================================
 
-func nuevo_mundo(id: String) -> void:
+func nuevo_mundo(id: String, plantilla := "") -> void:
 	if colab.activa:
 		poner_estado("En una sesión de edición no se puede empezar otro mundo; sal de la sesión primero.")
 		return
 	id_mundo = id
+	# Desde una plantilla del kit del creador (acción, magia, exploración...).
+	var desde := Kit.plantilla(plantilla) if plantilla != "" else {}
+	if not desde.is_empty():
+		desde["nombre"] = "Mundo nuevo"
+		_poner_datos(desde)
+		poner_estado("Mundo nuevo desde la plantilla '%s'. Sus reglas y eventos están en el .seed." % plantilla)
+		return
 	_poner_datos({
 		"formato": Mundo.FORMATO,
 		"version": Mundo.VERSION,
@@ -722,6 +731,18 @@ func _crear_interfaz() -> void:
 	_check_proyecto.button_pressed = OS.has_feature("editor")
 	_check_proyecto.tooltip_text = "Marcado: se guarda junto al código y se sube a git.\nDesmarcado: se guarda en la carpeta del usuario."
 	caja.add_child(_check_proyecto)
+	# Plantilla para «Nuevo» (kit del creador: acción, magia, exploración...).
+	var fila_plantilla := HBoxContainer.new()
+	caja.add_child(fila_plantilla)
+	var etiqueta_plantilla := Label.new()
+	etiqueta_plantilla.text = "Plantilla de «Nuevo»:"
+	fila_plantilla.add_child(etiqueta_plantilla)
+	_selector_plantilla = OptionButton.new()
+	_selector_plantilla.add_item("(vacío)")
+	for p in Kit.plantillas():
+		_selector_plantilla.add_item(p)
+	_selector_plantilla.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila_plantilla.add_child(_selector_plantilla)
 	var botones := HBoxContainer.new()
 	caja.add_child(botones)
 	for par in [["Nuevo", _on_nuevo], ["Guardar", _on_guardar], ["Probar", _on_probar], ["Salir", _on_salir]]:
@@ -816,7 +837,10 @@ func poner_estado(texto: String) -> void:
 # --- Botones -----------------------------------------------------------------
 
 func _on_nuevo() -> void:
-	nuevo_mundo("mi_mundo")
+	var plantilla := ""
+	if _selector_plantilla and _selector_plantilla.selected > 0:
+		plantilla = _selector_plantilla.get_item_text(_selector_plantilla.selected)
+	nuevo_mundo("mi_mundo", plantilla)
 
 
 func _on_guardar() -> bool:

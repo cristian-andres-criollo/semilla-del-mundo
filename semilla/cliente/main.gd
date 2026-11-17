@@ -15,6 +15,11 @@ extends Node3D
 ##   --editor-servidor=NOMBRE / --editor-unirse=IP   edición colaborativa (editor/colaboracion.gd)
 ##   --avatar=RUTA.vrm / --sin-avatar   tu avatar VRM (se recuerda para la próxima vez)
 ##   --avatares=CARPETA         caché de avatares (por defecto user://avatares)
+## Kit del creador (core/kit.gd); hacen su trabajo y salen:
+##   --crear-mundo=ID [--plantilla=accion|magia|exploracion] [--nombre-mundo=TEXTO]
+##   --revisar-mundo=ID_O_RUTA  informe de errores y avisos
+##   --empaquetar=ID_O_RUTA [--destino=RUTA.semilla]   un solo archivo para compartir
+##   --instalar=RUTA.semilla [--reemplazar]            revisa e instala un mundo recibido
 ##   --vr                       avisa si no hay visor (la realidad virtual se activa con
 ##                              "godot --xr-mode on", ver cliente/vr.gd)
 ## Seguridad (Fase E, ver red/red.gd y red/certificados.gd):
@@ -38,6 +43,7 @@ const Certificados = preload("res://red/certificados.gd")
 const Avatares = preload("res://red/avatares.gd")
 const RecursosRed = preload("res://red/recursos_red.gd")
 const Recursos = preload("res://core/recursos.gd")
+const Kit = preload("res://core/kit.gd")
 const VR = preload("res://cliente/vr.gd")
 const Reglas = preload("res://core/reglas.gd")
 
@@ -89,6 +95,10 @@ func _ready() -> void:
 		Red.vr_activo = true
 	elif opciones.has("vr") and not Red.arranque_hecho:
 		print("[VR] No hay visor de realidad virtual: se juega en la pantalla. Arranca con \"godot --path . --xr-mode on -- ...\" y el visor conectado (SteamVR, Quest Link...).")
+	for orden in ["crear-mundo", "revisar-mundo", "empaquetar", "instalar"]:
+		if opciones.get(orden) is String:
+			get_tree().quit(_kit(orden, opciones[orden], opciones))
+			return
 	if opciones.has("crear-certificado"):
 		_crear_certificado(opciones["crear-certificado"])
 		return
@@ -195,6 +205,43 @@ func _unirse(ip: String) -> void:
 		_poner_estado("No se pudo iniciar la conexión.")
 		return
 	_poner_estado("Conectando a %s:%d ..." % [ip, _puerto])
+
+
+## Órdenes del kit del creador por consola. Devuelve el código de salida (0 = bien).
+func _kit(orden: String, valor: String, opciones: Dictionary) -> int:
+	match orden:
+		"crear-mundo":
+			var plantilla := str(opciones.get("plantilla", "accion"))
+			var r := Kit.crear_desde_plantilla(valor, plantilla, str(opciones.get("nombre-mundo", "")))
+			if not r["ok"]:
+				print("[Kit] " + str(r["motivo"]))
+				return 1
+			print("[Kit] Mundo '%s' creado desde la plantilla '%s': %s" % [valor, plantilla, ProjectSettings.globalize_path(r["ruta"])])
+			print("[Kit] Ábrelo con: godot --path . -- --editor=%s   (o edítalo como texto)" % valor)
+		"revisar-mundo":
+			var r := Kit.revisar(valor)
+			if r["resumen"] != "":
+				print("[Kit] " + r["resumen"])
+			for e in r["errores"]:
+				print("[Kit] ERROR: " + e)
+			for a in r["avisos"]:
+				print("[Kit] Aviso: " + a)
+			print("[Kit] %s" % ("Listo para jugar y compartir." if r["ok"] else "Hay que corregir los errores."))
+			return 0 if r["ok"] else 1
+		"empaquetar":
+			var r := Kit.empaquetar(valor, str(opciones.get("destino", "")))
+			if not r["ok"]:
+				print("[Kit] " + str(r["motivo"]))
+				return 1
+			print("[Kit] Paquete listo para compartir: %s (%.1f KB)" % [ProjectSettings.globalize_path(r["ruta"]),
+				FileAccess.get_size(r["ruta"]) / 1024.0])
+		"instalar":
+			var r := Kit.instalar(valor, opciones.has("reemplazar"))
+			if not r["ok"]:
+				print("[Kit] No se instaló: " + str(r["motivo"]))
+				return 1
+			print("[Kit] Mundo '%s' (%s) instalado. Juégalo con: --host --mundo=%s" % [r["nombre"], r["id"], r["id"]])
+	return 0
 
 
 ## --crear-certificado[=BASE]: crea BASE.crt (público) y BASE.key (secreta) para
@@ -468,6 +515,32 @@ func _construir_menu(mundo_inicial: String) -> void:
 		Avatares.quitar()
 		Red.avatar = ""
 		etiqueta_avatar.text = "Avatar: ninguno (cápsula)")
+
+	# Instalar un mundo que te compartieron (.semilla): se revisa antes de instalarlo.
+	var boton_instalar := Button.new()
+	boton_instalar.text = "Instalar mundo (.semilla)"
+	caja.add_child(boton_instalar)
+	var dialogo_paquete := FileDialog.new()
+	dialogo_paquete.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialogo_paquete.access = FileDialog.ACCESS_FILESYSTEM
+	dialogo_paquete.filters = PackedStringArray(["*.semilla ; Mundo de la Semilla"])
+	dialogo_paquete.title = "Elige el mundo que te compartieron"
+	dialogo_paquete.use_native_dialog = true
+	capa.add_child(dialogo_paquete)
+	boton_instalar.pressed.connect(func() -> void: dialogo_paquete.popup_centered_ratio(0.7))
+	dialogo_paquete.file_selected.connect(func(ruta: String) -> void:
+		var r := Kit.instalar(ruta)
+		if r["ok"]:
+			_poner_estado("Mundo '%s' instalado." % r["nombre"])
+			if not r["id"] in Mundo.listar():
+				return
+			_selector_mundo.clear()
+			for nombre_mundo in Mundo.listar():
+				_selector_mundo.add_item(nombre_mundo)
+				if nombre_mundo == r["id"]:
+					_selector_mundo.select(_selector_mundo.item_count - 1)
+		else:
+			_poner_estado("No se instaló: " + str(r["motivo"])))
 
 	_selector_mundo = OptionButton.new()
 	for nombre_mundo in Mundo.listar():

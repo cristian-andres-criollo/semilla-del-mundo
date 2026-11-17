@@ -47,6 +47,9 @@ jobs:
       - name: Prueba del contenido propio de los mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_recursos.gd
 
+      - name: Prueba del kit del creador (plantillas, revisar, empaquetar e instalar)
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_kit.gd
+
       - name: Prueba de red (servidores + bots)
         run: bash pruebas/prueba_red.sh
 
