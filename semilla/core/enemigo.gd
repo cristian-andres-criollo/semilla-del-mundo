@@ -23,6 +23,8 @@ var nombre_visible := ""
 var vida: int = 30
 var vida_max: int = 30
 var nivel := 1
+## Recurso "modelo" del mundo para verlo (core/recursos.gd); "" = la figura de siempre.
+var modelo := ""
 var stats := {}   # estadística del mundo -> valor (solo el servidor la usa)
 var velocidad: float = 2.5
 var vision: float = 8.0
@@ -54,6 +56,7 @@ func configurar(nombre_tipo: String, d: Dictionary, posicion: Vector3) -> void:
 	vida_max = maxi(1, int(stats["vida"]))
 	vida = vida_max
 	nivel = maxi(1, int(d.get("nivel", 1)))
+	modelo = str(d.get("modelo", ""))
 	alcance_ataque = clampf(float(d.get("alcance_ataque", alcance_ataque)), 0.5, 20.0)
 	espera_ataque_ms = int(clampf(float(d.get("espera_ataque", espera_ataque_ms / 1000.0)), 0.2, 30.0) * 1000.0)
 	velocidad = float(d.get("velocidad", velocidad))
@@ -71,6 +74,10 @@ func _ready() -> void:
 	add_to_group("enemigos")
 	_construir_cuerpo()
 	add_child(Sincronia.crear(["pos_red", "orientacion"], ["vida", "vida_max"]))
+	# Si el mundo ya tiene su modelo listo, ponérselo (si no, se lo pondrá al llegar).
+	var mundo := get_tree().get_first_node_in_group("mundo_actual")
+	if mundo and modelo != "":
+		mundo.vestir_enemigo.call_deferred(self)
 
 
 func _process(delta: float) -> void:
@@ -174,6 +181,18 @@ func mostrar_ataque() -> void:
 
 
 # --- Construcción ------------------------------------------------------------
+
+## Cambia la figura de siempre por un modelo del mundo (solo visual).
+func poner_modelo(nodo: Node3D) -> void:
+	if _visual.has_node("Modelo"):
+		return
+	for hijo in _visual.get_children():
+		if hijo is MeshInstance3D:
+			hijo.visible = false
+	nodo.name = "Modelo"
+	nodo.scale = Vector3.ONE * tamano
+	_visual.add_child(nodo)
+
 
 func _construir_cuerpo() -> void:
 	_visual = Node3D.new()

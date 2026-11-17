@@ -6,6 +6,7 @@ extends Node
 const Nexus = preload("res://nexus/nexus.gd")
 const Certificados = preload("res://red/certificados.gd")
 const Avatares = preload("res://red/avatares.gd")
+const RecursosRed = preload("res://red/recursos_red.gd")
 
 const PUERTO_POR_DEFECTO := 7777
 const MAX_JUGADORES := 32
@@ -69,6 +70,8 @@ func _ready() -> void:
 	if opciones.get("nexus-cert") is String:
 		nexus_cert = opciones["nexus-cert"]
 	cifrado = not opciones.has("sin-cifrado")
+	if opciones.get("recursos") is String:
+		RecursosRed.carpeta = opciones["recursos"]
 	if opciones.get("avatares") is String:
 		Avatares.carpeta = opciones["avatares"]
 	if opciones.has("sin-avatar"):

@@ -19,6 +19,7 @@ extends Node
 ## Ver la guía en el README («Eventos: la lógica de cada mundo»).
 
 const Formula = preload("res://core/formula.gd")
+const Recursos = preload("res://core/recursos.gd")
 
 const MAX_EVENTOS := 200
 const MAX_ACCIONES := 20
@@ -35,12 +36,13 @@ const DISPARADORES := ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_z
 	"derrotar", "recoger", "hablar", "morir"]
 const ACCIONES := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "variable", "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque",
-	"aparecer_enemigo", "esperar"]
+	"aparecer_enemigo", "esperar", "sonido"]
 ## Acciones que necesitan a un jugador (no valen en "inicio" ni "cada").
 const DEL_JUGADOR := ["dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "marca"]
 
 static var _regex_nombre := RegEx.create_from_string("^[a-z_][a-z0-9_]{0,29}$")
+static var _datos_validando := {}  # el .seed que se está compilando (para los sonidos)
 
 var _cardinal: Node
 var _datos := {}
@@ -69,6 +71,7 @@ static func validar(d: Dictionary, catalogo: Dictionary, estadisticas: Array) ->
 
 ## Devuelve {eventos, variables, zonas} o un String con el error.
 static func _compilar(d: Dictionary, catalogo: Dictionary, estadisticas: Array) -> Variant:
+	_datos_validando = d
 	var variables: Variant = d.get("variables", {})
 	if not variables is Dictionary or variables.size() > MAX_VARIABLES:
 		return "'variables' debe ser un objeto con hasta %d variables" % MAX_VARIABLES
@@ -241,6 +244,12 @@ static func _compilar_accion(a: Variant, donde: String, con_jugador: bool, permi
 				return "%s: 'aparecer_enemigo' necesita \"pos\": [x, y, z]" % donde
 			r["enemigo"] = str(v)
 			r["pos"] = _v3(a["pos"])
+		"sonido":
+			var error_sonido := Recursos.comprobar_uso(_datos_validando, v, "sonido", donde)
+			if error_sonido != "":
+				return error_sonido
+			r["sonido"] = str(v)
+			r["a_todos"] = str(a.get("a", "jugador" if con_jugador else "todos")) == "todos" or not con_jugador
 		"esperar":
 			if not (v is int or v is float) or v < 0.0 or v > MAX_ESPERA_S:
 				return "%s: 'esperar' debe ser un número de 0 a %d segundos" % [donde, MAX_ESPERA_S]
@@ -421,6 +430,11 @@ func _accion(a: Dictionary, jugador: Node) -> void:
 			var e: Dictionary = estado_bloques[a["bloque"]]
 			e["pos"] = a["pos"]
 			_cardinal.cambiar_bloque(a["bloque"], e["visible"], e["pos"], a["duracion"])
+		"sonido":
+			if a["a_todos"] or jugador == null:
+				_cardinal.sonido_a_todos(a["sonido"])
+			else:
+				_cardinal.sonido_a(jugador, a["sonido"])
 		"aparecer_enemigo":
 			if _enemigos_de_eventos < MAX_ENEMIGOS_DE_EVENTOS:
 				_enemigos_de_eventos += 1
