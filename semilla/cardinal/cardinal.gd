@@ -12,6 +12,7 @@ const Misiones = preload("res://cardinal/misiones.gd")
 const Social = preload("res://cardinal/social.gd")
 const ConexionNexus = preload("res://nexus/conexion.gd")
 const IA = preload("res://cardinal/ia.gd")
+const Eventos = preload("res://cardinal/eventos.gd")
 
 const RADIO_RECOGER := 2.5             # distancia para recoger un objeto del suelo
 const DURACION_BOTIN_MS := 60000       # el botín de enemigos desaparece tras 1 minuto
@@ -34,6 +35,7 @@ var _social: Social
 var _nexus: ConexionNexus
 var _presentando := {}     # peer_id -> nombre, mientras el Nexus responde
 var _ia: IA
+var _eventos: Eventos   # lógica programable del mundo (cardinal/eventos.gd)
 
 var _personajes := {}      # peer_id -> personaje (formato del Nexus)
 var _llegada_ms := {}      # peer_id -> momento en que apareció
@@ -64,6 +66,9 @@ func _ready() -> void:
 	add_child(_nexus)
 	_ia = IA.new()
 	add_child(_ia)
+	_eventos = Eventos.new()
+	add_child(_eventos)
+	_eventos.preparar(self, _mundo.datos, _mundo.catalogo_objetos(), _mundo.reglas().estadisticas())
 	multiplayer.peer_connected.connect(_on_jugador_conectado)
 	multiplayer.peer_disconnected.connect(_on_jugador_desconectado)
 	for e in _mundo.enemigos():
@@ -121,6 +126,7 @@ func _physics_process(_delta: float) -> void:
 				_usar_portal(id, portal)
 				break
 	_revisar_botines(ahora)
+	_eventos.revisar_zonas(_jugadores.get_children())
 
 
 # --- Identidad ---------------------------------------------------------------
@@ -170,6 +176,7 @@ func presentar_jugador(id: int, nombre: String, contrasena: String) -> void:
 	_llegada_ms[id] = Time.get_ticks_msec()
 	_nexus.guardar(personaje.duplicate(true))
 	_crear_jugador(id, personaje)
+	_eventos.disparar.call_deferred("entrar_mundo", _jugadores.get_node_or_null(str(id)), {})
 
 	var nivel := int(personaje["nivel"])
 	var texto: String
@@ -209,6 +216,7 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 		"equipo": personaje.get("equipo", {}),
 		"catalogo": _mundo.catalogo_objetos(),
 		"misiones": personaje.get("misiones", {}),
+		"marcas": personaje.get("marcas", {}),
 		"misiones_def": _mundo.misiones(),
 		"id_mundo": _id_mundo,
 	})
@@ -245,6 +253,7 @@ func _on_jugador_desconectado(id: int) -> void:
 	_social.salir(id, false)
 	_presentando.erase(id)
 	_ia.olvidar(id)
+	_eventos.olvidar(id)
 	_personajes.erase(id)
 	_llegada_ms.erase(id)
 	_viajando.erase(id)
@@ -264,6 +273,7 @@ func _on_quiere_hablar(jugador: Node, npc_id: String) -> void:
 	if Vector2(jugador.position.x - p.x, jugador.position.z - p.z).length() > jugador.DISTANCIA_HABLAR + 0.5:
 		return
 	var texto := Misiones.hablar(jugador, npc, _mundo.misiones(), _mundo.catalogo_objetos(), _id_mundo)
+	_eventos.disparar("hablar", jugador, {"npc": npc_id})
 	var lineas: PackedStringArray = []
 	for linea in npc.get("dialogo", []):
 		lineas.append(str(linea))
@@ -361,6 +371,7 @@ func _aviso_chat(jugador: Node, texto: String) -> void:
 func _on_jugador_murio(jugador: Node) -> void:
 	print("[Cardinal] %s fue derrotado. Reaparece en el inicio." % jugador.nombre)
 	jugador.revivir(_punto_libre(jugador))
+	_eventos.disparar("morir", jugador, {})
 
 
 ## Copia el nivel y la experiencia actuales del jugador a su personaje universal.
@@ -373,6 +384,7 @@ func _actualizar_personaje(id: int) -> Dictionary:
 		personaje["inventario"] = jugador.inventario.duplicate()
 		personaje["equipo"] = jugador.equipo.duplicate()
 		personaje["misiones"] = jugador.misiones.duplicate(true)
+		personaje["marcas"] = jugador.marcas.duplicate()
 	return personaje
 
 
@@ -423,7 +435,7 @@ func _usar_portal(id: int, portal: Dictionary) -> void:
 
 # --- Enemigos ----------------------------------------------------------------
 
-func _crear_enemigo(tipo: String, posicion: Vector3) -> void:
+func _crear_enemigo(tipo: String, posicion: Vector3) -> Node:
 	_contador_enemigos += 1
 	var enemigo := _spawner_enemigos.spawn({
 		"n": _contador_enemigos,
@@ -433,6 +445,7 @@ func _crear_enemigo(tipo: String, posicion: Vector3) -> void:
 		"pos": posicion,
 	})
 	enemigo.murio.connect(_on_enemigo_murio)
+	return enemigo
 
 
 func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
@@ -449,6 +462,7 @@ func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
 		for j in receptores:
 			j.ganar_experiencia(cada_uno)
 			Misiones.registrar_derrota(j, enemigo.tipo, _mundo.misiones(), _id_mundo)
+		_eventos.disparar("derrotar", atacante, {"enemigo": enemigo.tipo})
 	_main.mostrar_estallido.rpc(enemigo.position, enemigo.color)
 	# Botín: cada entrada tiene su probabilidad de caer.
 	for b in _mundo.tipos_enemigo()[enemigo.tipo].get("botin", []):
@@ -457,7 +471,10 @@ func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
 			_crear_botin(str(b["objeto"]), enemigo.position + desvio, -1.0)
 	var tipo: String = enemigo.tipo
 	var casa: Vector3 = enemigo.casa
-	get_tree().create_timer(enemigo.reaparicion).timeout.connect(_crear_enemigo.bind(tipo, casa))
+	if enemigo.has_meta("de_evento"):
+		_eventos.enemigo_de_evento_derrotado()  # los de eventos no reaparecen solos
+	else:
+		get_tree().create_timer(enemigo.reaparicion).timeout.connect(_crear_enemigo.bind(tipo, casa))
 	enemigo.queue_free()
 
 
@@ -497,8 +514,53 @@ func _revisar_botines(ahora: int) -> void:
 				continue
 			if jugador.dar_objeto(botin.objeto):
 				print("[Cardinal] %s recogió %s." % [jugador.nombre, botin.nombre_visible])
+				_eventos.disparar("recoger", jugador, {"objeto": botin.objeto})
 				if reaparicion > 0.0:
 					get_tree().create_timer(reaparicion).timeout.connect(
 						_crear_botin.bind(botin.objeto, botin.get_meta("origen"), reaparicion))
 				botin.queue_free()
 				break
+
+
+# --- Para los eventos del mundo (cardinal/eventos.gd) --------------------------
+
+func id_mundo() -> String:
+	return _id_mundo
+
+
+func cantidad_jugadores() -> int:
+	return _personajes.size()
+
+
+## El jugador de esa conexión, o null si ya no está.
+func jugador_de(peer: int) -> Node:
+	if not _personajes.has(peer):
+		return null
+	return _jugadores.get_node_or_null(str(peer))
+
+
+func mensaje_a(jugador: Node, texto: String) -> void:
+	_main.mostrar_mensaje.rpc_id(jugador.peer_id, texto)
+
+
+func mensaje_a_todos(texto: String) -> void:
+	for id in _personajes:
+		_main.mostrar_mensaje.rpc_id(id, texto)
+
+
+## Muestra, oculta o mueve un bloque con "id" en todas las máquinas.
+func cambiar_bloque(id: String, visible: bool, posicion: Vector3, duracion: float) -> void:
+	_main.cambiar_bloque.rpc(id, visible, posicion, duracion)
+
+
+## Quien llega tarde recibe cómo están ahora los bloques que cambiaron los eventos.
+func enviar_estado_bloques(peer: int) -> void:
+	for id in _eventos.estado_bloques:
+		var e: Dictionary = _eventos.estado_bloques[id]
+		_main.cambiar_bloque.rpc_id(peer, id, e["visible"], e["pos"], 0.0)
+
+
+func aparecer_enemigo_de_evento(tipo: String, posicion: Vector3) -> void:
+	var enemigo := _crear_enemigo(tipo, posicion)
+	enemigo.set_meta("de_evento", true)
+	print("[Cardinal] Un evento hizo aparecer a %s." % enemigo.nombre_visible)

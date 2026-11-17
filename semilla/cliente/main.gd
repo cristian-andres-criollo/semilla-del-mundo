@@ -281,6 +281,14 @@ func _cambiar_de_servidor() -> void:
 ## Servidor: cada jugador nuevo recibe el mundo completo como texto.
 func _enviar_mundo(id: int) -> void:
 	recibir_mundo.rpc_id(id, _texto_mundo)
+	if _cardinal:
+		_cardinal.enviar_estado_bloques(id)  # puertas abiertas, bloques movidos...
+
+
+## Servidor → todos: un evento del mundo mostró, ocultó o movió un bloque con "id".
+@rpc("authority", "call_local", "reliable")
+func cambiar_bloque(id: String, visible: bool, posicion: Vector3, duracion: float) -> void:
+	_mundo.aplicar_estado_bloque(id, visible, posicion, duracion)
 
 
 ## Cliente: valida y construye el mundo que mandó el servidor.

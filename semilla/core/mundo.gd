@@ -6,6 +6,7 @@ extends Node3D
 const Objetos = preload("res://core/objetos.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
 const Reglas = preload("res://core/reglas.gd")
+const Eventos = preload("res://cardinal/eventos.gd")
 
 const FORMATO := "semilla-mundo"
 ## v2 (Fase F): el mundo puede traer sus propias "reglas" (ver core/reglas.gd).
@@ -22,6 +23,7 @@ var datos: Dictionary = {}
 ## id de NPC -> Label3D sobre su cabeza ("!", "?", "…"); lo actualiza el jugador local.
 var marcadores_npc := {}
 var _reglas: RefCounted  # core/reglas.gd, calculadas una vez por mundo
+var _bloques_por_id := {}  # "id" del .seed -> StaticBody3D (para los eventos)
 
 
 # --- Carga y validación ------------------------------------------------------
@@ -152,6 +154,9 @@ static func validar(d: Dictionary) -> String:
 	var error_misiones := Misiones.validar(d, catalogo)
 	if error_misiones != "":
 		return error_misiones
+	var error_eventos := Eventos.validar(d, catalogo, reglas.estadisticas())
+	if error_eventos != "":
+		return "eventos: " + error_eventos
 	# "personalidad" (opcional): quién es el NPC, para conversar con IA (cardinal/ia.gd).
 	for n in d.get("npcs", []):
 		if n.has("personalidad"):
@@ -207,6 +212,25 @@ func reglas() -> RefCounted:
 	if _reglas == null:
 		_reglas = Reglas.desde_mundo(datos)
 	return _reglas
+
+
+## Eventos: muestra u oculta (con su colisión) y mueve un bloque con "id".
+func aplicar_estado_bloque(id: String, visible: bool, posicion: Vector3, duracion: float) -> void:
+	var cuerpo: StaticBody3D = _bloques_por_id.get(id)
+	if cuerpo == null or not is_instance_valid(cuerpo):
+		return
+	print("[Mundo] Bloque '%s' %s en %s." % [id, "visible" if visible else "oculto", posicion])
+	cuerpo.visible = visible
+	for hijo in cuerpo.get_children():
+		if hijo is CollisionShape3D:
+			hijo.set_deferred("disabled", not visible)
+	if cuerpo.position.is_equal_approx(posicion):
+		return
+	if duracion <= 0.0 or not cuerpo.is_inside_tree():
+		cuerpo.position = posicion
+	else:
+		cuerpo.create_tween().tween_property(cuerpo, "position", posicion, duracion) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 ## Solo la parte del .seed que define las reglas (para enviarla con cada jugador
@@ -272,6 +296,7 @@ func construir(d: Dictionary, anunciar := true) -> void:
 		hijo.queue_free()
 	datos = d
 	_reglas = null
+	_bloques_por_id.clear()
 	_construir_cielo(d.get("cielo", {}))
 	_construir_sol(d.get("sol", {}))
 	var bloques: Array = d["bloques"]
@@ -404,6 +429,8 @@ func _construir_bloque(b: Dictionary, indice: int) -> void:
 	var cuerpo := StaticBody3D.new()
 	cuerpo.set_meta("indice_bloque", indice)
 	cuerpo.set_meta("id_bloque", str(b.get("_id", "")))  # el editor lo usa para saber qué bloque borrar
+	if b.get("id") is String:
+		_bloques_por_id[b["id"]] = cuerpo  # los eventos lo ocultan, muestran o mueven
 	cuerpo.position = _v3(b.get("pos"), Vector3.ZERO)
 	cuerpo.rotation_degrees.y = float(b.get("giro", 0.0))
 

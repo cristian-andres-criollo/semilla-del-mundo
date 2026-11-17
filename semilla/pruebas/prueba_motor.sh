@@ -2,7 +2,8 @@
 # Prueba del MOTOR de punta a punta, sin ventana: lo que cada mundo y cada
 # jugador traen de suyo, con servidores reales y clientes bot:
 #   - avatares VRM: subir, validar, repartir, descargar y viajar con ellos;
-#   - reglas por mundo: un mundo de magia y la conversión al viajar.
+#   - reglas por mundo: un mundo de magia y la conversión al viajar;
+#   - eventos del mundo: zonas, puerta, marcas guardadas, refuerzos y trampa.
 # Uso (desde la carpeta semilla):
 #   bash pruebas/prueba_motor.sh
 #   GODOT=/ruta/a/godot bash pruebas/prueba_motor.sh
@@ -47,6 +48,9 @@ arrancar "$TMP/avatar_servidor.log" $((DURACION + 12)) --server --mundo=res://pr
 N13="$(ruta "$TMP/nexus13")"
 arrancar "$TMP/magia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_magia.seed --puerto=7915 --nexus="$N13"
 arrancar "$TMP/magia_destino.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7916 --nexus="$N13"
+# --- 10. Eventos del mundo (Fase F, parte 2): zonas, puerta, marcas, refuerzos, trampa ---
+N14="$(ruta "$TMP/nexus14")"
+arrancar "$TMP/eventos_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_eventos.seed --puerto=7917 --nexus="$N14"
 # --- Avatares que viajan: dos mundos que comparten un Nexus -------------------
 N2="$(ruta "$TMP/nexus_viaje")"
 arrancar "$TMP/viaje_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7922 --nexus="$N2" --avatares="$(ruta "$TMP/av_viaje_a")"
@@ -56,6 +60,11 @@ arrancar "$TMP/magia_maga.log" "$DURACION" --join=127.0.0.1 --puerto=7915 --nomb
 # Entra después de la maga: así la maga ocupa el punto de aparición, junto al
 # anillo y al gólem (si no, aparece desplazada y su botín puede quedar lejos).
 ( sleep 6; arrancar "$TMP/magia_viajera.log" $((DURACION - 6)) --join=127.0.0.1 --puerto=7915 --nombre=Conversa --contrasena=clave123 --bot=portal --diagnostico ) &
+arrancar "$TMP/eventos_visitante_1.log" 17 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --bot=quieto --salir-tras=13
+# Corredor entra después: así Visitante ocupa el punto de aparición, al alcance de
+# los limos (si no, aparece desplazado, no derrota ninguno y la puerta no se abre).
+( sleep 3; arrancar "$TMP/eventos_corredor.log" $((DURACION - 3)) --join=127.0.0.1 --puerto=7917 --nombre=Corredor --contrasena=clave123 --bot ) &
+( sleep 19; arrancar "$TMP/eventos_visitante_2.log" 10 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --salir-tras=7 ) &
 arrancar "$TMP/avatar_ana.log" "$DURACION" --join=127.0.0.1 --puerto=7914 --nombre=Ana --contrasena=clave123 --bot=quieto \
 	--avatares="$(ruta "$TMP/av_ana")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
 ( sleep 4; arrancar "$TMP/avatar_beto.log" $((DURACION - 4)) --join=127.0.0.1 --puerto=7914 --nombre=Beto --contrasena=clave123 --bot=quieto \
@@ -105,6 +114,25 @@ comprobar "$TMP/magia_maga.log"     "EQ\\{[^}]*\"baston\":\"baston_roble\"" "el 
 comprobar "$TMP/magia_maga.log"     "Maga Nv[2-9] .*\"poder\":(1[5-9]|[2-9][0-9])" "el bastón suma poder a su estadística"
 comprobar "$TMP/magia_viajera.log"  "llegó desde 'arena_magia'" "viaja del mundo de magia a la arena de acción"
 comprobar "$TMP/magia_viajera.log"  "'Arena de pruebas A'.*Conversa Nv[0-9]+ .*ST\\{\"ataque\":[0-9]+,\"defensa\":[0-9]+,\"vida\":[0-9]+\\}" "LA CONVERSIÓN: allí es ataque y defensa (sin maná ni poder)"
+
+echo "Eventos del mundo (Fase F, parte 2):"
+comprobar "$TMP/eventos_servidor.log"   "\\[Eventos\\] 6 eventos, 2 zonas y 2 variables" "Cardinal carga los eventos del mundo"
+comprobar "$TMP/eventos_visitante_1.log" "Hola Visitante: es tu visita número 1 \\(visitas del mundo: [12]\\)" "al entrar al mundo: mensaje con variables y marcas"
+comprobar "$TMP/eventos_visitante_1.log" "Encontraste 2 pociones en la entrada" "al entrar en una zona: un regalo"
+comprobar "$TMP/eventos_visitante_1.log" "INV|pocion" "(y las pociones llegan al inventario)"
+comprobar "$TMP/eventos_servidor.log"   "'refuerzos'\\." "un evento por tiempo («cada»)"
+comprobar "$TMP/eventos_servidor.log"   "Un evento hizo aparecer a Limo de evento" "un evento hace aparecer un enemigo"
+comprobar "$TMP/eventos_servidor.log"   "'abrir_puerta' por" "al derrotar: una condición con una variable del mundo"
+comprobar "$TMP/eventos_corredor.log"   "\\[Mundo\\] Bloque 'puerta' oculto" "la puerta se abre en los clientes"
+comprobar "$TMP/eventos_corredor.log"   "\\[Mundo\\] Bloque 'puerta' visible en \\(0.0, 1.0, -8.0\\)" "tras esperar, se cierra y se mueve"
+comprobar "$TMP/eventos_corredor.log"   "¡Una trampa! Vuelves a la entrada" "una trampa: daño y teletransporte"
+comprobar "$TMP/eventos_visitante_2.log" "es tu visita número 2" "las marcas del jugador se guardan en el Nexus"
+comprobar "$TMP/eventos_visitante_2.log" "\\[Mundo\\] Bloque 'puerta' visible en \\(0.0, 1.0, -8.0\\)" "quien llega tarde ve la puerta donde está ahora"
+if [ "$(grep -c "'regalo' por Visitante" "$TMP/eventos_servidor.log")" = "1" ]; then
+	echo "  OK    «una vez por jugador» no se repite al volver"
+else
+	echo "  FALLO «una vez por jugador» no se repite al volver"; fallos=$((fallos + 1))
+fi
 
 
 echo "Errores de script:"

@@ -1,0 +1,57 @@
+{
+	"formato": "semilla-mundo",
+	"version": 2,
+	"nombre": "Arena de eventos",
+	"descripcion": "Mundo de pruebas de la lógica programable: zonas, variables, marcas, una puerta, refuerzos y una trampa.",
+	"aparicion": { "centro": [0, 1, 0], "radio": 0 },
+	"limite_caida": -20,
+	"variables": { "visitas": 0, "derrotas": 0 },
+	"zonas": {
+		"entrada": { "centro": [0, 0, 0], "radio": 2 },
+		"trampa": { "pos": [7, 1, 0], "tam": [2, 4, 6] }
+	},
+	"tipos_enemigo": {
+		"limo": {
+			"nombre": "Limo de evento", "color": "#4fc36a",
+			"vida": 12, "ataque": 1, "defensa": 0,
+			"velocidad": 0, "vision": 5, "experiencia": 5, "reaparicion": 2
+		}
+	},
+	"enemigos": [ { "tipo": "limo", "pos": [0.8, 1, 0.8] } ],
+	"bloques": [
+		{ "pos": [0, -0.5, 0], "tam": [30, 1, 30], "color": "#405060" },
+		{ "id": "puerta", "pos": [0, 1, -5], "tam": [3, 2, 0.5], "color": "#a05030" }
+	],
+	"eventos": [
+		{ "id": "bienvenida", "cuando": "entrar_mundo", "hacer": [
+			{ "variable": "visitas", "valor": "mundo.visitas + 1" },
+			{ "marca": "visitas", "valor": "marca.visitas + 1" },
+			{ "mensaje": "Hola {jugador}: es tu visita número {marca.visitas} (visitas del mundo: {mundo.visitas})." }
+		] },
+		{ "id": "regalo", "cuando": "entrar_zona", "zona": "entrada", "una_vez_por_jugador": true, "hacer": [
+			{ "dar_objeto": "pocion", "cantidad": 2 },
+			{ "mensaje": "Encontraste 2 pociones en la entrada." }
+		] },
+		{ "id": "contar", "cuando": "derrotar", "enemigo": "limo", "hacer": [
+			{ "variable": "derrotas", "valor": "mundo.derrotas + 1" },
+			{ "dar_experiencia": "5 * jugador.nivel" }
+		] },
+		{ "id": "abrir_puerta", "cuando": "derrotar", "enemigo": "limo", "si": "mundo.derrotas >= 2", "una_vez": true, "hacer": [
+			{ "ocultar_bloque": "puerta" },
+			{ "mensaje": "¡{jugador} abrió la puerta! ({mundo.derrotas} limos)", "a": "todos" },
+			{ "esperar": 3 },
+			{ "mostrar_bloque": "puerta" },
+			{ "mover_bloque": "puerta", "a": [0, 1, -8], "duracion": 1 },
+			{ "mensaje": "La puerta se cerró más lejos.", "a": "todos" }
+		] },
+		{ "id": "refuerzos", "cuando": "cada", "segundos": 4, "si": "jugadores > 0", "una_vez": true, "hacer": [
+			{ "aparecer_enemigo": "limo", "pos": [-1.2, 1, 1.0] },
+			{ "mensaje": "¡Llegan refuerzos!" }
+		] },
+		{ "id": "trampa", "cuando": "entrar_zona", "zona": "trampa", "hacer": [
+			{ "danio": "3" },
+			{ "teletransportar": [0, 1, 0] },
+			{ "mensaje": "¡Una trampa! Vuelves a la entrada." }
+		] }
+	]
+}

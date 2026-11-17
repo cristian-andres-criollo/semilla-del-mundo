@@ -50,6 +50,8 @@ var inventario: Dictionary = {}  # id -> cantidad
 var equipo: Dictionary = {}      # "arma" / "armadura" -> id
 # Misiones: "mundo/mision" -> {estado, progreso}. Las decide Cardinal.
 var misiones: Dictionary = {}
+## Marcas de los eventos ("mundo/nombre" -> número): las guarda el Nexus. Solo servidor.
+var marcas: Dictionary = {}
 var id_mundo := ""
 var _misiones_def: Dictionary = {}  # misiones de este mundo (para el HUD)
 
@@ -100,6 +102,7 @@ func configurar(d: Dictionary) -> void:
 	equipo = d.get("equipo", {}).duplicate()
 	_catalogo = d.get("catalogo", {})
 	misiones = d.get("misiones", {}).duplicate(true)
+	marcas = d.get("marcas", {}).duplicate()
 	id_mundo = str(d.get("id_mundo", ""))
 	_misiones_def = d.get("misiones_def", {})
 	if reglas == null:
@@ -507,6 +510,18 @@ func usar_habilidad(id: String) -> void:
 	print("[Cardinal] %s usó %s sobre %d enemigo(s)." % [nombre, h["nombre"], objetivos.size()])
 	for enemigo in objetivos:
 		enemigo.recibir_danio(reglas.danio(variables_combate(), enemigo.variables_combate(), h["danio"]), self)
+
+
+## Servidor (eventos): suma a los recursos y la vida sin pasar del máximo.
+func restaurar(cantidades: Dictionary) -> void:
+	_restaurar(cantidades)
+
+
+## Servidor (eventos): lleva al jugador a otro sitio sin cambiar su vida.
+func teletransportar(posicion: Vector3) -> void:
+	position = posicion
+	pos_red = posicion
+	velocity = Vector3.ZERO
 
 
 ## Servidor: suma a los recursos (y la vida) sin pasar del máximo.

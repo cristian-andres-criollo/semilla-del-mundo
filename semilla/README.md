@@ -21,6 +21,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Fase D (parte 2) ✅ Edición colaborativa**: varios creadores editan el mismo mundo en vivo. El anfitrión de la sesión valida cada cambio con las reglas del juego y lo reparte a todos; se ven los cursores y nombres de los demás, cada uno deshace solo lo suyo y el anfitrión guarda un archivo idéntico a la copia de todos (ver [Editar entre varios](#editar-entre-varios-en-red)).
 - **Fase D (parte 3) ✅ Avatares VRM y realidad virtual**: cada jugador usa **su propio avatar** (archivo `.vrm`, VRM 0.x o 1.0) en lugar de la cápsula: lo sube al servidor, que lo **valida** y lo reparte a los demás, y se anima solo al caminar, atacar y recibir golpes. Se puede jugar con **visor de realidad virtual** (OpenXR) con los mandos (ver [Avatares](#avatares-vrm) y [Realidad virtual](#realidad-virtual-openxr)).
 - **Fase F (parte 1) ✅ Reglas por mundo — la Semilla como motor**: el motor deja de imponer un juego. Cada `.seed` (formato v2) define sus **estadísticas** (vida, maná, poder… lo que quiera), sus **fórmulas** de daño y de experiencia, el ataque básico, la velocidad, sus **ranuras de equipo** y sus **habilidades** (teclas 2-9). Las fórmulas las escribe el creador y Cardinal las calcula con una calculadora segura. Al viajar, el nivel universal se **convierte** a las estadísticas del mundo de destino (ver [Reglas del mundo](#reglas-del-mundo-el-juego-lo-define-cada-mundo)).
+- **Fase F (parte 2) ✅ Eventos: la lógica de cada mundo**: el creador programa su mundo **sin código**, con eventos «cuando pasa X, si se cumple Y, haz Z»: zonas, puertas que se abren, trampas, enemigos que aparecen, temporizadores, variables del mundo y marcas de cada jugador que se guardan en el Nexus (ver [Eventos](#eventos-la-lógica-de-cada-mundo)).
 - **Fase E ✅ Seguridad**: las conexiones van **cifradas**: DTLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
 ## Estructura
@@ -36,6 +37,7 @@ semilla/
 │   ├── misiones.gd    #   aceptar, progreso y entrega de misiones
 │   ├── social.gd      #   chat (validación, canales, anti-spam) y grupos
 │   ├── ia.gd          #   conversación de los NPC con IA local (Ollama), opcional
+│   ├── eventos.gd     #   la lógica programable de cada mundo (zonas, puertas, trampas...)
 │   ├── cardinal.gd    #   entradas, salidas, muertes, experiencia, reapariciones
 ├── core/jugador.gd    # jugador: movimiento, ataque y estadísticas autoritativas
 ├── core/enemigo.gd    # enemigo definido por datos, con IA en el servidor
@@ -383,6 +385,7 @@ godot --path . --headless -s res://pruebas/prueba_editor.gd
 godot --path . --headless -s res://pruebas/prueba_nexus.gd
 godot --path . --headless -s res://pruebas/prueba_avatares.gd
 godot --path . --headless -s res://pruebas/prueba_reglas.gd
+godot --path . --headless -s res://pruebas/prueba_eventos.gd
 bash pruebas/prueba_red.sh
 bash pruebas/prueba_motor.sh
 bash pruebas/prueba_colaboracion.sh
@@ -396,7 +399,8 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad) y certificados (38 casos) |
 | `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar) y elegir o quitar el avatar propio (25 casos) |
 | `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
-| `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos) y reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) (24 comprobaciones) |
+| `prueba_eventos.gd` | Eventos: el mundo de ejemplo es válido, 22 errores del creador que se explican (disparadores, zonas, enemigos, objetos, NPC, variables, bloques, fórmulas, límites) y lo que sí se permite (26 casos) |
+| `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos), reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) y eventos (zonas, puerta que se abre y se mueve, temporizador, enemigos que aparecen, trampa, marcas guardadas en el Nexus y quien llega tarde ve el estado actual) (37 comprobaciones) |
 | `prueba_vr.sh` | Realidad virtual: sin visor avisa y juega en la pantalla; con un visor simulado (Monado) entra en modo VR, recibe la posición de la cabeza y entra en un servidor normal |
 | `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (DTLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez) y que no haya errores de script (66 comprobaciones) |
 
@@ -426,7 +430,7 @@ También puedes copiar `mundos/inicio.seed`, cambiarle el nombre y editarlo como
 |---|---|---|
 | `formato`, `version` | sí | Siempre `"semilla-mundo"` y `2` (los mundos `1` siguen funcionando, sin `reglas`) |
 | `nombre` | sí | Nombre que ven los jugadores |
-| `bloques` | sí | Cajas sólidas: `pos` (centro x,y,z), `tam` (ancho, alto, fondo), `color`, `giro` (grados en Y) |
+| `bloques` | sí | Cajas sólidas: `pos` (centro x,y,z), `tam` (ancho, alto, fondo), `color`, `giro` (grados en Y) e `id` (opcional, para que los eventos lo muevan, oculten o muestren) |
 | `cielo` | no | Colores del cielo |
 | `sol` | no | Dirección (grados), color e intensidad de la luz |
 | `aparicion` | no | Dónde aparecen los jugadores (centro y radio aleatorio) |
@@ -439,6 +443,7 @@ También puedes copiar `mundos/inicio.seed`, cambiarle el nombre y editarlo como
 | `misiones` | no | Misiones que ofrecen los NPC (ver abajo) |
 | `portales` | no | Puertas a otros mundos: `{ "pos": [x, y, z], "destino": "desierto", "nombre": "Desierto Carmesí", "color": "#ff9a4d", "radio": 1.5 }` |
 | `tipos_enemigo` | no | Catálogo de enemigos (ver abajo) |
+| `variables`, `zonas`, `eventos` | no | La lógica del mundo (ver [Eventos](#eventos-la-lógica-de-cada-mundo)) |
 | `enemigos` | no | Dónde aparece cada uno: `{ "tipo": "limo", "pos": [x, y, z] }` |
 
 Datos útiles: un jugador mide 1.8 de alto y salta unos 1.2, así que los escalones de 1 se suben saltando.
@@ -566,6 +571,62 @@ estadísticas que ese mundo conoce, y un objeto cuya ranura no existe allí se g
 daño = ataque − defensa (de −1 a +2), mínimo 1; 20 × nivel de EXP para subir; ranuras `arma` y `armadura`.
 En todos los mundos, subir de nivel llena la vida y los recursos, y al morir se reaparece con todo lleno y 2
 segundos de invulnerabilidad.
+
+## Eventos: la lógica de cada mundo
+Con eventos el creador programa su mundo **sin escribir código**: «**cuando** pasa algo, **si** se cumple una
+condición, **haz** estas cosas». Cardinal los ejecuta en el servidor. Ejemplo completo: `pruebas/arena_eventos.seed`.
+
+```json
+"variables": { "derrotas": 0 },
+"zonas": {
+  "entrada": { "centro": [0, 0, 0], "radio": 2 },
+  "trampa":  { "pos": [7, 1, 0], "tam": [2, 4, 6] }
+},
+"bloques": [ { "id": "puerta", "pos": [0, 1, -5], "tam": [3, 2, 0.5], "color": "#a05030" } ],
+"eventos": [
+  { "cuando": "entrar_mundo", "hacer": [
+      { "marca": "visitas", "valor": "marca.visitas + 1" },
+      { "mensaje": "Hola {jugador}: es tu visita número {marca.visitas}." } ] },
+  { "cuando": "derrotar", "enemigo": "limo", "hacer": [ { "variable": "derrotas", "valor": "mundo.derrotas + 1" } ] },
+  { "cuando": "derrotar", "enemigo": "limo", "si": "mundo.derrotas >= 2", "una_vez": true, "hacer": [
+      { "ocultar_bloque": "puerta" },
+      { "mensaje": "¡{jugador} abrió la puerta!", "a": "todos" },
+      { "esperar": 3 }, { "mostrar_bloque": "puerta" } ] },
+  { "cuando": "entrar_zona", "zona": "trampa", "hacer": [ { "danio": "3" }, { "teletransportar": [0, 1, 0] } ] }
+]
+```
+
+**Cuándo** (`cuando`): `entrar_mundo`, `entrar_zona` / `salir_zona` (con `zona`), `derrotar` (con `enemigo`, opcional),
+`recoger` (con `objeto`, opcional), `hablar` (con `npc`, opcional), `morir`, `cada` (con `segundos`, mínimo 1) e
+`inicio` (al arrancar el mundo). Opciones: `una_vez` (en todo el mundo), `una_vez_por_jugador` y `espera` (segundos
+antes de que el mismo jugador pueda volver a dispararlo).
+
+**Condición** (`si`, opcional): una fórmula (como las de las reglas) que puede usar `jugador.nivel`,
+`jugador.X` y `jugador.X_actual` (sus estadísticas), `objeto.ID` (cuántos tiene), `marca.NOMBRE`, `mundo.NOMBRE` y
+`jugadores` (cuántos hay en el mundo).
+
+**Acciones** (`hacer`, de 1 a 20, en orden; una por objeto):
+
+| Acción | Qué hace |
+|---|---|
+| `{ "mensaje": "texto", "a": "todos" }` | Aviso en pantalla (al jugador, o a todos). `{jugador}`, `{mundo.X}`, `{marca.X}`… se rellenan |
+| `{ "dar_objeto": "pocion", "cantidad": 2 }` / `{ "quitar_objeto": "llave" }` | Inventario del jugador |
+| `{ "dar_experiencia": "5 * jugador.nivel" }` | Experiencia (fórmula) |
+| `{ "restaurar": { "vida": "20" } }` / `{ "danio": "3" }` | Curar recursos o hacer daño (fórmulas) |
+| `{ "teletransportar": [x, y, z] }` | Lleva al jugador a otro sitio |
+| `{ "variable": "nombre", "valor": "fórmula" }` | Cambia una variable del mundo (declarada en `variables`; en memoria) |
+| `{ "marca": "nombre", "valor": "fórmula" }` | Cambia una marca del jugador (empieza en 0 y **se guarda en el Nexus**, separada por mundo) |
+| `{ "ocultar_bloque": "id" }` / `{ "mostrar_bloque": "id" }` | Puertas, puentes, muros: oculta o muestra un bloque (con su choque) en todas las máquinas |
+| `{ "mover_bloque": "id", "a": [x, y, z], "duracion": 2 }` | Mueve un bloque con suavidad (plataformas, ascensores) |
+| `{ "aparecer_enemigo": "limo", "pos": [x, y, z] }` | Hace aparecer un enemigo (estos no reaparecen solos; máximo 50 a la vez) |
+| `{ "esperar": 3 }` | Pausa esta secuencia (hasta 300 s); el resto del mundo sigue |
+
+- `inicio` y `cada` no tienen jugador: solo pueden avisar a todos, cambiar variables, bloques y enemigos.
+- Quien entra tarde ve los bloques como estén en ese momento.
+- **Límites** para que un mundo no pueda colgar el servidor: 200 eventos, 20 acciones por evento, 100 secuencias a la
+  vez, 400 acciones por segundo, sin bucles ni acceso al motor. Las marcas y variables son solo números.
+- Si algo está mal, el mundo no carga y la consola dice qué: `eventos: el evento 'abrir', acción 1: no hay ningún
+  bloque con "id": "puertaa"`.
 
 ## Después de los 5 hitos: ideas para seguir
 - **Avatares**: física del pelo y la ropa (huesos elásticos de VRM), expresiones de la cara y materiales MToon.
