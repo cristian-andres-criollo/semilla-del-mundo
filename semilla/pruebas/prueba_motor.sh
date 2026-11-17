@@ -4,7 +4,8 @@
 #   - avatares VRM: subir, validar, repartir, descargar y viajar con ellos;
 #   - reglas por mundo: un mundo de magia y la conversión al viajar;
 #   - eventos del mundo: zonas, puerta, marcas guardadas, refuerzos y trampa;
-#   - contenido propio: modelos, texturas y sonidos que el servidor reparte.
+#   - contenido propio: modelos, texturas y sonidos que el servidor reparte;
+#   - pasaporte universal: un mundo reconoce lo que hiciste en otro.
 # Uso (desde la carpeta semilla):
 #   bash pruebas/prueba_motor.sh
 #   GODOT=/ruta/a/godot bash pruebas/prueba_motor.sh
@@ -56,6 +57,10 @@ arrancar "$TMP/eventos_servidor.log" $((DURACION + 12)) --server --mundo=res://p
 timeout 60 "$GODOT" --headless --path . -s res://pruebas/recursos_de_prueba.gd -- "$(ruta "$TMP/mundos")" >"$TMP/recursos_crear.log" 2>&1
 N15="$(ruta "$TMP/nexus15")"
 arrancar "$TMP/castillo_servidor.log" $((DURACION + 12)) --server --mundo="$(ruta "$TMP/mundos/castillo.seed")" --puerto=7918 --nexus="$N15"
+# --- 12. Pasaporte universal (Fase F, parte 5): dos mundos que comparten un Nexus ---
+N16="$(ruta "$TMP/nexus16")"
+arrancar "$TMP/pasaporte_valle.log" $((DURACION + 12)) --server --mundo=res://pruebas/pasaporte_a.seed --puerto=7924 --nexus="$N16"
+arrancar "$TMP/pasaporte_ciudad.log" $((DURACION + 12)) --server --mundo=res://pruebas/pasaporte_b.seed --puerto=7925 --nexus="$N16"
 # --- Avatares que viajan: dos mundos que comparten un Nexus -------------------
 N2="$(ruta "$TMP/nexus_viaje")"
 arrancar "$TMP/viaje_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7922 --nexus="$N2" --avatares="$(ruta "$TMP/av_viaje_a")"
@@ -81,6 +86,9 @@ arrancar "$TMP/castillo_1.log" 16 --join=127.0.0.1 --puerto=7918 --nombre=Visita
 # Entra después con la misma caché: no debe volver a descargar nada.
 ( sleep 17; arrancar "$TMP/castillo_2.log" 10 --join=127.0.0.1 --puerto=7918 --nombre=Visita --contrasena=clave123 \
 	--recursos="$(ruta "$TMP/cache_castillo")" --salir-tras=6 ) &
+arrancar "$TMP/pasaporte_viajera.log" "$DURACION" --join=127.0.0.1 --puerto=7924 --nombre=Viajera --contrasena=clave123 \
+	--bot=portal --chat-al-entrar=/pasaporte
+( sleep 4; arrancar "$TMP/pasaporte_novata.log" 14 --join=127.0.0.1 --puerto=7925 --nombre=Novata --contrasena=clave123 --salir-tras=10 ) &
 arrancar "$TMP/viajero_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7922 --nombre=Viajero --contrasena=clave123 --bot=portal \
 	--avatares="$(ruta "$TMP/av_viajero")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
 sleep $((DURACION + 7))
@@ -169,6 +177,13 @@ if grep -q "Descargando" "$TMP/castillo_2.log"; then
 else
 	echo "  OK    al volver no descarga nada otra vez"
 fi
+
+echo "Pasaporte universal (Fase F, parte 5):"
+comprobar "$TMP/pasaporte_viajera.log" "¡Logro conseguido: Explorador del valle!" "un evento da un logro"
+comprobar "$TMP/pasaporte_viajera.log" "La puerta antigua reconoce tu llave del valle \\(visitaste el valle 1" "otro mundo lee una marca y las visitas de este (pasaporte)"
+comprobar "$TMP/pasaporte_viajera.log" "Tienes 2 logros: eres un coleccionista" "y los logros conseguidos en otros mundos"
+comprobar "$TMP/pasaporte_viajera.log" "Pasaporte de Viajera .*pasaporte_a \\(1 vez\\), pasaporte_b \\(1 vez\\).*Logros \\(2\\)" "/pasaporte muestra mundos visitados y logros"
+comprobar "$TMP/pasaporte_novata.log"  "La puerta antigua no se abre" "quien no estuvo en el otro mundo no tiene la llave"
 
 echo "Errores de script:"
 if grep -l "SCRIPT ERROR" "$TMP"/*.log >/dev/null 2>&1; then

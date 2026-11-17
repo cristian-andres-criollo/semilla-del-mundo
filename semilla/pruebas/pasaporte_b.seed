@@ -1,0 +1,21 @@
+{
+	"formato": "semilla-mundo",
+	"version": 2,
+	"nombre": "Ciudad del pasaporte",
+	"descripcion": "Mundo de pruebas del pasaporte: su puerta reconoce la llave que se consigue en otro mundo (el Valle).",
+	"aparicion": { "centro": [0, 1, 0], "radio": 0 },
+	"limite_caida": -20,
+	"eventos": [
+		{ "id": "puerta_antigua", "cuando": "entrar_mundo", "si": "pasaporte.pasaporte_a.llave_antigua >= 1", "hacer": [
+			{ "mensaje": "La puerta antigua reconoce tu llave del valle (visitaste el valle {visitado.pasaporte_a} vez/veces)." },
+			{ "logro": "viajero", "nombre": "Viajero entre mundos" }
+		] },
+		{ "id": "sin_llave", "cuando": "entrar_mundo", "si": "pasaporte.pasaporte_a.llave_antigua == 0", "hacer": [
+			{ "mensaje": "La puerta antigua no se abre: busca la llave en el valle." }
+		] },
+		{ "id": "coleccionista", "cuando": "entrar_mundo", "si": "jugador.logros >= 2 y logro.pasaporte_a.explorador == 1", "hacer": [
+			{ "mensaje": "Tienes {jugador.logros} logros: eres un coleccionista." }
+		] }
+	],
+	"bloques": [ { "pos": [0, -0.5, 0], "tam": [20, 1, 20], "color": "#a09070" } ]
+}

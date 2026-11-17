@@ -49,6 +49,12 @@ func _init() -> void:
 	mundo["zonas"] = {"z": {"centro": [0, 0, 0]}}
 	_comprobar(Mundo.validar(mundo).contains("'radio'"), "avisa: una zona sin radio")
 
+	_error({"cuando": "entrar_mundo", "hacer": [{"logro": "Mal Id", "nombre": "x"}]}, "'logro' necesita un id", "un logro con un id raro")
+	_error({"cuando": "entrar_mundo", "hacer": [{"logro": "bien"}]}, "necesita \"nombre\"", "un logro sin nombre")
+	_error({"cuando": "inicio", "hacer": [{"logro": "bien", "nombre": "Algo"}]}, "necesita un jugador", "dar un logro sin jugador")
+	_error({"cuando": "cada", "segundos": 5, "si": "pasaporte.otro.marca > 0", "hacer": [{"mensaje": "x"}]},
+		"'pasaporte.otro.marca'", "leer el pasaporte sin jugador ('cada')")
+
 	print("Lo que sí se permite:")
 	_vale({"cuando": "entrar_mundo", "si": "marca.cualquiera == 0 y jugador.nivel >= 1 y objeto.pocion >= 0",
 		"hacer": [{"marca": "cualquiera", "valor": "marca.cualquiera + 1"}]}, "las marcas no se declaran (empiezan en 0)")
@@ -57,6 +63,10 @@ func _init() -> void:
 		"un temporizador que cuenta y avisa a todos")
 	_vale({"cuando": "entrar_mundo", "hacer": [{"mover_bloque": "puerta", "a": [0, 3, 0], "duracion": 2},
 		{"esperar": 2}, {"aparecer_enemigo": "limo", "pos": [1, 1, 1]}]}, "mover bloques, esperar y hacer aparecer enemigos")
+
+	_vale({"cuando": "entrar_mundo", "si": "pasaporte.desierto.jefe >= 1 y visitado.inicio > 0 y logro.desierto.heroe == 1 y jugador.logros >= 1",
+		"hacer": [{"logro": "veterano", "nombre": "Veterano"}, {"mensaje": "Vienes de {visitado.desierto} visitas al desierto"}]},
+		"leer el pasaporte (marcas, visitas y logros de otros mundos) y dar un logro")
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
