@@ -33,6 +33,7 @@ echo "Prueba de realidad virtual (Godot: $GODOT, registros en $TMP)"
 timeout 60 "$GODOT" --headless --path . -- --crear-certificado >"$TMP/certificado.log" 2>&1
 timeout 120 "$GODOT" --headless --path . -- --server --mundo=res://pruebas/arena_a.seed --puerto=$PUERTO \
 	--nexus="$TMP/nexus" --avatares="$TMP/c_servidor" >"$TMP/servidor.log" 2>&1 &
+SERVIDOR=$!
 sleep 3
 XR_RUNTIME_JSON=/nada.json timeout 15 "$GODOT" --headless --path . --xr-mode on -- --join=127.0.0.1 --puerto=$PUERTO \
 	--nombre=SinVisor --contrasena=clave123 --avatares="$TMP/c_sin" --vr --salir-tras=8 >"$TMP/sin_visor.log" 2>&1
@@ -48,7 +49,13 @@ else
 	mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 	# Monado lee su entrada estándar: se le da una tubería que no se cierra.
 	( sleep 90 | XRT_COMPOSITOR_NULL=1 QWERTY_ENABLE=1 timeout 90 monado-service >"$TMP/monado.log" 2>&1 ) &
-	sleep 3
+	MONADO=$!
+	# Esperar a que Monado esté listo (crea su conexión en XDG_RUNTIME_DIR): con la
+	# máquina cargada puede tardar más de unos segundos.
+	for _ in $(seq 1 60); do
+		[ -S "$XDG_RUNTIME_DIR/monado_comp_ipc" ] && break
+		sleep 0.5
+	done
 	# En una máquina sin tarjeta gráfica (como GitHub Actions) cada cuadro puede tardar
 	# segundos: por eso se le da tiempo y no se comprueba nada que exija jugar fluido.
 	timeout 75 xvfb-run -a "$GODOT" --path . --xr-mode on -- --join=127.0.0.1 --puerto=$PUERTO \
@@ -60,6 +67,12 @@ else
 	comprobar "$TMP/visora.log" "\[VR\] Cabeza a 1\.[0-9]+ m del suelo" "recibe la posición de la cabeza del visor"
 	comprobar "$TMP/visora.log" "Bienvenido a la Semilla, Visora" "juega en un servidor normal"
 fi
+
+# Cerrar el servidor y Monado: no dejar puertos ni procesos para la siguiente prueba.
+kill "$SERVIDOR" 2>/dev/null
+# Solo el Monado de esta prueba ("timeout" pasa la señal a monado-service).
+[ -n "${MONADO:-}" ] && pkill -P "$MONADO" 2>/dev/null
+wait 2>/dev/null
 
 echo "Errores de script:"
 if grep -l "SCRIPT ERROR" "$TMP"/*.log >/dev/null 2>&1; then

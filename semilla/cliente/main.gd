@@ -36,6 +36,8 @@ const Botin = preload("res://core/botin.gd")
 const ServicioNexus = preload("res://nexus/servicio.gd")
 const Certificados = preload("res://red/certificados.gd")
 const Avatares = preload("res://red/avatares.gd")
+const RecursosRed = preload("res://red/recursos_red.gd")
+const Recursos = preload("res://core/recursos.gd")
 const VR = preload("res://cliente/vr.gd")
 const Reglas = preload("res://core/reglas.gd")
 
@@ -67,6 +69,9 @@ func _ready() -> void:
 	var avatares := Avatares.new()  # reparto de avatares VRM (mismo nombre en todas las máquinas)
 	avatares.name = "Avatares"
 	add_child(avatares)
+	var recursos := RecursosRed.new()  # contenido propio del mundo (modelos, texturas, sonidos)
+	recursos.name = "RecursosMundo"
+	add_child(recursos)
 	_construir_camara_general()
 	multiplayer.connected_to_server.connect(_on_conectado)
 	multiplayer.connection_failed.connect(_on_fallo_conexion)
@@ -145,12 +150,21 @@ func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
 	if datos.is_empty():
 		_poner_estado("No se pudo cargar el mundo '%s'. Revisa la consola." % nombre_mundo)
 		return
+	# Contenido propio: los archivos de la carpeta del mundo, leídos y revisados.
+	var leidos := Recursos.leer_del_mundo(Mundo.ruta_de(nombre_mundo), datos)
+	if not leidos["ok"]:
+		push_error("[Recursos] " + str(leidos["motivo"]))
+		_poner_estado("El mundo '%s' tiene un problema con sus recursos: %s" % [nombre_mundo, leidos["motivo"]])
+		return
 	if Red.iniciar_servidor(_puerto) != OK:
 		_poner_estado("No se pudo crear el servidor (¿puerto %d ocupado?)." % _puerto)
 		return
 	_id_mundo = nombre_mundo.get_file().trim_suffix(".seed")
 	_mundo.construir(datos)
-	_texto_mundo = JSON.stringify(datos)
+	# Los clientes reciben el mundo con la lista de recursos (nombre, tipo y huella).
+	var para_enviar := datos.duplicate()
+	para_enviar["_recursos"] = $RecursosMundo.preparar_servidor(_mundo, leidos["recursos"])
+	_texto_mundo = JSON.stringify(para_enviar)
 	multiplayer.peer_connected.connect(_enviar_mundo)
 
 	_cardinal = Cardinal.new()
@@ -285,6 +299,12 @@ func _enviar_mundo(id: int) -> void:
 		_cardinal.enviar_estado_bloques(id)  # puertas abiertas, bloques movidos...
 
 
+## Servidor → jugador: un evento del mundo hace sonar uno de sus sonidos.
+@rpc("authority", "call_local", "reliable")
+func reproducir_sonido(nombre_recurso: String) -> void:
+	_mundo.reproducir_sonido(nombre_recurso)
+
+
 ## Servidor → todos: un evento del mundo mostró, ocultó o movió un bloque con "id".
 @rpc("authority", "call_local", "reliable")
 func cambiar_bloque(id: String, visible: bool, posicion: Vector3, duracion: float) -> void:
@@ -299,6 +319,7 @@ func recibir_mundo(texto: String) -> void:
 		push_error("[Cliente] El servidor envió un mundo inválido.")
 		return
 	_mundo.construir(datos)
+	$RecursosMundo.preparar_cliente(_mundo, datos.get("_recursos", {}))
 	get_window().title = "Semilla — %s — %s" % [_mundo.nombre(), Red.nombre_jugador]
 
 

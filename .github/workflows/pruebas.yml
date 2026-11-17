@@ -44,10 +44,13 @@ jobs:
       - name: Prueba de los eventos de los mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_eventos.gd
 
+      - name: Prueba del contenido propio de los mundos
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_recursos.gd
+
       - name: Prueba de red (servidores + bots)
         run: bash pruebas/prueba_red.sh
 
-      - name: Prueba del motor (avatares, reglas y eventos de cada mundo)
+      - name: Prueba del motor (avatares, reglas, eventos y contenido de cada mundo)
         run: bash pruebas/prueba_motor.sh
 
       - name: Prueba de edición colaborativa (anfitriona + 3 bots)

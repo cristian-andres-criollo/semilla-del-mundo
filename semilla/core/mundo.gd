@@ -7,6 +7,7 @@ const Objetos = preload("res://core/objetos.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
 const Reglas = preload("res://core/reglas.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
+const Recursos = preload("res://core/recursos.gd")
 
 const FORMATO := "semilla-mundo"
 ## v2 (Fase F): el mundo puede traer sus propias "reglas" (ver core/reglas.gd).
@@ -24,6 +25,13 @@ var datos: Dictionary = {}
 var marcadores_npc := {}
 var _reglas: RefCounted  # core/reglas.gd, calculadas una vez por mundo
 var _bloques_por_id := {}  # "id" del .seed -> StaticBody3D (para los eventos)
+# Contenido propio (core/recursos.gd): se aplica cuando los archivos están listos.
+var _recursos: Node                 # red/recursos_red.gd
+var _materiales_bloques := []       # [{bloque, material}] de los bloques con "textura"
+var _npcs_base := {}                # id de NPC -> nodo base (para ponerle su modelo)
+var _musica: AudioStreamPlayer
+var _sonidos_pendientes := []       # [nombre, ms]: pedidos antes de que llegaran los recursos
+const MAX_MODELOS := 500
 
 
 # --- Carga y validación ------------------------------------------------------
@@ -97,6 +105,9 @@ static func validar(d: Dictionary) -> String:
 
 	if d.has("jugador") and not d["jugador"] is Dictionary:
 		return "'jugador' debe ser un objeto { }"
+	var error_recursos := _validar_recursos(d)
+	if error_recursos != "":
+		return error_recursos
 	if d.has("reglas") and int(d.get("version", 1)) < 2:
 		return "un mundo con 'reglas' debe ser \"version\": 2"
 	var reglas := Reglas.desde_mundo(d)
@@ -169,6 +180,44 @@ static func validar(d: Dictionary) -> String:
 	return ""
 
 
+## Contenido propio: la sección "recursos" y dónde se usa cada uno.
+static func _validar_recursos(d: Dictionary) -> String:
+	var error := Recursos.validar_declaracion(d)
+	if error != "":
+		return error
+	var bloques: Array = d.get("bloques", []) if d.get("bloques") is Array else []
+	for i in bloques.size():
+		if bloques[i] is Dictionary and bloques[i].has("textura"):
+			error = Recursos.comprobar_uso(d, bloques[i]["textura"], "textura", "el bloque %d" % i)
+			if error != "":
+				return error
+	var modelos: Variant = d.get("modelos", [])
+	if not modelos is Array or modelos.size() > MAX_MODELOS:
+		return "'modelos' debe ser una lista de hasta %d modelos" % MAX_MODELOS
+	for i in modelos.size():
+		var m: Variant = modelos[i]
+		if not m is Dictionary or not _es_v3(m.get("pos")):
+			return "el modelo %d necesita 'recurso' y 'pos' como [x, y, z]" % i
+		error = Recursos.comprobar_uso(d, m.get("recurso", ""), "modelo", "el modelo %d" % i)
+		if error != "":
+			return error
+	var tipos: Variant = d.get("tipos_enemigo", {})
+	if tipos is Dictionary:
+		for t in tipos:
+			if tipos[t] is Dictionary and tipos[t].has("modelo"):
+				error = Recursos.comprobar_uso(d, tipos[t]["modelo"], "modelo", "el tipo de enemigo '%s'" % t)
+				if error != "":
+					return error
+	for n in d.get("npcs", []):
+		if n is Dictionary and n.has("modelo"):
+			error = Recursos.comprobar_uso(d, n["modelo"], "modelo", "el NPC '%s'" % n.get("id", ""))
+			if error != "":
+				return error
+	if d.has("musica"):
+		return Recursos.comprobar_uso(d, d["musica"], "sonido", "'musica'")
+	return ""
+
+
 static func _es_v3(v: Variant) -> bool:
 	if not v is Array or v.size() != 3:
 		return false
@@ -212,6 +261,130 @@ func reglas() -> RefCounted:
 	if _reglas == null:
 		_reglas = Reglas.desde_mundo(datos)
 	return _reglas
+
+
+# --- Contenido propio (core/recursos.gd) -----------------------------------------
+
+## Los recursos del mundo están listos (red/recursos_red.gd): texturas en los
+## bloques, modelos colocados, modelos de NPC y enemigos, y la música.
+func aplicar_recursos(recursos: Node) -> void:
+	_recursos = recursos
+	var texturas := 0
+	for e in _materiales_bloques:
+		var textura: Variant = recursos.obtener(str(e["bloque"]["textura"]))
+		if textura is Texture2D:
+			var material: StandardMaterial3D = e["material"]
+			material.albedo_texture = textura
+			material.albedo_color = _color(e["bloque"].get("color"), Color.WHITE) if e["bloque"].has("color") else Color.WHITE
+			# Proyección triplanar: la textura se repite cada "escala_textura" metros en cualquier cara.
+			material.uv1_triplanar = true
+			material.uv1_scale = Vector3.ONE / maxf(0.05, float(e["bloque"].get("escala_textura", 1.0)))
+			texturas += 1
+	var colocados := 0
+	for m in datos.get("modelos", []):
+		var plantilla: Variant = recursos.obtener(str(m["recurso"]))
+		if plantilla is Node3D:
+			_colocar_modelo(plantilla, m)
+			colocados += 1
+	for id in _npcs_base:
+		var n := npc(id)
+		var plantilla: Variant = recursos.obtener(str(n.get("modelo", "")))
+		if plantilla is Node3D:
+			var base: Node3D = _npcs_base[id]
+			for hijo in base.get_children():
+				if hijo is MeshInstance3D:
+					hijo.visible = false
+			var modelo := (plantilla as Node3D).duplicate() as Node3D
+			modelo.scale = Vector3.ONE * float(n.get("escala", 1.0))
+			base.add_child(modelo)
+	for enemigo in get_tree().get_nodes_in_group("enemigos"):
+		vestir_enemigo(enemigo)
+	var musica: Variant = recursos.obtener(str(datos.get("musica", "")))
+	if musica is AudioStream and _musica == null:
+		if musica is AudioStreamOggVorbis or musica is AudioStreamMP3:
+			musica.loop = true
+		elif musica is AudioStreamWAV:
+			(musica as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+			(musica as AudioStreamWAV).loop_end = (musica as AudioStreamWAV).data.size()
+		_musica = AudioStreamPlayer.new()
+		_musica.stream = musica
+		_musica.volume_db = float(datos.get("volumen_musica", -8.0))
+		add_child(_musica)
+		_musica.play()
+	# Sonidos que pidió un evento mientras los recursos se descargaban (si fue hace poco).
+	for pendiente in _sonidos_pendientes:
+		if Time.get_ticks_msec() - int(pendiente[1]) < 3000:
+			reproducir_sonido(pendiente[0])
+	_sonidos_pendientes.clear()
+	if colocados > 0 or texturas > 0 or _musica:
+		print("[Mundo] Contenido de '%s': %d modelos colocados, %d bloques con textura%s." % [
+			nombre(), colocados, texturas, ", música sonando" if _musica else ""])
+
+
+## Pone su modelo a un enemigo (si su tipo tiene "modelo" y ya llegó).
+func vestir_enemigo(enemigo: Node) -> void:
+	if _recursos == null or str(enemigo.modelo) == "":
+		return
+	var plantilla: Variant = _recursos.obtener(str(enemigo.modelo))
+	if plantilla is Node3D:
+		enemigo.poner_modelo((plantilla as Node3D).duplicate())
+
+
+func _colocar_modelo(plantilla: Node3D, m: Dictionary) -> void:
+	var modelo := plantilla.duplicate() as Node3D
+	var escala: Variant = m.get("escala", 1.0)
+	modelo.scale = _v3(escala, Vector3.ONE) if escala is Array else Vector3.ONE * float(escala)
+	if not bool(m.get("solido", false)):
+		modelo.position = _v3(m["pos"], Vector3.ZERO)
+		modelo.rotation_degrees.y = float(m.get("giro", 0.0))
+		add_child(modelo)
+		return
+	# Sólido: una caja de choque del tamaño del modelo (también en el servidor).
+	var cuerpo := StaticBody3D.new()
+	cuerpo.position = _v3(m["pos"], Vector3.ZERO)
+	cuerpo.rotation_degrees.y = float(m.get("giro", 0.0))
+	cuerpo.add_child(modelo)
+	var caja := AABB()
+	var primera := true
+	for malla in modelo.find_children("*", "MeshInstance3D", true, false):
+		var aabb: AABB = modelo.transform * _relativa(modelo, malla) * (malla as MeshInstance3D).get_aabb()
+		caja = aabb if primera else caja.merge(aabb)
+		primera = false
+	if not primera and caja.size.length() > 0.01:
+		var forma := BoxShape3D.new()
+		forma.size = caja.size
+		var colision := CollisionShape3D.new()
+		colision.shape = forma
+		colision.position = caja.get_center()
+		cuerpo.add_child(colision)
+	add_child(cuerpo)
+
+
+static func _relativa(raiz: Node3D, nodo: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var actual: Node = nodo
+	while actual != null and actual != raiz:
+		if actual is Node3D:
+			t = (actual as Node3D).transform * t
+		actual = actual.get_parent()
+	return t
+
+
+## Eventos: un sonido del mundo para quien está en esta máquina.
+func reproducir_sonido(nombre_recurso: String) -> void:
+	if _recursos == null:
+		if _sonidos_pendientes.size() < 8:
+			_sonidos_pendientes.append([nombre_recurso, Time.get_ticks_msec()])
+		return
+	var sonido: Variant = _recursos.obtener(nombre_recurso)
+	if not sonido is AudioStream:
+		return
+	var reproductor := AudioStreamPlayer.new()
+	reproductor.stream = sonido
+	add_child(reproductor)
+	reproductor.play()
+	reproductor.finished.connect(reproductor.queue_free)
+	print("[Mundo] Sonido '%s'." % nombre_recurso)
 
 
 ## Eventos: muestra u oculta (con su colisión) y mueve un bloque con "id".
@@ -297,6 +470,12 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	datos = d
 	_reglas = null
 	_bloques_por_id.clear()
+	_materiales_bloques.clear()
+	_npcs_base.clear()
+	_musica = null
+	_recursos = null
+	_sonidos_pendientes.clear()
+	add_to_group("mundo_actual")
 	_construir_cielo(d.get("cielo", {}))
 	_construir_sol(d.get("sol", {}))
 	var bloques: Array = d["bloques"]
@@ -379,6 +558,7 @@ func _construir_npc(n: Dictionary) -> void:
 	base.position = _v3(n.get("pos"), Vector3.ZERO)
 	base.rotation_degrees.y = float(n.get("giro", 0.0))
 	add_child(base)
+	_npcs_base[str(n.get("id", ""))] = base
 
 	var cuerpo := MeshInstance3D.new()
 	var capsula := CapsuleMesh.new()
@@ -447,6 +627,8 @@ func _construir_bloque(b: Dictionary, indice: int) -> void:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = _color(b.get("color"), Color(0.6, 0.6, 0.6))
 	malla.material_override = material
+	if b.has("textura"):
+		_materiales_bloques.append({"bloque": b, "material": material})
 	cuerpo.add_child(malla)
 
 	add_child(cuerpo)

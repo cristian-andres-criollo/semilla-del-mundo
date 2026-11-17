@@ -3,7 +3,8 @@
 # jugador traen de suyo, con servidores reales y clientes bot:
 #   - avatares VRM: subir, validar, repartir, descargar y viajar con ellos;
 #   - reglas por mundo: un mundo de magia y la conversión al viajar;
-#   - eventos del mundo: zonas, puerta, marcas guardadas, refuerzos y trampa.
+#   - eventos del mundo: zonas, puerta, marcas guardadas, refuerzos y trampa;
+#   - contenido propio: modelos, texturas y sonidos que el servidor reparte.
 # Uso (desde la carpeta semilla):
 #   bash pruebas/prueba_motor.sh
 #   GODOT=/ruta/a/godot bash pruebas/prueba_motor.sh
@@ -51,6 +52,10 @@ arrancar "$TMP/magia_destino.log" $((DURACION + 12)) --server --mundo=res://prue
 # --- 10. Eventos del mundo (Fase F, parte 2): zonas, puerta, marcas, refuerzos, trampa ---
 N14="$(ruta "$TMP/nexus14")"
 arrancar "$TMP/eventos_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_eventos.seed --puerto=7917 --nexus="$N14"
+# --- 11. Contenido propio (Fase F, parte 3): un castillo con modelos, textura y sonido ---
+timeout 60 "$GODOT" --headless --path . -s res://pruebas/recursos_de_prueba.gd -- "$(ruta "$TMP/mundos")" >"$TMP/recursos_crear.log" 2>&1
+N15="$(ruta "$TMP/nexus15")"
+arrancar "$TMP/castillo_servidor.log" $((DURACION + 12)) --server --mundo="$(ruta "$TMP/mundos/castillo.seed")" --puerto=7918 --nexus="$N15"
 # --- Avatares que viajan: dos mundos que comparten un Nexus -------------------
 N2="$(ruta "$TMP/nexus_viaje")"
 arrancar "$TMP/viaje_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7922 --nexus="$N2" --avatares="$(ruta "$TMP/av_viaje_a")"
@@ -71,6 +76,11 @@ arrancar "$TMP/avatar_ana.log" "$DURACION" --join=127.0.0.1 --puerto=7914 --nomb
 	--avatares="$(ruta "$TMP/av_beto")" --avatar="$(ruta "$TMP/avatar_b.vrm")" ) &
 ( sleep 8; arrancar "$TMP/avatar_caro.log" $((DURACION - 8)) --join=127.0.0.1 --puerto=7914 --nombre=Caro --contrasena=clave123 --bot=quieto \
 	--avatares="$(ruta "$TMP/av_caro")" --sin-avatar ) &
+arrancar "$TMP/castillo_1.log" 16 --join=127.0.0.1 --puerto=7918 --nombre=Visita --contrasena=clave123 --bot=quieto \
+	--recursos="$(ruta "$TMP/cache_castillo")" --salir-tras=10
+# Entra después con la misma caché: no debe volver a descargar nada.
+( sleep 17; arrancar "$TMP/castillo_2.log" 10 --join=127.0.0.1 --puerto=7918 --nombre=Visita --contrasena=clave123 \
+	--recursos="$(ruta "$TMP/cache_castillo")" --salir-tras=6 ) &
 arrancar "$TMP/viajero_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7922 --nombre=Viajero --contrasena=clave123 --bot=portal \
 	--avatares="$(ruta "$TMP/av_viajero")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
 sleep $((DURACION + 7))
@@ -134,6 +144,31 @@ else
 	echo "  FALLO «una vez por jugador» no se repite al volver"; fallos=$((fallos + 1))
 fi
 
+
+echo "Contenido propio (Fase F, parte 3):"
+comprobar "$TMP/castillo_servidor.log" "\\[Recursos\\] 3 recursos del mundo listos para repartir" "el servidor lee y revisa los archivos del mundo"
+comprobar "$TMP/castillo_servidor.log" "2 modelos colocados" "el servidor coloca los modelos (los sólidos chocan)"
+comprobar "$TMP/castillo_1.log"        "Descargando 3 recursos del mundo" "el jugador descarga los recursos que no tiene"
+comprobar "$TMP/castillo_1.log"        "3 de 3 recursos del mundo listos" "los revisa y los construye"
+comprobar "$TMP/castillo_1.log"        "2 modelos colocados, 2 bloques con textura, música sonando" "ve modelos, texturas y oye la música"
+comprobar "$TMP/castillo_1.log"        "Sonido 'pitido'" "un evento hace sonar un sonido del mundo"
+iguales=0
+for original in torre.glb piedra.png pitido.wav; do
+	for f in "$TMP"/cache_castillo/*; do
+		cmp -s "$f" "$TMP/mundos/castillo/$original" && iguales=$((iguales + 1))
+	done
+done
+if [ "$iguales" -eq 3 ]; then
+	echo "  OK    los archivos descargados son idénticos a los del servidor"
+else
+	echo "  FALLO los archivos descargados son idénticos a los del servidor ($iguales de 3)"; fallos=$((fallos + 1))
+fi
+comprobar "$TMP/castillo_2.log"        "3 de 3 recursos del mundo listos" "al volver, los usa desde su caché"
+if grep -q "Descargando" "$TMP/castillo_2.log"; then
+	echo "  FALLO al volver no descarga nada otra vez"; fallos=$((fallos + 1))
+else
+	echo "  OK    al volver no descarga nada otra vez"
+fi
 
 echo "Errores de script:"
 if grep -l "SCRIPT ERROR" "$TMP"/*.log >/dev/null 2>&1; then

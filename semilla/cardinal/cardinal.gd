@@ -560,6 +560,15 @@ func enviar_estado_bloques(peer: int) -> void:
 		_main.cambiar_bloque.rpc_id(peer, id, e["visible"], e["pos"], 0.0)
 
 
+func sonido_a(jugador: Node, nombre_recurso: String) -> void:
+	_main.reproducir_sonido.rpc_id(jugador.peer_id, nombre_recurso)
+
+
+func sonido_a_todos(nombre_recurso: String) -> void:
+	for id in _personajes:
+		_main.reproducir_sonido.rpc_id(id, nombre_recurso)
+
+
 func aparecer_enemigo_de_evento(tipo: String, posicion: Vector3) -> void:
 	var enemigo := _crear_enemigo(tipo, posicion)
 	enemigo.set_meta("de_evento", true)

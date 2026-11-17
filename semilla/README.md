@@ -22,6 +22,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Fase D (parte 3) ✅ Avatares VRM y realidad virtual**: cada jugador usa **su propio avatar** (archivo `.vrm`, VRM 0.x o 1.0) en lugar de la cápsula: lo sube al servidor, que lo **valida** y lo reparte a los demás, y se anima solo al caminar, atacar y recibir golpes. Se puede jugar con **visor de realidad virtual** (OpenXR) con los mandos (ver [Avatares](#avatares-vrm) y [Realidad virtual](#realidad-virtual-openxr)).
 - **Fase F (parte 1) ✅ Reglas por mundo — la Semilla como motor**: el motor deja de imponer un juego. Cada `.seed` (formato v2) define sus **estadísticas** (vida, maná, poder… lo que quiera), sus **fórmulas** de daño y de experiencia, el ataque básico, la velocidad, sus **ranuras de equipo** y sus **habilidades** (teclas 2-9). Las fórmulas las escribe el creador y Cardinal las calcula con una calculadora segura. Al viajar, el nivel universal se **convierte** a las estadísticas del mundo de destino (ver [Reglas del mundo](#reglas-del-mundo-el-juego-lo-define-cada-mundo)).
 - **Fase F (parte 2) ✅ Eventos: la lógica de cada mundo**: el creador programa su mundo **sin código**, con eventos «cuando pasa X, si se cumple Y, haz Z»: zonas, puertas que se abren, trampas, enemigos que aparecen, temporizadores, variables del mundo y marcas de cada jugador que se guardan en el Nexus (ver [Eventos](#eventos-la-lógica-de-cada-mundo)).
+- **Fase F (parte 3) ✅ Contenido propio**: cada mundo trae sus **modelos 3D** (`.glb`), **texturas** (`.png`/`.jpg`) y **sonidos** (`.ogg`/`.wav`/`.mp3`) en una carpeta junto a su `.seed`. El servidor los revisa y los reparte; cada jugador los descarga una vez. Texturas en bloques, modelos colocados (sólidos o no), modelos para enemigos y NPC, música y sonidos en los eventos (ver [Contenido propio](#contenido-propio-modelos-texturas-y-sonidos)).
 - **Fase E ✅ Seguridad**: las conexiones van **cifradas**: DTLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
 ## Estructura
@@ -32,6 +33,7 @@ semilla/
 ├── red/red.gd         # autoload "Red": crea servidor / cliente ENet (cifrado DTLS)
 ├── red/certificados.gd# certificados para DTLS y HTTPS (los crea si no existen)
 ├── red/avatares.gd    # reparto de avatares VRM: subir, validar, caché y descargar
+├── red/recursos_red.gd# reparto del contenido propio de cada mundo
 ├── red/sincronia.gd   # ayuda para replicar propiedades
 ├── cardinal/          # lógica que SOLO corre en el servidor
 │   ├── misiones.gd    #   aceptar, progreso y entrega de misiones
@@ -47,6 +49,8 @@ semilla/
 ├── core/mundo.gd      # lee, valida y construye mundos .seed (incluye portales)
 ├── core/reglas.gd     # las reglas de juego de cada mundo (estadísticas, fórmulas, habilidades)
 ├── core/formula.gd    # calculadora segura para las fórmulas que escriben los creadores
+├── core/recursos.gd   # contenido propio de los mundos: revisar y construir modelos, texturas y sonidos
+├── core/glb.gd        # revisión de archivos glTF (.glb y .vrm) que llegan de fuera
 ├── core/avatar.gd     # lee y valida archivos VRM y construye el avatar
 ├── core/avatar_animador.gd # anima el avatar (caminar, atacar, golpe) sin archivos de animación
 ├── nexus/nexus.gd     # personajes, cuentas, sesiones (un mundo a la vez) y registro de mundos
@@ -386,6 +390,7 @@ godot --path . --headless -s res://pruebas/prueba_nexus.gd
 godot --path . --headless -s res://pruebas/prueba_avatares.gd
 godot --path . --headless -s res://pruebas/prueba_reglas.gd
 godot --path . --headless -s res://pruebas/prueba_eventos.gd
+godot --path . --headless -s res://pruebas/prueba_recursos.gd
 bash pruebas/prueba_red.sh
 bash pruebas/prueba_motor.sh
 bash pruebas/prueba_colaboracion.sh
@@ -400,7 +405,8 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar) y elegir o quitar el avatar propio (25 casos) |
 | `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
 | `prueba_eventos.gd` | Eventos: el mundo de ejemplo es válido, 22 errores del creador que se explican (disparadores, zonas, enemigos, objetos, NPC, variables, bloques, fórmulas, límites) y lo que sí se permite (26 casos) |
-| `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos), reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) y eventos (zonas, puerta que se abre y se mueve, temporizador, enemigos que aparecen, trampa, marcas guardadas en el Nexus y quien llega tarde ve el estado actual) (37 comprobaciones) |
+| `prueba_recursos.gd` | Contenido propio con archivos creados por código (`pruebas/recursos_de_prueba.gd`): construir un modelo, una textura y un sonido; rechazar archivos dañados, cambiados de tipo, gigantes o demasiado pesados; los errores del creador (archivos fuera de la carpeta, extensiones, recursos que no existen o de otro tipo) y que el servidor diga qué archivo falta o está dañado (23 casos) |
+| `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos), reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) y eventos (zonas, puerta que se abre y se mueve, temporizador, enemigos que aparecen, trampa, marcas guardadas en el Nexus y quien llega tarde ve el estado actual) y contenido propio (el servidor revisa y reparte un castillo con modelos, textura y sonido; el jugador los descarga idénticos, los ve y oye, un evento hace sonar un sonido, y al volver los usa desde su caché) (46 comprobaciones) |
 | `prueba_vr.sh` | Realidad virtual: sin visor avisa y juega en la pantalla; con un visor simulado (Monado) entra en modo VR, recibe la posición de la cabeza y entra en un servidor normal |
 | `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (DTLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez) y que no haya errores de script (66 comprobaciones) |
 
@@ -444,6 +450,7 @@ También puedes copiar `mundos/inicio.seed`, cambiarle el nombre y editarlo como
 | `portales` | no | Puertas a otros mundos: `{ "pos": [x, y, z], "destino": "desierto", "nombre": "Desierto Carmesí", "color": "#ff9a4d", "radio": 1.5 }` |
 | `tipos_enemigo` | no | Catálogo de enemigos (ver abajo) |
 | `variables`, `zonas`, `eventos` | no | La lógica del mundo (ver [Eventos](#eventos-la-lógica-de-cada-mundo)) |
+| `recursos`, `modelos`, `musica` | no | Contenido propio: modelos, texturas y sonidos (ver [Contenido propio](#contenido-propio-modelos-texturas-y-sonidos)) |
 | `enemigos` | no | Dónde aparece cada uno: `{ "tipo": "limo", "pos": [x, y, z] }` |
 
 Datos útiles: un jugador mide 1.8 de alto y salta unos 1.2, así que los escalones de 1 se suben saltando.
@@ -619,6 +626,7 @@ antes de que el mismo jugador pueda volver a dispararlo).
 | `{ "ocultar_bloque": "id" }` / `{ "mostrar_bloque": "id" }` | Puertas, puentes, muros: oculta o muestra un bloque (con su choque) en todas las máquinas |
 | `{ "mover_bloque": "id", "a": [x, y, z], "duracion": 2 }` | Mueve un bloque con suavidad (plataformas, ascensores) |
 | `{ "aparecer_enemigo": "limo", "pos": [x, y, z] }` | Hace aparecer un enemigo (estos no reaparecen solos; máximo 50 a la vez) |
+| `{ "sonido": "campana", "a": "todos" }` | Hace sonar un sonido del mundo (ver «Contenido propio») |
 | `{ "esperar": 3 }` | Pausa esta secuencia (hasta 300 s); el resto del mundo sigue |
 
 - `inicio` y `cada` no tienen jugador: solo pueden avisar a todos, cambiar variables, bloques y enemigos.
@@ -627,6 +635,48 @@ antes de que el mismo jugador pueda volver a dispararlo).
   vez, 400 acciones por segundo, sin bucles ni acceso al motor. Las marcas y variables son solo números.
 - Si algo está mal, el mundo no carga y la consola dice qué: `eventos: el evento 'abrir', acción 1: no hay ningún
   bloque con "id": "puertaa"`.
+
+## Contenido propio: modelos, texturas y sonidos
+Cada mundo puede traer sus propios archivos. Un mundo `castillo.seed` los guarda en la carpeta `castillo/`, al
+lado (en tu PC, los mundos del editor están en la carpeta de la Semilla, `mundos/`). Se declaran en el `.seed` y se
+usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de prueba.
+
+```json
+"recursos": {
+  "torre":  { "tipo": "modelo",  "archivo": "torre.glb" },
+  "piedra": { "tipo": "textura", "archivo": "piedra.png" },
+  "tema":   { "tipo": "sonido",  "archivo": "tema.ogg" }
+},
+"musica": "tema",
+"bloques": [ { "pos": [0, -0.5, 0], "tam": [30, 1, 30], "textura": "piedra", "escala_textura": 2 } ],
+"modelos": [
+  { "recurso": "torre", "pos": [-6, 0, -6], "giro": 45, "solido": true },
+  { "recurso": "torre", "pos": [6, 0, -6], "escala": 0.5 }
+],
+"tipos_enemigo": { "guardia": { "modelo": "torre", "tamano": 0.6, "vida": 30 } },
+"npcs": [ { "id": "vigia", "nombre": "Vigía", "pos": [-3, 0, 3], "modelo": "torre", "escala": 0.4 } ]
+```
+
+| Dónde | Qué hace |
+|---|---|
+| `recursos` | Hasta 64 archivos: `modelo` (`.glb`), `textura` (`.png`, `.jpg`) o `sonido` (`.ogg`, `.wav`, `.mp3`). `archivo` es solo el nombre, sin carpetas |
+| `textura` en un bloque | La imagen cubre el bloque y se repite cada `escala_textura` metros (por defecto 1); el `color` la tiñe |
+| `modelos` | Modelos colocados en el mundo (hasta 500): `pos`, `giro`, `escala` (número o `[x, y, z]`) y `solido` (con `true` se choca con él: una caja de su tamaño) |
+| `modelo` en un tipo de enemigo o un NPC | Se ve con ese modelo (el enemigo, a su `tamano`; el NPC, a su `escala`); el choque no cambia |
+| `musica` | Un sonido que suena en bucle en el mundo (`volumen_musica` en decibelios, por defecto −8) |
+| Acción `sonido` en un evento | Hace sonar un sonido al jugador o a todos |
+
+- **Cómo llega a los jugadores:** el servidor lee y **revisa** los archivos al arrancar (si falta uno o está dañado,
+  no arranca y dice cuál). Al entrar, el jugador descarga los que no tenga (quedan en su caché por su huella
+  SHA-256, así no se vuelven a descargar), los **revisa otra vez** y el mundo se completa: mientras tanto se ve con
+  sus colores normales. El servidor solo entrega los archivos de su mundo.
+- **Límites:** 16 MB por modelo, 8 MB por textura o sonido, 64 MB en total por mundo; texturas de hasta 2048 píxeles
+  de lado; los modelos con las mismas reglas que los avatares (sin enlaces a archivos externos, límites de nodos,
+  mallas, vértices e imágenes).
+- **Limitaciones:** los modelos no traen animaciones ni colisión exacta (solo la caja); el editor todavía no coloca
+  modelos ni texturas con el ratón (se escriben en el `.seed`) y muestra los bloques con sus colores.
+- **Ejecutables:** la exportación incluye las carpetas `mundos/*/` del proyecto. No se ha probado todavía con un
+  ejecutable exportado.
 
 ## Después de los 5 hitos: ideas para seguir
 - **Avatares**: física del pelo y la ropa (huesos elásticos de VRM), expresiones de la cara y materiales MToon.
