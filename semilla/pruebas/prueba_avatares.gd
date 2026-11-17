@@ -1,0 +1,178 @@
+extends SceneTree
+## Prueba de los avatares VRM (sin red ni ventana): validar, rechazar archivos
+## peligrosos o dañados, construir, animar y elegir el avatar propio.
+## Uso (desde la carpeta semilla):
+##   godot --headless --path . -s res://pruebas/prueba_avatares.gd
+
+const Avatar = preload("res://core/avatar.gd")
+const Avatares = preload("res://red/avatares.gd")
+const VrmDePrueba = preload("res://pruebas/vrm_de_prueba.gd")
+
+var _fallos := 0
+
+
+func _init() -> void:
+	print("Prueba de avatares VRM")
+	var bytes := VrmDePrueba.crear("Cubo valiente")
+
+	var info := Avatar.validar(bytes)
+	_comprobar(info["ok"] and info["version"] == 1 and info["titulo"] == "Cubo valiente", "un VRM 1.0 válido pasa la revisión")
+	_comprobar(info["ok"] and info["huesos"].has("leftUpperArm"), "se leen los huesos del humanoide")
+	_comprobar(Avatar.huella_valida(Avatar.huella(bytes)) and Avatar.huella(bytes) != Avatar.huella(VrmDePrueba.crear("Otro")),
+		"la huella SHA-256 identifica cada archivo")
+
+	print("Rechazos:")
+	_rechaza(PackedByteArray([1, 2, 3]), "No es un archivo", "un archivo que no es glTF")
+	_rechaza(bytes.slice(0, bytes.size() - 100), "incompleto", "un archivo cortado a medias")
+	_rechaza(_con_json(bytes, func(j: Dictionary) -> void: j["extensions"].erase("VRMC_vrm")), "No es un avatar VRM",
+		"un glTF sin la extensión VRM")
+	_rechaza(_con_json(bytes, func(j: Dictionary) -> void: j["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"].erase("head")),
+		"falta el hueso 'head'", "un humanoide sin cabeza")
+	_rechaza(_con_json(bytes, func(j: Dictionary) -> void: j["buffers"][0]["uri"] = "../../secretos.bin"),
+		"archivos externos", "un buffer que apunta a un archivo externo")
+	_rechaza(_con_json(bytes, func(j: Dictionary) -> void: j["images"] = [{"uri": "file:///etc/passwd"}]),
+		"archivos externos", "una imagen que apunta a un archivo externo")
+	_rechaza(_con_json(bytes, func(j: Dictionary) -> void: j["accessors"][j["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]["count"] = 10000000),
+		"demasiados vértices", "un modelo con demasiados vértices")
+	_rechaza(_con_imagen(bytes, "image/png", _png(10000, 16)), "demasiado grande", "una imagen PNG gigante (bomba de memoria)")
+	_rechaza(_con_imagen(bytes, "image/webp", _png(16, 16)), "Formato de imagen", "un formato de imagen no admitido")
+	_comprobar(Avatar.validar(_con_imagen(bytes, "image/png", _png(512, 512)))["ok"], "una imagen PNG normal se acepta")
+	var enorme := PackedByteArray()
+	enorme.resize(Avatar.MAX_BYTES + 1)
+	_rechaza(enorme, "pesa", "un archivo de más de 32 MB")
+
+	print("Construir y animar:")
+	var avatar := Avatar.construir(bytes)
+	_comprobar(avatar != null and avatar.get_node_or_null("Animador") != null, "se construye el avatar con su animador")
+	var altura: float = avatar.get_meta("altura", 0.0) if avatar else 0.0
+	_comprobar(altura >= Avatar.ALTURA_MIN and altura <= Avatar.ALTURA_MAX, "queda de una altura razonable (%.2f m)" % altura)
+	_comprobar(avatar != null and absf((avatar.get_child(0) as Node3D).rotation.y - PI) < 0.01, "un VRM 1.0 se gira para mirar hacia -Z")
+	_comprobar(Avatar.construir(bytes.slice(0, 50)) == null, "un archivo inválido no se construye")
+	if avatar:
+		root.add_child(avatar)  # el animador se prepara al entrar en la escena
+		await process_frame
+		var animador: Node = avatar.get_node("Animador")
+		var esqueleto: Skeleton3D = avatar.find_children("*", "Skeleton3D", true, false)[0]
+		var brazo := _direccion(esqueleto, "leftUpperArm", "leftLowerArm")
+		_comprobar(brazo.y < -0.8, "baja los brazos desde la pose T (dirección %s)" % brazo.snapped(Vector3.ONE * 0.01))
+		var pierna_quieta := _direccion(esqueleto, "leftUpperLeg", "leftLowerLeg")
+		animador.velocidad = 6.0
+		for i in 12:
+			animador._aplicar(0.05)
+		var pierna := _direccion(esqueleto, "leftUpperLeg", "leftLowerLeg")
+		_comprobar(pierna.distance_to(pierna_quieta) > 0.1, "al caminar mueve las piernas")
+		animador.velocidad = 0.0
+		for i in 40:
+			animador._aplicar(0.05)
+		var mano_antes := _direccion(esqueleto, "rightUpperArm", "rightLowerArm")
+		animador.atacar()
+		animador._aplicar(0.17)
+		var mano := _direccion(esqueleto, "rightUpperArm", "rightLowerArm")
+		_comprobar(mano.y > mano_antes.y + 0.5, "al atacar levanta el brazo derecho")
+		var copia := avatar.duplicate() as Node3D
+		root.add_child(copia)
+		await process_frame
+		_comprobar(copia.get_node("Animador")._esqueleto != null, "una copia del avatar también se anima")
+		copia.free()
+		avatar.free()
+
+	print("Elegir el avatar propio:")
+	Avatares.carpeta = "user://prueba_avatares_%d" % Time.get_ticks_usec()
+	var ruta := Avatares.carpeta + "_origen.vrm"
+	var archivo := FileAccess.open(ruta, FileAccess.WRITE)
+	archivo.store_buffer(bytes)
+	archivo.close()
+	var r := Avatares.elegir(ruta)
+	_comprobar(r["ok"] and r["huella"] == Avatar.huella(bytes) and Avatares.elegido() == r["huella"],
+		"elegir un .vrm lo guarda en la caché y se recuerda")
+	archivo = FileAccess.open(ruta, FileAccess.WRITE)
+	archivo.store_buffer(bytes.slice(0, 200))
+	archivo.close()
+	_comprobar(not Avatares.elegir(ruta)["ok"] and Avatares.elegido() == r["huella"], "elegir un archivo dañado no cambia el avatar")
+	Avatares.quitar()
+	_comprobar(Avatares.elegido() == "", "quitar el avatar vuelve a la cápsula")
+	DirAccess.remove_absolute(ruta)
+	_borrar(Avatares.carpeta)
+
+	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
+	quit(_fallos)
+
+
+func _rechaza(bytes: PackedByteArray, motivo: String, descripcion: String) -> void:
+	var r := Avatar.validar(bytes)
+	_comprobar(not r["ok"] and str(r.get("motivo", "")).contains(motivo),
+		"se rechaza %s%s" % [descripcion, "" if not r["ok"] else " (¡lo aceptó!)"])
+	if not r["ok"] and not str(r.get("motivo", "")).contains(motivo):
+		print("        motivo recibido: " + str(r["motivo"]))
+
+
+## Dirección (en el espacio del esqueleto) de un hueso hacia el siguiente, con la pose actual.
+func _direccion(esqueleto: Skeleton3D, desde: String, hasta: String) -> Vector3:
+	var a := esqueleto.get_bone_global_pose(esqueleto.find_bone(desde)).origin
+	var b := esqueleto.get_bone_global_pose(esqueleto.find_bone(hasta)).origin
+	return (b - a).normalized()
+
+
+## Copia del .vrm con el JSON cambiado por "cambio".
+func _con_json(bytes: PackedByteArray, cambio: Callable, bin_extra := PackedByteArray()) -> PackedByteArray:
+	var largo_json := bytes.decode_u32(12)
+	var json: Dictionary = JSON.parse_string(bytes.slice(20, 20 + largo_json).get_string_from_utf8())
+	cambio.call(json)
+	var bin := bytes.slice(20 + largo_json + 8)
+	bin.append_array(bin_extra)
+	while bin.size() % 4 != 0:
+		bin.append(0)
+	if json.has("buffers"):
+		json["buffers"][0]["byteLength"] = bin.size()
+	var texto := JSON.stringify(json).to_utf8_buffer()
+	while texto.size() % 4 != 0:
+		texto.append(0x20)
+	var salida := PackedByteArray()
+	salida.resize(28)
+	salida.encode_u32(0, 0x46546C67)
+	salida.encode_u32(4, 2)
+	salida.encode_u32(8, 28 + texto.size() + bin.size())
+	salida.encode_u32(12, texto.size())
+	salida.encode_u32(16, 0x4E4F534A)
+	var cabecera_bin := PackedByteArray()
+	cabecera_bin.resize(8)
+	cabecera_bin.encode_u32(0, bin.size())
+	cabecera_bin.encode_u32(4, 0x004E4942)
+	return salida.slice(0, 20) + texto + cabecera_bin + bin
+
+
+## Copia del .vrm con una imagen nueva (sus bytes van al final de los datos binarios).
+func _con_imagen(bytes: PackedByteArray, tipo: String, imagen: PackedByteArray) -> PackedByteArray:
+	var largo_json := bytes.decode_u32(12)
+	var bin_actual := bytes.decode_u32(20 + largo_json)
+	return _con_json(bytes, func(j: Dictionary) -> void:
+		var vistas: Array = j.get("bufferViews", [])
+		vistas.append({"buffer": 0, "byteOffset": bin_actual, "byteLength": imagen.size()})
+		j["bufferViews"] = vistas
+		j["images"] = [{"mimeType": tipo, "bufferView": vistas.size() - 1}], imagen)
+
+
+## Cabecera de un PNG de ancho x alto (no hace falta la imagen entera para la revisión).
+func _png(ancho: int, alto: int) -> PackedByteArray:
+	var p := PackedByteArray([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
+	for v in [ancho, alto]:
+		p.append_array(PackedByteArray([(v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255]))
+	p.append_array(PackedByteArray([8, 6, 0, 0, 0, 0, 0, 0, 0]))
+	return p
+
+
+func _comprobar(condicion: bool, descripcion: String) -> void:
+	if condicion:
+		print("  OK    " + descripcion)
+	else:
+		print("  FALLO " + descripcion)
+		_fallos += 1
+
+
+func _borrar(ruta: String) -> void:
+	var dir := DirAccess.open(ruta)
+	if dir == null:
+		return
+	for archivo in dir.get_files():
+		dir.remove(archivo)
+	DirAccess.remove_absolute(ruta)

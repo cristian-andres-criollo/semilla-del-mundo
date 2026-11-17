@@ -23,3 +23,7 @@ window/size/viewport_height=648
 [rendering]
 
 renderer/rendering_method="forward_plus"
+
+[xr]
+
+shaders/enabled=true
