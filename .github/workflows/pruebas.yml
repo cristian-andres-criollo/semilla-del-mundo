@@ -35,8 +35,19 @@ jobs:
       - name: Prueba de las cuentas del Nexus
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_nexus.gd
 
+      - name: Prueba de los avatares VRM
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_avatares.gd
+
       - name: Prueba de red (servidores + bots)
         run: bash pruebas/prueba_red.sh
 
       - name: Prueba de edición colaborativa (anfitriona + 3 bots)
         run: bash pruebas/prueba_colaboracion.sh
+
+      - name: Instalar un visor de realidad virtual simulado (Monado) y Vulkan por software
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq monado-service libopenxr1-monado mesa-vulkan-drivers xvfb
+
+      - name: Prueba de realidad virtual (OpenXR con visor simulado)
+        run: bash pruebas/prueba_vr.sh

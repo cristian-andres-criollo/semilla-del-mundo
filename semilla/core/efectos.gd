@@ -18,8 +18,11 @@ static func numero(entidad: Node3D, texto: String, color: Color) -> void:
 	etiqueta.outline_size = 10
 	etiqueta.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	etiqueta.no_depth_test = true
-	entidad.get_parent().add_child(etiqueta)
-	etiqueta.position = entidad.position + Vector3(randf_range(-0.3, 0.3), 2.3, 0.0)
+	# En la escena principal, NO junto a la entidad: los contenedores de
+	# jugadores y enemigos solo deben tener jugadores y enemigos.
+	var escena := entidad.get_tree().current_scene
+	escena.add_child(etiqueta)
+	etiqueta.global_position = entidad.global_position + Vector3(randf_range(-0.3, 0.3), 2.3, 0.0)
 	var tween := etiqueta.create_tween().set_parallel(true)
 	tween.tween_property(etiqueta, "position:y", etiqueta.position.y + 1.3, 0.9)
 	tween.tween_property(etiqueta, "modulate:a", 0.0, 0.9)

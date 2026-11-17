@@ -11,6 +11,7 @@ const Efectos = preload("res://core/efectos.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
 const Chat = preload("res://cliente/chat.gd")
+const VR = preload("res://cliente/vr.gd")
 
 signal murio(jugador: Node)
 signal subio_nivel(jugador: Node)
@@ -60,6 +61,13 @@ var _invulnerable_hasta_ms := 0
 var _color: Color
 var _visual: Node3D        # todo lo que gira y se anima (no afecta la física)
 var _malla: MeshInstance3D
+var _visor: MeshInstance3D
+## Avatar VRM (Fase D): lo pone red/avatares.gd. Sin avatar se ve la cápsula.
+var avatar_huella := ""
+var _avatar: Node3D
+var _animador: Node
+var _pos_anterior := Vector3.ZERO
+var _vr: Node3D  # realidad virtual (solo el jugador local, con visor): cliente/vr.gd
 var _etiqueta: Label3D
 var _hud: Label
 var _modo_bot := ""
@@ -118,8 +126,15 @@ func _ready() -> void:
 	add_child(Sincronia.crear(
 		["pos_red", "orientacion"],
 		["vida", "vida_max", "nivel", "experiencia", "ataque", "defensa", "inventario", "equipo", "misiones"]))
+	# Si ya se sabe qué avatar usa, ponérselo (red/avatares.gd).
+	var avatares := get_tree().get_first_node_in_group("avatares")
+	if avatares:
+		avatares.jugador_aparecio.call_deferred(self)
 	if _es_local():
-		_crear_camara()
+		if Red.vr_activo:
+			_crear_vr()
+		else:
+			_crear_camara()
 		_crear_hud()
 		_crear_panel_inventario()
 		_crear_panel_dialogo()
@@ -153,6 +168,10 @@ func _process(delta: float) -> void:
 		else:
 			position = position.lerp(pos_red, 1.0 - exp(-SUAVIZADO * delta))
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, orientacion, 1.0 - exp(-12.0 * delta))
+	if _animador and delta > 0.0:
+		var paso := position - _pos_anterior
+		_animador.velocidad = lerpf(_animador.velocidad, Vector2(paso.x, paso.z).length() / delta, 1.0 - exp(-10.0 * delta))
+	_pos_anterior = position
 
 	_etiqueta.text = "%s · Nv %d\nHP %d/%d" % [nombre, nivel, vida, vida_max]
 	if _hud:
@@ -164,6 +183,8 @@ func _process(delta: float) -> void:
 		_actualizar_interaccion(delta)
 	if _pivote_camara:
 		_pivote_camara.rotation_degrees = Vector3(_pitch_camara, _yaw_camara, 0.0)
+	if _vr:
+		_vr.mostrar_datos("%s · Nv %d\nVida %d/%d\nATK %d  DEF %d" % [nombre, nivel, vida, vida_max, ataque, defensa])
 
 
 func _physics_process(delta: float) -> void:
@@ -198,6 +219,12 @@ func _enviar_entrada(delta: float) -> void:
 	if dir != Vector2.ZERO:
 		var en_mundo := Basis(Vector3.UP, deg_to_rad(_yaw_camara)) * Vector3(dir.x, 0.0, dir.y)
 		dir = Vector2(en_mundo.x, en_mundo.z)
+	# Con visor, el stick izquierdo ya da la dirección en el mundo.
+	if _vr:
+		var con_visor: Vector2 = _vr.direccion()
+		if con_visor != Vector2.ZERO:
+			dir = con_visor
+		salto = salto or _vr.saltando()
 
 	# Bots de prueba: "caminar" va a +X, "portal" va al primer portal;
 	# todos atacan sin parar.
@@ -269,12 +296,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_1:
 		_beber_pocion()
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
-		if _panel_dialogo.visible:
-			_panel_dialogo.visible = false
-		else:
-			var cercano := _npc_cercano()
-			if not cercano.is_empty():
-				hablar.rpc_id(1, str(cercano["id"]))
+		_hablar_o_cerrar()
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_I:
 		_panel_inventario.visible = not _panel_inventario.visible
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
@@ -284,12 +306,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT:
 				pedir_ataque.rpc_id(1)
 			MOUSE_BUTTON_WHEEL_UP:
-				_brazo.spring_length = clampf(_brazo.spring_length - 0.6, 2.5, 16.0)
+				if _brazo:
+					_brazo.spring_length = clampf(_brazo.spring_length - 0.6, 2.5, 16.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				_brazo.spring_length = clampf(_brazo.spring_length + 0.6, 2.5, 16.0)
+				if _brazo:
+					_brazo.spring_length = clampf(_brazo.spring_length + 0.6, 2.5, 16.0)
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 		_yaw_camara -= event.relative.x * SENSIBILIDAD_RATON
 		_pitch_camara = clampf(_pitch_camara - event.relative.y * SENSIBILIDAD_RATON, -75.0, 10.0)
+
+
+## Tecla E (o botón B del visor): habla con el NPC cercano, o cierra el diálogo.
+func _hablar_o_cerrar() -> void:
+	if _panel_dialogo.visible:
+		_panel_dialogo.visible = false
+	else:
+		var cercano := _npc_cercano()
+		if not cercano.is_empty():
+			hablar.rpc_id(1, str(cercano["id"]))
 
 
 # --- Servidor (Cardinal) -----------------------------------------------------
@@ -467,12 +501,16 @@ func mostrar_golpe(cantidad: int) -> void:
 	Efectos.numero(self, "-%d" % cantidad, Color(1.0, 0.35, 0.35))
 	Efectos.parpadeo(_malla, _color)
 	Efectos.aplastar(_visual)
+	if _animador:
+		_animador.golpe()
 
 
 @rpc("authority", "call_local", "unreliable")
 func mostrar_ataque() -> void:
 	Efectos.onda(self, ALCANCE_ATAQUE, _color)
 	Efectos.embestida(_visual)
+	if _animador:
+		_animador.atacar()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -501,6 +539,7 @@ func _construir_cuerpo() -> void:
 
 	# Visor: marca el frente del personaje (mira hacia -Z).
 	var visor := MeshInstance3D.new()
+	_visor = visor
 	var caja := BoxMesh.new()
 	caja.size = Vector3(0.55, 0.16, 0.2)
 	visor.mesh = caja
@@ -526,6 +565,34 @@ func _construir_cuerpo() -> void:
 	_etiqueta.modulate = _color
 	_etiqueta.outline_size = 6
 	add_child(_etiqueta)
+
+
+## Pone (o quita, con null) el avatar VRM. Solo cambia cómo se ve: la
+## colisión sigue siendo la misma cápsula, así nadie gana ventaja con un
+## avatar más pequeño o más grande.
+func poner_avatar(avatar: Node3D, huella: String) -> void:
+	if _avatar:
+		_avatar.queue_free()
+	_avatar = avatar
+	_animador = avatar.get_node_or_null("Animador") if avatar else null
+	avatar_huella = huella
+	_malla.visible = avatar == null
+	_visor.visible = avatar == null
+	if avatar:
+		_visual.add_child(avatar)
+		print("[Avatares] %s ahora usa su avatar '%s'." % [nombre, avatar.get_meta("titulo", "")])
+
+
+## Realidad virtual: cámara en primera persona en la cabeza del visor y
+## controles con los mandos (ver cliente/vr.gd). El propio cuerpo no se dibuja
+## (lo verías por dentro); los demás sí lo ven.
+func _crear_vr() -> void:
+	_vr = VR.new()
+	add_child(_vr)
+	_visual.visible = false
+	_vr.atacar.connect(func() -> void: pedir_ataque.rpc_id(1))
+	_vr.hablar.connect(_hablar_o_cerrar)
+	_vr.beber.connect(_beber_pocion)
 
 
 ## Cámara en tercera persona que orbita al jugador. El SpringArm3D la acerca

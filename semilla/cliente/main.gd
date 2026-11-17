@@ -13,6 +13,10 @@ extends Node3D
 ##   --diagnostico       imprime cada segundo lo que ve esta máquina
 ##   --editor[=NOMBRE]   abre el editor de mundos (vacío o con ese mundo)
 ##   --editor-servidor=NOMBRE / --editor-unirse=IP   edición colaborativa (editor/colaboracion.gd)
+##   --avatar=RUTA.vrm / --sin-avatar   tu avatar VRM (se recuerda para la próxima vez)
+##   --avatares=CARPETA         caché de avatares (por defecto user://avatares)
+##   --vr                       avisa si no hay visor (la realidad virtual se activa con
+##                              "godot --xr-mode on", ver cliente/vr.gd)
 ## Seguridad (Fase E, ver red/red.gd y red/certificados.gd):
 ##   --cert=RUTA --llave=RUTA   certificado del servidor (por defecto se crea solo en user://tls)
 ##   --cert-servidor=RUTA       cliente: solo confía en ese certificado (si no, en user://tls/confianza.crt)
@@ -31,6 +35,8 @@ const Efectos = preload("res://core/efectos.gd")
 const Botin = preload("res://core/botin.gd")
 const ServicioNexus = preload("res://nexus/servicio.gd")
 const Certificados = preload("res://red/certificados.gd")
+const Avatares = preload("res://red/avatares.gd")
+const VR = preload("res://cliente/vr.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -57,6 +63,9 @@ func _ready() -> void:
 	_mundo.name = "Mundo"
 	add_child(_mundo)
 	_construir_red_de_escena()
+	var avatares := Avatares.new()  # reparto de avatares VRM (mismo nombre en todas las máquinas)
+	avatares.name = "Avatares"
+	add_child(avatares)
 	_construir_camara_general()
 	multiplayer.connected_to_server.connect(_on_conectado)
 	multiplayer.connection_failed.connect(_on_fallo_conexion)
@@ -69,6 +78,11 @@ func _ready() -> void:
 		# Sin pantalla no hay vsync: sin este límite un servidor gastaría
 		# un núcleo entero dando miles de vueltas por segundo.
 		Engine.max_fps = 60
+	# Realidad virtual: con "--xr-mode on" (opción de Godot) y un visor conectado.
+	if not es_headless and VR.activar(get_viewport()):
+		Red.vr_activo = true
+	elif opciones.has("vr") and not Red.arranque_hecho:
+		print("[VR] No hay visor de realidad virtual: se juega en la pantalla. Arranca con \"godot --path . --xr-mode on -- ...\" y el visor conectado (SteamVR, Quest Link...).")
 	if opciones.has("crear-certificado"):
 		_crear_certificado(opciones["crear-certificado"])
 		return
@@ -142,6 +156,8 @@ func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
 	_cardinal.configurar(self, _spawner, _jugadores, _spawner_enemigos, _mundo, _id_mundo, anfitrion_juega)
 	_cardinal.configurar_botines(_spawner_botin, _botines)
 	add_child(_cardinal)
+	if anfitrion_juega:
+		$Avatares.ofrecer_mio(Red.avatar)
 	_ocultar_menu()
 	if not anfitrion_juega:
 		get_window().title = "Semilla — Servidor: %s" % _mundo.nombre()
@@ -198,6 +214,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_conectado() -> void:
 	print("[Cliente] Conectado como '%s' (id %d)." % [Red.nombre_jugador, multiplayer.get_unique_id()])
 	presentarse.rpc_id(1, Red.nombre_jugador, Red.contrasena)
+	$Avatares.ofrecer_mio(Red.avatar)
 	_ocultar_menu()
 
 
@@ -386,6 +403,38 @@ func _construir_menu(mundo_inicial: String) -> void:
 	_campo_contrasena.secret = true
 	_campo_contrasena.text = Red.contrasena
 	caja.add_child(_campo_contrasena)
+
+	# Avatar VRM: se elige un archivo y se recuerda para la próxima vez.
+	var fila_avatar := HBoxContainer.new()
+	caja.add_child(fila_avatar)
+	var boton_avatar := Button.new()
+	boton_avatar.text = "Elegir avatar (.vrm)"
+	fila_avatar.add_child(boton_avatar)
+	var boton_quitar := Button.new()
+	boton_quitar.text = "Quitar"
+	fila_avatar.add_child(boton_quitar)
+	var etiqueta_avatar := Label.new()
+	etiqueta_avatar.text = "Avatar: " + ("elegido" if Red.avatar != "" else "ninguno (cápsula)")
+	caja.add_child(etiqueta_avatar)
+	var dialogo := FileDialog.new()
+	dialogo.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialogo.access = FileDialog.ACCESS_FILESYSTEM
+	dialogo.filters = PackedStringArray(["*.vrm ; Avatar VRM"])
+	dialogo.title = "Elige tu avatar VRM"
+	dialogo.use_native_dialog = true
+	capa.add_child(dialogo)
+	boton_avatar.pressed.connect(func() -> void: dialogo.popup_centered_ratio(0.7))
+	dialogo.file_selected.connect(func(ruta: String) -> void:
+		var r := Avatares.elegir(ruta)
+		if r["ok"]:
+			Red.avatar = r["huella"]
+			etiqueta_avatar.text = "Avatar: %s" % (r["titulo"] if r["titulo"] != "" else ruta.get_file())
+		else:
+			_poner_estado(str(r["motivo"])))
+	boton_quitar.pressed.connect(func() -> void:
+		Avatares.quitar()
+		Red.avatar = ""
+		etiqueta_avatar.text = "Avatar: ninguno (cápsula)")
 
 	_selector_mundo = OptionButton.new()
 	for nombre_mundo in Mundo.listar():

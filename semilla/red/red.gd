@@ -5,6 +5,7 @@ extends Node
 
 const Nexus = preload("res://nexus/nexus.gd")
 const Certificados = preload("res://red/certificados.gd")
+const Avatares = preload("res://red/avatares.gd")
 
 const PUERTO_POR_DEFECTO := 7777
 const MAX_JUGADORES := 32
@@ -39,6 +40,10 @@ var ruta_llave := Certificados.BASE_MUNDO + ".key"
 ## Cliente: certificado del servidor en el que confiar (--cert-servidor).
 ## Sin él se confía en los de user://tls (ver _opciones_cliente).
 var cert_servidor := ""
+## Realidad virtual activa (OpenXR con visor; ver cliente/vr.gd).
+var vr_activo := false
+## Huella del avatar VRM de este jugador ("" = cápsula). Ver red/avatares.gd.
+var avatar := ""
 ## Mundo que el editor debe abrir ("" = mundo nuevo).
 var editar_mundo := ""
 ## Si no está vacío, la escena principal arranca como anfitrión de este mundo
@@ -64,6 +69,17 @@ func _ready() -> void:
 	if opciones.get("nexus-cert") is String:
 		nexus_cert = opciones["nexus-cert"]
 	cifrado = not opciones.has("sin-cifrado")
+	if opciones.get("avatares") is String:
+		Avatares.carpeta = opciones["avatares"]
+	if opciones.has("sin-avatar"):
+		Avatares.quitar()
+	elif opciones.get("avatar") is String:
+		var r := Avatares.elegir(opciones["avatar"])
+		if r["ok"]:
+			print("[Avatares] Avatar elegido: '%s'." % r["titulo"])
+		else:
+			push_warning("[Avatares] " + str(r["motivo"]))
+	avatar = Avatares.elegido()
 	if opciones.get("cert") is String:
 		ruta_cert = opciones["cert"]
 	if opciones.get("llave") is String:

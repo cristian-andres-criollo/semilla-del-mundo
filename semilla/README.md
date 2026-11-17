@@ -16,6 +16,7 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Fase C ✅ Nexus en red y cuentas**: el Nexus puede ser un **servicio en red** al que se conectan mundos de varias PCs (protegido con una clave). Cada personaje tiene **contraseña** (guardada con sal y hash, con bloqueo tras varios intentos fallidos). **Imagen Docker** y `docker-compose.yml` para levantar el Nexus y los mundos, y **ejecutables** de Windows y Linux generados por GitHub Actions.
 - **Fase D (parte 1) ✅ NPCs que conversan con IA local** (opcional): con [Ollama](https://ollama.com) en el servidor, los NPC con `personalidad` responden lo que les escribes, en personaje y sabiendo cómo van tus misiones. Sin Ollama (o si tarda o falla) responden con su diálogo fijo: el juego nunca depende de la IA.
 - **Fase D (parte 2) ✅ Edición colaborativa**: varios creadores editan el mismo mundo en vivo. El anfitrión de la sesión valida cada cambio con las reglas del juego y lo reparte a todos; se ven los cursores y nombres de los demás, cada uno deshace solo lo suyo y el anfitrión guarda un archivo idéntico a la copia de todos (ver [Editar entre varios](#editar-entre-varios-en-red)).
+- **Fase D (parte 3) ✅ Avatares VRM y realidad virtual**: cada jugador usa **su propio avatar** (archivo `.vrm`, VRM 0.x o 1.0) en lugar de la cápsula: lo sube al servidor, que lo **valida** y lo reparte a los demás, y se anima solo al caminar, atacar y recibir golpes. Se puede jugar con **visor de realidad virtual** (OpenXR) con los mandos (ver [Avatares](#avatares-vrm) y [Realidad virtual](#realidad-virtual-openxr)).
 - **Fase E ✅ Seguridad**: las conexiones van **cifradas**: DTLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
 ## Estructura
@@ -25,6 +26,7 @@ semilla/
 ├── main.tscn          # escena principal (todo se arma por código)
 ├── red/red.gd         # autoload "Red": crea servidor / cliente ENet (cifrado DTLS)
 ├── red/certificados.gd# certificados para DTLS y HTTPS (los crea si no existen)
+├── red/avatares.gd    # reparto de avatares VRM: subir, validar, caché y descargar
 ├── red/sincronia.gd   # ayuda para replicar propiedades
 ├── cardinal/          # lógica que SOLO corre en el servidor
 │   ├── misiones.gd    #   aceptar, progreso y entrega de misiones
@@ -38,6 +40,8 @@ semilla/
 ├── core/objetos.gd    # catálogo de objetos que entienden todos los mundos
 ├── core/botin.gd      # objeto tirado en el suelo
 ├── core/mundo.gd      # lee, valida y construye mundos .seed (incluye portales)
+├── core/avatar.gd     # lee y valida archivos VRM y construye el avatar
+├── core/avatar_animador.gd # anima el avatar (caminar, atacar, golpe) sin archivos de animación
 ├── nexus/nexus.gd     # personajes, cuentas, sesiones (un mundo a la vez) y registro de mundos
 ├── nexus/conexion.gd  # cómo habla Cardinal con el Nexus: carpeta local o servicio en red
 ├── nexus/servicio.gd  # el Nexus como servicio HTTPS para mundos en varias PCs
@@ -48,6 +52,7 @@ semilla/
 ├── pruebas/           # pruebas automáticas (ver más abajo)
 ├── mundos/            # inicio.seed, desierto.seed, ...
 ├── cliente/chat.gd    # ventana de chat y panel de grupo (solo muestra y envía)
+├── cliente/vr.gd      # realidad virtual: cámara del visor y mandos (OpenXR)
 └── cliente/main.gd    # menú, modos de arranque y envío del mundo
 ```
 
@@ -86,6 +91,9 @@ Opciones extra (después de `--`):
 - `--cert=RUTA.crt --llave=RUTA.key` (servidor): certificado propio para el cifrado DTLS (por defecto se crea uno en la carpeta de la Semilla, `tls/mundo.crt`).
 - `--cert-servidor=RUTA.crt` (cliente): solo se conecta a un servidor con ese certificado.
 - `--crear-certificado` o `--crear-certificado=RUTA`: crea un certificado (`RUTA.crt` y `RUTA.key`) y sale.
+- `--avatar=RUTA.vrm`: tu avatar VRM (se recuerda para la próxima vez; también con el botón «Elegir avatar» del menú). `--sin-avatar` vuelve a la cápsula.
+- `--avatares=CARPETA`: dónde se guardan los avatares descargados (por defecto `avatares/` en la carpeta de la Semilla).
+- `--vr`: avisa si no hay visor de realidad virtual (el modo VR se activa con `--xr-mode on`, ver «Realidad virtual»).
 - `--sin-cifrado`: sin DTLS (el servidor y sus jugadores deben usarlo los dos). Solo para pruebas.
 - `--captura=archivo.png` (`--captura-espera=SEGUNDOS`): guarda una imagen de la pantalla y cierra el juego.
 - `--salir-tras=SEGUNDOS`: se desconecta ordenadamente y cierra el juego (pruebas de guardado).
@@ -195,6 +203,57 @@ godot --path . --headless -- --server --mundo=desierto --puerto=7778 --ip-public
 - **El anfitrión** (opción «Crear mundo» del menú, o `--host`) entra sin contraseña: su PC es el propio servidor.
 - **Cifrado:** la contraseña viaja del jugador al mundo cifrada con DTLS, y la clave del Nexus y los personajes viajan del mundo al Nexus por HTTPS (ver «Seguridad»).
 - **Un personaje, un mundo:** el Nexus sabe en qué mundo juega cada personaje y no deja entrar con él en otro a la vez.
+
+## Avatares VRM
+Cada jugador puede verse con **su propio avatar 3D** en lugar de la cápsula de color. Sirve cualquier
+archivo **`.vrm`** (VRM 0.x o 1.0), por ejemplo uno creado gratis con [VRoid Studio](https://vroid.com/studio).
+
+- **Elegirlo**: botón **«Elegir avatar (.vrm)»** del menú, o `--avatar=mi_avatar.vrm`. Se recuerda para la
+  próxima vez. «Quitar» (o `--sin-avatar`) vuelve a la cápsula.
+- **Cómo llega a los demás**: al entrar en un mundo, tu juego envía la **huella** (SHA-256) del avatar. Si el
+  servidor no lo tiene, se lo sube en trozos; el servidor lo **revisa** y lo reparte a los demás jugadores,
+  que lo descargan una sola vez (queda en su caché). Al viajar a otro mundo se sube a ese servidor si no lo tenía.
+  Mientras tanto se sigue jugando con normalidad: los trozos van con confirmación para no frenar el juego.
+- **Revisión** (en el servidor y otra vez en cada jugador antes de abrirlo): máximo 32 MB, solo glTF binario con la
+  extensión VRM y los huesos principales del cuerpo, sin enlaces a archivos externos, hasta 600 000 vértices,
+  64 imágenes PNG o JPEG de hasta 4096 píxeles de lado, y límites de nodos, mallas y materiales. Un archivo que no
+  pasa se rechaza con un aviso y ese jugador se ve con su cápsula.
+- **Se anima solo**: brazos a los costados, pasos al caminar, brazo hacia adelante al atacar y un retroceso al
+  recibir un golpe (`core/avatar_animador.gd`; funciona con cualquier VRM porque cada giro se calcula en el
+  espacio del modelo).
+- El avatar solo cambia **cómo te ves**: la colisión sigue siendo la misma para todos (nadie gana ventaja con un
+  avatar más pequeño). El tamaño se ajusta entre 1,3 y 2 m.
+- **Limitaciones**: los materiales MToon (estilo anime) se ven como materiales normales con su textura; el pelo, la
+  ropa y los accesorios no se mueven con física (los «huesos elásticos» de VRM aún no se simulan); no hay
+  expresiones de la cara. Un servidor guarda hasta 512 MB de avatares y borra los más viejos que no estén en uso.
+
+## Realidad virtual (OpenXR)
+Se puede jugar con un **visor** en PC: Quest (con Link o Air Link), Index, Vive, Pico, Windows MR… cualquiera que
+funcione con OpenXR (SteamVR, Meta Quest Link, etc.). Con el visor conectado y su programa abierto:
+
+```
+godot --path . --xr-mode on -- --join=IP --nombre=TuNombre --contrasena=TuClave
+```
+
+`--xr-mode on` es una opción de Godot (va **antes** de `--`). Con los ejecutables:
+`Semilla.exe --xr-mode on -- --join=IP ...`. Si no hay visor, el juego avisa y sigue en la pantalla.
+
+| Mando | Acción |
+|---|---|
+| Stick izquierdo | caminar (hacia donde miras) |
+| Stick derecho | girar de 30 en 30 grados |
+| Gatillo derecho | atacar |
+| Botón A | saltar |
+| Botón B | hablar con el NPC cercano |
+| Gatillo izquierdo | beber una poción |
+
+- Ves en **primera persona**; tu nivel, vida, ataque y defensa van en tu **mano izquierda**. Los demás te ven
+  con tu avatar (o tu cápsula) como siempre: para el servidor eres un jugador normal.
+- **Limitaciones**: en el visor no hay chat, inventario ni ventanas del menú (úsalos desde la pantalla antes o
+  después); no se puede caminar físicamente por la habitación para mover al personaje (se camina con el stick);
+  no hay versión para Quest sin PC.
+- Probado con **Monado** (un visor simulado, en las pruebas automáticas): entra en modo VR, sigue la cabeza y
+  juega en un servidor. **No se ha probado con un visor real ni con mandos reales.**
 
 ## Seguridad: cifrado y un personaje en un solo mundo
 **Cifrado entre jugadores y mundos (DTLS).** Cada servidor de mundo cifra la conexión con un
@@ -317,8 +376,10 @@ Para correrlas en tu PC (desde `semilla`, con Git Bash):
 ```
 godot --path . --headless -s res://pruebas/prueba_editor.gd
 godot --path . --headless -s res://pruebas/prueba_nexus.gd
+godot --path . --headless -s res://pruebas/prueba_avatares.gd
 bash pruebas/prueba_red.sh
 bash pruebas/prueba_colaboracion.sh
+bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la parte del visor)
 ```
 
 | Prueba | Qué comprueba |
@@ -326,7 +387,9 @@ bash pruebas/prueba_colaboracion.sh
 | `prueba_editor.gd` | 45 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
 | `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, y que las cuatro copias y el archivo guardado sean idénticos (26 comprobaciones) |
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad) y certificados (38 casos) |
-| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (DTLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez) y que no haya errores de script (66 comprobaciones) |
+| `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar) y elegir o quitar el avatar propio (25 casos) |
+| `prueba_vr.sh` | Realidad virtual: sin visor avisa y juega en la pantalla; con un visor simulado (Monado) entra en modo VR, recibe la posición de la cabeza y entra en un servidor normal |
+| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (DTLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez), avatares VRM (subir, validar, repartir, descargar idénticos, y que viajen con el jugador a otro mundo) y que no haya errores de script (78 comprobaciones) |
 
 Todas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.
 Si `godot` no es el comando de tu PC, indica la ruta: `GODOT=/ruta/a/godot bash pruebas/prueba_red.sh`.
@@ -434,5 +497,6 @@ El inventario se guarda en el Nexus y viaja contigo. Un objeto que un mundo no c
 - Al morir reapareces en el punto de inicio con la vida llena y 2 segundos de invulnerabilidad.
 
 ## Después de los 5 hitos: ideas para seguir
-- **Modelos 3D y avatares VRM** en lugar de cápsulas, y soporte de **realidad virtual (OpenXR)**.
+- **Avatares**: física del pelo y la ropa (huesos elásticos de VRM), expresiones de la cara y materiales MToon.
+- **Realidad virtual**: chat e inventario dentro del visor, manos que agarran, y versión para Quest sin PC.
 - **Elegir el certificado del servidor desde el menú** (ahora se copia a `tls/confianza.crt` o se pasa con `--cert-servidor`).
