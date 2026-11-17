@@ -24,8 +24,9 @@ USER semilla
 RUN timeout 300 godot --headless --path /semilla --import || true
 
 # Los datos del Nexus (personajes y mundos en línea) viven en /datos: monta un volumen ahí.
+# Los certificados (cifrado DTLS y HTTPS) se pueden compartir montando /certificados.
 ENV HOME=/home/semilla
-RUN mkdir -p /home/semilla/datos
+RUN mkdir -p /home/semilla/datos /home/semilla/certificados
 VOLUME ["/home/semilla/datos"]
 
 EXPOSE 7777/udp 7800/tcp

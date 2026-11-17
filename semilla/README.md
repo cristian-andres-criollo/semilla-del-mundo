@@ -16,13 +16,15 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Fase C ✅ Nexus en red y cuentas**: el Nexus puede ser un **servicio en red** al que se conectan mundos de varias PCs (protegido con una clave). Cada personaje tiene **contraseña** (guardada con sal y hash, con bloqueo tras varios intentos fallidos). **Imagen Docker** y `docker-compose.yml` para levantar el Nexus y los mundos, y **ejecutables** de Windows y Linux generados por GitHub Actions.
 - **Fase D (parte 1) ✅ NPCs que conversan con IA local** (opcional): con [Ollama](https://ollama.com) en el servidor, los NPC con `personalidad` responden lo que les escribes, en personaje y sabiendo cómo van tus misiones. Sin Ollama (o si tarda o falla) responden con su diálogo fijo: el juego nunca depende de la IA.
 - **Fase D (parte 2) ✅ Edición colaborativa**: varios creadores editan el mismo mundo en vivo. El anfitrión de la sesión valida cada cambio con las reglas del juego y lo reparte a todos; se ven los cursores y nombres de los demás, cada uno deshace solo lo suyo y el anfitrión guarda un archivo idéntico a la copia de todos (ver [Editar entre varios](#editar-entre-varios-en-red)).
+- **Fase E ✅ Seguridad**: las conexiones van **cifradas**: DTLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
 ## Estructura
 ```
 semilla/
 ├── project.godot
 ├── main.tscn          # escena principal (todo se arma por código)
-├── red/red.gd         # autoload "Red": crea servidor / cliente ENet
+├── red/red.gd         # autoload "Red": crea servidor / cliente ENet (cifrado DTLS)
+├── red/certificados.gd# certificados para DTLS y HTTPS (los crea si no existen)
 ├── red/sincronia.gd   # ayuda para replicar propiedades
 ├── cardinal/          # lógica que SOLO corre en el servidor
 │   ├── misiones.gd    #   aceptar, progreso y entrega de misiones
@@ -36,9 +38,9 @@ semilla/
 ├── core/objetos.gd    # catálogo de objetos que entienden todos los mundos
 ├── core/botin.gd      # objeto tirado en el suelo
 ├── core/mundo.gd      # lee, valida y construye mundos .seed (incluye portales)
-├── nexus/nexus.gd     # personajes, cuentas (contraseñas) y registro de mundos (en una carpeta)
+├── nexus/nexus.gd     # personajes, cuentas, sesiones (un mundo a la vez) y registro de mundos
 ├── nexus/conexion.gd  # cómo habla Cardinal con el Nexus: carpeta local o servicio en red
-├── nexus/servicio.gd  # el Nexus como servicio HTTP para mundos en varias PCs
+├── nexus/servicio.gd  # el Nexus como servicio HTTPS para mundos en varias PCs
 ├── editor/            # editor de mundos dentro del juego
 │   ├── editor.gd      #   herramientas, cámara e interfaz
 │   ├── operaciones.gd #   cada cambio como operación: revisar, aplicar, deshacer
@@ -79,8 +81,12 @@ Opciones extra (después de `--`):
 - `--ia`, `--ia=URL`, `--ia-modelo=NOMBRE`, `--ia-espera=SEGUNDOS` (servidor): NPCs que conversan con IA local (ver «NPCs con IA»).
 - `--diagnostico`: imprime cada segundo lo que ve esa máquina (vida, nivel, enemigos vivos).
 - `--nexus=RUTA`: usa otra carpeta como Nexus (las pruebas usan una temporal para no tocar tus personajes).
-- `--nexus=http://IP:7800` y `--nexus-clave=CLAVE`: el mundo usa un Nexus en red (ver «Nexus en red»).
-- `--nexus-servicio` (`--puerto-nexus=7800`): arranca el servicio del Nexus en lugar de un mundo.
+- `--nexus=https://IP:7800`, `--nexus-clave=CLAVE` y `--nexus-cert=nexus.crt`: el mundo usa un Nexus en red (ver «Nexus en red»).
+- `--nexus-servicio` (`--puerto-nexus=7800`, `--nexus-cert=RUTA --nexus-llave=RUTA`, `--nexus-sin-tls`): arranca el servicio del Nexus en lugar de un mundo.
+- `--cert=RUTA.crt --llave=RUTA.key` (servidor): certificado propio para el cifrado DTLS (por defecto se crea uno en la carpeta de la Semilla, `tls/mundo.crt`).
+- `--cert-servidor=RUTA.crt` (cliente): solo se conecta a un servidor con ese certificado.
+- `--crear-certificado` o `--crear-certificado=RUTA`: crea un certificado (`RUTA.crt` y `RUTA.key`) y sale.
+- `--sin-cifrado`: sin DTLS (el servidor y sus jugadores deben usarlo los dos). Solo para pruebas.
 - `--captura=archivo.png` (`--captura-espera=SEGUNDOS`): guarda una imagen de la pantalla y cierra el juego.
 - `--salir-tras=SEGUNDOS`: se desconecta ordenadamente y cierra el juego (pruebas de guardado).
 - `--abrir-inventario`: empieza con el panel de inventario abierto (capturas).
@@ -94,6 +100,7 @@ Los objetos del suelo se recogen solos al pasar cerca.
 Para detener: cierra la ventana o pulsa Ctrl + C en la terminal.
 
 Para jugar con otra PC en la misma red, usa la IP local del servidor (`ipconfig`) y abre el puerto UDP 7777 en el firewall.
+El jugador necesita además el **certificado** del servidor (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
 ## Chat y grupos
 Pulsa **Enter** para escribir (Enter envía, Esc cancela; mientras escribes el personaje no se mueve).
@@ -164,7 +171,8 @@ y te envía al servidor del desierto. Tu nivel se conserva, pero tus estadístic
 
 **Limitaciones actuales**
 - Si un servidor se cierra de golpe, durante unos segundos el Nexus aún lo da por encendido. Quien viaje en ese momento verá «No se pudo conectar».
-- Un mismo personaje podría entrar a la vez en dos mundos distintos (cada mundo solo evita duplicados dentro de sí mismo).
+- Si un servidor se cierra de golpe, sus jugadores tardan hasta 20 s en poder entrar en otro mundo (su sesión tiene que caducar).
+- Para viajar entre mundos de **PCs distintas**, todos deben usar el mismo certificado o el jugador debe tener los de todos (ver «Seguridad»).
 
 ## Nexus en red y cuentas
 Por defecto el Nexus es una carpeta de tu PC, así que todos los mundos deben correr en ella.
@@ -173,17 +181,56 @@ Con el **servicio del Nexus**, mundos de varias PCs comparten los mismos persona
 ```
 # PC del Nexus (puerto TCP 7800; solo los servidores de mundo deben poder llegar a él)
 godot --path . --headless -- --nexus-servicio --nexus-clave=UNA_CLAVE_LARGA
+#   La primera vez crea su certificado en la carpeta del Nexus: tls/nexus.crt.
+#   Copia ese archivo (es público) a cada PC de mundo.
 
 # Cada PC de mundo (la IP pública es la que usarán los jugadores al viajar)
-godot --path . --headless -- --server --mundo=inicio --puerto=7777 --ip-publica=IP_DE_ESTA_PC --nexus=http://IP_DEL_NEXUS:7800 --nexus-clave=UNA_CLAVE_LARGA
-godot --path . --headless -- --server --mundo=desierto --puerto=7778 --ip-publica=IP_DE_ESTA_PC --nexus=http://IP_DEL_NEXUS:7800 --nexus-clave=UNA_CLAVE_LARGA
+godot --path . --headless -- --server --mundo=inicio --puerto=7777 --ip-publica=IP_DE_ESTA_PC --nexus=https://IP_DEL_NEXUS:7800 --nexus-cert=nexus.crt --nexus-clave=UNA_CLAVE_LARGA
+godot --path . --headless -- --server --mundo=desierto --puerto=7778 --ip-publica=IP_DE_ESTA_PC --nexus=https://IP_DEL_NEXUS:7800 --nexus-cert=nexus.crt --nexus-clave=UNA_CLAVE_LARGA
 ```
 
 - **La clave del Nexus** solo la conocen los servidores de mundo: un mundo sin ella no puede leer personajes ni anunciarse.
 - **Cuentas:** cada personaje tiene contraseña. El Nexus guarda solo un hash con sal (nunca la contraseña), y tras 5 intentos fallidos bloquea ese nombre 30 segundos. Los mundos nunca reciben el hash.
 - **Personajes antiguos** (creados antes de las cuentas, como los de tu PC): la primera contraseña con la que entres queda guardada.
 - **El anfitrión** (opción «Crear mundo» del menú, o `--host`) entra sin contraseña: su PC es el propio servidor.
-- **Importante:** la contraseña viaja del cliente al mundo, y la clave del mundo al Nexus, **sin cifrar**. Úsalo en tu red local o detrás de una VPN; el cifrado (DTLS/HTTPS) queda como mejora futura.
+- **Cifrado:** la contraseña viaja del jugador al mundo cifrada con DTLS, y la clave del Nexus y los personajes viajan del mundo al Nexus por HTTPS (ver «Seguridad»).
+- **Un personaje, un mundo:** el Nexus sabe en qué mundo juega cada personaje y no deja entrar con él en otro a la vez.
+
+## Seguridad: cifrado y un personaje en un solo mundo
+**Cifrado entre jugadores y mundos (DTLS).** Cada servidor de mundo cifra la conexión con un
+certificado. Si no le das uno, la primera vez crea uno autofirmado en la carpeta de la Semilla
+(`tls/mundo.crt` y `tls/mundo.key`; en Windows, `%APPDATA%\Godot\app_userdata\Semilla del Mundo\tls\`)
+y en la consola muestra su ruta y su **huella** (SHA-256).
+
+- El **`.crt` es público**: dáselo a tus jugadores. La **`.key` es secreta**: no la compartas ni la subas al repositorio.
+- El jugador **solo se conecta a servidores cuyo certificado tiene**. Así nadie puede hacerse pasar por
+  tu servidor para robar contraseñas. Puede guardarlo de dos formas:
+  - copiarlo a su carpeta de la Semilla como `tls/confianza.crt` (puede pegar ahí varios certificados, uno tras otro), o
+  - arrancar con `--cert-servidor=mundo.crt` (entonces solo confía en ese).
+- En la misma PC no hace falta nada: el cliente confía en el certificado de los servidores de esa PC.
+- **Varios mundos en varias PCs:** crea un certificado una vez y úsalo en todas, así el jugador necesita uno solo:
+  ```
+  godot --path . --headless -- --crear-certificado=semilla      # crea semilla.crt y semilla.key
+  godot --path . --headless -- --server --mundo=inicio --cert=semilla.crt --llave=semilla.key
+  ```
+- Si el jugador no tiene el certificado, el juego lo avisa y dice dónde copiarlo. Si tiene uno equivocado verá «No se pudo conectar».
+- `--sin-cifrado` (en el servidor y en sus jugadores) desactiva el cifrado. Solo para pruebas.
+- En Godot 4.7 el cifrado DTLS siempre comprueba el certificado (no hay modo «cifrar sin comprobar»), por eso el jugador lo necesita.
+
+**Cifrado entre mundos y Nexus (HTTPS).** El servicio del Nexus crea su certificado en su carpeta
+(`tls/nexus.crt`) o usa uno propio con `--nexus-cert=RUTA --nexus-llave=RUTA`. Cada mundo se conecta con
+`--nexus=https://IP:7800 --nexus-cert=nexus.crt` (una copia del `.crt` del Nexus). Si el certificado no
+coincide, el mundo avisa «El certificado del Nexus no es el esperado». Con un certificado reconocido
+(por ejemplo de Let's Encrypt) no hace falta `--nexus-cert`. `--nexus-sin-tls` en el servicio vuelve al HTTP sin cifrar.
+
+**Un personaje en un solo mundo a la vez.** Al entrar en un mundo, el Nexus apunta en qué mundo juega
+ese personaje (su «sesión») y rechaza entrar con él en otro: «'Kirito' ya está jugando en otro mundo».
+- Al salir del juego, la sesión queda libre. Al **viajar** por un portal, pasa directamente al mundo de
+  destino: mientras viaja nadie puede entrar con su personaje.
+- Solo el mundo donde juega puede **guardar** su progreso: un servidor viejo o colgado no puede pisar lo que ganaste en otro mundo.
+- Cada mundo renueva las sesiones de sus jugadores cada 5 s. Si un mundo se apaga de golpe, sus sesiones
+  caducan en 20 s y esos jugadores pueden volver a entrar en cualquier mundo.
+- Se comprueba después de la contraseña: nadie puede averiguar dónde juega otro sin saber su contraseña.
 
 ## Docker y ejecutables
 **Docker** (en la raíz del repositorio): una imagen que sirve tanto para el Nexus como para un mundo.
@@ -194,7 +241,13 @@ docker compose up -d --build
 ```
 
 Levanta el Nexus y dos mundos (pradera en el puerto UDP 7777 y desierto en el 7778) que lo comparten.
-Los personajes se guardan en el volumen `datos-nexus`. Los jugadores se unen con `--join=IP_PUBLICA`.
+Los personajes se guardan en el volumen `datos-nexus`. Antes, un servicio `certificados` crea una sola vez
+los certificados del cifrado en el volumen `certificados` (los dos mundos usan el mismo). Dale a tus
+jugadores el certificado de los mundos y se unen con `--join=IP_PUBLICA`:
+
+```
+docker compose cp inicio:/home/semilla/certificados/mundo.crt .
+```
 
 **Ejecutables:** el flujo `.github/workflows/publicar.yml` exporta el juego para **Windows** y **Linux**
 y comprueba que el ejecutable de Linux arranca un mundo. Se ejecuta a mano desde la pestaña *Actions*
@@ -272,8 +325,8 @@ bash pruebas/prueba_colaboracion.sh
 |---|---|
 | `prueba_editor.gd` | 45 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
 | `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, y que las cuatro copias y el archivo guardado sean idénticos (26 comprobaciones) |
-| `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres (13 casos) |
-| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red (servicio, dos mundos que lo comparten, viaje, contraseñas, clave del Nexus) y que no haya errores de script (57 comprobaciones) |
+| `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad) y certificados (38 casos) |
+| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (DTLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez) y que no haya errores de script (66 comprobaciones) |
 
 Todas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.
 Si `godot` no es el comando de tu PC, indica la ruta: `GODOT=/ruta/a/godot bash pruebas/prueba_red.sh`.
@@ -381,6 +434,5 @@ El inventario se guarda en el Nexus y viaja contigo. Un objeto que un mundo no c
 - Al morir reapareces en el punto de inicio con la vida llena y 2 segundos de invulnerabilidad.
 
 ## Después de los 5 hitos: ideas para seguir
-- **Cifrado** de las contraseñas en tránsito (DTLS en ENet y HTTPS para el Nexus).
-- **Edición colaborativa**: varios creadores editando el mismo mundo en vivo, validado por Cardinal.
 - **Modelos 3D y avatares VRM** en lugar de cápsulas, y soporte de **realidad virtual (OpenXR)**.
+- **Elegir el certificado del servidor desde el menú** (ahora se copia a `tls/confianza.crt` o se pasa con `--cert-servidor`).

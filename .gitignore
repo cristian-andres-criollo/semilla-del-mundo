@@ -6,3 +6,6 @@ Thumbs.db
 ~$*
 # Docker
 .env
+
+# Llaves secretas de los certificados (Fase E): nunca al repositorio.
+*.key

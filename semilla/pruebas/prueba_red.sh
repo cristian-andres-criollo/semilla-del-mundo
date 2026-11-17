@@ -32,6 +32,13 @@ comprobar() {  # comprobar <archivo> <patrón> <descripción>
 
 echo "Prueba de red (Godot: $GODOT, registros en $TMP)"
 
+# Fase E: los mundos cifran con DTLS usando el certificado de esta PC
+# (user://tls/mundo.crt). Se crea antes, una sola vez, para que los servidores
+# no lo creen todos a la vez; los clientes de esta PC confían en él.
+timeout 120 "$GODOT" --headless --path . -- --crear-certificado >"$TMP/certificado.log" 2>&1
+# Otro certificado cualquiera: un cliente que solo confía en él no debe entrar.
+timeout 120 "$GODOT" --headless --path . -- --crear-certificado="$(ruta "$TMP/ajeno")" >>"$TMP/certificado.log" 2>&1
+
 # --- 1. Combate: un bot quieto derrota al enemigo que se le acerca ---------------
 N1="$(ruta "$TMP/nexus1")"
 arrancar "$TMP/combate_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7901 --nexus="$N1"
@@ -48,14 +55,17 @@ arrancar "$TMP/misiones_servidor.log" $((DURACION + 12)) --server --mundo=res://
 # --- 5. Chat y grupos: dos bots se saludan, forman grupo y cazan juntos ---------
 N5="$(ruta "$TMP/nexus5")"
 arrancar "$TMP/grupo_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7906 --nexus="$N5"
-# --- 6. Nexus en red: un servicio y dos mundos que lo comparten por HTTP --------
+# --- 6. Nexus en red: un servicio y dos mundos que lo comparten por HTTPS -------
 N6="$(ruta "$TMP/nexus6")"
-NX="http://127.0.0.1:7810"
+NX="https://127.0.0.1:7810"
+NXCERT="$N6/tls/nexus.crt"   # el servicio lo crea al arrancar; los mundos confían en él
 arrancar "$TMP/nexus_servicio.log" $((DURACION + 14)) --nexus-servicio --puerto-nexus=7810 --nexus="$N6" --nexus-clave="$CLAVE_NEXUS"
-sleep 2
-arrancar "$TMP/red_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7907 --nexus="$NX" --nexus-clave="$CLAVE_NEXUS"
-arrancar "$TMP/red_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7908 --nexus="$NX" --nexus-clave="$CLAVE_NEXUS"
-arrancar "$TMP/intruso.log" 10 --server --mundo=res://pruebas/arena_b.seed --puerto=7909 --nexus="$NX" --nexus-clave=clave-equivocada
+sleep 3
+arrancar "$TMP/red_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7907 --nexus="$NX" --nexus-cert="$NXCERT" --nexus-clave="$CLAVE_NEXUS"
+arrancar "$TMP/red_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7908 --nexus="$NX" --nexus-cert="$NXCERT" --nexus-clave="$CLAVE_NEXUS"
+arrancar "$TMP/intruso.log" 10 --server --mundo=res://pruebas/arena_b.seed --puerto=7909 --nexus="$NX" --nexus-cert="$NXCERT" --nexus-clave=clave-equivocada
+# Un mundo que no tiene el certificado del Nexus no puede hablar con él.
+arrancar "$TMP/sin_cert_nexus.log" 10 --server --mundo=res://pruebas/arena_b.seed --puerto=7910 --nexus="$NX" --nexus-clave="$CLAVE_NEXUS"
 # --- 7. NPC con IA: un Ollama falso (no hace falta Ollama), y otro --ia sin nada ---
 N9="$(ruta "$TMP/nexus9")"
 timeout $((DURACION + 12)) "$GODOT" --headless --path . --script res://pruebas/ollama_falso.gd -- --puerto=7990 >"$TMP/ia_ollama_falso.log" 2>&1 &
@@ -73,6 +83,11 @@ arrancar "$TMP/grupo_beta.log" "$DURACION" --join=127.0.0.1 --puerto=7906 --nomb
 arrancar "$TMP/red_viajera.log" "$DURACION" --join=127.0.0.1 --puerto=7907 --nombre=Viajera --contrasena=secreta99 --bot=portal --diagnostico
 ( sleep 6; arrancar "$TMP/red_impostor.log" 8 --join=127.0.0.1 --puerto=7907 --nombre=Viajera --contrasena=otra-clave --diagnostico ) &
 ( sleep 6; arrancar "$TMP/red_corta.log" 8 --join=127.0.0.1 --puerto=7907 --nombre=Novato --contrasena=123 ) &
+# Fase E: un personaje en un solo mundo a la vez.
+arrancar "$TMP/unica_a.log" "$DURACION" --join=127.0.0.1 --puerto=7907 --nombre=Unica --contrasena=solo-una --bot=quieto
+( sleep 7; arrancar "$TMP/unica_b.log" 8 --join=127.0.0.1 --puerto=7908 --nombre=Unica --contrasena=solo-una ) &
+# Fase E: un cliente que solo confía en otro certificado no se conecta.
+arrancar "$TMP/cert_ajeno.log" 12 --join=127.0.0.1 --puerto=7901 --nombre=Desconfiado --contrasena=clave123 --cert-servidor="$(ruta "$TMP/ajeno.crt")"
 arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --contrasena=clave123 --bot=npc --diagnostico
 arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --contrasena=clave123 --bot=quieto --diagnostico
 arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --contrasena=clave123 --bot=portal --diagnostico
@@ -140,13 +155,27 @@ comprobar "$TMP/grupo_servidor.log" "El grupo de (Alfa|Beta) reparte [0-9]+ EXP 
 
 echo "Nexus en red y cuentas:"
 comprobar "$TMP/nexus_servicio.log" "\\[Nexus\\] Servicio en el puerto 7810" "el servicio del Nexus arranca"
-comprobar "$TMP/red_a.log"          "Anunciado en el Nexus \\(http://127.0.0.1:7810\\)" "el mundo usa el Nexus remoto"
+comprobar "$TMP/nexus_servicio.log" "\\(HTTPS, certificado .*nexus.crt \\(recién creado\\)" "el servicio habla HTTPS con un certificado propio"
+comprobar "$TMP/red_a.log"          "Anunciado en el Nexus \\(https://127.0.0.1:7810\\)" "el mundo usa el Nexus remoto por HTTPS"
 comprobar "$TMP/nexus_servicio.log" "Entrada de 'Viajera': aceptada" "el Nexus crea la cuenta con contraseña"
 comprobar "$TMP/red_viajera.log"    "Viajando a 'Arena de pruebas B'" "viaja entre dos mundos que comparten el Nexus por red"
 comprobar "$TMP/red_viajera.log"    "llegó desde 'arena_a'" "el otro mundo recibe el personaje desde el Nexus remoto"
 comprobar "$TMP/red_impostor.log"   "Contraseña incorrecta para 'Viajera'" "una contraseña equivocada no entra"
 comprobar "$TMP/red_corta.log"      "La contraseña debe tener de 6 a 64 caracteres" "una contraseña demasiado corta se rechaza"
 comprobar "$TMP/nexus_servicio.log" "rechazado a /latido: clave incorrecta" "un mundo sin la clave del Nexus no puede anunciarse"
+comprobar "$TMP/sin_cert_nexus.log" "El certificado del Nexus no es el esperado" "un mundo sin el certificado del Nexus no se conecta a él"
+
+echo "Seguridad (Fase E):"
+comprobar "$TMP/combate_servidor.log" "Servidor escuchando en el puerto 7901 \\(cifrado DTLS" "los mundos cifran con DTLS"
+comprobar "$TMP/combate_cliente.log"  "cifrado DTLS, verificando el certificado del servidor" "el cliente cifra y verifica al servidor"
+comprobar "$TMP/cert_ajeno.log"       "No se pudo conectar" "con otro certificado, el cliente no se conecta"
+if grep -q "Bienvenido" "$TMP/cert_ajeno.log"; then
+	echo "  FALLO un cliente con otro certificado no debe entrar"; fallos=$((fallos + 1))
+fi
+comprobar "$TMP/unica_a.log"          "Bienvenido a la Semilla, Unica" "un personaje entra en un mundo"
+comprobar "$TMP/unica_b.log"          "'Unica' ya está jugando en otro mundo \\(arena_a\\)" "no puede entrar a la vez en otro mundo"
+comprobar "$TMP/viaje_cliente.log"    "llegó desde 'arena_b'" "al viajar, la sesión pasa de un mundo a otro (ida y vuelta)"
+comprobar "$TMP/persistencia_2.log"   "Bienvenido de vuelta" "al salir se libera la sesión y puede volver a entrar"
 if grep -q '"cuenta"' "$TMP"/red_*.log "$TMP"/nexus_servicio.log; then
 	echo "  FALLO la contraseña (hash) nunca sale del Nexus"; fallos=$((fallos + 1))
 elif grep -q '"hash"' "$TMP"/nexus6/personajes/viajera.json 2>/dev/null; then

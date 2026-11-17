@@ -3,32 +3,65 @@
 #   1. Copia .env.ejemplo a .env y cambia NEXUS_CLAVE (y IP_PUBLICA si otros
 #      jugadores se conectan desde otras PCs: pon la IP de esta máquina).
 #   2. docker compose up -d --build
-#   3. Los jugadores se unen a IP_PUBLICA:7777 (pradera) y viajan al desierto por el portal.
+#   3. Da a los jugadores el certificado de los mundos (es público):
+#        docker compose cp inicio:/home/semilla/certificados/mundo.crt .
+#      Lo copian a su carpeta de la Semilla como tls/confianza.crt (o usan
+#      --cert-servidor=mundo.crt) y se unen a IP_PUBLICA:7777 (pradera); el
+#      portal los lleva al desierto.
 #
 # El Nexus no se publica fuera: solo los mundos hablan con él (red interna de Docker).
+# Cifrado (Fase E): el servicio "certificados" crea una sola vez, en el volumen
+# "certificados", el certificado de los mundos (DTLS con los jugadores; los dos
+# mundos usan el mismo para que los jugadores viajen sin cambiar nada) y el del
+# Nexus (HTTPS con los mundos). Las llaves (.key) no salen de ese volumen.
+x-certificados: &certificados
+  volumes:
+    - certificados:/home/semilla/certificados
+  depends_on:
+    certificados:
+      condition: service_completed_successfully
+
 services:
+  certificados:
+    build: .
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        godot --headless --path /semilla -- --crear-certificado=/home/semilla/certificados/mundo &&
+        godot --headless --path /semilla -- --crear-certificado=/home/semilla/certificados/nexus
+    volumes:
+      - certificados:/home/semilla/certificados
+
   nexus:
     build: .
-    command: ["--nexus-servicio", "--puerto-nexus=7800", "--nexus=/home/semilla/datos/nexus", "--nexus-clave=${NEXUS_CLAVE:?Define NEXUS_CLAVE en el archivo .env}"]
+    <<: *certificados
+    command: ["--nexus-servicio", "--puerto-nexus=7800", "--nexus=/home/semilla/datos/nexus", "--nexus-clave=${NEXUS_CLAVE:?Define NEXUS_CLAVE en el archivo .env}",
+              "--nexus-cert=/home/semilla/certificados/nexus.crt", "--nexus-llave=/home/semilla/certificados/nexus.key"]
     volumes:
       - datos-nexus:/home/semilla/datos
+      - certificados:/home/semilla/certificados
     restart: unless-stopped
 
   inicio:
     build: .
-    command: ["--server", "--mundo=inicio", "--puerto=7777", "--ip-publica=${IP_PUBLICA:-127.0.0.1}", "--nexus=http://nexus:7800", "--nexus-clave=${NEXUS_CLAVE}"]
+    <<: *certificados
+    command: ["--server", "--mundo=inicio", "--puerto=7777", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
+              "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",
+              "--nexus=https://nexus:7800", "--nexus-cert=/home/semilla/certificados/nexus.crt", "--nexus-clave=${NEXUS_CLAVE}"]
     ports:
       - "7777:7777/udp"
-    depends_on: [nexus]
     restart: unless-stopped
 
   desierto:
     build: .
-    command: ["--server", "--mundo=desierto", "--puerto=7778", "--ip-publica=${IP_PUBLICA:-127.0.0.1}", "--nexus=http://nexus:7800", "--nexus-clave=${NEXUS_CLAVE}"]
+    <<: *certificados
+    command: ["--server", "--mundo=desierto", "--puerto=7778", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
+              "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",
+              "--nexus=https://nexus:7800", "--nexus-cert=/home/semilla/certificados/nexus.crt", "--nexus-clave=${NEXUS_CLAVE}"]
     ports:
       - "7778:7778/udp"
-    depends_on: [nexus]
     restart: unless-stopped
 
 volumes:
   datos-nexus:
+  certificados:

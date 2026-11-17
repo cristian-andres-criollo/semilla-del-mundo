@@ -13,6 +13,11 @@ extends Node3D
 ##   --diagnostico       imprime cada segundo lo que ve esta máquina
 ##   --editor[=NOMBRE]   abre el editor de mundos (vacío o con ese mundo)
 ##   --editor-servidor=NOMBRE / --editor-unirse=IP   edición colaborativa (editor/colaboracion.gd)
+## Seguridad (Fase E, ver red/red.gd y red/certificados.gd):
+##   --cert=RUTA --llave=RUTA   certificado del servidor (por defecto se crea solo en user://tls)
+##   --cert-servidor=RUTA       cliente: solo confía en ese certificado (si no, en user://tls/confianza.crt)
+##   --sin-cifrado              sin DTLS (servidor y clientes deben coincidir)
+##   --crear-certificado[=BASE] crea BASE.crt y BASE.key (por defecto user://tls/mundo) y sale
 ## Sin argumentos muestra el menú.
 ##
 ## El mundo NO está en el código: el servidor lo lee de mundos/*.seed
@@ -25,6 +30,7 @@ const Enemigo = preload("res://core/enemigo.gd")
 const Efectos = preload("res://core/efectos.gd")
 const Botin = preload("res://core/botin.gd")
 const ServicioNexus = preload("res://nexus/servicio.gd")
+const Certificados = preload("res://red/certificados.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -63,10 +69,13 @@ func _ready() -> void:
 		# Sin pantalla no hay vsync: sin este límite un servidor gastaría
 		# un núcleo entero dando miles de vueltas por segundo.
 		Engine.max_fps = 60
+	if opciones.has("crear-certificado"):
+		_crear_certificado(opciones["crear-certificado"])
+		return
 	if opciones.has("nexus-servicio"):
 		var servicio := ServicioNexus.new()
 		add_child(servicio)
-		if servicio.iniciar(int(opciones.get("puerto-nexus", ServicioNexus.PUERTO_POR_DEFECTO)), Red.nexus_clave) != OK:
+		if servicio.iniciar(int(opciones.get("puerto-nexus", ServicioNexus.PUERTO_POR_DEFECTO)), Red.nexus_clave, opciones) != OK:
 			get_tree().quit(1)
 		return
 	if not es_headless:
@@ -146,10 +155,30 @@ func _unirse(ip: String) -> void:
 	ip = ip.strip_edges()
 	if ip.is_empty():
 		ip = "127.0.0.1"
-	if Red.unirse(ip, _puerto) != OK:
+	var err := Red.unirse(ip, _puerto)
+	if err == ERR_FILE_CANT_OPEN:
+		_poner_estado("Falta el certificado del servidor: pídele el archivo .crt al dueño y cópialo a %s (o usa --cert-servidor=ARCHIVO)." % [
+			ProjectSettings.globalize_path(Certificados.CONFIANZA)])
+		return
+	if err != OK:
 		_poner_estado("No se pudo iniciar la conexión.")
 		return
 	_poner_estado("Conectando a %s:%d ..." % [ip, _puerto])
+
+
+## --crear-certificado[=BASE]: crea BASE.crt (público) y BASE.key (secreta) para
+## usar el mismo certificado en varios servidores. No sobrescribe nada.
+func _crear_certificado(base: Variant) -> void:
+	var ruta := str(base) if base is String else Certificados.BASE_MUNDO
+	var err := Certificados.crear_par(ruta + ".crt", ruta + ".key")
+	if err == ERR_ALREADY_EXISTS:
+		print("[TLS] Ya existe %s.crt / .key: no se cambió nada." % ProjectSettings.globalize_path(ruta))
+	elif err == OK:
+		print("[TLS] Certificado creado: %s.crt (público: se puede compartir) y %s.key (secreta: solo en los servidores)." % [
+			ProjectSettings.globalize_path(ruta), ProjectSettings.globalize_path(ruta)])
+	if err == OK or err == ERR_ALREADY_EXISTS:
+		print("[TLS] Huella SHA-256: %s" % Certificados.huella(ruta + ".crt"))
+	get_tree().quit(0 if err == OK or err == ERR_ALREADY_EXISTS else 1)
 
 
 func _abrir_editor(nombre_mundo: String) -> void:
@@ -174,7 +203,10 @@ func _on_conectado() -> void:
 
 func _on_fallo_conexion() -> void:
 	Red.cerrar()
-	_poner_estado("No se pudo conectar. ¿Está el servidor encendido?")
+	var texto := "No se pudo conectar. ¿Está el servidor encendido?"
+	if Red.cifrado:
+		texto += " ¿Tienes su certificado? (Y los dos con o sin --sin-cifrado.)"
+	_poner_estado(texto)
 
 
 func _on_servidor_perdido() -> void:

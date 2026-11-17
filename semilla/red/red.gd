@@ -4,6 +4,7 @@ extends Node
 ## debe sobrevivir cuando la escena se recarga (por ejemplo, al viajar entre mundos).
 
 const Nexus = preload("res://nexus/nexus.gd")
+const Certificados = preload("res://red/certificados.gd")
 
 const PUERTO_POR_DEFECTO := 7777
 const MAX_JUGADORES := 32
@@ -20,6 +21,8 @@ var contrasena := ""
 ## Nexus remoto (--nexus=http://IP:7800) y su clave; "" = carpeta local.
 var nexus_url := ""
 var nexus_clave := ""
+## Certificado del Nexus remoto en el que confiar (--nexus-cert, con https://).
+var nexus_cert := ""
 ## Dirección que los servidores anuncian en el Nexus para que otros lleguen.
 var ip_publica := "127.0.0.1"
 var puerto_actual := PUERTO_POR_DEFECTO
@@ -27,6 +30,15 @@ var puerto_actual := PUERTO_POR_DEFECTO
 var viaje_pendiente := {}
 ## Último aviso recibido (se muestra en el menú si nos desconectan).
 var ultimo_aviso := ""
+## Cifrado DTLS (Fase E). Activo salvo con --sin-cifrado (servidor y clientes
+## deben coincidir: un cliente sin cifrado no entra en un servidor cifrado).
+var cifrado := true
+## Servidor: certificado y llave (--cert / --llave). Por defecto se crean solos.
+var ruta_cert := Certificados.BASE_MUNDO + ".crt"
+var ruta_llave := Certificados.BASE_MUNDO + ".key"
+## Cliente: certificado del servidor en el que confiar (--cert-servidor).
+## Sin él se confía en los de user://tls (ver _opciones_cliente).
+var cert_servidor := ""
 ## Mundo que el editor debe abrir ("" = mundo nuevo).
 var editar_mundo := ""
 ## Si no está vacío, la escena principal arranca como anfitrión de este mundo
@@ -49,6 +61,15 @@ func _ready() -> void:
 	elif nexus is String:
 		Nexus.raiz = nexus
 	nexus_clave = str(opciones.get("nexus-clave", ""))
+	if opciones.get("nexus-cert") is String:
+		nexus_cert = opciones["nexus-cert"]
+	cifrado = not opciones.has("sin-cifrado")
+	if opciones.get("cert") is String:
+		ruta_cert = opciones["cert"]
+	if opciones.get("llave") is String:
+		ruta_llave = opciones["llave"]
+	if opciones.get("cert-servidor") is String:
+		cert_servidor = opciones["cert-servidor"]
 	if opciones.get("captura") is String:
 		_capturar(opciones["captura"], float(opciones.get("captura-espera", 3.0)))
 	if opciones.get("salir-tras") is String:
@@ -80,9 +101,24 @@ func iniciar_servidor(puerto: int = PUERTO_POR_DEFECTO) -> Error:
 	if err != OK:
 		push_error("[Red] No se pudo abrir el puerto %d (error %d)" % [puerto, err])
 		return err
+	var detalle := "SIN CIFRAR (--sin-cifrado)"
+	if cifrado:
+		# Con --cert/--llave propios no se crea nada: deben existir.
+		var propios := opciones.get("cert") is String or opciones.get("llave") is String
+		var par := Certificados.cargar_o_crear(ruta_cert, ruta_llave, not propios)
+		if par.is_empty():
+			peer.close()
+			return ERR_FILE_CANT_OPEN
+		err = peer.host.dtls_server_setup(TLSOptions.server(par["llave"], par["cert"]))
+		if err != OK:
+			push_error("[Red] No se pudo activar el cifrado DTLS (error %d)." % err)
+			peer.close()
+			return err
+		detalle = "cifrado DTLS, certificado %s%s, huella %s" % [ProjectSettings.globalize_path(ruta_cert),
+			" (recién creado)" if par["creado"] else "", Certificados.huella(ruta_cert)]
 	multiplayer.multiplayer_peer = peer
 	puerto_actual = puerto
-	print("[Red] Servidor escuchando en el puerto %d" % puerto)
+	print("[Red] Servidor escuchando en el puerto %d (%s)" % [puerto, detalle])
 	return OK
 
 
@@ -92,13 +128,51 @@ func unirse(ip: String, puerto: int = PUERTO_POR_DEFECTO) -> Error:
 	if err != OK:
 		push_error("[Red] No se pudo crear el cliente hacia %s:%d (error %d)" % [ip, puerto, err])
 		return err
+	var detalle := "sin cifrar"
+	if cifrado:
+		var tls := _opciones_cliente()
+		if tls == null:
+			peer.close()
+			return ERR_FILE_CANT_OPEN
+		err = peer.host.dtls_client_setup(ip, tls)
+		if err != OK:
+			push_error("[Red] No se pudo activar el cifrado DTLS (error %d)." % err)
+			peer.close()
+			return err
+		detalle = "cifrado DTLS, verificando el certificado del servidor"
 	multiplayer.multiplayer_peer = peer
 	puerto_actual = puerto
-	print("[Red] Conectando a %s:%d ..." % [ip, puerto])
+	print("[Red] Conectando a %s:%d (%s) ..." % [ip, puerto, detalle])
 	return OK
+
 
 
 func cerrar() -> void:
 	if multiplayer.multiplayer_peer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = null
+
+
+## El cliente solo acepta servidores cuyo certificado conoce (Godot no permite
+## DTLS sin verificar, y así nadie puede hacerse pasar por el servidor).
+##   - Con --cert-servidor=RUTA confía SOLO en los certificados de ese archivo.
+##   - Si no, en los de user://tls/confianza.crt (puedes pegar ahí varios, uno
+##     tras otro) y en user://tls/mundo.crt (el de los servidores de esta PC).
+## Devuelve null si no hay ninguno.
+func _opciones_cliente() -> TLSOptions:
+	var pem := ""
+	var rutas: Array[String] = [Certificados.CONFIANZA, Certificados.BASE_MUNDO + ".crt"]
+	if cert_servidor != "":
+		rutas = [cert_servidor]
+	for ruta in rutas:
+		if FileAccess.file_exists(ruta):
+			pem += FileAccess.get_file_as_string(ruta).strip_edges() + "\n"
+		elif ruta == cert_servidor:
+			push_error("[Red] No existe el certificado %s (--cert-servidor)." % ruta)
+			return null
+	var cert := X509Certificate.new()
+	if pem.strip_edges() == "" or cert.load_from_string(pem) != OK:
+		push_error("[Red] No hay certificado del servidor: pídele el .crt al dueño y usa --cert-servidor=ARCHIVO, o cópialo a %s." % [
+			ProjectSettings.globalize_path(Certificados.CONFIANZA)])
+		return null
+	return TLSOptions.client(cert, Certificados.NOMBRE_COMUN)
