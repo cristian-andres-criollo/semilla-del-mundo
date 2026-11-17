@@ -4,7 +4,10 @@ Proyecto de investigación y desarrollo inspirado en **"La Semilla" (The Seed)**
 *Sword Art Online*: un paquete que permite a cualquier persona crear su propio mundo
 multijugador, administrado automáticamente por un sistema llamado **Cardinal**.
 
-Este proyecto construye una versión realista de esa idea sobre el motor **Godot 4** (GDScript):
+La Semilla es un **motor**: no trae un juego fijo, sino lo necesario para que cualquiera cree los suyos. Su
+**especificación** ([`especificacion/`](especificacion/README.md)) describe el formato de los mundos, las reglas, los
+eventos, el Nexus y el protocolo de red **sin depender de ningún programa externo**. La implementación de
+referencia está hecha sobre **Godot 4** (GDScript):
 
 - **Servidor autoritativo (Cardinal):** el servidor decide qué pasa en el mundo y valida lo que hacen los jugadores.
 - **Mundos como datos:** un mundo es un archivo `.seed` (JSON). Crear un mundo nuevo no requiere programar.
@@ -14,6 +17,7 @@ Este proyecto construye una versión realista de esa idea sobre el motor **Godot
 - **Editor de mundos:** crea mundos con el ratón dentro del juego, pruébalos y publícalos.
 - **Vida en el mundo:** objetos e inventario que viajan entre mundos, NPCs con misiones, chat y grupos.
 - **Nexus en red y cuentas:** mundos en varias PCs compartiendo personajes con contraseña; Docker y ejecutables.
+- **Cada mundo, su juego:** reglas propias (estadísticas, fórmulas, habilidades), eventos sin código, modelos, texturas y sonidos propios, kit del creador y un pasaporte universal entre mundos.
 
 ## Hoja de ruta
 | Hito | Descripción | Estado |
@@ -26,7 +30,10 @@ Este proyecto construye una versión realista de esa idea sobre el motor **Godot
 | Fase A | Pulido: movimiento fluido, cámara, animaciones, pruebas automáticas | ✅ |
 | Fase B | Objetos e inventario, NPCs y misiones, chat y grupos | ✅ |
 | Fase C | Nexus en red, cuentas con contraseña, Docker y ejecutables | ✅ |
-| Fase D | Cardinal con IA, avatares VRM, realidad virtual, edición colaborativa | 🚧 |
+| Fase D | Cardinal con IA, avatares VRM, realidad virtual, edición colaborativa | ✅ |
+| Fase E | Seguridad: cifrado (DTLS y HTTPS) y un personaje en un solo mundo | ✅ |
+| Fase F | La Semilla como motor: reglas, eventos y contenido de cada mundo, kit del creador, pasaporte | ✅ |
+| Fase G | Independencia: especificación propia, protocolo abierto, servidor sin Godot y motor propio «Semilla» | 🚧 |
 
 ## Ramas del repositorio
 | Rama | Contenido |

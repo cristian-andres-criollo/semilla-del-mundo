@@ -1,0 +1,47 @@
+# Especificación de la Semilla
+
+La Semilla es un **motor para crear mundos multijugador**. Esta carpeta describe, **sin depender de Godot ni de
+ningún otro programa**, todo lo que una implementación de la Semilla tiene que entender: así cualquiera puede
+escribir un servidor, un cliente o una herramienta compatible, en cualquier lenguaje.
+
+| Documento | Qué define |
+|---|---|
+| [mundo.md](mundo.md) y [esquemas/mundo.schema.json](esquemas/mundo.schema.json) | El formato de los mundos (`.seed` versión 2): reglas de juego, eventos, recursos, NPC, misiones... |
+| [formulas.md](formulas.md) | El lenguaje de las fórmulas que escriben los creadores |
+| [nexus.md](nexus.md) | El servicio que guarda los personajes (cuentas, sesiones, pasaporte) |
+| [protocolo.md](protocolo.md) | Cómo hablan el jugador y el servidor de un mundo (borrador v1) |
+
+## Principios
+
+1. **El mundo son datos.** Un mundo es un archivo JSON (y una carpeta con sus archivos). El motor no trae juego
+   propio: las reglas, la lógica y el contenido vienen del mundo.
+2. **El servidor manda.** El cliente solo envía lo que el jugador quiere hacer y muestra lo que el servidor decide.
+3. **Nada de fuera se ejecuta.** Ni los mundos ni los archivos de otros jugadores pueden ejecutar código: las
+   fórmulas son una calculadora y los eventos, una lista cerrada de acciones con límites.
+4. **No se confía en lo que llega por la red.** Todo archivo se revisa antes de abrirlo (tamaño, formato, límites)
+   y se identifica por su huella SHA-256.
+5. **El personaje es universal.** Nivel, experiencia, inventario, logros y pasaporte viajan entre mundos; cada mundo
+   los convierte a sus reglas.
+
+## Versiones
+
+Cada documento lleva su versión. Un cambio que rompa lo anterior sube la versión; los mundos y los mensajes
+indican la suya (`version` en el `.seed`, `protocolo` en la conexión).
+
+## Comprobar mundos sin Godot
+
+```
+pip install jsonschema
+python3 especificacion/validar_mundos.py            # todos los mundos del repositorio
+python3 especificacion/validar_mundos.py mi.seed    # uno concreto
+```
+
+Comprueba la estructura; las reglas entre secciones las comprueba el motor (`--revisar-mundo`).
+
+## Implementaciones
+
+| | Estado |
+|---|---|
+| Motor de referencia (Godot): `semilla/` | Mundo, fórmulas y Nexus completos. Red: sistema propio de Godot (pasará a `protocolo.md`) |
+| Servidor sin Godot (Rust) | Pendiente (Fase G) |
+| Motor propio basado en Godot («Semilla») | Pendiente (Fase G) |
