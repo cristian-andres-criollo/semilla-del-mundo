@@ -60,9 +60,11 @@ arrancar "$TMP/magia_maga.log" "$DURACION" --join=127.0.0.1 --puerto=7915 --nomb
 # Entra después de la maga: así la maga ocupa el punto de aparición, junto al
 # anillo y al gólem (si no, aparece desplazada y su botín puede quedar lejos).
 ( sleep 6; arrancar "$TMP/magia_viajera.log" $((DURACION - 6)) --join=127.0.0.1 --puerto=7915 --nombre=Conversa --contrasena=clave123 --bot=portal --diagnostico ) &
-arrancar "$TMP/eventos_visitante_1.log" 14 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --bot=quieto --salir-tras=10
-arrancar "$TMP/eventos_corredor.log" "$DURACION" --join=127.0.0.1 --puerto=7917 --nombre=Corredor --contrasena=clave123 --bot
-( sleep 16; arrancar "$TMP/eventos_visitante_2.log" 10 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --salir-tras=7 ) &
+arrancar "$TMP/eventos_visitante_1.log" 17 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --bot=quieto --salir-tras=13
+# Corredor entra después: así Visitante ocupa el punto de aparición, al alcance de
+# los limos (si no, aparece desplazado, no derrota ninguno y la puerta no se abre).
+( sleep 3; arrancar "$TMP/eventos_corredor.log" $((DURACION - 3)) --join=127.0.0.1 --puerto=7917 --nombre=Corredor --contrasena=clave123 --bot ) &
+( sleep 19; arrancar "$TMP/eventos_visitante_2.log" 10 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --salir-tras=7 ) &
 arrancar "$TMP/avatar_ana.log" "$DURACION" --join=127.0.0.1 --puerto=7914 --nombre=Ana --contrasena=clave123 --bot=quieto \
 	--avatares="$(ruta "$TMP/av_ana")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
 ( sleep 4; arrancar "$TMP/avatar_beto.log" $((DURACION - 4)) --join=127.0.0.1 --puerto=7914 --nombre=Beto --contrasena=clave123 --bot=quieto \
