@@ -60,7 +60,7 @@ func configurar_botines(spawner: MultiplayerSpawner, contenedor: Node) -> void:
 func _ready() -> void:
 	name = "Cardinal"
 	_social = Social.new(_jugadores)
-	_nexus = ConexionNexus.new(Red.nexus_url, Red.nexus_clave)
+	_nexus = ConexionNexus.new(_id_mundo, Red.nexus_url, Red.nexus_clave, Red.nexus_cert)
 	add_child(_nexus)
 	_ia = IA.new()
 	add_child(_ia)
@@ -85,13 +85,21 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	_guardar_todos()
-	_nexus.quitar_mundo(_id_mundo)
+	# El mundo se cierra: todos salen (con el Nexus local es inmediato; con el
+	# remoto puede no llegar a tiempo, y entonces sus sesiones caducan solas).
+	for id in _personajes:
+		if not _viajando.has(id):
+			_nexus.salir(_actualizar_personaje(id).duplicate(true))
+	_nexus.quitar_mundo()
 
 
-## Anuncia el mundo en el Nexus y guarda el progreso de todos.
+## Anuncia el mundo en el Nexus, renueva las sesiones y guarda el progreso de todos.
 func _latido() -> void:
-	_nexus.latido(_id_mundo, _mundo.nombre(), Red.ip_publica, Red.puerto_actual)
+	var nombres := []
+	for id in _personajes:
+		if not _viajando.has(id):
+			nombres.append(_personajes[id]["nombre"])
+	_nexus.latido(_mundo.nombre(), Red.ip_publica, Red.puerto_actual, nombres)
 	_guardar_todos()
 
 
@@ -148,6 +156,7 @@ func presentar_jugador(id: int, nombre: String, contrasena: String) -> void:
 		_rechazar(id, str(r.get("motivo", "El Nexus rechazó la entrada.")))
 		return
 	# Se comprueba DESPUÉS de la contraseña: así nadie averigua quién está conectado.
+	# (Que no juegue en OTRO mundo ya lo comprobó el Nexus.)
 	for otro in _personajes.values():
 		if str(otro["nombre"]).to_lower() == nombre.to_lower():
 			_rechazar(id, "'%s' ya está conectado en este mundo." % nombre)
@@ -229,8 +238,9 @@ func _punto_libre(excluir: Node = null) -> Vector3:
 
 
 func _on_jugador_desconectado(id: int) -> void:
-	if _personajes.has(id):
-		_guardar(id)
+	# Si viajaba, su progreso y su sesión ya pasaron al otro mundo.
+	if _personajes.has(id) and not _viajando.has(id):
+		_nexus.salir(_actualizar_personaje(id).duplicate(true))
 		print("[Cardinal] %s salió del mundo. Progreso guardado en el Nexus." % _personajes[id]["nombre"])
 	_social.salir(id, false)
 	_presentando.erase(id)
@@ -367,7 +377,7 @@ func _actualizar_personaje(id: int) -> Dictionary:
 
 
 func _guardar(id: int) -> void:
-	if _personajes.has(id):
+	if _personajes.has(id) and not _viajando.has(id):
 		_nexus.guardar(_actualizar_personaje(id).duplicate(true))
 
 
@@ -400,7 +410,8 @@ func _usar_portal(id: int, portal: Dictionary) -> void:
 	personaje["mundo"] = destino
 	personaje["viene_de"] = _id_mundo
 	# Se espera a que el Nexus confirme el guardado: el otro mundo lo leerá enseguida.
-	if not await _nexus.guardar(personaje.duplicate(true)):
+	# La sesión pasa al destino: mientras viaja, nadie más entra con él.
+	if not await _nexus.salir(personaje.duplicate(true), destino):
 		_viajando.erase(id)
 		_main.mostrar_mensaje.rpc_id(id, "El Nexus no responde: no se puede viajar ahora.")
 		return

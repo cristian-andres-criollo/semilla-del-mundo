@@ -4,6 +4,8 @@ extends RefCounted
 ##   - Mundos en línea: qué servidor atiende cada mundo y en qué dirección.
 ##
 ##   - Cuentas: cada personaje tiene una contraseña (guardada con sal y hash).
+##   - Sesiones (Fase E): en qué mundo está jugando cada personaje. Un personaje
+##     solo puede estar en UN mundo a la vez, y solo ese mundo puede guardarlo.
 ##
 ## Este archivo guarda todo en una carpeta. La usan:
 ##   - los servidores de la misma PC directamente (--nexus=CARPETA), o
@@ -20,6 +22,9 @@ const MAX_CONTRASENA := 64
 const ITERACIONES_HASH := 10000   # hace lento probar contraseñas a ciegas
 const MAX_FALLOS := 5              # intentos fallidos antes de bloquear un rato
 const BLOQUEO_MS := 30000
+## Una sesión sin renovar en este tiempo (el mundo se apagó de golpe) caduca.
+## Los mundos la renuevan en cada latido (cada 5 s). Variable para las pruebas.
+static var caducidad_sesion_s := 20.0
 
 static var _regex_nombre := RegEx.create_from_string("^[A-Za-z0-9_]{3,16}$")
 static var _regex_mundo := RegEx.create_from_string("^[A-Za-z0-9_-]{1,40}$")
@@ -87,16 +92,69 @@ static func sanear(d: Dictionary) -> Dictionary:
 
 ## Guarda el progreso. La cuenta (contraseña) NO se puede cambiar por aquí:
 ## se conserva la que ya estaba guardada.
-static func guardar_personaje(personaje: Dictionary) -> void:
+##   mundo: el mundo que guarda. Si se indica y el personaje está jugando en
+## OTRO mundo, no se guarda (un mundo viejo no pisa el progreso nuevo).
+## Devuelve true si quedó guardado.
+static func guardar_personaje(personaje: Dictionary, mundo := "") -> bool:
 	var nombre := str(personaje.get("nombre", ""))
 	if not nombre_valido(nombre):
-		return
+		return false
+	if mundo != "":
+		var actual := sesion(nombre)
+		if not actual.is_empty() and str(actual["mundo"]) != mundo:
+			print("[Nexus] Guardado de '%s' desde '%s' rechazado: ahora juega en '%s'." % [nombre, mundo, actual["mundo"]])
+			return false
 	var datos := personaje.duplicate(true)
 	datos.erase("cuenta")
 	var anterior := _leer(_ruta_personaje(nombre))
 	if anterior.get("cuenta") is Dictionary:
 		datos["cuenta"] = anterior["cuenta"]
-	_escribir(_ruta_personaje(nombre), datos)
+	return _escribir(_ruta_personaje(nombre), datos)
+
+
+# --- Sesiones (un personaje, un mundo) ----------------------------------------
+
+## {mundo, latido} del mundo donde juega el personaje, o {} si no juega en ninguno.
+static func sesion(nombre: String) -> Dictionary:
+	if not nombre_valido(nombre):
+		return {}
+	var d := _leer(_ruta_sesion(nombre))
+	if d.is_empty() or Time.get_unix_time_from_system() - float(d.get("latido", 0.0)) > caducidad_sesion_s:
+		return {}
+	return d
+
+
+## El personaje sale del mundo: guarda su progreso y libera la sesión.
+##   hacia: si viaja, la sesión pasa directamente al mundo de destino (nadie
+## más puede entrar con él mientras viaja).
+## Devuelve true si se guardó (false si el personaje ya juega en otro mundo).
+static func salir(personaje: Dictionary, mundo: String, hacia := "") -> bool:
+	var nombre := str(personaje.get("nombre", ""))
+	if not guardar_personaje(personaje, mundo):
+		return false
+	var actual := sesion(nombre)
+	if actual.is_empty() or str(actual["mundo"]) == mundo:
+		if hacia != "":
+			_escribir_sesion(nombre, hacia)
+		elif FileAccess.file_exists(_ruta_sesion(nombre)):
+			DirAccess.remove_absolute(_ruta_sesion(nombre))
+	return true
+
+
+## Cada latido, el mundo renueva las sesiones de quienes siguen en él.
+static func renovar_sesiones(mundo: String, nombres: Array) -> void:
+	for nombre in nombres:
+		var actual := sesion(str(nombre))
+		if not actual.is_empty() and str(actual["mundo"]) == mundo:
+			_escribir_sesion(str(nombre), mundo)
+
+
+static func _escribir_sesion(nombre: String, mundo: String) -> void:
+	_escribir(_ruta_sesion(nombre), {"mundo": mundo, "latido": Time.get_unix_time_from_system()})
+
+
+static func _ruta_sesion(nombre: String) -> String:
+	return "%s/sesiones/%s.json" % [raiz, nombre.to_lower()]
 
 
 # --- Cuentas -----------------------------------------------------------------
@@ -105,8 +163,10 @@ static func guardar_personaje(personaje: Dictionary) -> void:
 ##   confiar = true: lo pide el anfitrión de un mundo (su PC ES el servidor), sin contraseña.
 ## Si el personaje no existe se crea con esa contraseña. Si existe pero aún no tenía
 ## contraseña (personajes de versiones anteriores), la primera que se use queda guardada.
+##   mundo: el mundo que lo pide. Si se indica, el personaje queda "jugando" en
+## ese mundo (sesión) y se rechaza si ya está jugando en otro.
 ## Devuelve {ok: true, personaje, nuevo} o {ok: false, motivo}.
-static func entrar(nombre: String, contrasena: String, confiar := false) -> Dictionary:
+static func entrar(nombre: String, contrasena: String, confiar := false, mundo := "") -> Dictionary:
 	nombre = nombre.strip_edges()
 	if not nombre_valido(nombre):
 		return {"ok": false, "motivo": "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes)."}
@@ -134,6 +194,13 @@ static func entrar(nombre: String, contrasena: String, confiar := false) -> Dict
 			personaje["cuenta"] = {"sal": sal, "hash": _hash(sal, contrasena)}
 			escribir = true  # personaje nuevo o antiguo sin contraseña: queda guardada
 	_fallos.erase(clave_fallos)
+	# Se comprueba DESPUÉS de la contraseña: así nadie averigua dónde juega otro.
+	if mundo != "":
+		var actual := sesion(nombre)
+		if not actual.is_empty() and str(actual["mundo"]) != mundo:
+			return {"ok": false, "motivo": "'%s' ya está jugando en otro mundo (%s). Sal de allí primero o espera unos segundos." % [
+				nombre, actual["mundo"]]}
+		_escribir_sesion(nombre, mundo)
 	if escribir:
 		_escribir(_ruta_personaje(nombre), personaje)
 	var publico := personaje.duplicate(true)
@@ -218,11 +285,12 @@ static func _leer(ruta: String) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-static func _escribir(ruta: String, datos: Dictionary) -> void:
+static func _escribir(ruta: String, datos: Dictionary) -> bool:
 	DirAccess.make_dir_recursive_absolute(ruta.get_base_dir())
 	var archivo := FileAccess.open(ruta, FileAccess.WRITE)
 	if archivo == null:
 		push_error("[Nexus] No se pudo escribir %s" % ruta)
-		return
+		return false
 	archivo.store_string(JSON.stringify(datos, "\t"))
 	archivo.close()
+	return true

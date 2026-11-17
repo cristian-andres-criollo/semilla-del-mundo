@@ -1,9 +1,10 @@
 extends SceneTree
-## Prueba de las cuentas del Nexus (sin red ni ventana).
+## Prueba de las cuentas, las sesiones y los certificados del Nexus (sin red ni ventana).
 ## Uso (desde la carpeta semilla):
 ##   godot --headless --path . -s res://pruebas/prueba_nexus.gd
 
 const Nexus = preload("res://nexus/nexus.gd")
+const Certificados = preload("res://red/certificados.gd")
 
 var _fallos := 0
 
@@ -59,9 +60,69 @@ func _init() -> void:
 
 	_comprobar(not Nexus.mundo_valido("../x") and Nexus.mundo_valido("desierto"), "los ids de mundo se validan")
 
+	_probar_sesiones()
+	_probar_certificados()
+
 	_borrar(Nexus.raiz)
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
+
+
+## Fase E: un personaje juega en un solo mundo a la vez.
+func _probar_sesiones() -> void:
+	var r := Nexus.entrar("Yui", "corazon-1", false, "inicio")
+	_comprobar(r["ok"] and str(Nexus.sesion("Yui").get("mundo", "")) == "inicio", "al entrar en un mundo queda jugando en él")
+	r = Nexus.entrar("Yui", "corazon-1", false, "desierto")
+	_comprobar(not r["ok"] and str(r["motivo"]).contains("ya está jugando en otro mundo"), "no puede entrar a la vez en otro mundo")
+	r = Nexus.entrar("Yui", "mala-clave", false, "desierto")
+	_comprobar(not r["ok"] and str(r["motivo"]).contains("Contraseña incorrecta"), "sin la contraseña no se revela dónde juega")
+	r = Nexus.entrar("Yui", "corazon-1", false, "inicio")
+	_comprobar(r["ok"], "volver a entrar en el MISMO mundo sí se permite (reconexión)")
+
+	var personaje: Dictionary = r["personaje"]
+	personaje["nivel"] = 9
+	_comprobar(not Nexus.guardar_personaje(personaje, "desierto"), "otro mundo no puede guardar al personaje")
+	_comprobar(int(Nexus.cargar_personaje("Yui")["nivel"]) == 1, "y su progreso queda intacto")
+	_comprobar(Nexus.guardar_personaje(personaje, "inicio"), "el mundo donde juega sí lo guarda")
+
+	_comprobar(Nexus.salir(personaje, "inicio", "desierto"), "al viajar, sale guardando")
+	_comprobar(str(Nexus.sesion("Yui").get("mundo", "")) == "desierto", "y la sesión pasa al mundo de destino")
+	_comprobar(not Nexus.entrar("Yui", "corazon-1", false, "inicio")["ok"], "mientras viaja, nadie entra con él en el origen")
+	_comprobar(not Nexus.guardar_personaje(personaje, "inicio"), "el origen ya no puede guardarlo")
+	_comprobar(Nexus.entrar("Yui", "corazon-1", false, "desierto")["ok"], "el destino lo recibe")
+	_comprobar(not Nexus.salir(personaje, "inicio"), "el origen no puede liberar una sesión ajena")
+	_comprobar(str(Nexus.sesion("Yui").get("mundo", "")) == "desierto", "y la sesión sigue en el destino")
+	_comprobar(Nexus.salir(personaje, "desierto") and Nexus.sesion("Yui").is_empty(), "al salir del juego la sesión queda libre")
+	_comprobar(Nexus.entrar("Yui", "corazon-1", false, "inicio")["ok"], "y ya puede entrar en cualquier mundo")
+
+	# Un mundo que se apaga de golpe no avisa: su sesión caduca sola.
+	Nexus.caducidad_sesion_s = 0.5
+	OS.delay_msec(700)
+	Nexus.renovar_sesiones("desierto", ["Yui"])  # otro mundo no puede renovarla
+	_comprobar(Nexus.sesion("Yui").is_empty(), "una sesión sin latidos caduca")
+	_comprobar(Nexus.entrar("Yui", "corazon-1", false, "desierto")["ok"], "tras caducar, entra en otro mundo")
+	OS.delay_msec(300)
+	Nexus.renovar_sesiones("desierto", ["Yui"])
+	OS.delay_msec(300)
+	_comprobar(not Nexus.sesion("Yui").is_empty(), "los latidos de su mundo la mantienen viva")
+	Nexus.caducidad_sesion_s = 20.0
+	_comprobar(Nexus.entrar("Kirito", "", true, "inicio")["ok"] and Nexus.sesion("Kirito").get("mundo") == "inicio",
+		"el anfitrión también ocupa su sesión")
+
+
+## Fase E: certificados para DTLS y HTTPS.
+func _probar_certificados() -> void:
+	var base := Nexus.raiz + "/tls/prueba"
+	var par := Certificados.cargar_o_crear(base + ".crt", base + ".key")
+	_comprobar(not par.is_empty() and par["creado"], "se crea un certificado autofirmado")
+	var huella := Certificados.huella(base + ".crt")
+	var otra_vez := Certificados.cargar_o_crear(base + ".crt", base + ".key")
+	_comprobar(not otra_vez["creado"] and Certificados.huella(base + ".crt") == huella,
+		"al volver a arrancar se reutiliza el mismo")
+	_comprobar(Certificados.crear_par(base + ".crt", base + ".key") == ERR_ALREADY_EXISTS, "nunca se sobrescribe uno existente")
+	_comprobar(Certificados.huella(base + ".crt").length() == 95, "la huella SHA-256 tiene el formato AB:CD:...")
+	_comprobar(Certificados.cargar_o_crear(base + "_no.crt", base + "_no.key", false).is_empty(),
+		"si se pide uno propio que no existe, falla en vez de inventarlo")
 
 
 func _comprobar(condicion: bool, descripcion: String) -> void:

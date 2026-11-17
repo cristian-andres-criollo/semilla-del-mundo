@@ -4,19 +4,28 @@ extends Node
 ## mundos de VARIAS PCs compartan los mismos personajes.
 ##
 ##   godot --headless --path . -- --nexus-servicio --nexus-clave=CLAVE \
-##         [--puerto-nexus=7800] [--nexus=CARPETA]
+##         [--puerto-nexus=7800] [--nexus=CARPETA] \
+##         [--nexus-cert=RUTA.crt --nexus-llave=RUTA.key] [--nexus-sin-tls]
 ##
 ## Solo los servidores de mundo hablan con él, y deben enviar la clave en la
 ## cabecera X-Clave-Nexus. Los jugadores nunca se conectan aquí directamente.
 ##
+## Fase E: habla HTTPS. Si no se da un certificado, crea uno autofirmado en
+## CARPETA/tls/nexus.crt (y .key). Los mundos se conectan con
+## --nexus=https://IP:7800 --nexus-cert=nexus.crt (una copia de ese .crt):
+## así la clave del Nexus y las contraseñas viajan cifradas y ningún impostor
+## puede hacerse pasar por el Nexus. --nexus-sin-tls vuelve al HTTP sin cifrar.
+##
 ## Rutas (todas POST con JSON, salvo /salud):
 ##   GET  /salud     → {ok, servicio}           (sin clave: para comprobar que vive)
-##   POST /entrar    {nombre, contrasena, confiar} → {ok, personaje, nuevo} | {ok:false, motivo}
-##   POST /guardar   {personaje}                → {ok}
-##   POST /latido    {id, nombre, ip, puerto}   → {ok, mundos}
+##   POST /entrar    {nombre, contrasena, confiar, mundo} → {ok, personaje, nuevo} | {ok:false, motivo}
+##   POST /guardar   {personaje, mundo}         → {ok}  (ok:false si juega en otro mundo)
+##   POST /salir     {personaje, mundo, hacia}  → {ok}  guarda y libera (o pasa) la sesión
+##   POST /latido    {id, nombre, ip, puerto, jugadores} → {ok, mundos}
 ##   POST /quitar    {id}                       → {ok}
 
 const Nexus = preload("res://nexus/nexus.gd")
+const Certificados = preload("res://red/certificados.gd")
 
 const PUERTO_POR_DEFECTO := 7800
 const MAX_CUERPO := 256 * 1024
@@ -24,37 +33,61 @@ const ESPERA_CONEXION_MS := 10000
 
 var _tcp := TCPServer.new()
 var _clave := ""
+var _tls: TLSOptions  # null = HTTP sin cifrar (--nexus-sin-tls)
 var _conexiones: Array = []  # [{peer, datos, desde}]
 
 
-func iniciar(puerto: int, clave: String) -> Error:
+## opciones: las de la línea de comandos (nexus-cert, nexus-llave, nexus-sin-tls).
+func iniciar(puerto: int, clave: String, opciones := {}) -> Error:
 	name = "ServicioNexus"
 	_clave = clave
 	if _clave.length() < 8:
 		push_error("[Nexus] Falta --nexus-clave=CLAVE (al menos 8 caracteres). Los mundos la usan para entrar.")
 		return ERR_UNAUTHORIZED
+	var cifrado := "HTTP SIN CIFRAR (--nexus-sin-tls): úsalo solo en una red de confianza"
+	if not opciones.has("nexus-sin-tls"):
+		var propios := opciones.get("nexus-cert") is String or opciones.get("nexus-llave") is String
+		var ruta_cert := str(opciones["nexus-cert"]) if opciones.get("nexus-cert") is String else Nexus.raiz + "/tls/nexus.crt"
+		var ruta_llave := str(opciones["nexus-llave"]) if opciones.get("nexus-llave") is String else Nexus.raiz + "/tls/nexus.key"
+		var par := Certificados.cargar_o_crear(ruta_cert, ruta_llave, not propios)
+		if par.is_empty():
+			return ERR_FILE_CANT_OPEN
+		_tls = TLSOptions.server(par["llave"], par["cert"])
+		cifrado = "HTTPS, certificado %s%s, huella %s" % [ProjectSettings.globalize_path(ruta_cert),
+			" (recién creado)" if par["creado"] else "", Certificados.huella(ruta_cert)]
 	var err := _tcp.listen(puerto, "*")
 	if err != OK:
 		push_error("[Nexus] No se pudo abrir el puerto %d (error %d)." % [puerto, err])
 		return err
-	print("[Nexus] Servicio en el puerto %d. Datos en %s" % [puerto, ProjectSettings.globalize_path(Nexus.raiz)])
+	print("[Nexus] Servicio en el puerto %d (%s). Datos en %s" % [puerto, cifrado, ProjectSettings.globalize_path(Nexus.raiz)])
 	return OK
 
 
 func _process(_delta: float) -> void:
 	while _tcp.is_connection_available():
-		_conexiones.append({"peer": _tcp.take_connection(), "datos": PackedByteArray(), "desde": Time.get_ticks_msec()})
+		var peer: StreamPeer = _tcp.take_connection()
+		if _tls:
+			var cifrada := StreamPeerTLS.new()
+			if cifrada.accept_stream(peer, _tls) != OK:
+				(peer as StreamPeerTCP).disconnect_from_host()
+				continue
+			peer = cifrada
+		_conexiones.append({"peer": peer, "datos": PackedByteArray(), "desde": Time.get_ticks_msec()})
 	for c in _conexiones.duplicate():
-		var peer: StreamPeerTCP = c["peer"]
+		var peer = c["peer"]  # StreamPeerTCP o StreamPeerTLS: mismas funciones
 		peer.poll()
-		var estado := peer.get_status()
+		var estado: int = peer.get_status()
+		# STATUS_CONNECTED vale 2 en los dos; 1 es "conectando" / "negociando el cifrado".
+		var esperando: bool = estado == 1 and Time.get_ticks_msec() - int(c["desde"]) <= ESPERA_CONEXION_MS
+		if esperando:
+			continue
 		if estado != StreamPeerTCP.STATUS_CONNECTED or Time.get_ticks_msec() - int(c["desde"]) > ESPERA_CONEXION_MS:
-			peer.disconnect_from_host()
+			_cerrar(peer)
 			_conexiones.erase(c)
 			continue
-		var disponibles := peer.get_available_bytes()
+		var disponibles: int = peer.get_available_bytes()
 		if disponibles > 0:
-			var r := peer.get_partial_data(disponibles)
+			var r: Array = peer.get_partial_data(disponibles)
 			if r[0] == OK:
 				c["datos"] = (c["datos"] as PackedByteArray) + (r[1] as PackedByteArray)
 		var pedido := _leer_pedido(c["datos"])
@@ -110,21 +143,31 @@ func _atender(p: Dictionary) -> Array:
 		return [400, {"ok": false, "motivo": "Se esperaba un objeto JSON."}]
 	match p["ruta"]:
 		"/entrar":
-			var r := Nexus.entrar(str(d.get("nombre", "")), str(d.get("contrasena", "")), bool(d.get("confiar", false)))
+			var r := Nexus.entrar(str(d.get("nombre", "")), str(d.get("contrasena", "")), bool(d.get("confiar", false)),
+				_mundo_pedido(d))
 			print("[Nexus] Entrada de '%s': %s" % [d.get("nombre", ""), "aceptada" if r["ok"] else r["motivo"]])
 			return [200, r]
-		"/guardar":
+		"/guardar", "/salir":
 			var personaje: Variant = d.get("personaje")
 			if not personaje is Dictionary or Nexus.sanear(personaje.duplicate(true)).is_empty() \
 					or not Nexus.nombre_valido(str(personaje.get("nombre", ""))):
 				return [400, {"ok": false, "motivo": "Personaje inválido."}]
-			Nexus.guardar_personaje(Nexus.sanear(personaje.duplicate(true)))
-			return [200, {"ok": true}]
+			var limpio := Nexus.sanear(personaje.duplicate(true))
+			var mundo := _mundo_pedido(d)
+			if p["ruta"] == "/salir":
+				var hacia := str(d.get("hacia", ""))
+				if mundo == "" or (hacia != "" and not Nexus.mundo_valido(hacia)):
+					return [400, {"ok": false, "motivo": "Mundo inválido."}]
+				return [200, {"ok": Nexus.salir(limpio, mundo, hacia)}]
+			return [200, {"ok": Nexus.guardar_personaje(limpio, mundo)}]
 		"/latido":
 			var id := str(d.get("id", ""))
 			if not Nexus.mundo_valido(id):
 				return [400, {"ok": false, "motivo": "Id de mundo inválido."}]
 			Nexus.registrar_mundo(id, str(d.get("nombre", id)).left(80), str(d.get("ip", "")).left(64), int(d.get("puerto", 0)))
+			var jugadores: Variant = d.get("jugadores", [])
+			if jugadores is Array and jugadores.size() <= 256:
+				Nexus.renovar_sesiones(id, jugadores)
 			return [200, {"ok": true, "mundos": Nexus.mundos_en_linea()}]
 		"/quitar":
 			Nexus.quitar_mundo(str(d.get("id", "")))
@@ -132,10 +175,23 @@ func _atender(p: Dictionary) -> Array:
 	return [404, {"ok": false, "motivo": "Ruta desconocida."}]
 
 
-func _responder(peer: StreamPeerTCP, codigo: int, datos: Dictionary) -> void:
+## Mundo que hace el pedido ("" si no lo dice o no es válido).
+func _mundo_pedido(d: Dictionary) -> String:
+	var mundo := str(d.get("mundo", ""))
+	return mundo if Nexus.mundo_valido(mundo) else ""
+
+
+func _responder(peer, codigo: int, datos: Dictionary) -> void:
 	var cuerpo := JSON.stringify(datos).to_utf8_buffer()
 	var textos := {200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 405: "Method Not Allowed", 413: "Payload Too Large"}
 	var cabecera := "HTTP/1.1 %d %s\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % [
 		codigo, textos.get(codigo, "OK"), cuerpo.size()]
 	peer.put_data(cabecera.to_utf8_buffer() + cuerpo)
-	peer.disconnect_from_host()
+	_cerrar(peer)
+
+
+func _cerrar(peer) -> void:
+	if peer is StreamPeerTLS:
+		peer.disconnect_from_stream()
+	else:
+		peer.disconnect_from_host()

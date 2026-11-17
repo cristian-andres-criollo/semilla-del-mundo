@@ -30,6 +30,9 @@ comprobar() {  # comprobar <archivo> <patrón> <descripción>
 
 echo "Prueba de edición colaborativa (Godot: $GODOT, registros en $TMP)"
 COMUN=(--editor-unirse=127.0.0.1 --puerto=$PUERTO)
+# El cifrado DTLS usa el certificado de esta PC: se crea antes (si no existe)
+# para que la anfitriona no lo cree mientras los bots ya lo están leyendo.
+timeout 120 "$GODOT" --headless --path . -- --crear-certificado >"$TMP/certificado.log" 2>&1
 arrancar "$TMP/ana.log" 28 --editor-servidor=res://pruebas/arena_a.seed --puerto=$PUERTO --nombre=Ana --clave-edicion=$CLAVE --bot-editor=ana
 sleep 2
 arrancar "$TMP/beto.log" 22 "${COMUN[@]}" --nombre=Beto --clave-edicion=$CLAVE --bot-editor=beto --salir-tras=18
