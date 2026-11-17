@@ -90,6 +90,15 @@ static func sanear(d: Dictionary) -> Dictionary:
 	d["equipo"] = equipo
 	var misiones: Variant = d.get("misiones", {})
 	d["misiones"] = misiones if misiones is Dictionary else {}
+	# Marcas de los eventos de cada mundo: "mundo/nombre" -> número (con límites).
+	var marcas := {}
+	var guardadas: Variant = d.get("marcas", {})
+	if guardadas is Dictionary:
+		for clave in guardadas:
+			var v: Variant = guardadas[clave]
+			if marcas.size() < 500 and str(clave).length() <= 72 and (v is int or v is float):
+				marcas[str(clave)] = clampf(float(v), -1.0e9, 1.0e9)
+	d["marcas"] = marcas
 	return d
 
 
