@@ -46,6 +46,6 @@
 	},
 	"objetos_en_suelo": [ { "objeto": "anillo_mana", "pos": [0, 0, 0.5], "reaparicion": 999 } ],
 	"portales": [ { "pos": [0, 0, -9], "destino": "arena_a", "nombre": "Arena A" } ],
-	"enemigos": [ { "tipo": "golem", "pos": [2.5, 1, 0] } ],
+	"enemigos": [ { "tipo": "golem", "pos": [1.6, 1, 0] } ],
 	"bloques": [ { "pos": [0, -0.5, 0], "tam": [24, 1, 24], "color": "#403060" } ]
 }
