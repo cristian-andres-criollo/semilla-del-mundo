@@ -1,0 +1,228 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://semilla.local/esquemas/mundo.schema.json",
+	"title": "Mundo de la Semilla (.seed), formato 2",
+	"description": "Estructura de un mundo. Las reglas que cruzan secciones (por ejemplo, que un enemigo use un tipo declarado) están en especificacion/mundo.md y las comprueba el validador de referencia.",
+	"type": "object",
+	"required": ["formato", "version", "nombre", "bloques"],
+	"properties": {
+		"formato": { "const": "semilla-mundo" },
+		"version": { "type": "integer", "minimum": 1, "maximum": 2 },
+		"nombre": { "type": "string", "maxLength": 80 },
+		"descripcion": { "type": "string", "maxLength": 2000 },
+		"cielo": {
+			"type": "object",
+			"properties": { "arriba": { "$ref": "#/$defs/color" }, "horizonte": { "$ref": "#/$defs/color" }, "suelo": { "$ref": "#/$defs/color" } }
+		},
+		"sol": {
+			"type": "object",
+			"properties": { "rotacion": { "$ref": "#/$defs/v3" }, "color": { "$ref": "#/$defs/color" }, "energia": { "type": "number", "minimum": 0 } }
+		},
+		"aparicion": {
+			"type": "object",
+			"properties": { "centro": { "$ref": "#/$defs/v3" }, "radio": { "type": "number", "minimum": 0 } }
+		},
+		"limite_caida": { "type": "number" },
+		"jugador": { "$ref": "#/$defs/jugador_v1" },
+		"reglas": { "$ref": "#/$defs/reglas" },
+		"bloques": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/bloque" } },
+		"portales": { "type": "array", "items": { "$ref": "#/$defs/portal" } },
+		"tipos_enemigo": { "type": "object", "additionalProperties": { "$ref": "#/$defs/tipo_enemigo" } },
+		"enemigos": {
+			"type": "array", "maxItems": 300,
+			"items": { "type": "object", "required": ["tipo", "pos"], "properties": { "tipo": { "type": "string" }, "pos": { "$ref": "#/$defs/v3" } } }
+		},
+		"objetos": { "type": "object", "additionalProperties": { "$ref": "#/$defs/objeto" } },
+		"objetos_en_suelo": {
+			"type": "array",
+			"items": { "type": "object", "required": ["objeto", "pos"], "properties": {
+				"objeto": { "type": "string" }, "pos": { "$ref": "#/$defs/v3" }, "reaparicion": { "type": "number" } } }
+		},
+		"npcs": { "type": "array", "items": { "$ref": "#/$defs/npc" } },
+		"misiones": { "type": "object", "additionalProperties": { "$ref": "#/$defs/mision" } },
+		"variables": { "type": "object", "maxProperties": 100, "propertyNames": { "$ref": "#/$defs/nombre" }, "additionalProperties": { "type": "number" } },
+		"zonas": { "type": "object", "maxProperties": 100, "propertyNames": { "$ref": "#/$defs/nombre" }, "additionalProperties": { "$ref": "#/$defs/zona" } },
+		"eventos": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/evento" } },
+		"recursos": { "type": "object", "maxProperties": 64, "propertyNames": { "$ref": "#/$defs/nombre" }, "additionalProperties": { "$ref": "#/$defs/recurso" } },
+		"modelos": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/modelo_colocado" } },
+		"musica": { "type": "string" },
+		"volumen_musica": { "type": "number" },
+		"_recursos": { "description": "Solo en la red: el servidor añade la lista de recursos (nombre, tipo, extension, huella, tamano) al enviar el mundo.", "type": "object" }
+	},
+	"$defs": {
+		"v3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+		"color": { "type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
+		"nombre": { "type": "string", "pattern": "^[a-z_][a-z0-9_]{0,29}$" },
+		"formula": { "description": "Texto con una fórmula (ver especificacion/formulas.md) o un número.", "type": ["string", "number"] },
+		"jugador_v1": {
+			"type": "object",
+			"properties": {
+				"vida": { "type": "number" }, "ataque": { "type": "number" }, "defensa": { "type": "number" },
+				"por_nivel": { "type": "object", "additionalProperties": { "type": "number" } }
+			}
+		},
+		"reglas": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"estadisticas": {
+					"type": "object", "minProperties": 1, "maxProperties": 12, "required": ["vida"],
+					"propertyNames": { "pattern": "^[a-z_][a-z0-9_]{0,19}$" },
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"nombre": { "type": "string", "maxLength": 24 }, "base": { "type": "number" }, "por_nivel": { "type": "number" },
+							"formula": { "$ref": "#/$defs/formula" }, "recurso": { "type": "boolean" },
+							"regenera": { "type": "number", "minimum": 0 }, "maximo": { "type": "number" }
+						}
+					}
+				},
+				"formulas": {
+					"type": "object", "additionalProperties": false,
+					"properties": { "danio": { "$ref": "#/$defs/formula" }, "experiencia_para_subir": { "$ref": "#/$defs/formula" } }
+				},
+				"ataque_basico": {
+					"type": "object",
+					"properties": { "alcance": { "type": "number", "minimum": 0.5, "maximum": 30 }, "espera": { "type": "number", "minimum": 0.1, "maximum": 10 } }
+				},
+				"movimiento": {
+					"type": "object",
+					"properties": { "velocidad": { "type": "number", "minimum": 0.5, "maximum": 40 }, "salto": { "type": "number", "minimum": 0, "maximum": 30 } }
+				},
+				"ranuras": { "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^[a-z_][a-z0-9_]{0,19}$", "not": { "const": "consumible" } } },
+				"habilidades": {
+					"type": "object", "maxProperties": 8,
+					"propertyNames": { "pattern": "^[a-z_][a-z0-9_]{0,19}$" },
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"nombre": { "type": "string", "maxLength": 32 },
+							"objetivo": { "enum": ["enemigo", "area", "propio"] },
+							"tecla": { "type": "integer", "minimum": 2, "maximum": 9 },
+							"coste": { "type": "object", "additionalProperties": { "type": "number" } },
+							"espera": { "type": "number" }, "alcance": { "type": "number" }, "nivel_minimo": { "type": "integer", "minimum": 1 },
+							"danio": { "$ref": "#/$defs/formula" },
+							"restaura": { "type": "object", "additionalProperties": { "$ref": "#/$defs/formula" } },
+							"color": { "$ref": "#/$defs/color" }
+						}
+					}
+				}
+			}
+		},
+		"bloque": {
+			"type": "object", "required": ["pos", "tam"],
+			"properties": {
+				"pos": { "$ref": "#/$defs/v3" }, "tam": { "$ref": "#/$defs/v3" }, "color": { "$ref": "#/$defs/color" },
+				"giro": { "type": "number" }, "id": { "$ref": "#/$defs/nombre" },
+				"textura": { "type": "string" }, "escala_textura": { "type": "number", "exclusiveMinimum": 0 }
+			}
+		},
+		"portal": {
+			"type": "object", "required": ["pos", "destino"],
+			"properties": {
+				"pos": { "$ref": "#/$defs/v3" }, "destino": { "type": "string", "minLength": 1 }, "nombre": { "type": "string" },
+				"color": { "$ref": "#/$defs/color" }, "radio": { "type": "number", "exclusiveMinimum": 0 }
+			}
+		},
+		"tipo_enemigo": {
+			"type": "object",
+			"description": "Además de estas claves, el tipo da un valor numérico a cada estadística de las reglas del mundo (por ejemplo \"vida\", \"poder\").",
+			"properties": {
+				"nombre": { "type": "string" }, "color": { "$ref": "#/$defs/color" }, "tamano": { "type": "number", "minimum": 0.3, "maximum": 5 },
+				"velocidad": { "type": "number" }, "vision": { "type": "number" }, "experiencia": { "type": "number" }, "reaparicion": { "type": "number" },
+				"nivel": { "type": "integer", "minimum": 1 }, "alcance_ataque": { "type": "number" }, "espera_ataque": { "type": "number" },
+				"modelo": { "type": "string" },
+				"botin": {
+					"type": "array",
+					"items": { "type": "object", "required": ["objeto"], "properties": { "objeto": { "type": "string" }, "probabilidad": { "type": "number", "minimum": 0, "maximum": 1 } } }
+				}
+			}
+		},
+		"objeto": {
+			"type": "object",
+			"properties": {
+				"nombre": { "type": "string" }, "tipo": { "type": "string" }, "color": { "$ref": "#/$defs/color" },
+				"bonos": { "type": "object", "additionalProperties": { "type": "number" } },
+				"restaura": { "type": "object", "additionalProperties": { "type": "number" } },
+				"cura": { "type": "number" }
+			}
+		},
+		"npc": {
+			"type": "object", "required": ["id", "pos"],
+			"properties": {
+				"id": { "type": "string", "minLength": 1 }, "nombre": { "type": "string" }, "pos": { "$ref": "#/$defs/v3" },
+				"giro": { "type": "number" }, "color": { "$ref": "#/$defs/color" },
+				"dialogo": { "type": "array", "items": { "type": "string" } },
+				"misiones": { "type": "array", "items": { "type": "string" } },
+				"despedida": { "type": "string" }, "personalidad": { "type": "string", "maxLength": 800 },
+				"modelo": { "type": "string" }, "escala": { "type": "number", "exclusiveMinimum": 0 }
+			}
+		},
+		"mision": {
+			"type": "object", "required": ["tipo", "objetivo"],
+			"properties": {
+				"nombre": { "type": "string" }, "tipo": { "enum": ["derrotar", "recolectar"] }, "objetivo": { "type": "string" },
+				"cantidad": { "type": "integer", "minimum": 1 }, "descripcion": { "type": "string" },
+				"recompensa": { "type": "object", "properties": {
+					"experiencia": { "type": "number" }, "objetos": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } } } }
+			}
+		},
+		"zona": {
+			"type": "object",
+			"oneOf": [
+				{ "required": ["centro", "radio"], "properties": { "centro": { "$ref": "#/$defs/v3" }, "radio": { "type": "number" }, "alto": { "type": "number" } } },
+				{ "required": ["pos", "tam"], "properties": { "pos": { "$ref": "#/$defs/v3" }, "tam": { "$ref": "#/$defs/v3" } } }
+			]
+		},
+		"evento": {
+			"type": "object", "required": ["cuando", "hacer"],
+			"properties": {
+				"id": { "type": "string" },
+				"cuando": { "enum": ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir"] },
+				"zona": { "type": "string" }, "enemigo": { "type": "string" }, "objeto": { "type": "string" }, "npc": { "type": "string" },
+				"segundos": { "type": "number", "minimum": 1 },
+				"si": { "$ref": "#/$defs/formula" },
+				"una_vez": { "type": "boolean" }, "una_vez_por_jugador": { "type": "boolean" },
+				"espera": { "type": "number", "minimum": 0, "maximum": 3600 },
+				"hacer": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "$ref": "#/$defs/accion" } }
+			}
+		},
+		"accion": {
+			"type": "object",
+			"description": "Cada acción tiene exactamente una de estas claves.",
+			"minProperties": 1,
+			"oneOf": [
+				{ "required": ["mensaje"], "properties": { "mensaje": { "type": "string", "maxLength": 300 }, "a": { "enum": ["jugador", "todos"] } } },
+				{ "required": ["dar_objeto"], "properties": { "dar_objeto": { "type": "string" }, "cantidad": { "type": "integer", "minimum": 1, "maximum": 99 } } },
+				{ "required": ["quitar_objeto"], "properties": { "quitar_objeto": { "type": "string" }, "cantidad": { "type": "integer", "minimum": 1, "maximum": 99 } } },
+				{ "required": ["dar_experiencia"], "properties": { "dar_experiencia": { "$ref": "#/$defs/formula" } } },
+				{ "required": ["restaurar"], "properties": { "restaurar": { "type": "object", "additionalProperties": { "$ref": "#/$defs/formula" } } } },
+				{ "required": ["danio"], "properties": { "danio": { "$ref": "#/$defs/formula" } } },
+				{ "required": ["teletransportar"], "properties": { "teletransportar": { "$ref": "#/$defs/v3" } } },
+				{ "required": ["variable"], "properties": { "variable": { "$ref": "#/$defs/nombre" }, "valor": { "$ref": "#/$defs/formula" } } },
+				{ "required": ["marca"], "properties": { "marca": { "$ref": "#/$defs/nombre" }, "valor": { "$ref": "#/$defs/formula" } } },
+				{ "required": ["logro", "nombre"], "properties": { "logro": { "$ref": "#/$defs/nombre" }, "nombre": { "type": "string", "maxLength": 60 } } },
+				{ "required": ["ocultar_bloque"], "properties": { "ocultar_bloque": { "$ref": "#/$defs/nombre" } } },
+				{ "required": ["mostrar_bloque"], "properties": { "mostrar_bloque": { "$ref": "#/$defs/nombre" } } },
+				{ "required": ["mover_bloque", "a"], "properties": { "mover_bloque": { "$ref": "#/$defs/nombre" }, "a": { "$ref": "#/$defs/v3" }, "duracion": { "type": "number", "minimum": 0, "maximum": 60 } } },
+				{ "required": ["aparecer_enemigo", "pos"], "properties": { "aparecer_enemigo": { "type": "string" }, "pos": { "$ref": "#/$defs/v3" } } },
+				{ "required": ["sonido"], "properties": { "sonido": { "type": "string" }, "a": { "enum": ["jugador", "todos"] } } },
+				{ "required": ["esperar"], "properties": { "esperar": { "type": "number", "minimum": 0, "maximum": 300 } } }
+			]
+		},
+		"recurso": {
+			"type": "object", "required": ["tipo", "archivo"],
+			"properties": {
+				"tipo": { "enum": ["modelo", "textura", "sonido"] },
+				"archivo": { "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$" }
+			}
+		},
+		"modelo_colocado": {
+			"type": "object", "required": ["recurso", "pos"],
+			"properties": {
+				"recurso": { "type": "string" }, "pos": { "$ref": "#/$defs/v3" }, "giro": { "type": "number" },
+				"escala": { "oneOf": [ { "type": "number" }, { "$ref": "#/$defs/v3" } ] }, "solido": { "type": "boolean" }
+			}
+		}
+	}
+}

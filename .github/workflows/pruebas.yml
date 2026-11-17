@@ -9,6 +9,22 @@ on:
     branches: [main]
 
 jobs:
+  especificacion:
+    # La especificación no depende de Godot: se comprueba con Python.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar el validador de JSON Schema
+        run: pip install jsonschema
+
+      - name: Todos los mundos cumplen el esquema
+        run: python3 especificacion/validar_mundos.py
+
+      - name: El esquema rechaza mundos mal hechos
+        run: python3 especificacion/probar_esquema.py
+
   pruebas:
     runs-on: ubuntu-latest
     timeout-minutes: 15
