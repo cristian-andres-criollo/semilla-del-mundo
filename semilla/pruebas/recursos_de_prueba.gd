@@ -16,8 +16,8 @@ func _init() -> void:
 	quit(0)
 
 
-static func crear_en(carpeta: String) -> String:
-	var dir := carpeta + "/castillo"
+static func crear_en(carpeta: String, id := "castillo") -> String:
+	var dir := carpeta + "/" + id
 	DirAccess.make_dir_recursive_absolute(dir)
 	_guardar(dir + "/torre.glb", torre_glb())
 	_guardar(dir + "/piedra.png", piedra_png())
@@ -56,7 +56,7 @@ static func crear_en(carpeta: String) -> String:
 		"npcs": [{"id": "vigia", "nombre": "Vigía", "pos": [-3, 0, 3], "modelo": "torre", "escala": 0.4,
 			"dialogo": ["Bienvenido al castillo."]}],
 	}
-	var ruta := carpeta + "/castillo.seed"
+	var ruta := carpeta + "/%s.seed" % id
 	var archivo := FileAccess.open(ruta, FileAccess.WRITE)
 	archivo.store_string(JSON.stringify(mundo, "\t"))
 	archivo.close()

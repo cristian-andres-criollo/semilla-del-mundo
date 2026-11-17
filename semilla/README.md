@@ -5,6 +5,7 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 El motor no trae un juego fijo: **cada mundo define sus propias reglas** (estadísticas,
 fórmulas, equipo y habilidades) y el personaje se **convierte** al viajar entre mundos.
 Los mundos incluidos son ejemplos hechos con la plantilla de acción.
+**¿Quieres crear un mundo?** Empieza por la [Guía del creador](GUIA_DEL_CREADOR.md).
 
 ## Estado
 - **Hito 1 ✅ Servidor y clientes en red**: servidor dedicado o anfitrión; los clientes solo envían su entrada y el servidor simula, valida y replica.
@@ -23,6 +24,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Fase F (parte 1) ✅ Reglas por mundo — la Semilla como motor**: el motor deja de imponer un juego. Cada `.seed` (formato v2) define sus **estadísticas** (vida, maná, poder… lo que quiera), sus **fórmulas** de daño y de experiencia, el ataque básico, la velocidad, sus **ranuras de equipo** y sus **habilidades** (teclas 2-9). Las fórmulas las escribe el creador y Cardinal las calcula con una calculadora segura. Al viajar, el nivel universal se **convierte** a las estadísticas del mundo de destino (ver [Reglas del mundo](#reglas-del-mundo-el-juego-lo-define-cada-mundo)).
 - **Fase F (parte 2) ✅ Eventos: la lógica de cada mundo**: el creador programa su mundo **sin código**, con eventos «cuando pasa X, si se cumple Y, haz Z»: zonas, puertas que se abren, trampas, enemigos que aparecen, temporizadores, variables del mundo y marcas de cada jugador que se guardan en el Nexus (ver [Eventos](#eventos-la-lógica-de-cada-mundo)).
 - **Fase F (parte 3) ✅ Contenido propio**: cada mundo trae sus **modelos 3D** (`.glb`), **texturas** (`.png`/`.jpg`) y **sonidos** (`.ogg`/`.wav`/`.mp3`) en una carpeta junto a su `.seed`. El servidor los revisa y los reparte; cada jugador los descarga una vez. Texturas en bloques, modelos colocados (sólidos o no), modelos para enemigos y NPC, música y sonidos en los eventos (ver [Contenido propio](#contenido-propio-modelos-texturas-y-sonidos)).
+- **Fase F (parte 4) ✅ Kit del creador**: **plantillas** de mundo (acción, magia y exploración), crear un mundo desde una plantilla (también desde el editor), **revisar** un mundo antes de publicarlo (errores y avisos), **empaquetar** un mundo con sus archivos en un solo `.semilla` e **instalar** los que te compartan, revisándolos antes. Paso a paso en la [Guía del creador](GUIA_DEL_CREADOR.md).
 - **Fase E ✅ Seguridad**: las conexiones van **cifradas**: DTLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
 ## Estructura
@@ -50,6 +52,8 @@ semilla/
 ├── core/reglas.gd     # las reglas de juego de cada mundo (estadísticas, fórmulas, habilidades)
 ├── core/formula.gd    # calculadora segura para las fórmulas que escriben los creadores
 ├── core/recursos.gd   # contenido propio de los mundos: revisar y construir modelos, texturas y sonidos
+├── core/kit.gd        # kit del creador: plantillas, revisar, empaquetar e instalar mundos
+├── plantillas/        # accion.seed, magia.seed, exploracion.seed (para empezar un mundo)
 ├── core/glb.gd        # revisión de archivos glTF (.glb y .vrm) que llegan de fuera
 ├── core/avatar.gd     # lee y valida archivos VRM y construye el avatar
 ├── core/avatar_animador.gd # anima el avatar (caminar, atacar, golpe) sin archivos de animación
@@ -81,6 +85,10 @@ Los comandos asumen que la terminal está **dentro de la carpeta `semilla`** (po
 | Editor de mundos | `godot --path . -- --editor=inicio` (o `--editor` para uno nuevo) |
 | Editar en red (anfitrión) | `godot --path . -- --editor-servidor=inicio --puerto=7780 --nombre=Ana` |
 | Editar en red (unirse) | `godot --path . -- --editor-unirse=IP --puerto=7780 --nombre=Beto` |
+| Crear un mundo desde una plantilla | `godot --path . --headless -- --crear-mundo=mi_mundo --plantilla=magia` |
+| Revisar un mundo | `godot --path . --headless -- --revisar-mundo=mi_mundo` |
+| Empaquetar un mundo para compartirlo | `godot --path . --headless -- --empaquetar=mi_mundo` |
+| Instalar un mundo compartido | `godot --path . --headless -- --instalar=mi_mundo.semilla` (o el botón del menú) |
 
 Opciones extra (después de `--`):
 - `--nombre=NOMBRE`: tu personaje (3 a 16 letras, números o `_`). También se escribe en el menú.
@@ -391,6 +399,7 @@ godot --path . --headless -s res://pruebas/prueba_avatares.gd
 godot --path . --headless -s res://pruebas/prueba_reglas.gd
 godot --path . --headless -s res://pruebas/prueba_eventos.gd
 godot --path . --headless -s res://pruebas/prueba_recursos.gd
+godot --path . --headless -s res://pruebas/prueba_kit.gd
 bash pruebas/prueba_red.sh
 bash pruebas/prueba_motor.sh
 bash pruebas/prueba_colaboracion.sh
@@ -406,6 +415,7 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
 | `prueba_eventos.gd` | Eventos: el mundo de ejemplo es válido, 22 errores del creador que se explican (disparadores, zonas, enemigos, objetos, NPC, variables, bloques, fórmulas, límites) y lo que sí se permite (26 casos) |
 | `prueba_recursos.gd` | Contenido propio con archivos creados por código (`pruebas/recursos_de_prueba.gd`): construir un modelo, una textura y un sonido; rechazar archivos dañados, cambiados de tipo, gigantes o demasiado pesados; los errores del creador (archivos fuera de la carpeta, extensiones, recursos que no existen o de otro tipo) y que el servidor diga qué archivo falta o está dañado (23 casos) |
+| `prueba_kit.gd` | Kit del creador: las plantillas son válidas, crear un mundo desde una plantilla (sin sobrescribir), revisar (errores y avisos), empaquetar e instalar con recursos idénticos, y rechazar paquetes peligrosos o dañados (rutas con `..`, subcarpetas, código, archivos sin declarar, ids raros, recursos falsos o cambiados) sin dejar nada instalado (34 casos) |
 | `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos), reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) y eventos (zonas, puerta que se abre y se mueve, temporizador, enemigos que aparecen, trampa, marcas guardadas en el Nexus y quien llega tarde ve el estado actual) y contenido propio (el servidor revisa y reparte un castillo con modelos, textura y sonido; el jugador los descarga idénticos, los ve y oye, un evento hace sonar un sonido, y al volver los usa desde su caché) (46 comprobaciones) |
 | `prueba_vr.sh` | Realidad virtual: sin visor avisa y juega en la pantalla; con un visor simulado (Monado) entra en modo VR, recibe la posición de la cabeza y entra en un servidor normal |
 | `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (DTLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez) y que no haya errores de script (66 comprobaciones) |

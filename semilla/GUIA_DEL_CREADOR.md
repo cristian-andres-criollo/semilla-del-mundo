@@ -1,0 +1,94 @@
+# Guía del creador de mundos
+
+La Semilla es un **motor**: tú decides cómo se juega en tu mundo. Esta guía te lleva paso a paso desde una
+plantilla hasta compartir tu mundo con otros. No hace falta programar: un mundo es un archivo de texto (`.seed`)
+y, si quieres, una carpeta con tus modelos, texturas y sonidos.
+
+Los comandos se escriben en una terminal **dentro de la carpeta `semilla`**. Si usas los ejecutables, cambia
+`godot --path .` por `Semilla.exe` (Windows) o `./Semilla.x86_64` (Linux).
+
+## 1. Empieza desde una plantilla
+
+| Plantilla | Para qué sirve |
+|---|---|
+| `accion` | Vida, ataque y defensa; enemigos, botín, un NPC con una misión, un portal y una habilidad (tecla 2) |
+| `magia` | Maná que se regenera, poder y aguante, hechizos con las teclas 2-4, bastones y anillos |
+| `exploracion` | Sin combate: busca tres gemas (zonas y marcas) para abrir la puerta del templo, todo con eventos |
+
+```
+godot --path . --headless -- --crear-mundo=mi_mundo --plantilla=magia --nombre-mundo="Mi torre"
+```
+
+El mundo queda en la carpeta de la Semilla (`mundos/mi_mundo.seed`). También puedes empezar desde el editor:
+elige la plantilla en la lista de la sección «Archivo» y pulsa **Nuevo**.
+
+## 2. Dale forma con el editor
+
+```
+godot --path . -- --editor=mi_mundo
+```
+
+Coloca bloques, enemigos, portales y el punto de aparición con el ratón; cambia el cielo; pulsa **Probar** para
+jugarlo al instante (F5 vuelve al editor) y **Guardar**. Puedes editar con amigos a la vez (ver
+«Editar entre varios» en el README).
+
+## 3. Cambia las reglas del juego
+
+Abre `mi_mundo.seed` con cualquier editor de texto y busca la sección `"reglas"`. Ahí decides:
+
+- **qué estadísticas hay** (vida, maná, energía, sigilo...) y cómo crecen con el nivel;
+- **cómo se calcula el daño** y cuánta experiencia hace falta para subir;
+- la velocidad, el salto, el ataque básico, **dónde se equipan los objetos** y las **habilidades** (teclas 2-9).
+
+Las fórmulas son cuentas sencillas, por ejemplo `"max(1, atacante.poder - objetivo.aguante)"`. Todo está explicado
+en el README, sección «Reglas del mundo».
+
+## 4. Programa lo que pasa (sin código)
+
+Con `"eventos"` haces puertas que se abren, trampas, tesoros, enemigos que aparecen, temporizadores y misiones a tu
+medida: «**cuando** pasa algo, **si** se cumple algo, **haz** esto». La plantilla `exploracion` es un buen ejemplo
+para copiar. Guía completa: README, sección «Eventos».
+
+## 5. Añade tus modelos, texturas y sonidos
+
+Crea la carpeta `mundos/mi_mundo/` junto a `mi_mundo.seed`, copia ahí tus archivos (`.glb`, `.png`/`.jpg`,
+`.ogg`/`.wav`/`.mp3`) y decláralos en `"recursos"`. Luego úsalos por su nombre en bloques, modelos colocados,
+enemigos, NPC, música o eventos. Los jugadores los descargan solos. Guía: README, sección «Contenido propio».
+
+## 6. Revisa tu mundo
+
+```
+godot --path . --headless -- --revisar-mundo=mi_mundo
+```
+
+Te dice si hay **errores** (el mundo no cargaría: una fórmula mal escrita, un recurso que falta...) y **avisos**
+(cosas que seguramente son un descuido: un archivo que no se usa, un portal a un mundo que no tienes...).
+
+## 7. Compártelo
+
+```
+godot --path . --headless -- --empaquetar=mi_mundo
+```
+
+Crea un solo archivo, `paquetes/mi_mundo.semilla`, con el mundo y todos sus archivos. Envíalo como quieras
+(correo, una memoria USB, una página web).
+
+Quien lo recibe lo instala desde el menú (**Instalar mundo (.semilla)**) o con:
+
+```
+godot --path . --headless -- --instalar=mi_mundo.semilla
+```
+
+El paquete **se revisa antes de instalarlo**: solo puede traer el mundo y los archivos que el mundo declara, sin
+carpetas ni rutas raras, y cada archivo pasa la misma revisión que en el servidor. Si ya tienes un mundo con ese
+nombre, no se reemplaza salvo que lo pidas (`--reemplazar`).
+
+## 8. Ábrelo a otros jugadores
+
+```
+godot --path . --headless -- --server --mundo=mi_mundo --puerto=7780
+```
+
+Comparte con tus jugadores el certificado del servidor (ver «Seguridad» en el README). Para que tu mundo forme parte
+de una Semilla más grande, conéctalo a un Nexus y únelo a otros mundos con portales: cada jugador llega con su
+nivel, su inventario y su avatar, y tu mundo los **convierte** a tus reglas.
