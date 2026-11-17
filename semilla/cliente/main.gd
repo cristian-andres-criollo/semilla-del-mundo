@@ -37,6 +37,7 @@ const ServicioNexus = preload("res://nexus/servicio.gd")
 const Certificados = preload("res://red/certificados.gd")
 const Avatares = preload("res://red/avatares.gd")
 const VR = preload("res://cliente/vr.gd")
+const Reglas = preload("res://core/reglas.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -330,6 +331,7 @@ func _construir_red_de_escena() -> void:
 ## Se ejecuta en el servidor Y en cada cliente con los mismos datos.
 func _crear_jugador(datos: Variant) -> Node:
 	var jugador := Jugador.new()
+	jugador.reglas = Reglas.compartidas(datos.get("reglas", {}))  # las de ESTE mundo, iguales en todas las máquinas
 	jugador.configurar(datos)
 	return jugador
 
@@ -337,6 +339,7 @@ func _crear_jugador(datos: Variant) -> Node:
 func _crear_enemigo(datos: Variant) -> Node:
 	var enemigo := Enemigo.new()
 	enemigo.name = "Enemigo_%d" % datos["n"]
+	enemigo.reglas = Reglas.compartidas(datos.get("reglas", {}))
 	enemigo.configurar(datos["tipo"], datos["def"], datos["pos"])
 	return enemigo
 
@@ -362,9 +365,10 @@ func _imprimir_diagnostico() -> void:
 	var quien := "Servidor" if multiplayer.is_server() else "Cliente %s" % Red.nombre_jugador
 	var partes: PackedStringArray = []
 	for jugador in _jugadores.get_children():
-		partes.append("%s Nv%d HP%d/%d ATK%d DEF%d EXP%d INV%s EQ%s" % [jugador.nombre, jugador.nivel,
-			jugador.vida, jugador.vida_max, jugador.ataque, jugador.defensa, jugador.experiencia,
-			JSON.stringify(jugador.inventario), JSON.stringify(jugador.equipo)])
+		partes.append("%s Nv%d HP%d/%d ATK%d DEF%d EXP%d INV%s EQ%s ST%s REC%s" % [jugador.nombre, jugador.nivel,
+			jugador.vida, jugador.vida_max, int(jugador.stats.get("ataque", 0)), int(jugador.stats.get("defensa", 0)),
+			jugador.experiencia, JSON.stringify(jugador.inventario), JSON.stringify(jugador.equipo),
+			JSON.stringify(jugador.stats), JSON.stringify(jugador.recursos)])
 	var vivos := 0
 	for enemigo in _enemigos.get_children():
 		if enemigo.esta_vivo():

@@ -6,7 +6,7 @@ extends CharacterBody3D
 ## - Cada cliente se desliza suavemente hacia la posición oficial (interpolación).
 ## Así un cliente no puede teletransportarse ni hacer daño infinito.
 
-const Combate = preload("res://cardinal/combate.gd")
+const Reglas = preload("res://core/reglas.gd")
 const Efectos = preload("res://core/efectos.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
@@ -18,10 +18,6 @@ signal subio_nivel(jugador: Node)
 signal quiere_hablar(jugador: Node, npc_id: String)
 signal quiere_chatear(jugador: Node, texto: String)
 
-const VELOCIDAD := 6.0
-const FUERZA_SALTO := 5.0
-const ALCANCE_ATAQUE := 2.2
-const ESPERA_ATAQUE_MS := 500
 const INVULNERABLE_AL_REVIVIR_MS := 2000
 const SUAVIZADO := 14.0           # qué tan rápido se alcanza la posición oficial
 const DISTANCIA_TELETRANSPORTE := 4.0  # más lejos que esto: saltar sin deslizar
@@ -41,8 +37,13 @@ var nivel: int = 1
 var experiencia: int = 0
 var vida: int = 100
 var vida_max: int = 100
-var ataque: int = 10
-var defensa: int = 2
+## Estadísticas de ESTE mundo (core/reglas.gd) con el equipo sumado: id -> valor.
+## "vida" es la vida máxima. Se reemplaza entera al cambiar (para la red).
+var stats: Dictionary = {}
+## Recursos que se gastan (maná, energía...): id -> valor actual. La vida va aparte.
+var recursos: Dictionary = {}
+## Las reglas del mundo: las pone main.gd antes de configurar.
+var reglas: RefCounted
 # Inventario y equipo (viajan entre mundos). Siempre se REEMPLAZAN por un
 # diccionario nuevo al cambiar, para que la red detecte el cambio.
 var inventario: Dictionary = {}  # id -> cantidad
@@ -72,7 +73,8 @@ var _etiqueta: Label3D
 var _hud: Label
 var _modo_bot := ""
 var _espera_bot := 0.0
-var _reglas: Dictionary = {}
+var _esperas := {}         # habilidad -> ms a partir de los que se puede volver a usar
+var _regeneracion := {}    # recurso -> fracción acumulada
 var _chat: Chat                # chat y panel de grupo (solo el jugador local)
 var _grupo := PackedStringArray()
 
@@ -100,23 +102,51 @@ func configurar(d: Dictionary) -> void:
 	misiones = d.get("misiones", {}).duplicate(true)
 	id_mundo = str(d.get("id_mundo", ""))
 	_misiones_def = d.get("misiones_def", {})
-	_reglas = d.get("reglas", {})
+	if reglas == null:
+		reglas = Reglas.desde_mundo({})
 	_aplicar_reglas()
 	vida = vida_max
+	_llenar_recursos()
 
 
 ## Convierte el nivel universal en estadísticas según las reglas del mundo actual,
 ## y suma lo que da el equipo (según cómo ESTE mundo define cada objeto).
 func _aplicar_reglas() -> void:
-	var stats := Combate.stats_para_nivel(_reglas, nivel)
-	vida_max = stats["vida"]
-	ataque = stats["ataque"]
-	defensa = stats["defensa"]
+	var nuevas: Dictionary = reglas.stats_para_nivel(nivel)
 	for ranura in equipo:
 		var objeto: Dictionary = _catalogo.get(equipo[ranura], {})
-		ataque += int(objeto.get("ataque", 0))
-		defensa += int(objeto.get("defensa", 0))
+		# Solo cuenta si en ESTE mundo ese objeto va en esa ranura.
+		if str(objeto.get("tipo", "")) != ranura or not ranura in reglas.ranuras():
+			continue
+		var b: Dictionary = reglas.bonos(objeto)
+		for id in b:
+			nuevas[id] = maxi(0, int(nuevas[id]) + int(b[id]))
+	nuevas["vida"] = maxi(1, int(nuevas["vida"]))
+	stats = nuevas
+	vida_max = stats["vida"]
 	vida = mini(vida, vida_max)
+	var nuevos := {}
+	for id in reglas.estadisticas():
+		if id != "vida" and reglas.es_recurso(id):
+			nuevos[id] = mini(int(recursos.get(id, stats[id])), int(stats[id]))
+	recursos = nuevos
+
+
+func _llenar_recursos() -> void:
+	var llenos := {}
+	for id in recursos:
+		llenos[id] = int(stats[id])
+	recursos = llenos
+
+
+## Variables para las fórmulas de combate (ver core/reglas.gd).
+func variables_combate() -> Dictionary:
+	var v := stats.duplicate()
+	v["nivel"] = nivel
+	v["vida_actual"] = vida
+	for id in recursos:
+		v[id + "_actual"] = recursos[id]
+	return v
 
 
 func _ready() -> void:
@@ -125,7 +155,7 @@ func _ready() -> void:
 	_construir_cuerpo()
 	add_child(Sincronia.crear(
 		["pos_red", "orientacion"],
-		["vida", "vida_max", "nivel", "experiencia", "ataque", "defensa", "inventario", "equipo", "misiones"]))
+		["vida", "vida_max", "nivel", "experiencia", "stats", "recursos", "inventario", "equipo", "misiones"]))
 	# Si ya se sabe qué avatar usa, ponérselo (red/avatares.gd).
 	var avatares := get_tree().get_first_node_in_group("avatares")
 	if avatares:
@@ -175,16 +205,15 @@ func _process(delta: float) -> void:
 
 	_etiqueta.text = "%s · Nv %d\nHP %d/%d" % [nombre, nivel, vida, vida_max]
 	if _hud:
-		_hud.text = "%s — Nivel %d    EXP %d/%d\nVida %d/%d    Ataque %d    Defensa %d\nArma: %s    Armadura: %s    Pociones: %d\n[J]/clic: atacar · [1]: beber poción · [I]: inventario · [E]: hablar · [Enter]: chat · Clic derecho: girar cámara%s" % [
-			nombre, nivel, experiencia, Combate.exp_para_subir(nivel), vida, vida_max, ataque, defensa,
-			_nombre_objeto(equipo.get("arma", "")), _nombre_objeto(equipo.get("armadura", "")), _contar_consumibles(),
-			_texto_seguimiento_misiones()]
+		_hud.text = "%s — Nivel %d    EXP %d/%d\n%s\n%s    Consumibles: %d\n%s[J]/clic: atacar · [1]: consumible · [I]: inventario · [E]: hablar · [Enter]: chat · Clic derecho: girar cámara%s" % [
+			nombre, nivel, experiencia, reglas.exp_para_subir(nivel), _texto_estadisticas("    "),
+			_texto_equipo(), _contar_consumibles(), _texto_habilidades(), _texto_seguimiento_misiones()]
 		_actualizar_panel_inventario()
 		_actualizar_interaccion(delta)
 	if _pivote_camara:
 		_pivote_camara.rotation_degrees = Vector3(_pitch_camara, _yaw_camara, 0.0)
 	if _vr:
-		_vr.mostrar_datos("%s · Nv %d\nVida %d/%d\nATK %d  DEF %d" % [nombre, nivel, vida, vida_max, ataque, defensa])
+		_vr.mostrar_datos("%s · Nv %d\n%s" % [nombre, nivel, _texto_estadisticas("\n")])
 
 
 func _physics_process(delta: float) -> void:
@@ -192,6 +221,50 @@ func _physics_process(delta: float) -> void:
 		_enviar_entrada(delta)
 	if multiplayer.is_server():
 		_simular(delta)
+		_regenerar(delta)
+
+
+## Estadísticas del mundo para mostrar: "Vida 80/100    Maná 20/30    Fuerza 12".
+func _texto_estadisticas(separador: String) -> String:
+	var partes := PackedStringArray()
+	for id in reglas.estadisticas():
+		var maximo := int(stats.get(id, 0))
+		if id == "vida":
+			partes.append("%s %d/%d" % [reglas.nombre(id), vida, vida_max])
+		elif recursos.has(id):
+			partes.append("%s %d/%d" % [reglas.nombre(id), int(recursos[id]), maximo])
+		else:
+			partes.append("%s %d" % [reglas.nombre(id), maximo])
+	return separador.join(partes)
+
+
+func _texto_equipo() -> String:
+	var partes := PackedStringArray()
+	for ranura in reglas.ranuras():
+		partes.append("%s: %s" % [str(ranura).capitalize(), _nombre_objeto(equipo.get(ranura, ""))])
+	return "    ".join(partes)
+
+
+## Habilidades del mundo con su tecla y si están listas: "[2] Bola de fuego (10 Maná) · ..."
+func _texto_habilidades() -> String:
+	var habilidades: Dictionary = reglas.habilidades()
+	if habilidades.is_empty():
+		return ""
+	var partes := PackedStringArray()
+	var ahora := Time.get_ticks_msec()
+	for id in habilidades:
+		var h: Dictionary = habilidades[id]
+		var coste := PackedStringArray()
+		for recurso in h["coste"]:
+			coste.append("%d %s" % [int(h["coste"][recurso]), reglas.nombre(recurso)])
+		var estado := ""
+		if nivel < int(h["nivel_minimo"]):
+			estado = " — desde Nv %d" % int(h["nivel_minimo"])
+		elif ahora < int(_esperas.get(id, 0)):
+			estado = " — %.1f s" % ((int(_esperas[id]) - ahora) / 1000.0)
+		partes.append("[%d] %s%s%s" % [int(h["tecla"]), h["nombre"],
+			" (%s)" % ", ".join(coste) if not coste.is_empty() else "", estado])
+	return " · ".join(partes) + "\n"
 
 
 # --- Cliente -----------------------------------------------------------------
@@ -245,6 +318,8 @@ func _enviar_entrada(delta: float) -> void:
 			_espera_bot = 0.6
 			pedir_ataque.rpc_id(1)
 			_bot_usar_inventario()
+			for id in reglas.habilidades():
+				usar_habilidad.rpc_id(1, id)  # el servidor decide si se puede
 
 	recibir_entrada.rpc_id(1, dir, salto)
 
@@ -261,15 +336,17 @@ func _direccion_al_portal() -> Vector2:
 ## Bots de prueba: se equipan lo mejor que tengan y beben poción en cuanto
 ## reciben daño (así las pruebas cubren el uso de consumibles).
 func _bot_usar_inventario() -> void:
-	for ranura in ["arma", "armadura"]:
+	for ranura in reglas.ranuras():
 		var mejor := ""
 		var valor := 0
-		var stat := "ataque" if ranura == "arma" else "defensa"
 		for id in inventario:
 			var o: Dictionary = _catalogo.get(id, {})
-			if o.get("tipo") == ranura and int(o.get(stat, 0)) > valor:
+			var suma := 0
+			for v in reglas.bonos(o).values():
+				suma += int(v)
+			if o.get("tipo") == ranura and suma > valor:
 				mejor = id
-				valor = int(o.get(stat, 0))
+				valor = suma
 		if mejor != "" and equipo.get(ranura, "") != mejor:
 			usar_objeto.rpc_id(1, mejor)
 			return
@@ -283,9 +360,10 @@ func _beber_pocion() -> void:
 	var menor := 1 << 30
 	for id in inventario:
 		var o: Dictionary = _catalogo.get(id, {})
-		if o.get("tipo") == "consumible" and int(o.get("cura", 0)) < menor:
+		var cura := int(reglas.restaura(o).get("vida", 0))
+		if o.get("tipo") == "consumible" and cura > 0 and cura < menor:
 			elegida = id
-			menor = int(o.get("cura", 0))
+			menor = cura
 	if elegida != "":
 		usar_objeto.rpc_id(1, elegida)
 
@@ -301,6 +379,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_panel_inventario.visible = not _panel_inventario.visible
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
 		pedir_ataque.rpc_id(1)
+	elif event is InputEventKey and event.pressed and not event.echo \
+			and event.physical_keycode >= KEY_2 and event.physical_keycode <= KEY_9:
+		var tecla: int = event.physical_keycode - KEY_0
+		for id in reglas.habilidades():
+			if int(reglas.habilidades()[id]["tecla"]) == tecla:
+				usar_habilidad.rpc_id(1, id)
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -346,25 +430,137 @@ func pedir_ataque() -> void:
 		return
 	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
 		return
-	# Validación: no se puede atacar más rápido que ESPERA_ATAQUE_MS.
+	# Validación: no se puede atacar más rápido de lo que dicen las reglas del mundo.
 	var ahora := Time.get_ticks_msec()
-	if ahora - _ultimo_ataque_ms < ESPERA_ATAQUE_MS:
+	if ahora - _ultimo_ataque_ms < reglas.espera_ataque_ms():
 		return
 	_ultimo_ataque_ms = ahora
 	mostrar_ataque.rpc()
 	# Validación: solo se golpea a quien está realmente cerca (según el servidor).
 	for enemigo in get_tree().get_nodes_in_group("enemigos"):
-		if enemigo.esta_vivo() and enemigo.position.distance_to(position) <= ALCANCE_ATAQUE:
-			enemigo.recibir_danio(Combate.calcular_danio(ataque, enemigo.defensa), self)
+		if enemigo.esta_vivo() and enemigo.position.distance_to(position) <= reglas.alcance_ataque():
+			enemigo.recibir_danio(reglas.danio(variables_combate(), enemigo.variables_combate()), self)
+
+
+## Cliente → servidor: usar una habilidad del mundo. El servidor comprueba
+## todo: que exista, el nivel, la espera, el coste y el alcance.
+@rpc("any_peer", "call_local", "reliable")
+func usar_habilidad(id: String) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
+		return
+	var h: Dictionary = reglas.habilidades().get(id, {})
+	if h.is_empty() or nivel < int(h["nivel_minimo"]):
+		return
+	var ahora := Time.get_ticks_msec()
+	if ahora < int(_esperas.get(id, 0)):
+		return
+	for recurso in h["coste"]:
+		var disponible := vida if recurso == "vida" else int(recursos.get(recurso, 0))
+		if disponible < int(h["coste"][recurso]):
+			mostrar_texto.rpc_id(peer_id, "Falta %s" % reglas.nombre(recurso), Color(0.6, 0.7, 1.0))
+			return
+	# Objetivos (antes de pagar: si no hay a quién, no se gasta nada).
+	var objetivos := []
+	if h["objetivo"] != "propio":
+		var mas_cerca := float(h["alcance"])
+		for enemigo in get_tree().get_nodes_in_group("enemigos"):
+			if not enemigo.esta_vivo():
+				continue
+			var distancia: float = enemigo.position.distance_to(position)
+			if distancia > float(h["alcance"]):
+				continue
+			if h["objetivo"] == "area":
+				objetivos.append(enemigo)
+			elif distancia <= mas_cerca:
+				mas_cerca = distancia
+				objetivos = [enemigo]
+		if objetivos.is_empty():
+			return
+	var cura := {}
+	if h["objetivo"] == "propio":
+		# Solo si sirve: con todo lleno no se gasta.
+		cura = reglas.restauracion(id, variables_combate())
+		var util := false
+		for recurso in cura:
+			var actual := vida if recurso == "vida" else int(recursos.get(recurso, 0))
+			var maximo := vida_max if recurso == "vida" else int(stats.get(recurso, 0))
+			util = util or (actual < maximo and int(cura[recurso]) > 0)
+		if not util:
+			return
+	# Pagar el coste.
+	var nuevos := recursos.duplicate()
+	for recurso in h["coste"]:
+		if recurso == "vida":
+			vida = maxi(1, vida - int(h["coste"][recurso]))
+		else:
+			nuevos[recurso] = int(nuevos[recurso]) - int(h["coste"][recurso])
+	recursos = nuevos
+	_esperas[id] = ahora + int(float(h["espera"]) * 1000.0)
+	var color := Color.from_string(str(h["color"]), Color(0.5, 0.75, 1.0))
+	mostrar_habilidad.rpc(str(h["nombre"]), color, float(h["alcance"]) if h["objetivo"] == "area" else 1.0)
+	if h["objetivo"] == "propio":
+		_restaurar(cura)
+		print("[Cardinal] %s usó %s %s." % [nombre, h["nombre"], cura])
+		return
+	print("[Cardinal] %s usó %s sobre %d enemigo(s)." % [nombre, h["nombre"], objetivos.size()])
+	for enemigo in objetivos:
+		enemigo.recibir_danio(reglas.danio(variables_combate(), enemigo.variables_combate(), h["danio"]), self)
+
+
+## Servidor: suma a los recursos (y la vida) sin pasar del máximo.
+func _restaurar(cantidades: Dictionary) -> void:
+	var nuevos := recursos.duplicate()
+	for recurso in cantidades:
+		var c := int(cantidades[recurso])
+		if recurso == "vida":
+			vida = mini(vida + c, vida_max)
+		elif nuevos.has(recurso):
+			nuevos[recurso] = mini(int(nuevos[recurso]) + c, int(stats[recurso]))
+		if c > 0:
+			mostrar_texto.rpc("+%d %s" % [c, reglas.nombre(recurso)], Color(0.4, 1.0, 0.5))
+	recursos = nuevos
+
+
+## Servidor: los recursos con "regenera" se recuperan solos (unidades por segundo).
+func _regenerar(delta: float) -> void:
+	if vida <= 0:
+		return
+	var nuevos := recursos
+	var cambio := false
+	for id in reglas.estadisticas():
+		var ritmo: float = reglas.regenera(id)
+		if ritmo <= 0.0:
+			continue
+		var actual := vida if id == "vida" else int(recursos.get(id, 0))
+		var maximo := vida_max if id == "vida" else int(stats.get(id, 0))
+		if actual >= maximo:
+			_regeneracion.erase(id)
+			continue
+		var acumulado: float = _regeneracion.get(id, 0.0) + ritmo * delta
+		var entero := int(acumulado)
+		_regeneracion[id] = acumulado - entero
+		if entero <= 0:
+			continue
+		if id == "vida":
+			vida = mini(vida + entero, vida_max)
+		else:
+			if not cambio:
+				nuevos = recursos.duplicate()
+				cambio = true
+			nuevos[id] = mini(actual + entero, maximo)
+	if cambio:
+		recursos = nuevos
 
 
 func _simular(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= _gravedad * delta
 	elif _saltar:
-		velocity.y = FUERZA_SALTO
-	velocity.x = _entrada.x * VELOCIDAD
-	velocity.z = _entrada.y * VELOCIDAD
+		velocity.y = reglas.salto()
+	velocity.x = _entrada.x * reglas.velocidad()
+	velocity.z = _entrada.y * reglas.velocidad()
 	move_and_slide()
 	pos_red = position
 	if _entrada.length() > 0.1:
@@ -384,11 +580,12 @@ func recibir_danio(cantidad: int, _atacante: Node) -> void:
 ## Servidor: suma experiencia y sube de nivel si corresponde.
 func ganar_experiencia(cantidad: int) -> void:
 	experiencia += cantidad
-	while experiencia >= Combate.exp_para_subir(nivel):
-		experiencia -= Combate.exp_para_subir(nivel)
+	while experiencia >= reglas.exp_para_subir(nivel):
+		experiencia -= reglas.exp_para_subir(nivel)
 		nivel += 1
 		_aplicar_reglas()
 		vida = vida_max
+		_llenar_recursos()
 		print("[Cardinal] %s subió a nivel %d." % [nombre, nivel])
 		mostrar_subida.rpc(nivel)
 		subio_nivel.emit(self)
@@ -399,6 +596,7 @@ func ganar_experiencia(cantidad: int) -> void:
 func revivir(posicion: Vector3) -> void:
 	_invulnerable_hasta_ms = Time.get_ticks_msec() + INVULNERABLE_AL_REVIVIR_MS
 	vida = vida_max
+	_llenar_recursos()
 	position = posicion
 	pos_red = posicion
 	velocity = Vector3.ZERO
@@ -463,30 +661,41 @@ func usar_objeto(id: String) -> void:
 	if objeto.is_empty():
 		mostrar_texto.rpc("Ese objeto no funciona en este mundo", Color(1.0, 0.7, 0.3))
 		return
-	match str(objeto.get("tipo")):
-		"consumible":
-			if vida >= vida_max:
-				return
-			var cura := int(objeto.get("cura", 0))
-			vida = mini(vida + cura, vida_max)
-			var nuevo := inventario.duplicate()
-			nuevo[id] = int(nuevo[id]) - 1
-			if nuevo[id] <= 0:
-				nuevo.erase(id)
-			inventario = nuevo
-			print("[Cardinal] %s usó %s (+%d vida)." % [nombre, objeto.get("nombre", id), cura])
-			mostrar_texto.rpc("+%d" % cura, Color(0.4, 1.0, 0.5))
-		"arma", "armadura":
-			var ranura := str(objeto["tipo"])
-			var nuevo_equipo := equipo.duplicate()
-			if nuevo_equipo.get(ranura, "") == id:
-				nuevo_equipo.erase(ranura)
-				print("[Cardinal] %s se quitó %s." % [nombre, objeto.get("nombre", id)])
-			else:
-				nuevo_equipo[ranura] = id
-				print("[Cardinal] %s equipó %s." % [nombre, objeto.get("nombre", id)])
-			equipo = nuevo_equipo
-			_aplicar_reglas()
+	var tipo := str(objeto.get("tipo"))
+	if tipo == "consumible":
+		# Restaura lo que diga el objeto en ESTE mundo (vida, maná...), si hace falta.
+		var efecto: Dictionary = reglas.restaura(objeto)
+		var util := false
+		for recurso in efecto:
+			var actual := vida if recurso == "vida" else int(recursos.get(recurso, -1))
+			var maximo := vida_max if recurso == "vida" else int(stats.get(recurso, 0))
+			if actual >= 0 and actual < maximo and int(efecto[recurso]) > 0:
+				util = true
+		if not util:
+			if efecto.is_empty():
+				mostrar_texto.rpc_id(peer_id, "No hace nada en este mundo", Color(1.0, 0.7, 0.3))
+			return
+		var nuevo := inventario.duplicate()
+		nuevo[id] = int(nuevo[id]) - 1
+		if nuevo[id] <= 0:
+			nuevo.erase(id)
+		inventario = nuevo
+		_restaurar(efecto)
+		if efecto.size() == 1 and efecto.has("vida"):
+			print("[Cardinal] %s usó %s (+%d vida)." % [nombre, objeto.get("nombre", id), int(efecto["vida"])])
+		else:
+			print("[Cardinal] %s usó %s %s." % [nombre, objeto.get("nombre", id), efecto])
+	elif tipo in reglas.ranuras():
+		var ranura := tipo
+		var nuevo_equipo := equipo.duplicate()
+		if nuevo_equipo.get(ranura, "") == id:
+			nuevo_equipo.erase(ranura)
+			print("[Cardinal] %s se quitó %s." % [nombre, objeto.get("nombre", id)])
+		else:
+			nuevo_equipo[ranura] = id
+			print("[Cardinal] %s equipó %s." % [nombre, objeto.get("nombre", id)])
+		equipo = nuevo_equipo
+		_aplicar_reglas()
 
 
 # --- Efectos (los envía el servidor a todos) ---------------------------------
@@ -506,8 +715,16 @@ func mostrar_golpe(cantidad: int) -> void:
 
 
 @rpc("authority", "call_local", "unreliable")
+func mostrar_habilidad(texto: String, color: Color, radio: float) -> void:
+	Efectos.numero(self, texto, color)
+	Efectos.onda(self, radio, color)
+	if _animador:
+		_animador.atacar()
+
+
+@rpc("authority", "call_local", "unreliable")
 func mostrar_ataque() -> void:
-	Efectos.onda(self, ALCANCE_ATAQUE, _color)
+	Efectos.onda(self, reglas.alcance_ataque(), _color)
 	Efectos.embestida(_visual)
 	if _animador:
 		_animador.atacar()
@@ -671,12 +888,7 @@ func _actualizar_panel_inventario() -> void:
 		var fila := HBoxContainer.new()
 		var etiqueta := Label.new()
 		etiqueta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var detalle := ""
-		match str(objeto.get("tipo", "")):
-			"consumible": detalle = "cura %d" % int(objeto.get("cura", 0))
-			"arma": detalle = "+%d ataque" % int(objeto.get("ataque", 0))
-			"armadura": detalle = "+%d defensa" % int(objeto.get("defensa", 0))
-			_: detalle = "no funciona aquí"
+		var detalle := _detalle_objeto(objeto)
 		etiqueta.text = "%s x%d  (%s)" % [Objetos.nombre(_catalogo, id), int(inventario[id]), detalle]
 		fila.add_child(etiqueta)
 		if not objeto.is_empty():
@@ -689,6 +901,23 @@ func _actualizar_panel_inventario() -> void:
 			boton.pressed.connect(func() -> void: usar_objeto.rpc_id(1, id))
 			fila.add_child(boton)
 		_lista_inventario.add_child(fila)
+
+
+## "+40 Vida", "+3 Fuerza, +1 Defensa · anillo" o "no funciona aquí".
+func _detalle_objeto(objeto: Dictionary) -> String:
+	var tipo := str(objeto.get("tipo", ""))
+	var partes := PackedStringArray()
+	if tipo == "consumible":
+		var efecto: Dictionary = reglas.restaura(objeto)
+		for id in efecto:
+			partes.append("+%d %s" % [int(efecto[id]), reglas.nombre(id)])
+	elif tipo in reglas.ranuras():
+		var b: Dictionary = reglas.bonos(objeto)
+		for id in b:
+			partes.append("%+d %s" % [int(b[id]), reglas.nombre(id)])
+		if reglas.ranuras().size() > 2 or not tipo in ["arma", "armadura"]:
+			partes.append(tipo)
+	return ", ".join(partes) if not partes.is_empty() else "no funciona aquí"
 
 
 func _crear_hud() -> void:

@@ -8,7 +8,8 @@ extends RefCounted
 ##     (por ejemplo, que la espada de hierro corte más en el desierto).
 ## Un objeto que un mundo no conoce se conserva en el inventario, pero ahí no sirve.
 
-const TIPOS := ["consumible", "arma", "armadura"]
+## "consumible" o una de las ranuras de equipo del mundo (reglas.ranuras;
+## por defecto "arma" y "armadura").
 const MAX_POR_OBJETO := 99
 
 const BASE := {
@@ -33,11 +34,16 @@ static func catalogo(datos_mundo: Dictionary) -> Dictionary:
 
 
 ## Devuelve "" si la definición de un objeto es válida, o el problema.
-static func validar(id: String, def: Variant) -> String:
+## ranuras: dónde se equipan los objetos en este mundo (Reglas.ranuras()).
+static func validar(id: String, def: Variant, ranuras: Array = ["arma", "armadura"]) -> String:
 	if not def is Dictionary:
 		return "el objeto '%s' debe ser un objeto { }" % id
-	if not str(def.get("tipo", "")) in TIPOS:
-		return "el objeto '%s' necesita 'tipo': uno de %s" % [id, ", ".join(TIPOS)]
+	var tipos := ["consumible"] + ranuras
+	if not str(def.get("tipo", "")) in tipos:
+		return "el objeto '%s' necesita 'tipo': uno de %s" % [id, ", ".join(tipos)]
+	for clave in ["bonos", "restaura"]:
+		if def.has(clave) and not def[clave] is Dictionary:
+			return "'%s' del objeto '%s' debe ser un objeto { }" % [clave, id]
 	return ""
 
 

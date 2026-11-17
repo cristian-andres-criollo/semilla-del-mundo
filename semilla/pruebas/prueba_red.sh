@@ -4,6 +4,8 @@
 #   bash pruebas/prueba_red.sh                 # usa "godot" del PATH
 #   GODOT=/ruta/a/godot bash pruebas/prueba_red.sh
 # Cada prueba usa su propio Nexus temporal: nunca toca tus personajes reales.
+# Lo propio del motor (avatares, reglas y eventos de cada mundo) está en
+# pruebas/prueba_motor.sh: juntas eran demasiados procesos a la vez.
 set -u
 
 GODOT="${GODOT:-godot}"
@@ -38,17 +40,17 @@ echo "Prueba de red (Godot: $GODOT, registros en $TMP)"
 timeout 120 "$GODOT" --headless --path . -- --crear-certificado >"$TMP/certificado.log" 2>&1
 # Otro certificado cualquiera: un cliente que solo confía en él no debe entrar.
 timeout 120 "$GODOT" --headless --path . -- --crear-certificado="$(ruta "$TMP/ajeno")" >>"$TMP/certificado.log" 2>&1
-# Fase D: dos avatares VRM pequeños creados por código (pruebas/vrm_de_prueba.gd).
-timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(ruta "$TMP/avatar_a.vrm")" "Avatar A" >"$TMP/vrm.log" 2>&1
-timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(ruta "$TMP/avatar_b.vrm")" "Avatar B" >>"$TMP/vrm.log" 2>&1
 
+# El Ollama falso (prueba 7) arranca antes que todo: el servidor con IA le habla
+# nada más arrancar, y bajo carga podría llegar antes que él.
+timeout $((DURACION + 20)) "$GODOT" --headless --path . --script res://pruebas/ollama_falso.gd -- --puerto=7990 >"$TMP/ia_ollama_falso.log" 2>&1 &
 # --- 1. Combate: un bot quieto derrota al enemigo que se le acerca ---------------
 N1="$(ruta "$TMP/nexus1")"
 arrancar "$TMP/combate_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7901 --nexus="$N1"
 # --- 2. Viaje: dos mundos y un bot que camina hacia los portales ----------------
 N2="$(ruta "$TMP/nexus2")"
-arrancar "$TMP/viaje_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7902 --nexus="$N2" --avatares="$(ruta "$TMP/av_viaje_a")"
-arrancar "$TMP/viaje_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7903 --nexus="$N2" --avatares="$(ruta "$TMP/av_viaje_b")"
+arrancar "$TMP/viaje_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7902 --nexus="$N2"
+arrancar "$TMP/viaje_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7903 --nexus="$N2"
 # --- 3. Persistencia: jugar, salir y volver a entrar con el mismo nombre ---------
 N3="$(ruta "$TMP/nexus3")"
 arrancar "$TMP/persistencia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7904 --nexus="$N3"
@@ -69,12 +71,8 @@ arrancar "$TMP/red_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/aren
 arrancar "$TMP/intruso.log" 10 --server --mundo=res://pruebas/arena_b.seed --puerto=7909 --nexus="$NX" --nexus-cert="$NXCERT" --nexus-clave=clave-equivocada
 # Un mundo que no tiene el certificado del Nexus no puede hablar con él.
 arrancar "$TMP/sin_cert_nexus.log" 10 --server --mundo=res://pruebas/arena_b.seed --puerto=7910 --nexus="$NX" --nexus-clave="$CLAVE_NEXUS"
-# --- 8. Avatares VRM: dos jugadores con avatar propio y uno sin avatar -------
-N12="$(ruta "$TMP/nexus12")"
-arrancar "$TMP/avatar_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7914 --nexus="$N12" --avatares="$(ruta "$TMP/av_servidor")"
 # --- 7. NPC con IA: un Ollama falso (no hace falta Ollama), y otro --ia sin nada ---
 N9="$(ruta "$TMP/nexus9")"
-timeout $((DURACION + 12)) "$GODOT" --headless --path . --script res://pruebas/ollama_falso.gd -- --puerto=7990 >"$TMP/ia_ollama_falso.log" 2>&1 &
 arrancar "$TMP/ia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7911 --nexus="$N9" --ia=http://127.0.0.1:7990 --ia-espera=3
 N10="$(ruta "$TMP/nexus10")"
 arrancar "$TMP/ia_caida_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7912 --nexus="$N10" --ia=http://127.0.0.1:7991 --ia-espera=3
@@ -96,14 +94,7 @@ arrancar "$TMP/unica_a.log" "$DURACION" --join=127.0.0.1 --puerto=7907 --nombre=
 arrancar "$TMP/cert_ajeno.log" 12 --join=127.0.0.1 --puerto=7901 --nombre=Desconfiado --contrasena=clave123 --cert-servidor="$(ruta "$TMP/ajeno.crt")"
 arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --contrasena=clave123 --bot=npc --diagnostico
 arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --contrasena=clave123 --bot=quieto --diagnostico
-arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --contrasena=clave123 --bot=portal --diagnostico \
-	--avatares="$(ruta "$TMP/av_viajero")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
-arrancar "$TMP/avatar_ana.log" "$DURACION" --join=127.0.0.1 --puerto=7914 --nombre=Ana --contrasena=clave123 --bot=quieto \
-	--avatares="$(ruta "$TMP/av_ana")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
-( sleep 4; arrancar "$TMP/avatar_beto.log" $((DURACION - 4)) --join=127.0.0.1 --puerto=7914 --nombre=Beto --contrasena=clave123 --bot=quieto \
-	--avatares="$(ruta "$TMP/av_beto")" --avatar="$(ruta "$TMP/avatar_b.vrm")" ) &
-( sleep 8; arrancar "$TMP/avatar_caro.log" $((DURACION - 8)) --join=127.0.0.1 --puerto=7914 --nombre=Caro --contrasena=clave123 --bot=quieto \
-	--avatares="$(ruta "$TMP/av_caro")" --sin-avatar ) &
+arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --contrasena=clave123 --bot=portal --diagnostico
 arrancar "$TMP/persistencia_1.log" 20 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --bot=quieto --salir-tras=13
 ( sleep 16; arrancar "$TMP/persistencia_2.log" 12 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --diagnostico --salir-tras=7 ) &
 sleep $((DURACION + 7))
@@ -199,30 +190,6 @@ fi
 if grep -q "secreta99" "$TMP"/nexus6/personajes/viajera.json 2>/dev/null; then
 	echo "  FALLO la contraseña aparece en claro en el Nexus"; fallos=$((fallos + 1))
 fi
-
-echo "Avatares VRM (Fase D):"
-comprobar "$TMP/vrm.log"              "VRM de prueba creado" "se crean los avatares de prueba"
-comprobar "$TMP/avatar_ana.log"       "Subiendo mi avatar al servidor" "el jugador sube su avatar"
-comprobar "$TMP/avatar_servidor.log"  "recibido y validado \\('Avatar A', VRM 1.0\\)" "el servidor lo recibe y lo valida"
-comprobar "$TMP/avatar_servidor.log"  "recibido y validado \\('Avatar B'" "un segundo avatar también llega"
-comprobar "$TMP/avatar_ana.log"       "Ana ahora usa su avatar 'Avatar A'" "cada jugador se ve con su avatar"
-comprobar "$TMP/avatar_ana.log"       "Beto ahora usa su avatar 'Avatar B'" "y ve el avatar de quien llega después"
-comprobar "$TMP/avatar_caro.log"      "Avatar descargado" "quien no tiene un avatar lo descarga del servidor"
-comprobar "$TMP/avatar_caro.log"      "Ana ahora usa su avatar 'Avatar A'" "y ve a los demás con su avatar"
-comprobar "$TMP/avatar_caro.log"      "Beto ahora usa su avatar 'Avatar B'" "(los dos avatares)"
-iguales=0
-for f in "$TMP"/av_caro/*.vrm; do
-	[ -f "$f" ] || continue
-	cmp -s "$f" "$TMP/avatar_a.vrm" && iguales=$((iguales + 1))
-	cmp -s "$f" "$TMP/avatar_b.vrm" && iguales=$((iguales + 1))
-done
-if [ "$iguales" -eq 2 ]; then
-	echo "  OK    los avatares descargados son idénticos a los originales"
-else
-	echo "  FALLO los avatares descargados son idénticos a los originales ($iguales de 2)"; fallos=$((fallos + 1))
-fi
-comprobar "$TMP/viaje_b.log"          "recibido y validado \\('Avatar A'" "al viajar, el avatar llega al otro mundo"
-comprobar "$TMP/viaje_cliente.log"    "Viajero ahora usa su avatar 'Avatar A'" "y el viajero lo sigue usando"
 
 echo "NPC con IA (Ollama falso, sin Ollama de verdad):"
 comprobar "$TMP/ia_servidor.log"        "\[IA\] Modelo .* listo" "Cardinal se conecta con la IA al arrancar"

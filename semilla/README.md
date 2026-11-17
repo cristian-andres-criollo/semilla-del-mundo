@@ -1,7 +1,10 @@
 # Semilla del Mundo
 
-Framework sobre Godot inspirado en "La Semilla" de SAO: una base común para crear
+**Motor** sobre Godot inspirado en "La Semilla" de SAO: una base común para crear
 mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
+El motor no trae un juego fijo: **cada mundo define sus propias reglas** (estadísticas,
+fórmulas, equipo y habilidades) y el personaje se **convierte** al viajar entre mundos.
+Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 
 ## Estado
 - **Hito 1 ✅ Servidor y clientes en red**: servidor dedicado o anfitrión; los clientes solo envían su entrada y el servidor simula, valida y replica.
@@ -17,6 +20,7 @@ mundos multijugador, administrados por un servidor autoritativo ("Cardinal").
 - **Fase D (parte 1) ✅ NPCs que conversan con IA local** (opcional): con [Ollama](https://ollama.com) en el servidor, los NPC con `personalidad` responden lo que les escribes, en personaje y sabiendo cómo van tus misiones. Sin Ollama (o si tarda o falla) responden con su diálogo fijo: el juego nunca depende de la IA.
 - **Fase D (parte 2) ✅ Edición colaborativa**: varios creadores editan el mismo mundo en vivo. El anfitrión de la sesión valida cada cambio con las reglas del juego y lo reparte a todos; se ven los cursores y nombres de los demás, cada uno deshace solo lo suyo y el anfitrión guarda un archivo idéntico a la copia de todos (ver [Editar entre varios](#editar-entre-varios-en-red)).
 - **Fase D (parte 3) ✅ Avatares VRM y realidad virtual**: cada jugador usa **su propio avatar** (archivo `.vrm`, VRM 0.x o 1.0) en lugar de la cápsula: lo sube al servidor, que lo **valida** y lo reparte a los demás, y se anima solo al caminar, atacar y recibir golpes. Se puede jugar con **visor de realidad virtual** (OpenXR) con los mandos (ver [Avatares](#avatares-vrm) y [Realidad virtual](#realidad-virtual-openxr)).
+- **Fase F (parte 1) ✅ Reglas por mundo — la Semilla como motor**: el motor deja de imponer un juego. Cada `.seed` (formato v2) define sus **estadísticas** (vida, maná, poder… lo que quiera), sus **fórmulas** de daño y de experiencia, el ataque básico, la velocidad, sus **ranuras de equipo** y sus **habilidades** (teclas 2-9). Las fórmulas las escribe el creador y Cardinal las calcula con una calculadora segura. Al viajar, el nivel universal se **convierte** a las estadísticas del mundo de destino (ver [Reglas del mundo](#reglas-del-mundo-el-juego-lo-define-cada-mundo)).
 - **Fase E ✅ Seguridad**: las conexiones van **cifradas**: DTLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
 ## Estructura
@@ -33,13 +37,14 @@ semilla/
 │   ├── social.gd      #   chat (validación, canales, anti-spam) y grupos
 │   ├── ia.gd          #   conversación de los NPC con IA local (Ollama), opcional
 │   ├── cardinal.gd    #   entradas, salidas, muertes, experiencia, reapariciones
-│   └── combate.gd     #   fórmulas de daño y niveles (el balance del juego)
 ├── core/jugador.gd    # jugador: movimiento, ataque y estadísticas autoritativas
 ├── core/enemigo.gd    # enemigo definido por datos, con IA en el servidor
 ├── core/efectos.gd    # números de daño, destellos y ondas (solo visual)
 ├── core/objetos.gd    # catálogo de objetos que entienden todos los mundos
 ├── core/botin.gd      # objeto tirado en el suelo
 ├── core/mundo.gd      # lee, valida y construye mundos .seed (incluye portales)
+├── core/reglas.gd     # las reglas de juego de cada mundo (estadísticas, fórmulas, habilidades)
+├── core/formula.gd    # calculadora segura para las fórmulas que escriben los creadores
 ├── core/avatar.gd     # lee y valida archivos VRM y construye el avatar
 ├── core/avatar_animador.gd # anima el avatar (caminar, atacar, golpe) sin archivos de animación
 ├── nexus/nexus.gd     # personajes, cuentas, sesiones (un mundo a la vez) y registro de mundos
@@ -377,7 +382,9 @@ Para correrlas en tu PC (desde `semilla`, con Git Bash):
 godot --path . --headless -s res://pruebas/prueba_editor.gd
 godot --path . --headless -s res://pruebas/prueba_nexus.gd
 godot --path . --headless -s res://pruebas/prueba_avatares.gd
+godot --path . --headless -s res://pruebas/prueba_reglas.gd
 bash pruebas/prueba_red.sh
+bash pruebas/prueba_motor.sh
 bash pruebas/prueba_colaboracion.sh
 bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la parte del visor)
 ```
@@ -388,19 +395,21 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, y que las cuatro copias y el archivo guardado sean idénticos (26 comprobaciones) |
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad) y certificados (38 casos) |
 | `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar) y elegir o quitar el avatar propio (25 casos) |
+| `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
+| `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos) y reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) (24 comprobaciones) |
 | `prueba_vr.sh` | Realidad virtual: sin visor avisa y juega en la pantalla; con un visor simulado (Monado) entra en modo VR, recibe la posición de la cabeza y entra en un servidor normal |
-| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (DTLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez), avatares VRM (subir, validar, repartir, descargar idénticos, y que viajen con el jugador a otro mundo) y que no haya errores de script (78 comprobaciones) |
+| `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (DTLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez) y que no haya errores de script (66 comprobaciones) |
 
 Todas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.
 Si `godot` no es el comando de tu PC, indica la ruta: `GODOT=/ruta/a/godot bash pruebas/prueba_red.sh`.
 
-## Crear un mundo a mano (formato .seed v1)
+## Crear un mundo a mano (formato .seed v2)
 También puedes copiar `mundos/inicio.seed`, cambiarle el nombre y editarlo como texto.
 
 ```json
 {
   "formato": "semilla-mundo",
-  "version": 1,
+  "version": 2,
   "nombre": "Mi mundo",
   "cielo": { "arriba": "#3a6fb5", "horizonte": "#b7d3ee", "suelo": "#3b4a2f" },
   "sol": { "rotacion": [-50, -30, 0], "color": "#fff6e0", "energia": 1.0 },
@@ -415,14 +424,15 @@ También puedes copiar `mundos/inicio.seed`, cambiarle el nombre y editarlo como
 
 | Campo | Obligatorio | Significado |
 |---|---|---|
-| `formato`, `version` | sí | Siempre `"semilla-mundo"` y `1` |
+| `formato`, `version` | sí | Siempre `"semilla-mundo"` y `2` (los mundos `1` siguen funcionando, sin `reglas`) |
 | `nombre` | sí | Nombre que ven los jugadores |
 | `bloques` | sí | Cajas sólidas: `pos` (centro x,y,z), `tam` (ancho, alto, fondo), `color`, `giro` (grados en Y) |
 | `cielo` | no | Colores del cielo |
 | `sol` | no | Dirección (grados), color e intensidad de la luz |
 | `aparicion` | no | Dónde aparecen los jugadores (centro y radio aleatorio) |
 | `limite_caida` | no | Altura a la que Cardinal reaparece a quien cae |
-| `jugador` | no | Estadísticas en nivel 1 (`vida`, `ataque`, `defensa`) y cuánto suben por nivel (`por_nivel`). Así se convierte el nivel universal en este mundo |
+| `reglas` | no | **Las reglas del juego de este mundo** (ver [Reglas del mundo](#reglas-del-mundo-el-juego-lo-define-cada-mundo)). Sin ellas se usa la plantilla de acción |
+| `jugador` | no | (v1, con la plantilla de acción) estadísticas en nivel 1 (`vida`, `ataque`, `defensa`) y cuánto suben por nivel (`por_nivel`) |
 | `objetos` | no | Objetos propios del mundo, o cambios a los del catálogo base (ver abajo) |
 | `objetos_en_suelo` | no | Objetos colocados: `{ "objeto": "pocion", "pos": [x, y, z], "reaparicion": 45 }` |
 | `npcs` | no | Personajes con diálogo y misiones (ver abajo) |
@@ -446,6 +456,9 @@ Si el archivo tiene un error, la consola dice exactamente cuál (por ejemplo: `e
 "enemigos": [ { "tipo": "limo", "pos": [6, 1, 6] } ]
 ```
 `vision` = distancia a la que te detecta · `experiencia` = EXP que da al morir · `reaparicion` = segundos hasta que vuelve.
+Las estadísticas del enemigo son las **del mundo**: si tus reglas usan `poder` y `aguante`, el enemigo lleva
+`"poder": 8, "aguante": 2` (las que falten valen 0; la vida, 30). Opcionales: `nivel`, `alcance_ataque` (metros) y
+`espera_ataque` (segundos entre golpes).
 Si un enemigo se aleja más del doble de su visión desde donde apareció, deja de perseguir y regresa.
 
 ### Objetos
@@ -463,6 +476,12 @@ En el `.seed` puedes **añadir** objetos o **convertir** los existentes:
   "espada_hierro": { "ataque": 10 },
   "reliquia_solar": { "nombre": "Reliquia Solar", "tipo": "arma", "ataque": 18, "color": "#ffd34d" }
 }
+```
+Con reglas propias, el `tipo` de un objeto es `consumible` o una de las **ranuras** del mundo, los bonos van en
+`"bonos": { "poder": 4 }` y lo que restaura un consumible en `"restaura": { "mana": 30 }`:
+```json
+"baston_roble": { "nombre": "Bastón de roble", "tipo": "baston", "bonos": { "poder": 4 } },
+"eter": { "nombre": "Éter", "tipo": "consumible", "restaura": { "mana": 30 } }
 ```
 Botín de un enemigo: en su tipo, `"botin": [ { "objeto": "pocion", "probabilidad": 0.35 } ]`.
 El inventario se guarda en el Nexus y viaja contigo. Un objeto que un mundo no conoce se conserva, pero ahí no sirve.
@@ -490,11 +509,63 @@ El inventario se guarda en el Nexus y viaja contigo. Un objeto que un mundo no c
 - Sobre cada NPC: **!** misión nueva · **?** lista para entregar · **…** en curso.
 - El progreso se guarda en el Nexus por mundo (`inicio/plaga_de_limos`), así misiones de mundos distintos no se mezclan.
 
-### Reglas de combate (cardinal/combate.gd)
-- Daño = ataque − defensa (±1), mínimo 1.
-- Para subir de nivel se necesitan 20 × nivel de EXP. Subir de nivel cura por completo.
-- Estadística = base del mundo + (nivel − 1) × `por_nivel` del mundo (si no se indica: +10 vida, +2 ataque, +1 defensa).
-- Al morir reapareces en el punto de inicio con la vida llena y 2 segundos de invulnerabilidad.
+## Reglas del mundo: el juego lo define cada mundo
+La Semilla es un **motor**: no decide cómo se juega. Cada mundo trae en su `.seed` una sección `reglas` y
+Cardinal (el servidor) las aplica. Ejemplo completo: `pruebas/arena_magia.seed` (un mundo de magia).
+
+```json
+"reglas": {
+  "estadisticas": {
+    "vida":    { "nombre": "Vida", "base": 60, "por_nivel": 8 },
+    "mana":    { "nombre": "Maná", "base": 40, "por_nivel": 6, "recurso": true, "regenera": 4 },
+    "poder":   { "nombre": "Poder", "formula": "6 + nivel * 3" },
+    "aguante": { "nombre": "Aguante", "base": 1, "por_nivel": 0.5 }
+  },
+  "formulas": {
+    "danio": "max(1, atacante.poder - objetivo.aguante)",
+    "experiencia_para_subir": "redondear(15 * nivel ^ 1.5)"
+  },
+  "ataque_basico": { "alcance": 1.8, "espera": 1.0 },
+  "movimiento":    { "velocidad": 7, "salto": 6 },
+  "ranuras":       [ "baston", "anillo" ],
+  "habilidades": {
+    "chispa":  { "nombre": "Chispa", "objetivo": "enemigo", "alcance": 8, "espera": 1,
+                 "coste": { "mana": 5 }, "danio": "atacante.poder * 2", "color": "#ffd040" },
+    "nova":    { "nombre": "Nova", "objetivo": "area", "alcance": 5, "espera": 4, "nivel_minimo": 2,
+                 "coste": { "mana": 15 }, "danio": "atacante.poder * 1.5 + 5" },
+    "meditar": { "nombre": "Meditar", "objetivo": "propio", "espera": 6,
+                 "restaura": { "vida": "5 + atacante.nivel * 2" } }
+  }
+}
+```
+
+| Parte | Qué decide |
+|---|---|
+| `estadisticas` | Qué tiene un personaje en este mundo (hasta 12; `vida` es obligatoria). Cada una vale `base + (nivel − 1) × por_nivel`, o lo que diga su `formula` (que solo puede usar `nivel`). Con `"recurso": true` se gasta y se recupera (maná, energía, munición…) y `regenera` es cuánto vuelve por segundo. `maximo` pone un tope |
+| `formulas.danio` | El daño de cada golpe (también el de los enemigos). Puede usar `atacante.X` y `objetivo.X` (X = cualquier estadística, su máximo con equipo), `atacante.X_actual` para los recursos (por ejemplo `objetivo.vida_actual`) y `atacante.nivel` |
+| `formulas.experiencia_para_subir` | EXP que hace falta para pasar de `nivel` al siguiente |
+| `ataque_basico` | `alcance` (metros) y `espera` (segundos) del ataque normal (J o clic) |
+| `movimiento` | `velocidad` (metros por segundo) y `salto` |
+| `ranuras` | Dónde se equipan los objetos (`arma`, `armadura`, `anillo`, `baston`…): un objeto con ese `tipo` va ahí |
+| `habilidades` | Hasta 8. `objetivo`: `enemigo` (el más cercano), `area` (todos los cercanos) o `propio` (uno mismo, con `restaura`). Además `tecla` (2-9; si no, la siguiente libre), `coste` (en recursos), `espera`, `alcance`, `nivel_minimo`, `danio` (fórmula; si no, la de `formulas.danio`) y `color` |
+
+**Fórmulas.** Las escribe el creador como texto: números, `+ - * / % ^`, paréntesis, comparaciones
+(`< > <= >= == !=`), `y`, `o`, `no`, y las funciones `min`, `max`, `abs`, `redondear`, `piso`, `techo`, `raiz`,
+`limitar(x, mín, máx)`, `si(condición, entonces, si_no)`, `aleatorio(a, b)` (entero) y `azar()` (entre 0 y 1).
+Son solo cuentas: no pueden tocar archivos ni la red (no se usa `Expression` de Godot), y dividir entre 0 da 0.
+
+**Errores claros.** Si algo está mal, el mundo no carga y la consola dice qué: por ejemplo
+`reglas: fórmula 'danio': no existe la variable 'atacante.fuerzza' (se puede usar: ...)`.
+
+**La conversión.** El nivel y la experiencia del personaje son **universales** (viajan entre mundos en el Nexus);
+cada mundo decide qué significan con sus fórmulas. Un personaje de nivel 7 tiene ataque y defensa en la arena y
+poder, aguante y maná en el mundo de magia. Los objetos viajan con él: en cada mundo cuentan los bonos de las
+estadísticas que ese mundo conoce, y un objeto cuya ranura no existe allí se guarda pero no se equipa.
+
+**Sin `reglas`** (o en mundos v1) se usa la **plantilla de acción**: vida, ataque y defensa;
+daño = ataque − defensa (de −1 a +2), mínimo 1; 20 × nivel de EXP para subir; ranuras `arma` y `armadura`.
+En todos los mundos, subir de nivel llena la vida y los recursos, y al morir se reaparece con todo lleno y 2
+segundos de invulnerabilidad.
 
 ## Después de los 5 hitos: ideas para seguir
 - **Avatares**: física del pelo y la ropa (huesos elásticos de VRM), expresiones de la cara y materiales MToon.

@@ -67,7 +67,7 @@ func _probar() -> void:
 	_comprobar(error == "", "guardar en la carpeta del usuario " + error)
 
 	var texto := FileAccess.get_file_as_string(Mundo.ruta_de(ID))
-	_comprobar(texto.contains("\"version\": 1,") and not texto.contains("30.0"),
+	_comprobar(texto.contains("\"version\": %d," % Mundo.VERSION) and not texto.contains("30.0"),
 		"los números enteros se guardan sin decimales")
 
 	var cargado := Mundo.cargar(ID)

@@ -38,8 +38,14 @@ jobs:
       - name: Prueba de los avatares VRM
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_avatares.gd
 
+      - name: Prueba de las reglas por mundo
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_reglas.gd
+
       - name: Prueba de red (servidores + bots)
         run: bash pruebas/prueba_red.sh
+
+      - name: Prueba del motor (avatares y reglas de cada mundo)
+        run: bash pruebas/prueba_motor.sh
 
       - name: Prueba de edición colaborativa (anfitriona + 3 bots)
         run: bash pruebas/prueba_colaboracion.sh

@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Prueba del MOTOR de punta a punta, sin ventana: lo que cada mundo y cada
+# jugador traen de suyo, con servidores reales y clientes bot:
+#   - avatares VRM: subir, validar, repartir, descargar y viajar con ellos;
+#   - reglas por mundo: un mundo de magia y la conversión al viajar.
+# Uso (desde la carpeta semilla):
+#   bash pruebas/prueba_motor.sh
+#   GODOT=/ruta/a/godot bash pruebas/prueba_motor.sh
+# Cada prueba usa su propio Nexus temporal: nunca toca tus personajes reales.
+set -u
+
+GODOT="${GODOT:-godot}"
+TMP="$(mktemp -d)"
+DURACION=25
+fallos=0
+
+# En Windows (Git Bash) Godot necesita rutas tipo C:/...
+ruta() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
+
+# arrancar <log> <segundos> <args...>: lanza Godot sin ventana en segundo plano.
+arrancar() {
+	local log="$1" segundos="$2"; shift 2
+	timeout "$segundos" "$GODOT" --headless --path . -- "$@" >"$log" 2>&1 &
+}
+
+comprobar() {  # comprobar <archivo> <patrón> <descripción>
+	if grep -qE "$2" "$1"; then
+		echo "  OK    $3"
+	else
+		echo "  FALLO $3"
+		fallos=$((fallos + 1))
+	fi
+}
+
+echo "Prueba del motor (Godot: $GODOT, registros en $TMP)"
+
+# Los mundos cifran con DTLS (Fase E) con el certificado de esta PC: se crea antes.
+timeout 120 "$GODOT" --headless --path . -- --crear-certificado >"$TMP/certificado.log" 2>&1
+# Fase D: dos avatares VRM pequeños creados por código (pruebas/vrm_de_prueba.gd).
+timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(ruta "$TMP/avatar_a.vrm")" "Avatar A" >"$TMP/vrm.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(ruta "$TMP/avatar_b.vrm")" "Avatar B" >>"$TMP/vrm.log" 2>&1
+
+# --- 8. Avatares VRM: dos jugadores con avatar propio y uno sin avatar -------
+N12="$(ruta "$TMP/nexus12")"
+arrancar "$TMP/avatar_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7914 --nexus="$N12" --avatares="$(ruta "$TMP/av_servidor")"
+# --- 9. Reglas por mundo (Fase F): un mundo de magia y la conversión al viajar ---
+N13="$(ruta "$TMP/nexus13")"
+arrancar "$TMP/magia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_magia.seed --puerto=7915 --nexus="$N13"
+arrancar "$TMP/magia_destino.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7916 --nexus="$N13"
+# --- Avatares que viajan: dos mundos que comparten un Nexus -------------------
+N2="$(ruta "$TMP/nexus_viaje")"
+arrancar "$TMP/viaje_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7922 --nexus="$N2" --avatares="$(ruta "$TMP/av_viaje_a")"
+arrancar "$TMP/viaje_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7923 --nexus="$N2" --avatares="$(ruta "$TMP/av_viaje_b")"
+sleep 3
+arrancar "$TMP/magia_maga.log" "$DURACION" --join=127.0.0.1 --puerto=7915 --nombre=Maga --contrasena=clave123 --bot=quieto --diagnostico
+# Entra después de la maga: así la maga ocupa el punto de aparición, junto al
+# anillo y al gólem (si no, aparece desplazada y su botín puede quedar lejos).
+( sleep 6; arrancar "$TMP/magia_viajera.log" $((DURACION - 6)) --join=127.0.0.1 --puerto=7915 --nombre=Conversa --contrasena=clave123 --bot=portal --diagnostico ) &
+arrancar "$TMP/avatar_ana.log" "$DURACION" --join=127.0.0.1 --puerto=7914 --nombre=Ana --contrasena=clave123 --bot=quieto \
+	--avatares="$(ruta "$TMP/av_ana")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
+( sleep 4; arrancar "$TMP/avatar_beto.log" $((DURACION - 4)) --join=127.0.0.1 --puerto=7914 --nombre=Beto --contrasena=clave123 --bot=quieto \
+	--avatares="$(ruta "$TMP/av_beto")" --avatar="$(ruta "$TMP/avatar_b.vrm")" ) &
+( sleep 8; arrancar "$TMP/avatar_caro.log" $((DURACION - 8)) --join=127.0.0.1 --puerto=7914 --nombre=Caro --contrasena=clave123 --bot=quieto \
+	--avatares="$(ruta "$TMP/av_caro")" --sin-avatar ) &
+arrancar "$TMP/viajero_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7922 --nombre=Viajero --contrasena=clave123 --bot=portal \
+	--avatares="$(ruta "$TMP/av_viajero")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
+sleep $((DURACION + 7))
+# Los servidores siguen unos segundos más: se espera a que terminen para no dejar
+# puertos ocupados (por ejemplo, si se corre la prueba dos veces seguidas).
+wait
+
+echo "Avatares VRM (Fase D):"
+comprobar "$TMP/vrm.log"              "VRM de prueba creado" "se crean los avatares de prueba"
+comprobar "$TMP/avatar_ana.log"       "Subiendo mi avatar al servidor" "el jugador sube su avatar"
+comprobar "$TMP/avatar_servidor.log"  "recibido y validado \\('Avatar A', VRM 1.0\\)" "el servidor lo recibe y lo valida"
+comprobar "$TMP/avatar_servidor.log"  "recibido y validado \\('Avatar B'" "un segundo avatar también llega"
+comprobar "$TMP/avatar_ana.log"       "Ana ahora usa su avatar 'Avatar A'" "cada jugador se ve con su avatar"
+comprobar "$TMP/avatar_ana.log"       "Beto ahora usa su avatar 'Avatar B'" "y ve el avatar de quien llega después"
+comprobar "$TMP/avatar_caro.log"      "Avatar descargado" "quien no tiene un avatar lo descarga del servidor"
+comprobar "$TMP/avatar_caro.log"      "Ana ahora usa su avatar 'Avatar A'" "y ve a los demás con su avatar"
+comprobar "$TMP/avatar_caro.log"      "Beto ahora usa su avatar 'Avatar B'" "(los dos avatares)"
+iguales=0
+for f in "$TMP"/av_caro/*.vrm; do
+	[ -f "$f" ] || continue
+	cmp -s "$f" "$TMP/avatar_a.vrm" && iguales=$((iguales + 1))
+	cmp -s "$f" "$TMP/avatar_b.vrm" && iguales=$((iguales + 1))
+done
+if [ "$iguales" -eq 2 ]; then
+	echo "  OK    los avatares descargados son idénticos a los originales"
+else
+	echo "  FALLO los avatares descargados son idénticos a los originales ($iguales de 2)"; fallos=$((fallos + 1))
+fi
+comprobar "$TMP/viaje_b.log"          "recibido y validado \\('Avatar A'" "al viajar, el avatar llega al otro mundo"
+comprobar "$TMP/viajero_cliente.log"  "Viajero ahora usa su avatar 'Avatar A'" "y el viajero lo sigue usando"
+
+echo "Reglas por mundo (Fase F):"
+comprobar "$TMP/magia_maga.log"     "Maga Nv1 HP60/60 .*ST\\{\"aguante\":1,\"mana\":(40|60),\"poder\":9,\"vida\":60\\}" "el mundo define sus propias estadísticas (vida, maná, poder, aguante)"
+comprobar "$TMP/magia_maga.log"     "REC\\{\"mana\":[0-9]+\\}" "el maná es un recurso que llega al cliente"
+comprobar "$TMP/magia_servidor.log" "Maga usó Chispa sobre 1 enemigo" "un hechizo del mundo (Chispa) gasta maná y golpea"
+comprobar "$TMP/magia_servidor.log" "Maga derrotó a Gólem de prueba" "los hechizos y su fórmula de daño derrotan enemigos"
+comprobar "$TMP/magia_servidor.log" "Maga subió a nivel 2" "su propia curva de experiencia"
+comprobar "$TMP/magia_servidor.log" "Maga usó Nova sobre" "una habilidad de área que se desbloquea en el nivel 2"
+comprobar "$TMP/magia_servidor.log" "Maga equipó Bastón de roble" "equipa en una ranura propia del mundo (bastón)"
+comprobar "$TMP/magia_maga.log"     "EQ\\{[^}]*\"baston\":\"baston_roble\"" "el equipo en ranuras nuevas llega al cliente"
+comprobar "$TMP/magia_maga.log"     "Maga Nv[2-9] .*\"poder\":(1[5-9]|[2-9][0-9])" "el bastón suma poder a su estadística"
+comprobar "$TMP/magia_viajera.log"  "llegó desde 'arena_magia'" "viaja del mundo de magia a la arena de acción"
+comprobar "$TMP/magia_viajera.log"  "'Arena de pruebas A'.*Conversa Nv[0-9]+ .*ST\\{\"ataque\":[0-9]+,\"defensa\":[0-9]+,\"vida\":[0-9]+\\}" "LA CONVERSIÓN: allí es ataque y defensa (sin maná ni poder)"
+
+
+echo "Errores de script:"
+if grep -l "SCRIPT ERROR" "$TMP"/*.log >/dev/null 2>&1; then
+	echo "  FALLO hay errores de script:"
+	grep -h -A2 "SCRIPT ERROR" "$TMP"/*.log | head -20
+	fallos=$((fallos + 1))
+else
+	echo "  OK    ningún registro tiene errores de script"
+fi
+
+if [ "$fallos" -ne 0 ]; then
+	echo "--- Últimas líneas de cada registro ---"
+	for f in "$TMP"/*.log; do echo "== $(basename "$f")"; grep -vE "Unreferenced|string_name|RID alloc|PagedAlloc|^\s*$" "$f" | tail -8; done
+fi
+echo "RESULTADO: $([ "$fallos" -eq 0 ] && echo "TODO BIEN" || echo "HAY FALLOS") ($fallos fallos)"
+exit "$fallos"

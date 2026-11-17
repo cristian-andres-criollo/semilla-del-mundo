@@ -28,6 +28,7 @@ static var caducidad_sesion_s := 20.0
 
 static var _regex_nombre := RegEx.create_from_string("^[A-Za-z0-9_]{3,16}$")
 static var _regex_mundo := RegEx.create_from_string("^[A-Za-z0-9_-]{1,40}$")
+static var _regex_ranura := RegEx.create_from_string("^[a-z_][a-z0-9_]{0,19}$")
 static var _fallos := {}  # nombre -> [intentos fallidos, ms del último]
 
 
@@ -77,13 +78,15 @@ static func sanear(d: Dictionary) -> Dictionary:
 			if cantidad > 0:
 				inventario[str(id)] = cantidad
 	d["inventario"] = inventario
+	# Equipo: cada mundo define sus ranuras (core/reglas.gd), así que se guarda
+	# cualquier ranura con nombre válido, si el objeto sigue en el inventario.
 	var equipo := {}
 	var equipado: Variant = d.get("equipo", {})
 	if equipado is Dictionary:
-		for ranura in ["arma", "armadura"]:
-			var id := str(equipado.get(ranura, ""))
-			if id != "" and inventario.has(id):
-				equipo[ranura] = id
+		for ranura in equipado:
+			var id := str(equipado[ranura])
+			if equipo.size() < 8 and _regex_ranura.search(str(ranura)) and id != "" and inventario.has(id):
+				equipo[str(ranura)] = id
 	d["equipo"] = equipo
 	var misiones: Variant = d.get("misiones", {})
 	d["misiones"] = misiones if misiones is Dictionary else {}
