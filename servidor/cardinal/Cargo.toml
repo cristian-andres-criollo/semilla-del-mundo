@@ -1,0 +1,17 @@
+[package]
+name = "semilla-cardinal"
+version = "0.1.0"
+publish = false
+edition = "2024"
+rust-version = "1.85"
+description = "Cardinal de la Semilla sin Godot: el servidor de un mundo (especificacion/)"
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rand = "0.8"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+semilla-nexus = { version = "0.1.0", path = "../nexus" }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util", "signal"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }

@@ -6,8 +6,54 @@ puede hablar con ellos.
 
 | Programa | Qué hace | Estado |
 |---|---|---|
-| [`nexus/`](nexus/) → `semilla-nexus` | Guarda los personajes (cuentas, sesiones, pasaporte) y sabe qué mundos están en línea. [`nexus.md`](../especificacion/nexus.md) | ✅ Listo: los mundos de Godot ya lo usan |
-| `cardinal/` | El servidor de un mundo. [`mundo.md`](../especificacion/mundo.md), [`protocolo.md`](../especificacion/protocolo.md) | Pendiente |
+| [`nexus/`](nexus/) → `semilla-nexus` | Guarda los personajes (cuentas, sesiones, pasaporte) y sabe qué mundos están en línea. [`nexus.md`](../especificacion/nexus.md) | ✅ Completo |
+| [`cardinal/`](cardinal/) → `semilla-cardinal` | El servidor de un mundo: lo simula, valida a los jugadores y guarda en el Nexus. [`mundo.md`](../especificacion/mundo.md), [`formulas.md`](../especificacion/formulas.md), [`protocolo.md`](../especificacion/protocolo.md) | 🚧 Jugable (ver abajo) |
+
+Hace falta [Rust](https://rustup.rs) (1.85 o más nuevo). Se compilan los dos a la vez:
+
+```
+cd servidor
+cargo build --release      # target/release/semilla-nexus y target/release/semilla-cardinal
+cargo test                 # pruebas propias de los dos
+```
+
+## Cardinal
+
+El servidor de un mundo. Los jugadores de la Semilla (el juego de Godot), el cliente en Python de las pruebas o
+cualquier programa que hable el [protocolo](../especificacion/protocolo.md) se conectan a él **igual que a un
+mundo servido por Godot**.
+
+```
+./target/release/semilla-cardinal --mundo=../semilla/mundos/inicio.seed --puerto=7777 --nexus=datos-nexus
+```
+
+La primera vez crea su certificado en `tls/mundo.crt` (con su llave `tls/mundo.key`, que nunca se comparte); los
+jugadores lo usan para verificar el servidor (`--cert-servidor=mundo.crt`). También acepta los certificados que crea
+Godot (`--cert=… --llave=…`). `semilla-cardinal --ayuda` muestra todas las opciones.
+
+**Mundos de Godot y de Rust juntos.** Si comparten la carpeta del Nexus (`--nexus=CARPETA` en los dos), un
+jugador viaja por un portal de un mundo servido por Godot a otro servido por Rust y vuelve, con su nivel, su
+inventario y su pasaporte. Las pruebas lo comprueban.
+
+### Qué hace ya
+
+- Lee y revisa el mundo (`.seed` v1 y v2): bloques (también girados), aparición, límite de caída, enemigos,
+  objetos en el suelo y portales.
+- **Las reglas del mundo**: estadísticas, fórmulas de daño y de experiencia (la misma calculadora segura que la
+  referencia), ataque básico, movimiento, ranuras y habilidades (enemigo, área y sobre uno mismo, con coste y espera).
+- Movimiento con gravedad, salto y choques contra los bloques; enemigos que persiguen y atacan; botín, inventario,
+  equipo y consumibles; subir de nivel; morir y reaparecer; regeneración de recursos.
+- Cuentas y sesiones con el Nexus (un personaje en un solo mundo), guardado cada 5 s y al salir, viajes por
+  portales, pasaporte (mundos visitados).
+- Chat general, privados (`/p`), `/pasaporte` y `/ayuda`, con anti-spam.
+- El protocolo completo de conexión: WebSocket + TLS, `bienvenida`/`hola`, entidades (`aparecer`, `estado` 30 veces
+  por segundo, `cambio`), efectos, avisos y latido.
+
+### Qué falta (en eso trabaja la Fase G)
+
+NPC y misiones, eventos, grupos, NPC con IA, avatares VRM, contenido propio (modelos, texturas y sonidos) y el
+Nexus en red (por ahora, la carpeta compartida). Un mundo que usa algo de eso funciona igual, sin esa parte, y
+Cardinal lo avisa al arrancar.
 
 ## El Nexus
 
@@ -18,27 +64,13 @@ de datos (con los mismos archivos) y las mismas respuestas, así que:
 - una carpeta del Nexus creada por Godot sirve tal cual (y al revés);
 - las contraseñas guardadas por Godot siguen funcionando (el mismo hash con sal).
 
-### Compilar y arrancar
-
-Hace falta [Rust](https://rustup.rs) (1.85 o más nuevo).
-
 ```
-cd servidor
-cargo build --release
 ./target/release/semilla-nexus --nexus-clave=UNA-CLAVE-LARGA --nexus=datos-nexus
 ```
 
-Al arrancar por primera vez crea su certificado en `datos-nexus/tls/nexus.crt` (con su llave `nexus.key`, que
-nunca se comparte). Los mundos se conectan así:
-
-```
-godot --headless --path semilla -- --server --mundo=... \
-      --nexus=https://IP:7800 --nexus-cert=nexus.crt --nexus-clave=UNA-CLAVE-LARGA
-```
-
-`semilla-nexus --ayuda` muestra todas las opciones.
-
-### Por qué es mejor que el de Godot
+Al arrancar por primera vez crea su certificado en `datos-nexus/tls/nexus.crt`. Los mundos se conectan con
+`--nexus=https://IP:7800 --nexus-cert=nexus.crt --nexus-clave=UNA-CLAVE-LARGA`. `semilla-nexus --ayuda` muestra
+todas las opciones.
 
 - **No necesita Godot**: un programa de unos 2 MB que funciona en cualquier servidor.
 - **Atiende varios pedidos a la vez** (uno por hilo, hasta 256), con 10 s como máximo cada uno.
@@ -46,12 +78,15 @@ godot --headless --path semilla -- --server --mundo=... \
   deja un personaje a medio escribir.
 - Compara la clave del Nexus en tiempo constante y guarda la llave del certificado solo legible por su dueño.
 
-### Pruebas
+## Pruebas
 
 ```
-cd servidor && cargo test                      # pruebas propias (cuentas, sesiones, saneado, hash)
-cd semilla && NEXUS_RUST=../servidor/target/release/semilla-nexus bash pruebas/prueba_red.sh
+cd servidor && cargo test && cargo build --release
+cd ../semilla
+CARDINAL=../servidor/target/release/semilla-cardinal bash pruebas/prueba_cardinal_rust.sh
+NEXUS_RUST=../servidor/target/release/semilla-nexus bash pruebas/prueba_red.sh
 ```
 
-La segunda arranca mundos de Godot reales conectados al Nexus de Rust y comprueba cuentas, contraseñas, viajes
-entre mundos, la clave y el certificado. Las dos se ejecutan en GitHub en cada cambio.
+`prueba_cardinal_rust.sh` arranca mundos servidos por Cardinal en Rust y les conecta jugadores de Godot (combate,
+objetos, niveles, chat, viajes, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en
+Python y un viaje mixto entre un mundo de Godot y uno de Rust. Todo se ejecuta en GitHub en cada cambio.

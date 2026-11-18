@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Prueba de Cardinal en Rust (servidor/cardinal, sin Godot) con clientes reales:
+# bots de Godot, el cliente en Python y un viaje mixto entre un mundo de Godot y
+# uno de Rust que comparten el Nexus.
+# Uso (desde la carpeta semilla, con Cardinal compilado: cd ../servidor && cargo build --release):
+#   bash pruebas/prueba_cardinal_rust.sh
+#   GODOT=/ruta/a/godot CARDINAL=/ruta/a/semilla-cardinal bash pruebas/prueba_cardinal_rust.sh
+set -u
+
+GODOT="${GODOT:-godot}"
+CARDINAL="${CARDINAL:-../servidor/target/release/semilla-cardinal}"
+TMP="$(mktemp -d)"
+DURACION=24
+fallos=0
+
+ruta() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
+
+# Godot sin ventana en segundo plano.
+godot() {
+	local log="$1" segundos="$2"; shift 2
+	timeout "$segundos" "$GODOT" --headless --path . -- "$@" >"$log" 2>&1 &
+}
+
+# Cardinal en Rust en segundo plano.
+cardinal() {
+	local log="$1" segundos="$2"; shift 2
+	timeout "$segundos" "$CARDINAL" "$@" >"$log" 2>&1 &
+}
+
+comprobar() {  # comprobar <archivo> <patrón> <descripción>
+	if grep -qE "$2" "$1"; then
+		echo "  OK    $3"
+	else
+		echo "  FALLO $3"
+		fallos=$((fallos + 1))
+	fi
+}
+
+if [ ! -x "$CARDINAL" ]; then
+	echo "Falta Cardinal en Rust ($CARDINAL). Compílalo: cd ../servidor && cargo build --release"
+	exit 1
+fi
+echo "Prueba de Cardinal en Rust (Godot: $GODOT, Cardinal: $CARDINAL, registros en $TMP)"
+
+# Un certificado para todos los mundos de la prueba (los clientes confían en él).
+timeout 120 "$GODOT" --headless --path . -- --crear-certificado="$(ruta "$TMP/mundo")" >"$TMP/certificado.log" 2>&1
+CERT=(--cert="$TMP/mundo.crt" --llave="$TMP/mundo.key")
+CLIENTE=(--cert-servidor="$(ruta "$TMP/mundo.crt")" --contrasena=clave123)
+
+# --- 1. Combate, objetos y niveles (un mundo de Rust) -----------------------------
+cardinal "$TMP/combate.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7971 --nexus="$TMP/nexus1" "${CERT[@]}"
+# --- 1b. Chat y el cliente en Python (en otro mundo: el enemigo persigue al más cercano) ---
+cardinal "$TMP/charla_servidor.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7978 --nexus="$TMP/nexus5" "${CERT[@]}"
+# --- 2. Viaje entre dos mundos de Rust que comparten el Nexus ---------------------
+cardinal "$TMP/viaje_a.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7972 --nexus="$TMP/nexus2" "${CERT[@]}"
+cardinal "$TMP/viaje_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --puerto=7973 --nexus="$TMP/nexus2" "${CERT[@]}"
+# --- 3. Viaje mixto: el mundo A es de Godot y el B de Rust, con el mismo Nexus -----
+godot "$TMP/mixto_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7974 --nexus="$(ruta "$TMP/nexus3")" \
+	--cert="$(ruta "$TMP/mundo.crt")" --llave="$(ruta "$TMP/mundo.key")"
+cardinal "$TMP/mixto_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --puerto=7975 --nexus="$TMP/nexus3" "${CERT[@]}"
+# --- 4. Guardar y volver, contraseña equivocada y un personaje en un solo mundo ----
+cardinal "$TMP/cuentas.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7976 --nexus="$TMP/nexus4" "${CERT[@]}"
+cardinal "$TMP/cuentas_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --puerto=7977 --nexus="$TMP/nexus4" "${CERT[@]}"
+sleep 4
+
+godot "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7971 --nombre=Luchador --bot=quieto --diagnostico --avatares="$(ruta "$TMP/av1")" "${CLIENTE[@]}"
+godot "$TMP/charla.log" "$DURACION" --join=127.0.0.1 --puerto=7978 --nombre=Charla --chat-al-entrar="Hola desde Godot" --avatares="$(ruta "$TMP/av2")" "${CLIENTE[@]}"
+godot "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7972 --nombre=Viajero --bot=portal --diagnostico --avatares="$(ruta "$TMP/av3")" "${CLIENTE[@]}"
+godot "$TMP/mixto_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7974 --nombre=Mixto --bot=portal --diagnostico --avatares="$(ruta "$TMP/av4")" "${CLIENTE[@]}"
+godot "$TMP/persistencia_1.log" 18 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --bot=quieto --salir-tras=12 --avatares="$(ruta "$TMP/av5")" "${CLIENTE[@]}"
+( sleep 15; godot "$TMP/persistencia_2.log" 9 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --diagnostico --salir-tras=6 --avatares="$(ruta "$TMP/av6")" "${CLIENTE[@]}" ) &
+( sleep 6; godot "$TMP/impostor.log" 8 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --contrasena=otra-clave --cert-servidor="$(ruta "$TMP/mundo.crt")" --avatares="$(ruta "$TMP/av7")" ) &
+( sleep 6; godot "$TMP/unica_b.log" 8 --join=127.0.0.1 --puerto=7977 --nombre=Persistente --avatares="$(ruta "$TMP/av8")" "${CLIENTE[@]}" ) &
+PYTHON="$(command -v python3 || command -v python || true)"
+if [ -n "$PYTHON" ]; then
+	( sleep 3; timeout 30 "$PYTHON" -I pruebas/cliente_protocolo.py --puerto=7978 --cert="$TMP/mundo.crt" --nombre=Pythonia \
+		--segundos=10 >"$TMP/python.log" 2>&1 ) &
+fi
+sleep $((DURACION + 4))
+wait
+
+echo "Combate, objetos y niveles (Godot juega en un mundo de Rust):"
+comprobar "$TMP/combate.log" "Cardinal sin Godot, Rust" "el mundo lo sirve Cardinal en Rust"
+comprobar "$TMP/combate.log" "en línea con 1 enemigos" "carga el mundo y su enemigo"
+comprobar "$TMP/combate_cliente.log" "Bienvenido a la Semilla, Luchador" "el cliente de Godot entra"
+comprobar "$TMP/combate.log" "Luchador derrotó a Blanco" "el bot derrota al enemigo"
+comprobar "$TMP/combate.log" "Luchador subió a nivel 2" "sube de nivel con las reglas del mundo"
+comprobar "$TMP/combate.log" "Luchador recogió Espada de madera" "recoge el botín"
+comprobar "$TMP/combate.log" "Luchador equipó Espada de madera" "equipa el arma"
+comprobar "$TMP/combate.log" "Luchador usó Poción \(\+40 vida\)" "bebe pociones"
+# Solo la parte de Luchador (en la línea también puede salir otro jugador).
+ultima=$(grep "Luchador Nv" "$TMP/combate_cliente.log" | sed -E 's/, ([A-Za-z0-9_]+ Nv[0-9])/\n\1/g' \
+	| grep "Luchador Nv" | grep 'EQ{"arma":"espada_madera"}' | tail -1)
+nv=$(echo "$ultima" | sed -nE 's/.*Luchador Nv([0-9]+).*/\1/p')
+atk=$(echo "$ultima" | sed -nE 's/.*ATK([0-9]+).*/\1/p')
+if [ -n "$nv" ] && [ -n "$atk" ] && [ "$atk" -eq $((10 + 2 * (nv - 1) + 3)) ]; then
+	echo "  OK    el cliente ve las estadísticas que calcula Rust (nivel $nv, ATK $atk con la espada)"
+else
+	echo "  FALLO el cliente ve las estadísticas que calcula Rust (última línea: ${ultima:-ninguna})"
+	fallos=$((fallos + 1))
+fi
+comprobar "$TMP/charla_servidor.log" "\[Chat\] General Charla: Hola desde Godot" "el chat llega al mundo"
+comprobar "$TMP/charla.log" "\[Chat\] (General )?Charla: Hola desde Godot|general.*Hola desde Godot" "y vuelve a los jugadores"
+
+echo "Viaje entre dos mundos de Rust:"
+comprobar "$TMP/viaje_a.log" "Viajero viaja a 'arena_b'" "el portal manda al jugador al otro mundo"
+comprobar "$TMP/viaje_b.log" "Viajero llegó desde 'arena_a'" "el otro mundo lo recibe desde el Nexus"
+comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero.*DEF19.*EQ\{\"armadura\":\"armadura_cuero\"\}" "la armadura viaja y se convierte (+10 en la arena B)"
+comprobar "$TMP/viaje_a.log" "Viajero llegó desde 'arena_b'" "y vuelve (ida y vuelta)"
+
+echo "Viaje mixto (Godot ↔ Rust con el mismo Nexus):"
+comprobar "$TMP/mixto_a.log" "Mixto viaja a 'arena_b'" "el mundo de Godot manda al jugador al de Rust"
+comprobar "$TMP/mixto_b.log" "Mixto llegó desde 'arena_a'" "el mundo de Rust lo recibe"
+comprobar "$TMP/mixto_a.log" "Mixto llegó desde 'arena_b'" "y el de Godot lo recibe de vuelta"
+
+echo "Cuentas y sesiones:"
+comprobar "$TMP/cuentas.log" "Persistente salió del mundo. Progreso guardado" "al salir se guarda en el Nexus"
+comprobar "$TMP/persistencia_2.log" "Bienvenido de vuelta a Arena de pruebas A, Persistente \(nivel [2-9]\)" "al volver conserva el nivel"
+comprobar "$TMP/persistencia_2.log" "Persistente .*EQ\{\"arma\":\"espada_madera\"\}" "y el inventario y el equipo"
+comprobar "$TMP/impostor.log" "Contraseña incorrecta para 'Persistente'" "una contraseña equivocada no entra"
+comprobar "$TMP/unica_b.log" "'Persistente' ya está jugando en otro mundo \(arena_a\)" "no se puede jugar en dos mundos a la vez"
+
+echo "Protocolo abierto (cliente en Python contra Cardinal en Rust):"
+if [ -z "$PYTHON" ]; then
+	echo "  OMITIDA (falta python3)"
+elif grep -q "FALLO" "$TMP/python.log" || ! grep -q "OK    ataca" "$TMP/python.log"; then
+	echo "  FALLO el cliente en Python juega en el mundo de Rust (ver $TMP/python.log)"; fallos=$((fallos + 1))
+else
+	echo "  OK    el cliente en Python juega en el mundo de Rust (sin Godot en ninguna parte)"
+fi
+
+echo "Errores:"
+if grep -l "SCRIPT ERROR\|panicked" "$TMP"/*.log >/dev/null 2>&1; then
+	echo "  FALLO hay errores:"
+	grep -h -A2 "SCRIPT ERROR\|panicked" "$TMP"/*.log | head -20
+	fallos=$((fallos + 1))
+else
+	echo "  OK    ningún registro tiene errores"
+fi
+
+if [ "$fallos" -eq 0 ]; then
+	echo "RESULTADO: TODO BIEN (0 fallos)"
+	exit 0
+fi
+echo "RESULTADO: HAY FALLOS ($fallos fallos)"
+exit 1
