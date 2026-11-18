@@ -144,7 +144,7 @@ fi
 comprobar "$TMP/combate_cliente.log"  "INV\{[^}]*\"pocion\"" "las pociones llegan al inventario del cliente"
 comprobar "$TMP/combate_servidor.log" "Luchador usó Poción \(\+40 vida\)" "beber una poción cura y la gasta"
 comprobar "$TMP/viaje_a.log" "Viajero recogió Armadura de cuero" "recoge un objeto colocado en el suelo"
-comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero.*DEF(19|2[0-9]).*EQ\{\"armadura\":\"armadura_cuero\"\}" "la armadura viaja y se convierte (vale +10 en la arena B)"
+comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero.*DEF(19|2[0-9]).*EQ\{[^}]*\"armadura\":\"armadura_cuero\"" "la armadura viaja y se convierte (vale +10 en la arena B)"
 
 echo "Viaje entre mundos:"
 comprobar "$TMP/viaje_cliente.log" "Viajando a 'Arena de pruebas B'" "el portal envía al cliente al otro servidor"

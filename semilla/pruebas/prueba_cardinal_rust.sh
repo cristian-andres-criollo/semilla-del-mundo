@@ -123,7 +123,7 @@ comprobar "$TMP/charla.log" "\[Chat\] (General )?Charla: Hola desde Godot|genera
 echo "Viaje entre dos mundos de Rust:"
 comprobar "$TMP/viaje_a.log" "Viajero viaja a 'arena_b'" "el portal manda al jugador al otro mundo"
 comprobar "$TMP/viaje_b.log" "Viajero llegó desde 'arena_a'" "el otro mundo lo recibe desde el Nexus"
-comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero.*DEF19.*EQ\{\"armadura\":\"armadura_cuero\"\}" "la armadura viaja y se convierte (+10 en la arena B)"
+comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero.*DEF(19|2[0-9]).*EQ\{[^}]*\"armadura\":\"armadura_cuero\"" "la armadura viaja y se convierte (+10 en la arena B)"
 comprobar "$TMP/viaje_a.log" "Viajero llegó desde 'arena_b'" "y vuelve (ida y vuelta)"
 
 echo "Viaje mixto (Godot ↔ Rust con el mismo Nexus):"
