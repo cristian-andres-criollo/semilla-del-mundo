@@ -3,6 +3,7 @@
 
 use crate::eventos::{self, Eventos};
 use crate::fisica::{Bloque, V3};
+use crate::recursos::{self, Recurso};
 use crate::reglas::Reglas;
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -17,6 +18,8 @@ pub struct Mundo {
     /// "id" de bloque -> índice en `bloques` (los eventos los ocultan, muestran o mueven).
     pub ids_bloques: Vec<(String, usize)>,
     pub eventos: Eventos,
+    /// Contenido propio ya leído y revisado (vacío hasta `cargar`).
+    pub recursos: Vec<(String, Recurso)>,
 }
 
 /// Los objetos que todos los mundos entienden (`semilla/core/objetos.gd`).
@@ -57,7 +60,47 @@ impl Mundo {
             Err(e) => return Err(format!("el mundo no es JSON válido ({e})")),
         };
         let id = ruta.file_stem().and_then(|s| s.to_str()).unwrap_or("mundo").to_string();
-        Self::desde_datos(id, datos)
+        let mut mundo = Self::desde_datos(id, datos)?;
+        mundo.recursos = recursos::leer_del_mundo(ruta, &mundo.datos)?;
+        mundo.colocar_modelos();
+        Ok(mundo)
+    }
+
+    /// Los modelos "solido" chocan: una caja del tamaño del modelo (como core/mundo.gd).
+    fn colocar_modelos(&mut self) {
+        let modelos = self.lista("modelos");
+        let mut solidos = 0;
+        for m in &modelos {
+            if !m.get("solido").and_then(Value::as_bool).unwrap_or(false) {
+                continue;
+            }
+            let recurso = m.get("recurso").and_then(Value::as_str).unwrap_or("");
+            let Some((min, max)) = self.recursos.iter().find(|(n, _)| n == recurso).and_then(|(_, r)| r.caja) else { continue };
+            let escala = match m.get("escala") {
+                Some(Value::Array(_)) => v3(m.get("escala"), V3::new(1.0, 1.0, 1.0)),
+                Some(e) => { let k = e.as_f64().unwrap_or(1.0); V3::new(k, k, k) }
+                None => V3::new(1.0, 1.0, 1.0),
+            };
+            let (min, max) = (V3::new(min.x * escala.x, min.y * escala.y, min.z * escala.z), V3::new(max.x * escala.x, max.y * escala.y, max.z * escala.z));
+            let tam = V3::new((max.x - min.x).abs(), (max.y - min.y).abs(), (max.z - min.z).abs());
+            if (tam.x * tam.x + tam.y * tam.y + tam.z * tam.z).sqrt() <= 0.01 {
+                continue;
+            }
+            let medio = (min + max) * 0.5;
+            let giro = num(m.get("giro"), 0.0).to_radians();
+            let (seno, coseno) = giro.sin_cos();
+            let pos = v3(m.get("pos"), V3::ZERO);
+            let centro = pos + V3::new(medio.x * coseno + medio.z * seno, medio.y, -medio.x * seno + medio.z * coseno);
+            self.bloques.push(Bloque::nuevo(centro, tam, giro));
+            solidos += 1;
+        }
+        if !self.recursos.is_empty() {
+            let total: usize = self.recursos.iter().map(|(_, r)| r.bytes.len()).sum();
+            println!("[Recursos] {} recursos del mundo listos para repartir ({:.1} MB).", self.recursos.len(), total as f64 / 1048576.0);
+        }
+        if !modelos.is_empty() {
+            println!("[Mundo] {} modelos colocados ({solidos} sólidos).", modelos.len());
+        }
     }
 
     pub fn desde_datos(id: String, datos: Map<String, Value>) -> Result<Mundo, String> {
@@ -105,6 +148,7 @@ impl Mundo {
             }
         }
         validar_misiones(&datos, &catalogo)?;
+        recursos::validar_declaracion(&datos)?;
         let estadisticas: Vec<String> = reglas.estadisticas.iter().map(|e| e.id.clone()).collect();
         let eventos = eventos::compilar(&datos, &catalogo, &estadisticas)?;
         let mut bloques = vec![];
@@ -119,7 +163,7 @@ impl Mundo {
                 num(b.get("giro"), 0.0).to_radians(),
             ));
         }
-        Ok(Mundo { id, datos, reglas, catalogo, bloques, ids_bloques, eventos })
+        Ok(Mundo { id, datos, reglas, catalogo, bloques, ids_bloques, eventos, recursos: vec![] })
     }
 
     pub fn nombre(&self) -> String {
@@ -166,19 +210,6 @@ impl Mundo {
         self.catalogo.get(id).and_then(|o| o.get("nombre")).and_then(Value::as_str).unwrap_or(id).to_string()
     }
 
-    /// Lo que todavía no hace este servidor (para avisar al dueño al arrancar).
-    pub fn sin_soporte(&self) -> Vec<&'static str> {
-        let mut faltan = vec![];
-        let tiene = |clave: &str| match self.datos.get(clave) {
-            Some(Value::Array(a)) => !a.is_empty(),
-            Some(Value::Object(o)) => !o.is_empty(),
-            _ => false,
-        };
-        if tiene("recursos") {
-            faltan.push("contenido propio (modelos, texturas y sonidos)");
-        }
-        faltan
-    }
 }
 
 fn es_v3(v: Option<&Value>) -> bool {

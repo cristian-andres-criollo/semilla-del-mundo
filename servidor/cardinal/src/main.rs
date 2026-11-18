@@ -15,6 +15,7 @@ mod formula;
 mod juego;
 mod mundo;
 mod nexus;
+mod recursos;
 mod red;
 mod reglas;
 

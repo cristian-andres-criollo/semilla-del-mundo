@@ -46,6 +46,9 @@ inventario y su pasaporte. Las pruebas lo comprueban.
 - **Eventos** (la lógica de cada mundo, sin código): zonas, variables del mundo, marcas del jugador, condiciones,
   `esperar`, puertas que se abren, bloques que se mueven (también en el servidor: chocan donde se ven), enemigos que
   aparecen, trampas, logros, mensajes y sonidos, con los mismos límites que la referencia.
+- **Contenido propio**: lee y revisa los modelos (.glb), texturas y sonidos de la carpeta del mundo (los mismos
+  límites que la referencia), los reparte por trozos con confirmación identificados por su huella SHA-256, y los
+  modelos sólidos chocan (una caja del tamaño del modelo, calculada de su glTF).
 - **El Nexus como carpeta compartida o en red** (`--nexus=https://IP:7800 --nexus-clave=… --nexus-cert=nexus.crt`),
   el de Rust o el de Godot, con el certificado del Nexus fijado. Los pedidos van en segundo plano: el juego nunca
   se detiene esperando a la red.
@@ -60,8 +63,8 @@ inventario y su pasaporte. Las pruebas lo comprueban.
 
 ### Qué falta (en eso trabaja la Fase G)
 
-NPC con IA, avatares VRM y contenido propio (modelos, texturas y sonidos). Un mundo que usa algo de eso funciona igual, sin esa parte, y
-Cardinal lo avisa al arrancar.
+Los NPC con IA (con Ollama) y los avatares VRM de los jugadores. Sin ellos el mundo funciona igual: los NPC
+responden con su diálogo fijo y los jugadores se ven con su cápsula de color.
 
 ## El Nexus
 
@@ -96,5 +99,5 @@ NEXUS_RUST=../servidor/target/release/semilla-nexus bash pruebas/prueba_red.sh
 ```
 
 `prueba_cardinal_rust.sh` arranca mundos servidos por Cardinal en Rust y les conecta jugadores de Godot (combate,
-objetos, niveles, chat y grupos, NPC y misiones, eventos, pasaporte, viajes, el Nexus en red, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en
+objetos, niveles, chat y grupos, NPC y misiones, eventos, pasaporte, contenido propio, viajes, el Nexus en red, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en
 Python y un viaje mixto entre un mundo de Godot y uno de Rust. Todo se ejecuta en GitHub en cada cambio.

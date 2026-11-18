@@ -84,8 +84,15 @@ cardinal "$TMP/intruso.log" 10 --mundo=pruebas/arena_b.seed --puerto=7993 --nexu
 	--nexus-cert="$TMP/nexus10/tls/nexus.crt" --nexus-clave=clave-equivocada "${CERT[@]}"
 cardinal "$TMP/sin_cert_nexus.log" 10 --mundo=pruebas/arena_b.seed --puerto=7994 --nexus=https://127.0.0.1:7822 \
 	--nexus-clave="$CLAVE_NEXUS" "${CERT[@]}"
+# --- 10. Contenido propio: un castillo con modelos, textura y sonido ----------------
+timeout 60 "$GODOT" --headless --path . -s res://pruebas/recursos_de_prueba.gd -- "$(ruta "$TMP/mundos")" >"$TMP/recursos_crear.log" 2>&1
+cardinal "$TMP/castillo.log" $((DURACION + 10)) --mundo="$TMP/mundos/castillo.seed" --puerto=7995 --nexus="$TMP/nexus11" "${CERT[@]}"
 sleep 4
 
+godot "$TMP/castillo_1.log" 16 --join=127.0.0.1 --puerto=7995 --nombre=Visita --bot=quieto --recursos="$(ruta "$TMP/cache_castillo")" \
+	--salir-tras=10 --avatares="$(ruta "$TMP/av18")" "${CLIENTE[@]}"
+( sleep 17; godot "$TMP/castillo_2.log" 10 --join=127.0.0.1 --puerto=7995 --nombre=Visita --recursos="$(ruta "$TMP/cache_castillo")" \
+	--salir-tras=6 --avatares="$(ruta "$TMP/av19")" "${CLIENTE[@]}" ) &
 godot "$TMP/red_viajera.log" "$DURACION" --join=127.0.0.1 --puerto=7991 --nombre=Remota --bot=portal --diagnostico --avatares="$(ruta "$TMP/av17")" "${CLIENTE[@]}"
 godot "$TMP/eventos_visitante_1.log" 17 --join=127.0.0.1 --puerto=7981 --nombre=Visitante --bot=quieto --salir-tras=13 --avatares="$(ruta "$TMP/av12")" "${CLIENTE[@]}"
 # Corredor entra después: así Visitante ocupa el punto de aparición, al alcance de los limos.
@@ -199,6 +206,31 @@ comprobar "$TMP/red_b.log" "Remota llegó desde 'arena_a'" "el mundo de Godot lo
 comprobar "$TMP/red_a.log" "Remota llegó desde 'arena_b'" "y vuelve al de Rust"
 comprobar "$TMP/nexus_servicio.log" "rechazado a /latido: clave incorrecta" "un mundo sin la clave del Nexus no puede anunciarse"
 comprobar "$TMP/sin_cert_nexus.log" "El certificado del Nexus no es el esperado" "un mundo sin el certificado del Nexus no se conecta a él"
+
+echo "Contenido propio:"
+comprobar "$TMP/castillo.log" "\\[Recursos\\] 3 recursos del mundo listos para repartir" "Cardinal en Rust lee y revisa los archivos del mundo"
+comprobar "$TMP/castillo.log" "2 modelos colocados \\(1 sólidos\\)" "coloca los modelos (los sólidos chocan)"
+comprobar "$TMP/castillo_1.log" "Descargando 3 recursos del mundo" "el jugador descarga los recursos del servidor de Rust"
+comprobar "$TMP/castillo_1.log" "3 de 3 recursos del mundo listos" "los revisa y los construye"
+comprobar "$TMP/castillo_1.log" "2 modelos colocados, 2 bloques con textura, música sonando" "ve modelos, texturas y oye la música"
+comprobar "$TMP/castillo_1.log" "Sonido 'pitido'" "un evento hace sonar un sonido del mundo"
+iguales=0
+for original in torre.glb piedra.png pitido.wav; do
+	for f in "$TMP"/cache_castillo/*; do
+		cmp -s "$f" "$TMP/mundos/castillo/$original" && iguales=$((iguales + 1))
+	done
+done
+if [ "$iguales" -eq 3 ]; then
+	echo "  OK    los archivos descargados son idénticos a los del servidor"
+else
+	echo "  FALLO los archivos descargados son idénticos a los del servidor ($iguales de 3)"; fallos=$((fallos + 1))
+fi
+comprobar "$TMP/castillo_2.log" "3 de 3 recursos del mundo listos" "al volver, los usa desde su caché"
+if grep -q "Descargando" "$TMP/castillo_2.log"; then
+	echo "  FALLO al volver no descarga nada otra vez"; fallos=$((fallos + 1))
+else
+	echo "  OK    al volver no descarga nada otra vez"
+fi
 
 echo "Cuentas y sesiones:"
 comprobar "$TMP/cuentas.log" "Persistente salió del mundo. Progreso guardado" "al salir se guarda en el Nexus"

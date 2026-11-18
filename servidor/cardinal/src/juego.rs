@@ -162,6 +162,8 @@ pub struct Juego {
     estado_bloques: Vec<(String, bool, V3)>,
     /// Bloques moviéndose: (índice, desde, hasta, inicio, duración).
     movimientos: Vec<(usize, V3, V3, Instant, f64)>,
+    /// Recursos enviándose: (conexión, huella) -> (trozos enviados, confirmados, último avance).
+    envios: BTreeMap<(u32, String), (usize, usize, Instant)>,
     pendientes: Vec<(Instant, Pendiente)>,
     salida: Vec<Salida>,
     inicio: Instant,
@@ -218,6 +220,7 @@ impl Juego {
             inicio_pendiente: true,
             estado_bloques: vec![],
             movimientos: vec![],
+            envios: BTreeMap::new(),
             pendientes: vec![],
             salida: vec![],
             inicio: Instant::now(),
@@ -237,9 +240,6 @@ impl Juego {
             "[Cardinal] Mundo '{}' ({}) en línea con {} enemigos. Anunciado en el Nexus ({}) como {}:{}.",
             juego.mundo.nombre(), juego.mundo.id, juego.enemigos.len(), juego.nexus.descripcion(), juego.ip_publica, juego.puerto
         );
-        for falta in juego.mundo.sin_soporte() {
-            println!("[Cardinal] Aviso: este servidor todavía no tiene {falta}; el mundo funciona sin eso.");
-        }
         juego
     }
 
@@ -287,7 +287,7 @@ impl Juego {
         self.conexiones.insert(id, Conexion { fichas: MAX_FICHAS, recarga: self.ahora(), aviso_portal: None });
         println!("[Cardinal] Conexión {id}: esperando su nombre...");
         let mut datos = self.mundo.datos.clone();
-        datos.insert("_recursos".into(), json!({}));
+        datos.insert("_recursos".into(), crate::recursos::anuncio(&self.mundo.recursos));
         self.enviar(Destino::Uno(id), json!({"t": "mundo", "datos": datos}));
         let entidades: Vec<u32> =
             self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).copied().collect();
@@ -396,6 +396,7 @@ impl Juego {
         }
         self.conexiones.remove(&id);
         self.presentando.remove(&id);
+        self.envios.retain(|(c, _), _| *c != id);
     }
 
     /// El servidor se apaga: todos salen y el mundo deja de anunciarse.
@@ -708,6 +709,7 @@ impl Juego {
         }
         self.revisar_botines(ahora);
         self.tic_eventos(ahora);
+        self.enviar_recursos(ahora);
     }
 
     fn cumplir_pendientes(&mut self, ahora: Instant) {
@@ -1051,7 +1053,12 @@ impl Juego {
             "usar" => self.usar_objeto(id, &texto("objeto")),
             "chat" => self.recibir_chat(id, &texto("texto")),
             "hablar" => self.hablar(id, &texto("npc")),
-            _ => {} // avatares y recursos: todavía no en este servidor
+            "recurso_pedir" => self.recurso_pedir(id, &texto("huella")),
+            "recurso_recibido" => {
+                let i = m.get("i").and_then(Value::as_u64).unwrap_or(0) as usize;
+                self.recurso_recibido(id, &texto("huella"), i);
+            }
+            _ => {} // avatares: todavía no en este servidor
         }
     }
 
@@ -1669,6 +1676,60 @@ impl Juego {
         }
         self.jugadores.insert(id, j);
         ok
+    }
+}
+
+// --- Contenido propio: reparto por trozos (como semilla/red/recursos_red.gd) ---------------
+
+const TROZO: usize = 32 * 1024;
+const VENTANA: usize = 4;
+const ESPERA_RECURSO: Duration = Duration::from_secs(120);
+
+impl Juego {
+    /// Un jugador pide un recurso: solo los de este mundo, por su huella.
+    fn recurso_pedir(&mut self, id: u32, huella: &str) {
+        let existe = self.mundo.recursos.iter().any(|(_, r)| r.huella == huella);
+        let clave = (id, huella.to_string());
+        if existe && !self.envios.contains_key(&clave) {
+            let ahora = self.ahora();
+            self.envios.insert(clave, (0, 0, ahora));
+        }
+    }
+
+    fn recurso_recibido(&mut self, id: u32, huella: &str, i: usize) {
+        let ahora = self.ahora();
+        if let Some(e) = self.envios.get_mut(&(id, huella.to_string())) {
+            if i + 1 > e.1 {
+                e.1 = i + 1;
+                e.2 = ahora;
+            }
+        }
+    }
+
+    /// Envía trozos sin dejar más de VENTANA sin confirmar.
+    fn enviar_recursos(&mut self, ahora: Instant) {
+        use base64::Engine;
+        let claves: Vec<(u32, String)> = self.envios.keys().cloned().collect();
+        for clave in claves {
+            let Some(r) = self.mundo.recursos.iter().find(|(_, r)| r.huella == clave.1).map(|(_, r)| r) else { continue };
+            let total = r.bytes.len();
+            let (mut enviado, confirmado, desde) = self.envios[&clave];
+            if confirmado * TROZO >= total || ahora.duration_since(desde) > ESPERA_RECURSO || !self.conexiones.contains_key(&clave.0) {
+                self.envios.remove(&clave);
+                continue;
+            }
+            let mut mensajes = vec![];
+            while enviado - confirmado < VENTANA && enviado * TROZO < total {
+                let trozo = &r.bytes[enviado * TROZO..((enviado + 1) * TROZO).min(total)];
+                let datos = base64::engine::general_purpose::STANDARD.encode(trozo);
+                mensajes.push(json!({"t": "recurso_trozo", "huella": clave.1, "i": enviado, "datos": datos}));
+                enviado += 1;
+            }
+            self.envios.get_mut(&clave).unwrap().0 = enviado;
+            for m in mensajes {
+                self.enviar(Destino::Uno(clave.0), m);
+            }
+        }
     }
 }
 

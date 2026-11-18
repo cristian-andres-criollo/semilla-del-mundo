@@ -390,12 +390,14 @@ dependencies = [
 name = "semilla-cardinal"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "futures-util",
  "rand",
  "rustls",
  "rustls-pki-types",
  "semilla-nexus",
  "serde_json",
+ "sha2",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
