@@ -63,8 +63,12 @@ cardinal "$TMP/cuentas.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --pu
 cardinal "$TMP/cuentas_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --puerto=7977 --nexus="$TMP/nexus4" "${CERT[@]}"
 # --- 5. NPC y misiones ----------------------------------------------------------
 cardinal "$TMP/misiones.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7979 --nexus="$TMP/nexus6" "${CERT[@]}"
+# --- 6. Chat y grupos: dos bots se saludan, forman grupo y cazan juntos ----------
+cardinal "$TMP/grupo.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7980 --nexus="$TMP/nexus7" "${CERT[@]}"
 sleep 4
 
+godot "$TMP/grupo_alfa.log" "$DURACION" --join=127.0.0.1 --puerto=7980 --nombre=Alfa --bot=grupo --avatares="$(ruta "$TMP/av10")" "${CLIENTE[@]}"
+godot "$TMP/grupo_beta.log" "$DURACION" --join=127.0.0.1 --puerto=7980 --nombre=Beta --bot=grupo --avatares="$(ruta "$TMP/av11")" "${CLIENTE[@]}"
 godot "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7979 --nombre=Aventurero --bot=npc --diagnostico --avatares="$(ruta "$TMP/av9")" "${CLIENTE[@]}"
 godot "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7971 --nombre=Luchador --bot=quieto --diagnostico --avatares="$(ruta "$TMP/av1")" "${CLIENTE[@]}"
 godot "$TMP/charla.log" "$DURACION" --join=127.0.0.1 --puerto=7978 --nombre=Charla --chat-al-entrar="Hola desde Godot" --avatares="$(ruta "$TMP/av2")" "${CLIENTE[@]}"
@@ -124,6 +128,17 @@ comprobar "$TMP/misiones.log" "Aventurero completó la misión 'Primer encargo'"
 comprobar "$TMP/misiones.log" "Aventurero completó la misión 'Traer una espada'" "misión de recolectar: entrega el objeto"
 comprobar "$TMP/misiones_cliente.log" "INV\\{[^}]*armadura_hierro" "la recompensa llega al inventario"
 comprobar "$TMP/misiones_cliente.log" "Pruebas superadas" "con todo hecho, el NPC se despide"
+
+echo "Chat y grupos:"
+comprobar "$TMP/grupo.log"      "\\[Chat\\] General Alfa: Hola a todos" "Cardinal recibe el mensaje del canal general"
+comprobar "$TMP/grupo_beta.log" "\\[Chat\\] general Alfa: Hola a todos" "el mensaje general llega a los demás jugadores"
+comprobar "$TMP/grupo_alfa.log" "\\[Chat\\] sistema : 'Fantasma' no está en este mundo" "un privado a alguien ausente se rechaza"
+comprobar "$TMP/grupo.log"      "Beta se unió al grupo de Alfa" "invitar y aceptar forman un grupo"
+comprobar "$TMP/grupo_beta.log" "\\[Grupo\\] Alfa, Beta \\(líder: Alfa\\)" "los miembros reciben la lista del grupo"
+comprobar "$TMP/grupo_alfa.log" "\\[Chat\\] grupo Beta: Listos para cazar" "el canal de grupo llega a los compañeros"
+comprobar "$TMP/grupo_beta.log" "\\[Chat\\] privado_de Alfa: Te cubro la espalda" "el mensaje privado llega a su destino"
+comprobar "$TMP/grupo_alfa.log" "Vas demasiado rápido" "el límite anti-spam frena una ráfaga larga"
+comprobar "$TMP/grupo.log"      "El grupo de (Alfa|Beta) reparte [0-9]+ EXP entre 2 jugadores" "el grupo comparte la experiencia"
 
 echo "Cuentas y sesiones:"
 comprobar "$TMP/cuentas.log" "Persistente salió del mundo. Progreso guardado" "al salir se guarda en el Nexus"

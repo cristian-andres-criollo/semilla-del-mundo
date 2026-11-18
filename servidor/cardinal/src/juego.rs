@@ -23,7 +23,10 @@ const MAX_POR_OBJETO: i64 = 99;
 const MAX_CHAT: usize = 140;
 const MAX_FICHAS: f64 = 4.0;
 const RECARGA_FICHA_MS: f64 = 800.0;
-const AYUDA: &str = "Comandos: /p Nombre texto · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /ayuda. Este servidor (Cardinal en Rust) todavía no tiene grupos.";
+const AYUDA: &str = "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros)";
+const MAX_GRUPO: usize = 4;
+const RADIO_EXP_GRUPO: f64 = 25.0;
+const EXTRA_POR_MIEMBRO: f64 = 0.2;
 const DISTANCIA_HABLAR: f64 = 3.5 + 0.5;
 
 /// A quién va un mensaje.
@@ -124,6 +127,11 @@ pub struct Juego {
     botines: BTreeMap<u32, Botin>,
     enviado: HashMap<u32, Enviado>,
     siguiente_entidad: u32,
+    // Grupos (como semilla/cardinal/social.gd): id -> miembros (el primero es el líder).
+    grupos: BTreeMap<u32, Vec<u32>>,
+    grupo_de: HashMap<u32, u32>,
+    invitaciones: HashMap<u32, u32>,
+    siguiente_grupo: u32,
     pendientes: Vec<(Instant, Pendiente)>,
     salida: Vec<Salida>,
     inicio: Instant,
@@ -163,6 +171,10 @@ impl Juego {
             botines: BTreeMap::new(),
             enviado: HashMap::new(),
             siguiente_entidad: 1000,
+            grupos: BTreeMap::new(),
+            grupo_de: HashMap::new(),
+            invitaciones: HashMap::new(),
+            siguiente_grupo: 1,
             pendientes: vec![],
             salida: vec![],
             inicio: Instant::now(),
@@ -295,6 +307,9 @@ impl Juego {
 
     /// La conexión se cerró (salió, viajó o se cortó).
     pub fn desconectar(&mut self, id: u32) {
+        if self.jugadores.contains_key(&id) {
+            self.salir_grupo(id, false);
+        }
         if let Some(j) = self.jugadores.get(&id) {
             if !j.viajando {
                 let personaje = self.actualizar_personaje(id);
@@ -776,9 +791,17 @@ impl Juego {
     fn enemigo_murio(&mut self, id: u32, atacante: u32) {
         let e = self.enemigos.remove(&id).unwrap();
         if let Some(j) = self.jugadores.get(&atacante) {
-            println!("[Cardinal] {} derrotó a {} (+{} EXP).", j.nombre, e.nombre_visible, e.experiencia);
-            self.ganar_experiencia(atacante, e.experiencia);
-            self.registrar_derrota(atacante, &e.tipo);
+            // En grupo, la experiencia se reparte entre los compañeros cercanos y la
+            // derrota cuenta para las misiones de todos.
+            let (receptores, cada_uno) = self.repartir(atacante, e.experiencia, e.cuerpo.pos);
+            println!("[Cardinal] {} derrotó a {} (+{cada_uno} EXP).", j.nombre, e.nombre_visible);
+            if receptores.len() > 1 {
+                println!("[Cardinal] El grupo de {} reparte {} EXP entre {} jugadores.", j.nombre, cada_uno * receptores.len() as i64, receptores.len());
+            }
+            for r in receptores {
+                self.ganar_experiencia(r, cada_uno);
+                self.registrar_derrota(r, &e.tipo);
+            }
         }
         self.enviar(Destino::Todos, json!({"t": "efecto", "tipo": "estallido", "pos": vec_json(e.cuerpo.pos), "color": e.color}));
         let tipos = self.mundo.tipos_enemigo();
@@ -887,6 +910,7 @@ impl Juego {
             }
             return;
         };
+        self.salir_grupo(id, true); // los grupos son de este mundo
         let mut personaje = self.actualizar_personaje(id);
         personaje.insert("mundo".into(), json!(destino));
         personaje.insert("viene_de".into(), json!(self.mundo.id));
@@ -1111,7 +1135,7 @@ impl Juego {
     // --- Chat -------------------------------------------------------------------
 
     fn recibir_chat(&mut self, id: u32, texto: &str) {
-        let limpio: String = texto.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().chars().take(MAX_CHAT).collect();
+        let limpio: String = texto.chars().filter(|c| (*c as u32) >= 32).collect::<String>().trim().chars().take(MAX_CHAT).collect();
         if limpio.is_empty() {
             return;
         }
@@ -1135,33 +1159,206 @@ impl Juego {
             return;
         }
         let comando = limpio.split(' ').next().unwrap_or("").to_lowercase();
+        let partes: Vec<&str> = limpio.splitn(3, ' ').filter(|p| !p.is_empty()).collect();
         match comando.as_str() {
-            "/ayuda" => self.chat(id, "sistema", "", AYUDA),
+            "/p" | "/privado" | "/susurrar" => {
+                if partes.len() < 3 {
+                    return self.sistema(id, "Uso: /p Nombre texto");
+                }
+                let Some(otro) = self.buscar(partes[1]) else {
+                    return self.sistema(id, &format!("'{}' no está en este mundo.", partes[1]));
+                };
+                let onombre = self.jugadores[&otro].nombre.clone();
+                println!("[Chat] Privado {nombre} → {onombre}: {}", partes[2]);
+                self.chat(otro, "privado_de", &nombre, partes[2]);
+                self.chat(id, "privado_a", &onombre, partes[2]);
+            }
+            "/g" | "/grupo" => {
+                let resto = limpio[comando.len()..].trim().to_string();
+                if !self.grupo_de.contains_key(&id) {
+                    return self.sistema(id, "No estás en un grupo. Invita a alguien con /invitar Nombre.");
+                }
+                if resto.is_empty() {
+                    return;
+                }
+                println!("[Chat] Grupo {nombre}: {resto}");
+                for m in self.miembros(id) {
+                    self.chat(m, "grupo", &nombre, &resto);
+                }
+            }
+            "/invitar" => {
+                if partes.len() < 2 {
+                    return self.sistema(id, "Uso: /invitar Nombre");
+                }
+                let destino = partes[1].to_string();
+                self.invitar(id, &destino);
+            }
+            "/aceptar" => self.aceptar(id),
+            "/rechazar" => match self.invitaciones.remove(&id) {
+                Some(quien) => {
+                    self.sistema(id, "Rechazaste la invitación.");
+                    if self.jugadores.contains_key(&quien) {
+                        self.sistema(quien, &format!("{nombre} rechazó tu invitación."));
+                    }
+                }
+                None => self.sistema(id, "No tienes invitaciones pendientes."),
+            },
+            "/salir" => {
+                if self.grupo_de.contains_key(&id) {
+                    self.salir_grupo(id, true);
+                } else {
+                    self.sistema(id, "No estás en un grupo.");
+                }
+            }
             "/decir" | "/d" => {
                 let dicho = limpio[comando.len()..].trim().to_string();
                 self.decir(id, &dicho);
             }
             "/pasaporte" => {
                 let t = self.texto_pasaporte(id);
-                self.chat(id, "sistema", "", &t);
+                self.sistema(id, &t);
             }
-            "/p" => {
-                let mut partes = limpio.splitn(3, ' ');
-                partes.next();
-                let (destino, resto) = (partes.next().unwrap_or(""), partes.next().unwrap_or("").trim());
-                let otro = self.jugadores.iter().find(|(_, j)| j.nombre.eq_ignore_ascii_case(destino)).map(|(k, j)| (*k, j.nombre.clone()));
-                match otro {
-                    Some((oid, onombre)) if !resto.is_empty() => {
-                        println!("[Chat] Privado {nombre} → {onombre}: {resto}");
-                        self.chat(oid, "privado_de", &nombre, resto);
-                        self.chat(id, "privado_a", &onombre, resto);
-                    }
-                    Some(_) => self.chat(id, "sistema", "", "Uso: /p Nombre texto"),
-                    None => self.chat(id, "sistema", "", &format!("'{destino}' no está en este mundo.")),
+            "/ayuda" | "/?" => self.sistema(id, AYUDA),
+            _ => self.sistema(id, &format!("Comando desconocido. {AYUDA}")),
+        }
+    }
+
+    fn sistema(&mut self, id: u32, texto: &str) {
+        self.chat(id, "sistema", "", texto);
+    }
+
+    fn buscar(&self, nombre: &str) -> Option<u32> {
+        self.jugadores.iter().find(|(_, j)| j.nombre.to_lowercase() == nombre.to_lowercase()).map(|(k, _)| *k)
+    }
+
+    // --- Grupos ------------------------------------------------------------------
+
+    /// Los miembros del grupo de este jugador (solo él si no tiene grupo).
+    fn miembros(&self, id: u32) -> Vec<u32> {
+        match self.grupo_de.get(&id) {
+            Some(g) => self.grupos[g].iter().copied().filter(|m| self.jugadores.contains_key(m)).collect(),
+            None => vec![id],
+        }
+    }
+
+    fn invitar(&mut self, id: u32, nombre_destino: &str) {
+        let Some(destino) = self.buscar(nombre_destino) else {
+            return self.sistema(id, &format!("'{nombre_destino}' no está en este mundo."));
+        };
+        if destino == id {
+            return self.sistema(id, "No puedes invitarte a ti mismo.");
+        }
+        if let Some(g) = self.grupo_de.get(&id) {
+            if self.grupos[g][0] != id {
+                return self.sistema(id, "Solo el líder del grupo puede invitar.");
+            }
+        }
+        let dnombre = self.jugadores[&destino].nombre.clone();
+        if self.grupo_de.contains_key(&destino) {
+            return self.sistema(id, &format!("{dnombre} ya está en un grupo."));
+        }
+        if self.grupo_de.get(&id).is_some_and(|g| self.grupos[g].len() >= MAX_GRUPO) {
+            return self.sistema(id, &format!("El grupo está lleno (máximo {MAX_GRUPO})."));
+        }
+        self.invitaciones.insert(destino, id);
+        let nombre = self.jugadores[&id].nombre.clone();
+        println!("[Cardinal] {nombre} invitó a {dnombre} a su grupo.");
+        self.sistema(id, &format!("Invitaste a {dnombre}."));
+        self.sistema(destino, &format!("{nombre} te invita a su grupo. Escribe /aceptar o /rechazar."));
+    }
+
+    fn aceptar(&mut self, id: u32) {
+        let Some(lider) = self.invitaciones.remove(&id) else {
+            return self.sistema(id, "No tienes invitaciones pendientes.");
+        };
+        if !self.jugadores.contains_key(&lider) {
+            return self.sistema(id, "Quien te invitó ya no está en este mundo.");
+        }
+        if self.grupo_de.contains_key(&id) {
+            return self.sistema(id, "Ya estás en un grupo. Usa /salir primero.");
+        }
+        let g = match self.grupo_de.get(&lider) {
+            Some(g) => {
+                if self.grupos[g].len() >= MAX_GRUPO {
+                    return self.sistema(id, "Ese grupo ya está lleno.");
+                }
+                *g
+            }
+            None => {
+                let g = self.siguiente_grupo;
+                self.siguiente_grupo += 1;
+                self.grupos.insert(g, vec![lider]);
+                self.grupo_de.insert(lider, g);
+                g
+            }
+        };
+        self.grupos.get_mut(&g).unwrap().push(id);
+        self.grupo_de.insert(id, g);
+        // Las invitaciones cruzadas entre miembros ya no tienen sentido.
+        let miembros = self.grupos[&g].clone();
+        self.invitaciones.retain(|invitado, quien| !(miembros.contains(invitado) && miembros.contains(quien)));
+        let (nombre, nlider) = (self.jugadores[&id].nombre.clone(), self.jugadores[&lider].nombre.clone());
+        println!("[Cardinal] {nombre} se unió al grupo de {nlider}.");
+        for m in self.miembros(id) {
+            self.sistema(m, &format!("{nombre} se unió al grupo."));
+        }
+        self.anunciar_grupo(g);
+    }
+
+    /// Saca a un jugador de su grupo (al usar /salir, salir del mundo o viajar).
+    fn salir_grupo(&mut self, id: u32, avisar: bool) {
+        self.invitaciones.remove(&id);
+        let Some(g) = self.grupo_de.remove(&id) else { return };
+        let miembros = self.grupos.get_mut(&g).unwrap();
+        miembros.retain(|m| *m != id);
+        let resto = miembros.clone();
+        let nombre = self.jugadores.get(&id).map(|j| j.nombre.clone()).unwrap_or_else(|| "Alguien".into());
+        if avisar {
+            self.sistema(id, "Dejaste el grupo.");
+            self.enviar(Destino::Uno(id), json!({"t": "grupo", "miembros": [], "lider": ""}));
+        }
+        println!("[Cardinal] {nombre} dejó el grupo.");
+        if resto.len() <= 1 {
+            // Un grupo de uno no es grupo: se disuelve.
+            for p in resto {
+                self.grupo_de.remove(&p);
+                if self.jugadores.contains_key(&p) {
+                    self.sistema(p, &format!("{nombre} dejó el grupo. El grupo se disolvió."));
+                    self.enviar(Destino::Uno(p), json!({"t": "grupo", "miembros": [], "lider": ""}));
                 }
             }
-            _ => self.chat(id, "sistema", "", &format!("Este servidor todavía no entiende '{comando}'. {AYUDA}")),
+            self.grupos.remove(&g);
+            return;
         }
+        for m in self.miembros(resto[0]) {
+            self.sistema(m, &format!("{nombre} dejó el grupo."));
+        }
+        self.anunciar_grupo(g);
+    }
+
+    fn anunciar_grupo(&mut self, g: u32) {
+        let ids: Vec<u32> = self.grupos[&g].iter().copied().filter(|m| self.jugadores.contains_key(m)).collect();
+        let nombres: Vec<String> = ids.iter().map(|m| self.jugadores[m].nombre.clone()).collect();
+        let lider = nombres.first().cloned().unwrap_or_default();
+        for m in ids {
+            self.enviar(Destino::Uno(m), json!({"t": "grupo", "miembros": nombres, "lider": lider}));
+        }
+    }
+
+    /// Quién se lleva la experiencia: el atacante y, en grupo, los compañeros vivos
+    /// cercanos (con un extra por jugar juntos). Devuelve (jugadores, EXP de cada uno).
+    fn repartir(&self, atacante: u32, experiencia: i64, pos: V3) -> (Vec<u32>, i64) {
+        let cerca: Vec<u32> = self
+            .miembros(atacante)
+            .into_iter()
+            .filter(|m| *m == atacante || (self.jugadores[m].vida > 0 && self.jugadores[m].cuerpo.pos.distancia(&pos) <= RADIO_EXP_GRUPO))
+            .collect();
+        if cerca.len() <= 1 {
+            return (vec![atacante], experiencia);
+        }
+        let total = experiencia as f64 * (1.0 + EXTRA_POR_MIEMBRO * (cerca.len() - 1) as f64);
+        let cada_uno = (total / cerca.len() as f64).ceil() as i64;
+        (cerca, cada_uno)
     }
 
     fn texto_pasaporte(&self, id: u32) -> String {
@@ -1470,7 +1667,7 @@ mod pruebas {
         juego.mensaje(2, json!({"t": "chat", "texto": "hola\u{7} a todos"}).as_object().unwrap());
         let s = juego.tomar_salida();
         let Salida::Texto { texto, .. } = &s[0] else { panic!() };
-        assert!(texto.contains("\"canal\":\"general\"") && texto.contains("hola  a todos"), "{texto}");
+        assert!(texto.contains("\"canal\":\"general\"") && texto.contains("hola a todos"), "{texto}");
         for _ in 0..6 {
             juego.mensaje(2, json!({"t": "chat", "texto": "spam"}).as_object().unwrap());
         }
