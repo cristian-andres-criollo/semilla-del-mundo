@@ -77,7 +77,7 @@ func abrir(puerto: int, nombre_creador: String, clave: String) -> String:
 		return "Ya estás en una sesión de edición."
 	if _regex_nombre.search(nombre_creador) == null:
 		return "Tu nombre debe tener de 3 a 16 letras, números o _."
-	if _red().iniciar_servidor(puerto) != OK:
+	if _red().iniciar_servidor_editor(puerto) != OK:
 		return "No se pudo abrir la sesión (¿puerto %d ocupado?)." % puerto
 	_conectar_senales()
 	nombre = nombre_creador
@@ -98,7 +98,7 @@ func unirse(ip: String, puerto: int, nombre_creador: String, clave: String) -> S
 	if _regex_nombre.search(nombre_creador) == null:
 		return "Tu nombre debe tener de 3 a 16 letras, números o _."
 	ip = ip.strip_edges()
-	if _red().unirse(ip if ip != "" else "127.0.0.1", puerto) != OK:
+	if _red().unirse_editor(ip if ip != "" else "127.0.0.1", puerto) != OK:
 		return "No se pudo iniciar la conexión."
 	_conectar_senales()
 	nombre = nombre_creador

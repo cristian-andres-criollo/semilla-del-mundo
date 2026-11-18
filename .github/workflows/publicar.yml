@@ -96,7 +96,7 @@ jobs:
           sleep 25
           docker compose logs nexus inicio | tee /tmp/compose.log | grep -v "Unreferenced\|RID\|Paged" | tail -20
           grep -q "Servicio en el puerto 7800 (HTTPS" /tmp/compose.log
-          grep -q "Servidor escuchando en el puerto 7777 (cifrado DTLS" /tmp/compose.log
+          grep -q "Servidor escuchando en el puerto 7777 (protocolo Semilla 1 sobre WebSocket, cifrado TLS" /tmp/compose.log
           grep -q "Anunciado en el Nexus (https://nexus:7800)" /tmp/compose.log
           # El latido del mundo llegó al Nexus: quedó registrado en su carpeta de datos.
           docker compose exec -T nexus ls /home/semilla/datos/nexus/mundos | tee /dev/stderr | grep -q "inicio.json"

@@ -25,7 +25,7 @@ extends Node3D
 ## Seguridad (Fase E, ver red/red.gd y red/certificados.gd):
 ##   --cert=RUTA --llave=RUTA   certificado del servidor (por defecto se crea solo en user://tls)
 ##   --cert-servidor=RUTA       cliente: solo confía en ese certificado (si no, en user://tls/confianza.crt)
-##   --sin-cifrado              sin DTLS (servidor y clientes deben coincidir)
+##   --sin-cifrado              sin TLS (servidor y clientes deben coincidir)
 ##   --crear-certificado[=BASE] crea BASE.crt y BASE.key (por defecto user://tls/mundo) y sale
 ## Sin argumentos muestra el menú.
 ##
@@ -46,17 +46,19 @@ const Recursos = preload("res://core/recursos.gd")
 const Kit = preload("res://core/kit.gd")
 const VR = preload("res://cliente/vr.gd")
 const Reglas = preload("res://core/reglas.gd")
+const Protocolo = preload("res://red/protocolo.gd")
+const Aparecedor = preload("res://red/aparecedor.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
 var _texto_mundo := ""
 var _cardinal: Node
 var _jugadores: Node3D
-var _spawner: MultiplayerSpawner
+var _spawner: Aparecedor
 var _enemigos: Node3D
-var _spawner_enemigos: MultiplayerSpawner
+var _spawner_enemigos: Aparecedor
 var _botines: Node3D
-var _spawner_botin: MultiplayerSpawner
+var _spawner_botin: Aparecedor
 var _menu: Control
 var _campo_nombre: LineEdit
 var _campo_contrasena: LineEdit
@@ -65,6 +67,19 @@ var _selector_mundo: OptionButton
 var _estado: Label
 var _aviso: Label
 var _puerto := Red.PUERTO_POR_DEFECTO
+
+
+## La red de esta escena habla el protocolo propio de la Semilla (red/protocolo.gd).
+## Se instala antes de que los hijos se preparen, para que todos lo usen.
+func _enter_tree() -> void:
+	Red.protocolo = Protocolo.new(self)
+	get_tree().set_multiplayer(Red.protocolo, get_path())
+
+
+func _exit_tree() -> void:
+	if Red.protocolo and Red.protocolo.raiz == self:
+		Red.protocolo.cerrar()
+		Red.protocolo = null
 
 
 func _ready() -> void:
@@ -377,8 +392,9 @@ func _construir_red_de_escena() -> void:
 	_jugadores.name = "Jugadores"
 	add_child(_jugadores)
 
-	_spawner = MultiplayerSpawner.new()
+	_spawner = Aparecedor.new()
 	_spawner.name = "Spawner"
+	_spawner.clase = "jugador"
 	_spawner.spawn_function = _crear_jugador
 	add_child(_spawner)
 	_spawner.spawn_path = _spawner.get_path_to(_jugadores)
@@ -387,8 +403,9 @@ func _construir_red_de_escena() -> void:
 	_enemigos.name = "Enemigos"
 	add_child(_enemigos)
 
-	_spawner_enemigos = MultiplayerSpawner.new()
+	_spawner_enemigos = Aparecedor.new()
 	_spawner_enemigos.name = "SpawnerEnemigos"
+	_spawner_enemigos.clase = "enemigo"
 	_spawner_enemigos.spawn_function = _crear_enemigo
 	add_child(_spawner_enemigos)
 	_spawner_enemigos.spawn_path = _spawner_enemigos.get_path_to(_enemigos)
@@ -397,8 +414,9 @@ func _construir_red_de_escena() -> void:
 	_botines.name = "Botines"
 	add_child(_botines)
 
-	_spawner_botin = MultiplayerSpawner.new()
+	_spawner_botin = Aparecedor.new()
 	_spawner_botin.name = "SpawnerBotin"
+	_spawner_botin.clase = "botin"
 	_spawner_botin.spawn_function = _crear_botin
 	add_child(_spawner_botin)
 	_spawner_botin.spawn_path = _spawner_botin.get_path_to(_botines)

@@ -1,82 +1,85 @@
-# Protocolo de juego de la Semilla (versión 1, borrador)
+# Protocolo de juego de la Semilla (versión 1)
 
-Cómo hablan un **cliente** (el programa del jugador) y un **servidor de mundo** (Cardinal). Está pensado para
-que cualquiera pueda escribir un servidor o un cliente en cualquier lenguaje, sin Godot.
+Cómo hablan un **cliente** (el programa del jugador) y un **servidor de mundo** (Cardinal). Cualquiera puede
+escribir un servidor o un cliente en cualquier lenguaje, sin Godot.
 
-> **Estado:** borrador para implementar en la Fase G. El cliente y el servidor actuales (Godot) todavía usan el
-> sistema de mensajes interno de Godot sobre ENet + DTLS. Este documento describe **los mismos mensajes y las
-> mismas reglas** con un formato abierto; el siguiente paso es que el cliente de Godot hable este protocolo y,
-> después, escribir el servidor sin Godot.
+**Implementaciones:** el motor de referencia (`semilla/red/protocolo.gd`, servidor y cliente) y un cliente mínimo
+en Python sin bibliotecas extra (`semilla/pruebas/cliente_protocolo.py`), que las pruebas usan para comprobar que el
+protocolo es de verdad abierto.
 
 ## 1. Transporte
 
 - **WebSocket sobre TLS** (`wss://host:puerto/semilla`), subprotocolo `semilla.1`. Es un estándar que existe en
-  todos los lenguajes y en los navegadores, y trae el cifrado (TLS) incluido.
-- El cliente verifica el certificado del servidor igual que hoy: con el que le dio el dueño del servidor
-  (`--cert-servidor`, `confianza.crt`) o con uno reconocido por una autoridad. Nombre esperado del certificado
-  propio: `semilla`.
-- Cada mensaje es **un marco de texto con un objeto JSON** en UTF-8: `{"t": "tipo", ...}`. Tamaño máximo de un
-  mensaje: **64 KB**. Un mensaje inválido, desconocido o demasiado grande se ignora; tras 20 en un minuto, el
-  servidor cierra la conexión.
-- **Latido**: si no hubo mensajes en 5 s, se envía `{"t": "ping"}` y se responde `{"t": "pong"}`. Sin nada en
+  todos los lenguajes y en los navegadores, y trae el cifrado (TLS) incluido. Puerto por defecto: **7777 (TCP)**.
+- El cliente verifica el certificado del servidor: el que le dio el dueño del servidor (`--cert-servidor`,
+  `confianza.crt`) o uno reconocido por una autoridad. El certificado propio de la Semilla se llama `semilla` (su
+  CN); los clientes comprueban ese nombre en lugar del de la dirección.
+- `--sin-cifrado` (solo para redes de confianza): `ws://` sin TLS. Servidor y clientes deben coincidir.
+- Cada mensaje es **un marco de texto con un objeto JSON** en UTF-8: `{"t": "tipo", ...}`. Tamaño máximo:
+  **64 KB**, salvo el mensaje `mundo` (hasta **8 MB**). Un mensaje inválido, desconocido o demasiado grande se
+  ignora; tras 20 en un minuto, el servidor cierra la conexión.
+- **Latido**: quien no envió nada en 5 s manda `{"t": "ping"}`, y se responde `{"t": "pong"}`. Sin recibir nada en
   15 s, la conexión se da por perdida.
-- Números en JSON; posiciones `[x, y, z]` en metros; ángulos en radianes (giro sobre `y`, 0 = mirando a `-z`).
+- Números en JSON; posiciones `[x, y, z]` en metros (`y` hacia arriba); giros en radianes sobre `y`; colores
+  `"#rrggbb"`; bytes en Base64. Los campos que faltan o no tienen el tipo esperado valen vacío / cero.
 
 ## 2. Conexión y entrada
 
 ```
-cliente                                   servidor
-   ── (abre wss://…/semilla) ─────────────────▶
-   ◀── bienvenida {protocolo, motor, mundo} ──
-   ── hola {protocolo, nombre, contrasena,  ─▶   (valida con el Nexus)
-           avatar}
-   ◀── mundo {datos} ─────────────────────────   (el .seed completo + _recursos)
-   ◀── entrar {yo} ───────────────────────────   (o rechazo {motivo} y cierre)
-   ◀── aparecer {...} (todas las entidades) ──
-   ◀── estado / cambio / efecto / aviso ... ──   (mientras se juega)
+cliente                                         servidor
+   ── (abre wss://…/semilla, subprotocolo semilla.1) ──▶
+   ◀── bienvenida {protocolo: 1, motor, id} ───────────
+   ── hola {protocolo: 1, nombre, contrasena} ────────▶   (valida con el Nexus)
+   ◀── mundo {datos} ──────────────────────────────────   (el .seed completo + _recursos)
+   ◀── aparecer {...} (todas las entidades) ───────────
+   ◀── aparecer {id: <el tuyo>, clase: "jugador", ...}    (o aviso {motivo} y cierre)
+   ◀── aviso {texto: "¡Bienvenido...!"} ───────────────
+   ◀── estado / cambio / efecto / chat ... ────────────   (mientras se juega)
 ```
 
 | Mensaje | Dirección | Campos |
 |---|---|---|
-| `bienvenida` | S→C | `protocolo` (1), `motor` ("semilla"), `mundo` `{id, nombre}` |
-| `hola` | C→S | `protocolo`, `nombre`, `contrasena`, `avatar` (`{huella, tamano}` o `null`) |
-| `mundo` | S→C | `datos`: el mundo (`.seed`) con `_recursos` = `{nombre: {tipo, extension, huella, tamano}}` |
-| `entrar` | S→C | `yo`: id de la entidad del jugador |
-| `rechazo` | S→C | `motivo` (texto para mostrar); luego el servidor cierra |
+| `bienvenida` | S→C | `protocolo` (1), `motor` ("semilla"), `id`: tu número en este servidor. Tu jugador será la entidad con ese `id` |
+| `hola` | C→S | `protocolo`, `nombre` (3-16 `[A-Za-z0-9_]`), `contrasena` (6-64) |
+| `mundo` | S→C | `datos`: el mundo (`.seed`, ver `mundo.md`) con `_recursos` = `{nombre: {tipo, extension, huella, tamano}}` |
 
-- El cliente debe presentarse (`hola`) en **10 s**; si no, se cierra la conexión.
-- Si el `protocolo` no coincide, el servidor responde `rechazo` con un motivo claro.
+- El cliente debe enviar `hola` en **10 s**; si no, se cierra la conexión.
+- Si el `protocolo` no coincide, el servidor envía un `aviso` que lo explica y cierra.
+- Si el Nexus rechaza la entrada (contraseña, el personaje ya juega en otro mundo...), el servidor envía un
+  `aviso` con el motivo y cierra la conexión.
 - El cliente **valida el mundo** (`mundo.md`) antes de construirlo y lo rechaza entero si es inválido.
 
 ## 3. Entidades
 
-Todo lo que se mueve o se ve en el mundo es una entidad con un `id` (entero) único en esa conexión.
+Todo lo que se mueve o se ve en el mundo es una entidad con un `id` (entero) único en ese servidor.
 
 | Mensaje | Dirección | Campos |
 |---|---|---|
-| `aparecer` | S→C | `id`, `clase` (`jugador`, `enemigo`, `botin`), `pos`, `giro` y los datos de su clase (abajo) |
+| `aparecer` | S→C | `id`, `clase` (`jugador`, `enemigo`, `botin`), `pos`, `giro` y los campos de su clase (abajo) |
 | `desaparecer` | S→C | `id` |
-| `estado` | S→C | `tic` (contador), `e`: lista de `[id, x, y, z, giro]` de las entidades que se movieron. 30 por segundo |
+| `estado` | S→C | `tic` (reloj del servidor, ms), `e`: lista de `[id, x, y, z, giro]` de las entidades que se movieron. Hasta 30 por segundo |
 | `cambio` | S→C | `id` y los campos que cambiaron (solo esos) |
 
-Datos de cada clase en `aparecer` (y campos que puede traer `cambio`):
+Campos de cada clase en `aparecer` (los marcados con * pueden llegar después en `cambio`):
 
-- **jugador**: `nombre`, `tono`, `nivel`, `experiencia`, `vida`, `vida_max`, `stats`, `recursos`, `inventario`,
-  `equipo`, `misiones`, `avatar` (huella o `""`). El catálogo de objetos, las misiones y las reglas salen del mundo.
-- **enemigo**: `tipo`, `vida`, `vida_max` (el resto de su aspecto sale de `tipos_enemigo`).
-- **botin**: `objeto`.
+- **jugador**: `nombre`, `tono` (color, 0-1), `mundo` (id del mundo), `nivel`*, `experiencia`*, `vida`*,
+  `vida_max`*, `stats`* (estadística → valor, con el equipo), `recursos`* (recurso → valor actual), `inventario`*
+  (objeto → cantidad), `equipo`* (ranura → objeto), `misiones`* (`"mundo/mision"` → `{estado, progreso}`).
+- **enemigo**: `tipo` (de `tipos_enemigo` del mundo), `vida`*, `vida_max`*.
+- **botin**: `objeto` (del catálogo del mundo).
 
-El cliente **interpola** hacia la posición oficial (o salta si está a más de 4 m). Nunca decide posiciones, daño
-ni inventario: solo muestra lo que dice el servidor.
+Las reglas, el catálogo de objetos, los tipos de enemigo y las misiones **salen del mundo**: no viajan con cada
+entidad. El cliente **interpola** hacia la posición oficial (o salta si está a más de 4 m). Nunca decide
+posiciones, daño ni inventario: solo muestra lo que dice el servidor.
 
 ## 4. Lo que pide el jugador
 
 | Mensaje | Campos | El servidor comprueba |
 |---|---|---|
-| `entrada` | `dir` `[x, z]` (longitud ≤ 1, en el mundo), `salto` (bool) | Es su personaje. Máximo 60 por segundo |
+| `entrada` | `dir` `[x, z]` (dirección en el mundo, longitud ≤ 1), `salto` (bool) | Es su personaje; se limita la longitud. El cliente la envía al cambiar y, si no, cada 250 ms |
 | `atacar` | — | Vivo; espera del ataque básico; solo golpea lo que está a su alcance (según el servidor) |
 | `habilidad` | `id` | Existe, nivel mínimo, espera, coste y objetivos (ver `mundo.md`) |
-| `usar` | `objeto` | Lo tiene; consumible útil o ranura de este mundo |
+| `usar` | `objeto` | Lo tiene; consumible útil, o lo equipa en la ranura de su tipo |
 | `hablar` | `npc` | Está cerca (3,5 m + 0,5) |
 | `chat` | `texto` (hasta 200 caracteres) | Límite de mensajes; comandos `/p`, `/g`, `/invitar`, `/aceptar`, `/rechazar`, `/salir`, `/decir`, `/pasaporte`, `/ayuda` |
 
@@ -84,11 +87,11 @@ ni inventario: solo muestra lo que dice el servidor.
 
 | Mensaje | Campos | Para qué |
 |---|---|---|
-| `efecto` | `id`, `tipo` (`golpe`, `ataque`, `habilidad`, `texto`, `subida`, `estallido`), y según el tipo `cantidad`, `texto`, `color` (`#rrggbb`), `radio`, `pos` | Solo visual |
+| `efecto` | `tipo` y, según el tipo: `golpe` (`id`, `cantidad`), `ataque` (`id`), `habilidad` (`id`, `texto`, `color`, `radio`), `texto` (`id`, `texto`, `color`), `subida` (`id`, `cantidad` = nuevo nivel), `estallido` (`pos`, `color`: un enemigo derrotado) | Solo visual |
 | `aviso` | `texto` | Mensaje en pantalla |
 | `chat` | `canal` (`general`, `grupo`, `privado_de`, `privado_a`, `sistema`, `npc`), `autor`, `texto` | |
-| `grupo` | `miembros` `[{nombre, nivel, vida, vida_max}]`, `lider` | Panel del grupo (vacío al salir) |
-| `dialogo` | `npc`, `lineas`, `texto` | Ventana de diálogo de un NPC |
+| `grupo` | `miembros` (nombres), `lider` | Panel del grupo (vacío al salir) |
+| `dialogo` | `npc` (su nombre), `lineas`, `texto` (estado de la misión) | Ventana de diálogo de un NPC |
 | `viajar` | `ip`, `puerto`, `nombre` | Conectarse a otro mundo (portal). El personaje ya está guardado y su sesión pasó al destino |
 | `bloque` | `id`, `visible`, `pos`, `duracion` | Un evento mostró, ocultó o movió un bloque |
 | `sonido` | `recurso` | Un evento hace sonar un sonido del mundo |
@@ -102,10 +105,13 @@ confirmar**. Así los archivos grandes no frenan el juego. Cada archivo se ident
 
 | Mensaje | Dirección | Campos |
 |---|---|---|
+| `avatar_ofrecer` | C→S | `huella` (`""` = sin avatar), `tamano`: el avatar de este jugador |
 | `avatar_pedir` | S→C | `huella`: el servidor no lo tiene; el cliente lo sube |
-| `avatar_trozo` | C→S y S→C | `huella`, `i` (número de trozo), `tamano` (total), `datos` |
+| `avatar_trozo` | C→S | `huella`, `i` (número de trozo), `datos` |
+| `avatar_trozo` | S→C | `huella`, `i`, `tamano` (total), `datos` |
 | `avatar_recibido` | S→C y C→S | `huella`, `i` (confirma el trozo `i`) |
-| `avatar` | S→C | `jugador` (id de entidad), `huella` (`""` = sin avatar) |
+| `avatares` | S→C | `mapa`: `{id de jugador: huella}` de todos (al entrar) |
+| `avatar` | S→C | `jugador` (id), `huella` (`""` = sin avatar) |
 | `avatar_bajar` | C→S | `huella`: solo de avatares que alguien usa en ese mundo |
 | `recurso_pedir` | C→S | `huella`: solo de recursos del mundo actual |
 | `recurso_trozo` | S→C | `huella`, `i`, `datos` |
@@ -113,9 +119,22 @@ confirmar**. Así los archivos grandes no frenan el juego. Cada archivo se ident
 
 Límites: un avatar ≤ 32 MB (VRM 0.x o 1.0, ver `semilla/core/avatar.gd`); hasta 3 avatares distintos por conexión.
 
-## 7. Lo que no cubre esta versión
+## 7. Ejemplo
+
+```json
+{"t":"bienvenida","protocolo":1,"motor":"semilla","id":2}
+{"t":"hola","protocolo":1,"nombre":"Kirito","contrasena":"secreto1"}
+{"t":"aparecer","id":2,"clase":"jugador","pos":[0,1,0],"giro":0,"nombre":"Kirito","tono":0.42,"mundo":"valle","nivel":7,"vida":160,"vida_max":160, "...": "..."}
+{"t":"entrada","dir":[1,0],"salto":false}
+{"t":"estado","tic":81234,"e":[[2,0.1,1,0,1.571],[1000,3,1,2,0]]}
+{"t":"atacar"}
+{"t":"efecto","tipo":"golpe","id":1000,"cantidad":12}
+{"t":"cambio","id":1000,"vida":18}
+```
+
+## 8. Lo que no cubre esta versión
 
 - La **edición colaborativa** de mundos (el editor en red) tiene su propio intercambio de operaciones
-  (`semilla/editor/operaciones.gd`); se especificará aparte.
+  (`semilla/editor/operaciones.gd`) y todavía usa la red interna de Godot; se especificará aparte.
 - Mensajes binarios (más compactos que JSON + Base64) y compresión: posibles en una versión 2, negociados en
   `bienvenida` / `hola`.

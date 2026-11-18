@@ -1,6 +1,6 @@
 extends RefCounted
 ## Certificados para cifrar las conexiones (Fase E):
-##   - DTLS en ENet: entre jugadores y servidores de mundo (red/red.gd).
+##   - TLS en el protocolo propio (WebSocket): entre jugadores y servidores de mundo (red/red.gd).
 ##   - HTTPS: entre los servidores de mundo y el servicio del Nexus (nexus/).
 ##
 ## Si no se indica un certificado propio, se crea uno autofirmado la primera

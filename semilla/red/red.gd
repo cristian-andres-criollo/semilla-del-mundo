@@ -1,7 +1,9 @@
 extends Node
 ## Capa de red (autoload "Red").
-## Crea el servidor o conecta un cliente usando ENet, y guarda el estado que
-## debe sobrevivir cuando la escena se recarga (por ejemplo, al viajar entre mundos).
+## Crea el servidor o conecta un cliente con el protocolo propio de la Semilla
+## (WebSocket + TLS + JSON, ver red/protocolo.gd y especificacion/protocolo.md),
+## y guarda el estado que debe sobrevivir cuando la escena se recarga (por
+## ejemplo, al viajar entre mundos).
 
 const Nexus = preload("res://nexus/nexus.gd")
 const Certificados = preload("res://red/certificados.gd")
@@ -9,7 +11,6 @@ const Avatares = preload("res://red/avatares.gd")
 const RecursosRed = preload("res://red/recursos_red.gd")
 
 const PUERTO_POR_DEFECTO := 7777
-const MAX_JUGADORES := 32
 
 ## Argumentos de la línea de comandos ("--clave=valor" / "--bandera").
 var opciones := {}
@@ -32,7 +33,9 @@ var puerto_actual := PUERTO_POR_DEFECTO
 var viaje_pendiente := {}
 ## Último aviso recibido (se muestra en el menú si nos desconectan).
 var ultimo_aviso := ""
-## Cifrado DTLS (Fase E). Activo salvo con --sin-cifrado (servidor y clientes
+## La red de la escena actual (red/protocolo.gd); la crea cliente/main.gd.
+var protocolo: MultiplayerAPIExtension
+## Cifrado TLS (Fase E). Activo salvo con --sin-cifrado (servidor y clientes
 ## deben coincidir: un cliente sin cifrado no entra en un servidor cifrado).
 var cifrado := true
 ## Servidor: certificado y llave (--cert / --llave). Por defecto se crean solos.
@@ -115,14 +118,66 @@ func _capturar(ruta: String, espera: float) -> void:
 
 
 func iniciar_servidor(puerto: int = PUERTO_POR_DEFECTO) -> Error:
-	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(puerto, MAX_JUGADORES)
-	if err != OK:
-		push_error("[Red] No se pudo abrir el puerto %d (error %d)" % [puerto, err])
-		return err
+	var tls: TLSOptions = null
 	var detalle := "SIN CIFRAR (--sin-cifrado)"
 	if cifrado:
 		# Con --cert/--llave propios no se crea nada: deben existir.
+		var propios := opciones.get("cert") is String or opciones.get("llave") is String
+		var par := Certificados.cargar_o_crear(ruta_cert, ruta_llave, not propios)
+		if par.is_empty():
+			return ERR_FILE_CANT_OPEN
+		tls = TLSOptions.server(par["llave"], par["cert"])
+		detalle = "cifrado TLS, certificado %s%s, huella %s" % [ProjectSettings.globalize_path(ruta_cert),
+			" (recién creado)" if par["creado"] else "", Certificados.huella(ruta_cert)]
+	var err: Error = protocolo.servidor(puerto, tls)
+	if err != OK:
+		push_error("[Red] No se pudo abrir el puerto %d (error %d)" % [puerto, err])
+		return err
+	puerto_actual = puerto
+	print("[Red] Servidor escuchando en el puerto %d (protocolo Semilla %d sobre WebSocket, %s)" % [
+		puerto, protocolo.VERSION, detalle])
+	return OK
+
+
+func unirse(ip: String, puerto: int = PUERTO_POR_DEFECTO) -> Error:
+	var tls: TLSOptions = null
+	var detalle := "sin cifrar"
+	if cifrado:
+		tls = _opciones_cliente()
+		if tls == null:
+			return ERR_FILE_CANT_OPEN
+		detalle = "cifrado TLS, verificando el certificado del servidor"
+	var anfitrion := "[%s]" % ip if ip.contains(":") else ip
+	var url := "%s://%s:%d/semilla" % ["wss" if cifrado else "ws", anfitrion, puerto]
+	var err: Error = protocolo.cliente(url, tls)
+	if err != OK:
+		push_error("[Red] No se pudo crear el cliente hacia %s:%d (error %d)" % [ip, puerto, err])
+		return err
+	puerto_actual = puerto
+	print("[Red] Conectando a %s:%d (%s) ..." % [ip, puerto, detalle])
+	return OK
+
+
+func cerrar() -> void:
+	if protocolo:
+		protocolo.cerrar()
+	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = null
+
+
+# --- Edición colaborativa (editor/colaboracion.gd) ---------------------------
+# El editor en red tiene su propio intercambio de operaciones, que todavía no es
+# parte del protocolo propio (especificacion/protocolo.md, «Lo que no cubre»):
+# sigue usando ENet cifrado con DTLS, con los mismos certificados.
+
+func iniciar_servidor_editor(puerto: int) -> Error:
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(puerto, 32)
+	if err != OK:
+		push_error("[Red] No se pudo abrir el puerto %d (error %d)" % [puerto, err])
+		return err
+	if cifrado:
 		var propios := opciones.get("cert") is String or opciones.get("llave") is String
 		var par := Certificados.cargar_o_crear(ruta_cert, ruta_llave, not propios)
 		if par.is_empty():
@@ -133,21 +188,17 @@ func iniciar_servidor(puerto: int = PUERTO_POR_DEFECTO) -> Error:
 			push_error("[Red] No se pudo activar el cifrado DTLS (error %d)." % err)
 			peer.close()
 			return err
-		detalle = "cifrado DTLS, certificado %s%s, huella %s" % [ProjectSettings.globalize_path(ruta_cert),
-			" (recién creado)" if par["creado"] else "", Certificados.huella(ruta_cert)]
 	multiplayer.multiplayer_peer = peer
-	puerto_actual = puerto
-	print("[Red] Servidor escuchando en el puerto %d (%s)" % [puerto, detalle])
+	print("[Red] Sesión de edición en el puerto %d (%s)" % [puerto, "cifrado DTLS" if cifrado else "SIN CIFRAR"])
 	return OK
 
 
-func unirse(ip: String, puerto: int = PUERTO_POR_DEFECTO) -> Error:
+func unirse_editor(ip: String, puerto: int) -> Error:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(ip, puerto)
 	if err != OK:
 		push_error("[Red] No se pudo crear el cliente hacia %s:%d (error %d)" % [ip, puerto, err])
 		return err
-	var detalle := "sin cifrar"
 	if cifrado:
 		var tls := _opciones_cliente()
 		if tls == null:
@@ -158,22 +209,13 @@ func unirse(ip: String, puerto: int = PUERTO_POR_DEFECTO) -> Error:
 			push_error("[Red] No se pudo activar el cifrado DTLS (error %d)." % err)
 			peer.close()
 			return err
-		detalle = "cifrado DTLS, verificando el certificado del servidor"
 	multiplayer.multiplayer_peer = peer
-	puerto_actual = puerto
-	print("[Red] Conectando a %s:%d (%s) ..." % [ip, puerto, detalle])
+	print("[Red] Uniéndose a la sesión de edición de %s:%d ..." % [ip, puerto])
 	return OK
 
 
-
-func cerrar() -> void:
-	if multiplayer.multiplayer_peer:
-		multiplayer.multiplayer_peer.close()
-	multiplayer.multiplayer_peer = null
-
-
-## El cliente solo acepta servidores cuyo certificado conoce (Godot no permite
-## DTLS sin verificar, y así nadie puede hacerse pasar por el servidor).
+## El cliente solo acepta servidores cuyo certificado conoce (así nadie puede
+## hacerse pasar por el servidor).
 ##   - Con --cert-servidor=RUTA confía SOLO en los certificados de ese archivo.
 ##   - Si no, en los de user://tls/confianza.crt (puedes pegar ahí varios, uno
 ##     tras otro) y en user://tls/mundo.crt (el de los servidores de esta PC).

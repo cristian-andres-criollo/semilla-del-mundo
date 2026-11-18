@@ -126,7 +126,7 @@ func _probar_sesiones() -> void:
 		"el anfitrión también ocupa su sesión")
 
 
-## Fase E: certificados para DTLS y HTTPS.
+## Fase E: certificados para TLS (mundos) y HTTPS (Nexus).
 func _probar_certificados() -> void:
 	var base := Nexus.raiz + "/tls/prueba"
 	var par := Certificados.cargar_o_crear(base + ".crt", base + ".key")

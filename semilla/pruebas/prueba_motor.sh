@@ -37,7 +37,7 @@ comprobar() {  # comprobar <archivo> <patrón> <descripción>
 
 echo "Prueba del motor (Godot: $GODOT, registros en $TMP)"
 
-# Los mundos cifran con DTLS (Fase E) con el certificado de esta PC: se crea antes.
+# Los mundos cifran con TLS (Fase E) con el certificado de esta PC: se crea antes.
 timeout 120 "$GODOT" --headless --path . -- --crear-certificado >"$TMP/certificado.log" 2>&1
 # Fase D: dos avatares VRM pequeños creados por código (pruebas/vrm_de_prueba.gd).
 timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(ruta "$TMP/avatar_a.vrm")" "Avatar A" >"$TMP/vrm.log" 2>&1

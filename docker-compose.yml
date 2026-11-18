@@ -11,7 +11,7 @@
 #
 # El Nexus no se publica fuera: solo los mundos hablan con él (red interna de Docker).
 # Cifrado (Fase E): el servicio "certificados" crea una sola vez, en el volumen
-# "certificados", el certificado de los mundos (DTLS con los jugadores; los dos
+# "certificados", el certificado de los mundos (TLS con los jugadores; los dos
 # mundos usan el mismo para que los jugadores viajen sin cambiar nada) y el del
 # Nexus (HTTPS con los mundos). Las llaves (.key) no salen de ese volumen.
 x-certificados: &certificados
@@ -49,7 +49,7 @@ services:
               "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",
               "--nexus=https://nexus:7800", "--nexus-cert=/home/semilla/certificados/nexus.crt", "--nexus-clave=${NEXUS_CLAVE}"]
     ports:
-      - "7777:7777/udp"
+      - "7777:7777/tcp"
     restart: unless-stopped
 
   desierto:
@@ -59,7 +59,7 @@ services:
               "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",
               "--nexus=https://nexus:7800", "--nexus-cert=/home/semilla/certificados/nexus.crt", "--nexus-clave=${NEXUS_CLAVE}"]
     ports:
-      - "7778:7778/udp"
+      - "7778:7778/tcp"
     restart: unless-stopped
 
 volumes:
