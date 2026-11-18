@@ -164,6 +164,12 @@ pub struct Juego {
     movimientos: Vec<(usize, V3, V3, Instant, f64)>,
     /// Recursos enviándose: (conexión, huella) -> (trozos enviados, confirmados, último avance).
     envios: BTreeMap<(u32, String), (usize, usize, Instant)>,
+    // Avatares (como semilla/red/avatares.gd).
+    carpeta_avatares: std::path::PathBuf,
+    avatares: BTreeMap<u32, String>,                // conexión -> huella del avatar que usa
+    subidas: HashMap<u32, (String, usize, Vec<u8>, Instant)>, // huella, tamaño, datos, último avance
+    subidas_por_conexion: HashMap<u32, u32>,
+    envios_avatar: BTreeMap<(u32, String), (std::sync::Arc<Vec<u8>>, usize, usize, Instant)>,
     pendientes: Vec<(Instant, Pendiente)>,
     salida: Vec<Salida>,
     inicio: Instant,
@@ -221,6 +227,11 @@ impl Juego {
             estado_bloques: vec![],
             movimientos: vec![],
             envios: BTreeMap::new(),
+            carpeta_avatares: std::path::PathBuf::from("avatares"),
+            avatares: BTreeMap::new(),
+            subidas: HashMap::new(),
+            subidas_por_conexion: HashMap::new(),
+            envios_avatar: BTreeMap::new(),
             pendientes: vec![],
             salida: vec![],
             inicio: Instant::now(),
@@ -296,7 +307,8 @@ impl Juego {
                 self.enviar(Destino::Uno(id), m);
             }
         }
-        self.enviar(Destino::Uno(id), json!({"t": "avatares", "mapa": {}}));
+        let mapa: Map<String, Value> = self.avatares.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+        self.enviar(Destino::Uno(id), json!({"t": "avatares", "mapa": mapa}));
         // Puertas abiertas, bloques movidos...
         for (bloque, visible, pos) in self.estado_bloques.clone() {
             self.enviar(Destino::Uno(id), json!({"t": "bloque", "id": bloque, "visible": visible, "pos": vec_json(pos), "duracion": 0.0}));
@@ -397,6 +409,12 @@ impl Juego {
         self.conexiones.remove(&id);
         self.presentando.remove(&id);
         self.envios.retain(|(c, _), _| *c != id);
+        self.envios_avatar.retain(|(c, _), _| *c != id);
+        self.subidas.remove(&id);
+        self.subidas_por_conexion.remove(&id);
+        if self.avatares.contains_key(&id) {
+            self.poner_avatar(id, "");
+        }
     }
 
     /// El servidor se apaga: todos salen y el mundo deja de anunciarse.
@@ -710,6 +728,7 @@ impl Juego {
         self.revisar_botines(ahora);
         self.tic_eventos(ahora);
         self.enviar_recursos(ahora);
+        self.enviar_avatares(ahora);
     }
 
     fn cumplir_pendientes(&mut self, ahora: Instant) {
@@ -1030,8 +1049,28 @@ impl Juego {
 
     /// Un mensaje de un cliente (ya comprobado que es un objeto con "t").
     pub fn mensaje(&mut self, id: u32, m: &Map<String, Value>) {
-        let Some(j) = self.jugadores.get_mut(&id) else { return };
         let texto = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        let numero = |k: &str| m.get(k).and_then(Value::as_u64).unwrap_or(0) as usize;
+        // Los avatares se ofrecen al conectarse, antes de que el Nexus conteste.
+        if self.conexiones.contains_key(&id) {
+            match m.get("t").and_then(Value::as_str).unwrap_or("") {
+                "avatar_ofrecer" => return self.avatar_ofrecer(id, &texto("huella"), numero("tamano")),
+                "avatar_trozo" => return self.avatar_trozo(id, &texto("huella"), numero("i"), &texto("datos")),
+                "avatar_bajar" => return self.avatar_bajar(id, &texto("huella")),
+                "avatar_recibido" => {
+                    let ahora = self.ahora();
+                    if let Some(e) = self.envios_avatar.get_mut(&(id, texto("huella"))) {
+                        if numero("i") + 1 > e.2 {
+                            e.2 = numero("i") + 1;
+                            e.3 = ahora;
+                        }
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
+        let Some(j) = self.jugadores.get_mut(&id) else { return };
         match m.get("t").and_then(Value::as_str).unwrap_or("") {
             "entrada" => {
                 let dir = m.get("dir").and_then(Value::as_array);
@@ -1058,7 +1097,7 @@ impl Juego {
                 let i = m.get("i").and_then(Value::as_u64).unwrap_or(0) as usize;
                 self.recurso_recibido(id, &texto("huella"), i);
             }
-            _ => {} // avatares: todavía no en este servidor
+            _ => {}
         }
     }
 
@@ -1729,6 +1768,127 @@ impl Juego {
             for m in mensajes {
                 self.enviar(Destino::Uno(clave.0), m);
             }
+        }
+    }
+}
+
+// --- Avatares VRM: subir, revisar y repartir (como semilla/red/avatares.gd) -------------------
+
+const MAX_SUBIDAS_POR_CONEXION: u32 = 3;
+const ESPERA_AVATAR: Duration = Duration::from_secs(90);
+
+impl Juego {
+    pub fn usar_carpeta_avatares(&mut self, carpeta: std::path::PathBuf) {
+        let _ = std::fs::create_dir_all(&carpeta);
+        self.carpeta_avatares = carpeta;
+    }
+
+    fn ruta_avatar(&self, huella: &str) -> std::path::PathBuf {
+        self.carpeta_avatares.join(format!("{huella}.vrm"))
+    }
+
+    fn poner_avatar(&mut self, id: u32, huella: &str) {
+        if huella.is_empty() {
+            self.avatares.remove(&id);
+        } else {
+            self.avatares.insert(id, huella.to_string());
+        }
+        self.enviar(Destino::Todos, json!({"t": "avatar", "jugador": id, "huella": huella}));
+    }
+
+    fn avatar_ofrecer(&mut self, id: u32, huella: &str, tamano: usize) {
+        if huella.is_empty() {
+            if self.avatares.contains_key(&id) {
+                self.poner_avatar(id, "");
+            }
+            return;
+        }
+        if !crate::recursos::huella_valida(huella) || tamano == 0 || tamano > crate::recursos::MAX_BYTES_AVATAR {
+            return self.aviso(id, "Avatar rechazado: tamaño o huella no válidos.");
+        }
+        if self.ruta_avatar(huella).exists() {
+            return self.poner_avatar(id, huella);
+        }
+        let veces = self.subidas_por_conexion.get(&id).copied().unwrap_or(0);
+        if veces >= MAX_SUBIDAS_POR_CONEXION {
+            return self.aviso(id, "Demasiados avatares distintos en esta conexión.");
+        }
+        self.subidas_por_conexion.insert(id, veces + 1);
+        let ahora = self.ahora();
+        self.subidas.insert(id, (huella.to_string(), tamano, Vec::with_capacity(tamano), ahora));
+        println!("[Avatares] Recibiendo el avatar de {id} ({:.1} MB)...", tamano as f64 / 1048576.0);
+        self.enviar(Destino::Uno(id), json!({"t": "avatar_pedir", "huella": huella}));
+    }
+
+    fn avatar_trozo(&mut self, id: u32, huella: &str, i: usize, datos: &str) {
+        use base64::Engine;
+        let Ok(datos) = base64::engine::general_purpose::STANDARD.decode(datos) else { return };
+        let ahora = self.ahora();
+        let Some(s) = self.subidas.get_mut(&id) else { return };
+        if s.0 != huella || datos.len() > TROZO || i * TROZO != s.2.len() {
+            return;
+        }
+        s.2.extend_from_slice(&datos);
+        s.3 = ahora;
+        if s.2.len() > s.1 {
+            self.subidas.remove(&id);
+            return self.aviso(id, "Avatar rechazado: llegó más de lo anunciado.");
+        }
+        let completo = s.2.len() == s.1;
+        self.enviar(Destino::Uno(id), json!({"t": "avatar_recibido", "huella": huella, "i": i}));
+        if !completo {
+            return;
+        }
+        let (_, _, bytes, _) = self.subidas.remove(&id).unwrap();
+        if crate::recursos::huella(&bytes) != huella {
+            return self.aviso(id, "Avatar rechazado: llegó dañado (la huella no coincide).");
+        }
+        match crate::recursos::validar_vrm(&bytes) {
+            Err(motivo) => {
+                println!("[Avatares] Avatar de {id} rechazado: {motivo}");
+                self.aviso(id, &format!("Avatar rechazado: {motivo}"));
+            }
+            Ok((titulo, version)) => {
+                let ruta = self.ruta_avatar(huella);
+                let temporal = ruta.with_extension("vrm.tmp");
+                if std::fs::write(&temporal, &bytes).and_then(|_| std::fs::rename(&temporal, &ruta)).is_err() {
+                    eprintln!("ERROR: [Avatares] No se pudo guardar {}", ruta.display());
+                    return;
+                }
+                println!("[Avatares] Avatar de {id} recibido y validado ('{titulo}', VRM {}).", if version == 1 { "1.0" } else { "0.x" });
+                self.poner_avatar(id, huella);
+            }
+        }
+    }
+
+    /// Un cliente pide un avatar: solo los que alguien usa en este mundo.
+    fn avatar_bajar(&mut self, id: u32, huella: &str) {
+        let clave = (id, huella.to_string());
+        if !crate::recursos::huella_valida(huella) || !self.avatares.values().any(|h| h == huella) || self.envios_avatar.contains_key(&clave) {
+            return;
+        }
+        let Ok(bytes) = std::fs::read(self.ruta_avatar(huella)) else { return };
+        let ahora = self.ahora();
+        self.envios_avatar.insert(clave, (std::sync::Arc::new(bytes), 0, 0, ahora));
+    }
+
+    fn enviar_avatares(&mut self, ahora: Instant) {
+        use base64::Engine;
+        self.subidas.retain(|_, s| ahora.duration_since(s.3) <= ESPERA_AVATAR);
+        let claves: Vec<(u32, String)> = self.envios_avatar.keys().cloned().collect();
+        for clave in claves {
+            let (bytes, mut enviado, confirmado, desde) = self.envios_avatar[&clave].clone();
+            if confirmado * TROZO >= bytes.len() || ahora.duration_since(desde) > ESPERA_AVATAR || !self.conexiones.contains_key(&clave.0) {
+                self.envios_avatar.remove(&clave);
+                continue;
+            }
+            while enviado - confirmado < VENTANA && enviado * TROZO < bytes.len() {
+                let trozo = &bytes[enviado * TROZO..((enviado + 1) * TROZO).min(bytes.len())];
+                let datos = base64::engine::general_purpose::STANDARD.encode(trozo);
+                self.enviar(Destino::Uno(clave.0), json!({"t": "avatar_trozo", "huella": clave.1, "i": enviado, "tamano": bytes.len(), "datos": datos}));
+                enviado += 1;
+            }
+            self.envios_avatar.get_mut(&clave).unwrap().1 = enviado;
         }
     }
 }

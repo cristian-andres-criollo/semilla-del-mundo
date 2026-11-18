@@ -324,6 +324,55 @@ pub fn lado_imagen(b: &[u8], tipo: &str) -> u32 {
     0
 }
 
+// --- Avatares VRM (como semilla/core/avatar.gd) ------------------------------------
+
+pub const MAX_BYTES_AVATAR: usize = 32 * 1024 * 1024;
+const HUESOS_NECESARIOS: &[&str] = &[
+    "hips", "spine", "head", "leftUpperArm", "leftLowerArm", "rightUpperArm", "rightLowerArm",
+    "leftUpperLeg", "leftLowerLeg", "rightUpperLeg", "rightLowerLeg",
+];
+
+pub fn huella_valida(h: &str) -> bool {
+    h.len() == 64 && h.bytes().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Revisa un .vrm (VRM 0.x o 1.0) sin abrirlo. Devuelve (título, versión: 0 o 1).
+pub fn validar_vrm(bytes: &[u8]) -> Result<(String, u8), String> {
+    if bytes.len() > MAX_BYTES_AVATAR {
+        return Err(format!("El avatar pesa {:.1} MB (máximo {} MB).", bytes.len() as f64 / 1048576.0, MAX_BYTES_AVATAR / 1048576));
+    }
+    let json = validar_glb(bytes, "avatar")?;
+    let Some(Value::Object(ext)) = json.get("extensions") else {
+        return Err("No es un avatar VRM (sin extensiones).".into());
+    };
+    let mut huesos: Vec<(String, i64)> = vec![];
+    let (version, titulo) = if let Some(Value::Object(vrm)) = ext.get("VRMC_vrm") {
+        for (nombre, h) in vrm.get("humanoid").and_then(|h| h.get("humanBones")).and_then(Value::as_object).into_iter().flatten() {
+            if let Some(n) = h.get("node").and_then(Value::as_f64) {
+                huesos.push((nombre.clone(), n as i64));
+            }
+        }
+        (1, texto(vrm.get("meta").and_then(|m| m.get("name"))))
+    } else if let Some(Value::Object(vrm)) = ext.get("VRM") {
+        for h in vrm.get("humanoid").and_then(|h| h.get("humanBones")).and_then(Value::as_array).into_iter().flatten() {
+            if let Some(n) = h.get("node").and_then(Value::as_f64) {
+                huesos.push((texto(h.get("bone")), n as i64));
+            }
+        }
+        (0, texto(vrm.get("meta").and_then(|m| m.get("title"))))
+    } else {
+        return Err("No es un avatar VRM (falta la extensión VRM o VRMC_vrm).".into());
+    };
+    let nodos = lista(&json, "nodes").len() as i64;
+    for nombre in HUESOS_NECESARIOS {
+        match huesos.iter().find(|(n, _)| n == nombre) {
+            Some((_, i)) if *i >= 0 && *i < nodos => {}
+            _ => return Err(format!("Al avatar le falta el hueso '{nombre}'.")),
+        }
+    }
+    Ok((titulo.chars().take(80).collect(), version))
+}
+
 // --- La caja de un modelo (para los sólidos) -------------------------------------
 
 type Matriz = [[f64; 4]; 4];

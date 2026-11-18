@@ -8,6 +8,7 @@ Cardinal de la Semilla (sin Godot): el servidor de un mundo.
   --nexus=https://IP:7800 o el servicio del Nexus en red (semilla-nexus o el de Godot), con:
   --nexus-clave=CLAVE     la clave del servicio del Nexus
   --nexus-cert=nexus.crt  su certificado (sin él, se exige uno reconocido por una autoridad)
+  --avatares=CARPETA      caché de los avatares VRM que suben los jugadores (./avatares)
   --ip-publica=IP         dirección que anuncia en el Nexus para los viajes (127.0.0.1)
   --cert=RUTA.crt         certificado del mundo (si no, crea uno en tls/mundo.crt)
   --llave=RUTA.key        su llave

@@ -100,6 +100,7 @@ async fn main() {
             Box::new(nexus::NexusLocal::nuevo(&PathBuf::from(&direccion_nexus)))
         };
     let mut juego = Juego::nuevo(mundo, nexus, ip_publica, puerto);
+    juego.usar_carpeta_avatares(PathBuf::from(valor("avatares").unwrap_or_else(|| "avatares".into())));
 
     let (eventos, mut recibir) = unbounded_channel();
     tokio::spawn(red::escuchar(oyente, tls, eventos));

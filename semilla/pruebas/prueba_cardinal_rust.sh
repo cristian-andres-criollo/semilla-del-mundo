@@ -47,6 +47,9 @@ echo "Prueba de Cardinal en Rust (Godot: $GODOT, Cardinal: $CARDINAL, registros 
 # Un certificado para todos los mundos de la prueba (los clientes confían en él).
 timeout 120 "$GODOT" --headless --path . -- --crear-certificado="$(ruta "$TMP/mundo")" >"$TMP/certificado.log" 2>&1
 CERT=(--cert="$TMP/mundo.crt" --llave="$TMP/mundo.key")
+# Dos avatares VRM pequeños creados por código.
+timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(ruta "$TMP/avatar_a.vrm")" "Avatar A" >"$TMP/vrm.log" 2>&1
+timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(ruta "$TMP/avatar_b.vrm")" "Avatar B" >>"$TMP/vrm.log" 2>&1
 CLIENTE=(--cert-servidor="$(ruta "$TMP/mundo.crt")" --contrasena=clave123)
 
 # --- 1. Combate, objetos y niveles (un mundo de Rust) -----------------------------
@@ -54,8 +57,8 @@ cardinal "$TMP/combate.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --pu
 # --- 1b. Chat y el cliente en Python (en otro mundo: el enemigo persigue al más cercano) ---
 cardinal "$TMP/charla_servidor.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7978 --nexus="$TMP/nexus5" "${CERT[@]}"
 # --- 2. Viaje entre dos mundos de Rust que comparten el Nexus ---------------------
-cardinal "$TMP/viaje_a.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7972 --nexus="$TMP/nexus2" "${CERT[@]}"
-cardinal "$TMP/viaje_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --puerto=7973 --nexus="$TMP/nexus2" "${CERT[@]}"
+cardinal "$TMP/viaje_a.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7972 --nexus="$TMP/nexus2" --avatares="$TMP/av_viaje_a" "${CERT[@]}"
+cardinal "$TMP/viaje_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --puerto=7973 --nexus="$TMP/nexus2" --avatares="$TMP/av_viaje_b" "${CERT[@]}"
 # --- 3. Viaje mixto: el mundo A es de Godot y el B de Rust, con el mismo Nexus -----
 godot "$TMP/mixto_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7974 --nexus="$(ruta "$TMP/nexus3")" \
 	--cert="$(ruta "$TMP/mundo.crt")" --llave="$(ruta "$TMP/mundo.key")"
@@ -87,8 +90,16 @@ cardinal "$TMP/sin_cert_nexus.log" 10 --mundo=pruebas/arena_b.seed --puerto=7994
 # --- 10. Contenido propio: un castillo con modelos, textura y sonido ----------------
 timeout 60 "$GODOT" --headless --path . -s res://pruebas/recursos_de_prueba.gd -- "$(ruta "$TMP/mundos")" >"$TMP/recursos_crear.log" 2>&1
 cardinal "$TMP/castillo.log" $((DURACION + 10)) --mundo="$TMP/mundos/castillo.seed" --puerto=7995 --nexus="$TMP/nexus11" "${CERT[@]}"
+# --- 11. Avatares VRM: dos jugadores con avatar propio y uno sin avatar --------------
+cardinal "$TMP/avatar_servidor.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7996 --nexus="$TMP/nexus12" --avatares="$TMP/av_servidor" "${CERT[@]}"
 sleep 4
 
+godot "$TMP/avatar_ana.log" "$DURACION" --join=127.0.0.1 --puerto=7996 --nombre=Ana --bot=quieto --avatares="$(ruta "$TMP/av_ana")" \
+	--avatar="$(ruta "$TMP/avatar_a.vrm")" "${CLIENTE[@]}"
+( sleep 4; godot "$TMP/avatar_beto.log" $((DURACION - 4)) --join=127.0.0.1 --puerto=7996 --nombre=Beto --bot=quieto --avatares="$(ruta "$TMP/av_beto")" \
+	--avatar="$(ruta "$TMP/avatar_b.vrm")" "${CLIENTE[@]}" ) &
+( sleep 8; godot "$TMP/avatar_caro.log" $((DURACION - 8)) --join=127.0.0.1 --puerto=7996 --nombre=Caro --bot=quieto --avatares="$(ruta "$TMP/av_caro")" \
+	--sin-avatar "${CLIENTE[@]}" ) &
 godot "$TMP/castillo_1.log" 16 --join=127.0.0.1 --puerto=7995 --nombre=Visita --bot=quieto --recursos="$(ruta "$TMP/cache_castillo")" \
 	--salir-tras=10 --avatares="$(ruta "$TMP/av18")" "${CLIENTE[@]}"
 ( sleep 17; godot "$TMP/castillo_2.log" 10 --join=127.0.0.1 --puerto=7995 --nombre=Visita --recursos="$(ruta "$TMP/cache_castillo")" \
@@ -105,7 +116,8 @@ godot "$TMP/grupo_beta.log" "$DURACION" --join=127.0.0.1 --puerto=7980 --nombre=
 godot "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7979 --nombre=Aventurero --bot=npc --diagnostico --avatares="$(ruta "$TMP/av9")" "${CLIENTE[@]}"
 godot "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7971 --nombre=Luchador --bot=quieto --diagnostico --avatares="$(ruta "$TMP/av1")" "${CLIENTE[@]}"
 godot "$TMP/charla.log" "$DURACION" --join=127.0.0.1 --puerto=7978 --nombre=Charla --chat-al-entrar="Hola desde Godot" --avatares="$(ruta "$TMP/av2")" "${CLIENTE[@]}"
-godot "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7972 --nombre=Viajero --bot=portal --diagnostico --avatares="$(ruta "$TMP/av3")" "${CLIENTE[@]}"
+godot "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7972 --nombre=Viajero --bot=portal --diagnostico --avatares="$(ruta "$TMP/av3")" \
+	--avatar="$(ruta "$TMP/avatar_a.vrm")" "${CLIENTE[@]}"
 godot "$TMP/mixto_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7974 --nombre=Mixto --bot=portal --diagnostico --avatares="$(ruta "$TMP/av4")" "${CLIENTE[@]}"
 godot "$TMP/persistencia_1.log" 18 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --bot=quieto --salir-tras=12 --avatares="$(ruta "$TMP/av5")" "${CLIENTE[@]}"
 ( sleep 15; godot "$TMP/persistencia_2.log" 9 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --diagnostico --salir-tras=6 --avatares="$(ruta "$TMP/av6")" "${CLIENTE[@]}" ) &
@@ -206,6 +218,30 @@ comprobar "$TMP/red_b.log" "Remota llegó desde 'arena_a'" "el mundo de Godot lo
 comprobar "$TMP/red_a.log" "Remota llegó desde 'arena_b'" "y vuelve al de Rust"
 comprobar "$TMP/nexus_servicio.log" "rechazado a /latido: clave incorrecta" "un mundo sin la clave del Nexus no puede anunciarse"
 comprobar "$TMP/sin_cert_nexus.log" "El certificado del Nexus no es el esperado" "un mundo sin el certificado del Nexus no se conecta a él"
+
+echo "Avatares VRM:"
+comprobar "$TMP/vrm.log" "VRM de prueba creado" "se crean los avatares de prueba"
+comprobar "$TMP/avatar_ana.log" "Subiendo mi avatar al servidor" "el jugador sube su avatar a Cardinal en Rust"
+comprobar "$TMP/avatar_servidor.log" "recibido y validado \\('Avatar A', VRM 1.0\\)" "Rust lo recibe y lo valida (VRM)"
+comprobar "$TMP/avatar_servidor.log" "recibido y validado \\('Avatar B'" "un segundo avatar también llega"
+comprobar "$TMP/avatar_ana.log" "Ana ahora usa su avatar 'Avatar A'" "cada jugador se ve con su avatar"
+comprobar "$TMP/avatar_ana.log" "Beto ahora usa su avatar 'Avatar B'" "y ve el avatar de quien llega después"
+comprobar "$TMP/avatar_caro.log" "Avatar descargado" "quien no tiene un avatar lo descarga del servidor de Rust"
+comprobar "$TMP/avatar_caro.log" "Ana ahora usa su avatar 'Avatar A'" "y ve a los demás con su avatar"
+comprobar "$TMP/avatar_caro.log" "Beto ahora usa su avatar 'Avatar B'" "(los dos avatares)"
+iguales=0
+for f in "$TMP"/av_caro/*.vrm; do
+	[ -f "$f" ] || continue
+	cmp -s "$f" "$TMP/avatar_a.vrm" && iguales=$((iguales + 1))
+	cmp -s "$f" "$TMP/avatar_b.vrm" && iguales=$((iguales + 1))
+done
+if [ "$iguales" -eq 2 ]; then
+	echo "  OK    los avatares descargados son idénticos a los originales"
+else
+	echo "  FALLO los avatares descargados son idénticos a los originales ($iguales de 2)"; fallos=$((fallos + 1))
+fi
+comprobar "$TMP/viaje_b.log" "recibido y validado \\('Avatar A'" "al viajar, el avatar llega al otro mundo"
+comprobar "$TMP/viaje_cliente.log" "Viajero ahora usa su avatar 'Avatar A'" "y el viajero lo sigue usando"
 
 echo "Contenido propio:"
 comprobar "$TMP/castillo.log" "\\[Recursos\\] 3 recursos del mundo listos para repartir" "Cardinal en Rust lee y revisa los archivos del mundo"
