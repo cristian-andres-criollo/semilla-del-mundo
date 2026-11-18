@@ -25,6 +25,46 @@ jobs:
       - name: El esquema rechaza mundos mal hechos
         run: python3 especificacion/probar_esquema.py
 
+  servidor:
+    # Servidores sin Godot (servidor/, en Rust). El Nexus de Rust se prueba con
+    # sus pruebas propias y, además, con mundos de Godot reales conectados a él.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GODOT_VERSION: "4.7.2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            servidor/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('servidor/Cargo.lock') }}
+
+      - name: Pruebas del Nexus en Rust
+        working-directory: servidor
+        run: cargo test --locked
+
+      - name: Compilar el Nexus en Rust
+        working-directory: servidor
+        run: cargo build --release --locked
+
+      - name: Descargar Godot ${{ env.GODOT_VERSION }}
+        run: |
+          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          echo "GODOT=/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+
+      - name: Importar el proyecto
+        working-directory: semilla
+        run: timeout 180 "$GODOT" --headless --path . --import
+
+      - name: Prueba de red con el Nexus en Rust (mundos de Godot + Nexus sin Godot)
+        working-directory: semilla
+        run: NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_red.sh
+
   pruebas:
     runs-on: ubuntu-latest
     timeout-minutes: 15

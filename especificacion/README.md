@@ -43,5 +43,5 @@ Comprueba la estructura; las reglas entre secciones las comprueba el motor (`--r
 | | Estado |
 |---|---|
 | Motor de referencia (Godot): `semilla/` | Mundo, fórmulas y Nexus completos. Red: sistema propio de Godot (pasará a `protocolo.md`) |
-| Servidor sin Godot (Rust) | Pendiente (Fase G) |
-| Motor propio basado en Godot («Semilla») | Pendiente (Fase G) |
+| Servidor sin Godot (Rust): `servidor/` | Nexus completo (`semilla-nexus`), compatible con los mundos de Godot. Cardinal: pendiente |
+| Motor propio basado en Godot («Semilla») | [Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla): nombre e identidad propios; pasa todas las pruebas |

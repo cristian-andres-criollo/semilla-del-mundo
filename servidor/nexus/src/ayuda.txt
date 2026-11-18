@@ -1,0 +1,13 @@
+Nexus de la Semilla (sin Godot). Guarda los personajes y sabe qué mundos están en línea.
+
+  semilla-nexus --nexus-clave=CLAVE [opciones]
+
+  --nexus-clave=CLAVE     clave que comparten los servidores de mundo (al menos 8 caracteres)
+  --puerto-nexus=PUERTO   puerto (7800 si no se indica)
+  --nexus=CARPETA         carpeta de los datos (./nexus si no se indica)
+  --nexus-cert=RUTA.crt   certificado propio (si no, crea uno en CARPETA/tls/nexus.crt)
+  --nexus-llave=RUTA.key  su llave
+  --nexus-sin-tls         HTTP sin cifrar: solo en una red de confianza
+
+Los mundos se conectan con --nexus=https://IP:PUERTO --nexus-cert=nexus.crt --nexus-clave=CLAVE.
+Especificación: especificacion/nexus.md

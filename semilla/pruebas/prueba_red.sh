@@ -3,6 +3,7 @@
 # Uso (desde la carpeta semilla):
 #   bash pruebas/prueba_red.sh                 # usa "godot" del PATH
 #   GODOT=/ruta/a/godot bash pruebas/prueba_red.sh
+#   NEXUS_RUST=/ruta/a/semilla-nexus bash pruebas/prueba_red.sh   # Nexus sin Godot (servidor/)
 # Cada prueba usa su propio Nexus temporal: nunca toca tus personajes reales.
 # Lo propio del motor (avatares, reglas y eventos de cada mundo) está en
 # pruebas/prueba_motor.sh: juntas eran demasiados procesos a la vez.
@@ -64,7 +65,12 @@ arrancar "$TMP/grupo_servidor.log" $((DURACION + 12)) --server --mundo=res://pru
 N6="$(ruta "$TMP/nexus6")"
 NX="https://127.0.0.1:7810"
 NXCERT="$N6/tls/nexus.crt"   # el servicio lo crea al arrancar; los mundos confían en él
-arrancar "$TMP/nexus_servicio.log" $((DURACION + 14)) --nexus-servicio --puerto-nexus=7810 --nexus="$N6" --nexus-clave="$CLAVE_NEXUS"
+if [ -n "${NEXUS_RUST:-}" ]; then
+	# El mismo servicio, escrito en Rust (servidor/nexus): los mundos de Godot no notan la diferencia.
+	timeout $((DURACION + 14)) "$NEXUS_RUST" --puerto-nexus=7810 --nexus="$N6" --nexus-clave="$CLAVE_NEXUS" >"$TMP/nexus_servicio.log" 2>&1 &
+else
+	arrancar "$TMP/nexus_servicio.log" $((DURACION + 14)) --nexus-servicio --puerto-nexus=7810 --nexus="$N6" --nexus-clave="$CLAVE_NEXUS"
+fi
 # El servicio crea su certificado al arrancar (crear la llave puede tardar en una máquina lenta).
 for _ in $(seq 1 40); do [ -f "$TMP/nexus6/tls/nexus.crt" ] && break; sleep 0.5; done
 sleep 1
@@ -164,6 +170,9 @@ comprobar "$TMP/grupo_servidor.log" "El grupo de (Alfa|Beta) reparte [0-9]+ EXP 
 
 echo "Nexus en red y cuentas:"
 comprobar "$TMP/nexus_servicio.log" "\\[Nexus\\] Servicio en el puerto 7810" "el servicio del Nexus arranca"
+if [ -n "${NEXUS_RUST:-}" ]; then
+	comprobar "$TMP/nexus_servicio.log" "Nexus sin Godot, Rust" "el Nexus es el de Rust (sin Godot)"
+fi
 comprobar "$TMP/nexus_servicio.log" "\\(HTTPS, certificado .*nexus.crt \\(recién creado\\)" "el servicio habla HTTPS con un certificado propio"
 comprobar "$TMP/red_a.log"          "Anunciado en el Nexus \\(https://127.0.0.1:7810\\)" "el mundo usa el Nexus remoto por HTTPS"
 comprobar "$TMP/nexus_servicio.log" "Entrada de 'Viajera': aceptada" "el Nexus crea la cuenta con contraseña"

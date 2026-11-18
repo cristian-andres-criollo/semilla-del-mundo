@@ -18,6 +18,7 @@ referencia está hecha sobre **Godot 4** (GDScript):
 - **Vida en el mundo:** objetos e inventario que viajan entre mundos, NPCs con misiones, chat y grupos.
 - **Nexus en red y cuentas:** mundos en varias PCs compartiendo personajes con contraseña; Docker y ejecutables.
 - **Cada mundo, su juego:** reglas propias (estadísticas, fórmulas, habilidades), eventos sin código, modelos, texturas y sonidos propios, kit del creador y un pasaporte universal entre mundos.
+- **Sin depender de Godot (en camino):** el Nexus ya existe escrito en Rust ([`servidor/`](servidor/README.md)), y el motor gráfico propio, **«Semilla»**, parte de Godot con licencia MIT ([Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla)).
 
 ## Hoja de ruta
 | Hito | Descripción | Estado |

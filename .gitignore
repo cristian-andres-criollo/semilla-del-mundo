@@ -9,3 +9,6 @@ Thumbs.db
 
 # Llaves secretas de los certificados (Fase E): nunca al repositorio.
 *.key
+
+# Compilaciones de Rust (servidor/)
+servidor/target/
