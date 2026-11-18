@@ -23,7 +23,8 @@ const MAX_POR_OBJETO: i64 = 99;
 const MAX_CHAT: usize = 140;
 const MAX_FICHAS: f64 = 4.0;
 const RECARGA_FICHA_MS: f64 = 800.0;
-const AYUDA: &str = "Comandos: /p Nombre texto · /pasaporte (tus mundos y logros) · /ayuda. Este servidor (Cardinal en Rust) todavía no tiene grupos ni NPC.";
+const AYUDA: &str = "Comandos: /p Nombre texto · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /ayuda. Este servidor (Cardinal en Rust) todavía no tiene grupos.";
+const DISTANCIA_HABLAR: f64 = 3.5 + 0.5;
 
 /// A quién va un mensaje.
 #[derive(Debug, Clone, PartialEq)]
@@ -777,6 +778,7 @@ impl Juego {
         if let Some(j) = self.jugadores.get(&atacante) {
             println!("[Cardinal] {} derrotó a {} (+{} EXP).", j.nombre, e.nombre_visible, e.experiencia);
             self.ganar_experiencia(atacante, e.experiencia);
+            self.registrar_derrota(atacante, &e.tipo);
         }
         self.enviar(Destino::Todos, json!({"t": "efecto", "tipo": "estallido", "pos": vec_json(e.cuerpo.pos), "color": e.color}));
         let tipos = self.mundo.tipos_enemigo();
@@ -833,7 +835,7 @@ impl Juego {
                 if j.vida <= 0 || j.cuerpo.pos.distancia_plana(&pos) > RADIO_RECOGER || (j.cuerpo.pos.y - pos.y).abs() > 2.0 {
                     continue;
                 }
-                if self.dar_objeto(jid, &objeto) {
+                if self.dar_objeto(jid, &objeto, 1) {
                     let b = self.botines.remove(&id).unwrap();
                     println!("[Cardinal] {} recogió {}.", self.jugadores[&jid].nombre, b.nombre_visible);
                     if b.reaparicion > 0.0 {
@@ -846,14 +848,14 @@ impl Juego {
         }
     }
 
-    fn dar_objeto(&mut self, id: u32, objeto: &str) -> bool {
+    fn dar_objeto(&mut self, id: u32, objeto: &str, cantidad: i64) -> bool {
         let nombre = format!("+{}", self.mundo.nombre_objeto(objeto));
         let j = self.jugadores.get_mut(&id).unwrap();
         let actual = i(&j.inventario, objeto);
         if actual >= MAX_POR_OBJETO {
             return false;
         }
-        j.inventario.insert(objeto.to_string(), json!((actual + 1).min(MAX_POR_OBJETO)));
+        j.inventario.insert(objeto.to_string(), json!((actual + cantidad).min(MAX_POR_OBJETO)));
         self.efecto(Destino::Todos, "texto", id, json!({"texto": nombre, "color": color(0.6, 1.0, 0.6)}));
         true
     }
@@ -926,7 +928,8 @@ impl Juego {
             "habilidad" => self.usar_habilidad(id, &texto("id")),
             "usar" => self.usar_objeto(id, &texto("objeto")),
             "chat" => self.recibir_chat(id, &texto("texto")),
-            _ => {} // hablar, avatares y recursos: todavía no en este servidor
+            "hablar" => self.hablar(id, &texto("npc")),
+            _ => {} // avatares y recursos: todavía no en este servidor
         }
     }
 
@@ -1134,6 +1137,10 @@ impl Juego {
         let comando = limpio.split(' ').next().unwrap_or("").to_lowercase();
         match comando.as_str() {
             "/ayuda" => self.chat(id, "sistema", "", AYUDA),
+            "/decir" | "/d" => {
+                let dicho = limpio[comando.len()..].trim().to_string();
+                self.decir(id, &dicho);
+            }
             "/pasaporte" => {
                 let t = self.texto_pasaporte(id);
                 self.chat(id, "sistema", "", &t);
@@ -1159,17 +1166,213 @@ impl Juego {
 
     fn texto_pasaporte(&self, id: u32) -> String {
         let p = self.actualizar_personaje(id);
+        let j = &self.jugadores[&id];
         let visitados = p.get("visitados").and_then(Value::as_object).cloned().unwrap_or_default();
         let logros = p.get("logros").and_then(Value::as_object).cloned().unwrap_or_default();
-        let mundos: Vec<String> = visitados.iter().map(|(m, v)| format!("{m} ({}×)", i(v.as_object().unwrap_or(&Map::new()), "veces"))).collect();
-        let lista: Vec<String> = logros.values().filter_map(|l| l.get("nombre").and_then(Value::as_str).map(String::from)).collect();
+        let mundos: Vec<String> = visitados
+            .iter()
+            .map(|(m, v)| {
+                let veces = v.get("veces").and_then(Value::as_f64).unwrap_or(1.0) as i64;
+                format!("{m} ({veces} {})", if veces == 1 { "vez" } else { "veces" })
+            })
+            .collect();
+        let lista: Vec<String> = logros
+            .iter()
+            .map(|(clave, l)| {
+                let nombre = l.get("nombre").and_then(Value::as_str).unwrap_or("");
+                format!("{nombre} [{}]", clave.split('/').next().unwrap_or(""))
+            })
+            .collect();
         format!(
-            "Pasaporte: {} mundo(s): {}. Logros ({}): {}.",
-            mundos.len(),
-            mundos.join(", "),
+            "Pasaporte de {} — nivel {}. Mundos visitados: {}. Logros ({}): {}.",
+            j.nombre,
+            j.nivel,
+            if mundos.is_empty() { "ninguno".to_string() } else { mundos.join(", ") },
             lista.len(),
             if lista.is_empty() { "ninguno todavía".to_string() } else { lista.join(", ") }
         )
+    }
+
+    // --- NPC y misiones (como semilla/cardinal/misiones.gd) -------------------------
+
+    /// El NPC al alcance del jugador (el más cercano), si hay uno.
+    fn npc_cercano(&self, id: u32) -> Option<Map<String, Value>> {
+        let pos = self.jugadores[&id].cuerpo.pos;
+        let mut mejor = None;
+        let mut distancia = DISTANCIA_HABLAR;
+        for n in self.mundo.lista("npcs") {
+            let d = v3(n.get("pos"), V3::ZERO).distancia_plana(&pos);
+            if d <= distancia {
+                distancia = d;
+                mejor = n.as_object().cloned();
+            }
+        }
+        mejor
+    }
+
+    fn hablar(&mut self, id: u32, npc_id: &str) {
+        if self.jugadores[&id].vida <= 0 {
+            return;
+        }
+        let Some(npc) = self.mundo.npc(npc_id) else { return };
+        let p = v3(npc.get("pos"), V3::ZERO);
+        if self.jugadores[&id].cuerpo.pos.distancia_plana(&p) > DISTANCIA_HABLAR {
+            return;
+        }
+        let texto = self.misiones_hablar(id, &npc);
+        let lineas: Vec<Value> = npc.get("dialogo").and_then(Value::as_array).cloned().unwrap_or_default()
+            .iter().map(|l| json!(l.as_str().map(String::from).unwrap_or_else(|| l.to_string()))).collect();
+        let nombre = npc.get("nombre").and_then(Value::as_str).unwrap_or(npc_id);
+        self.enviar(Destino::Uno(id), json!({"t": "dialogo", "npc": nombre, "lineas": lineas, "texto": texto}));
+    }
+
+    /// "/decir texto": el NPC cercano responde con su diálogo fijo (sin IA en este servidor).
+    fn decir(&mut self, id: u32, texto: &str) {
+        let texto: String = texto.chars().take(200).collect();
+        if texto.is_empty() {
+            return self.chat(id, "sistema", "", "Uso: /decir texto (cerca de un NPC). Con su diálogo abierto, basta con escribir.");
+        }
+        let Some(npc) = self.npc_cercano(id) else {
+            return self.chat(id, "sistema", "", "No hay nadie cerca que te escuche.");
+        };
+        let mut lineas = vec![json!(format!("Tú: {texto}"))];
+        for l in npc.get("dialogo").and_then(Value::as_array).cloned().unwrap_or_default() {
+            lineas.push(json!(l.as_str().map(String::from).unwrap_or_else(|| l.to_string())));
+        }
+        if lineas.len() == 1 {
+            lineas.push(json!("…"));
+        }
+        let nombre = npc.get("nombre").or(npc.get("id")).and_then(Value::as_str).unwrap_or("").to_string();
+        self.enviar(Destino::Uno(id), json!({"t": "dialogo", "npc": nombre, "lineas": lineas, "texto": ""}));
+    }
+
+    fn mision(&self, id: u32, clave: &str) -> Map<String, Value> {
+        self.jugadores[&id].misiones.get(clave).and_then(Value::as_object).cloned().unwrap_or_default()
+    }
+
+    fn poner_mision(&mut self, id: u32, clave: &str, estado: Value) {
+        let j = self.jugadores.get_mut(&id).unwrap();
+        if let Some(m) = j.misiones.as_object_mut() {
+            m.insert(clave.to_string(), estado);
+        }
+    }
+
+    fn progreso(&self, id: u32, def: &Map<String, Value>, estado: &Map<String, Value>) -> i64 {
+        let cantidad = num(def.get("cantidad"), 1.0) as i64;
+        if def.get("tipo").and_then(Value::as_str) == Some("recolectar") {
+            let objetivo = def.get("objetivo").and_then(Value::as_str).unwrap_or("");
+            return i(&self.jugadores[&id].inventario, objetivo).min(cantidad);
+        }
+        i(estado, "progreso").min(cantidad)
+    }
+
+    /// Acepta, informa o entrega la primera misión sin terminar que ofrece el NPC.
+    fn misiones_hablar(&mut self, id: u32, npc: &Map<String, Value>) -> String {
+        let defs = self.mundo.misiones();
+        for mid in npc.get("misiones").and_then(Value::as_array).cloned().unwrap_or_default() {
+            let mid = mid.as_str().unwrap_or("").to_string();
+            let Some(def) = defs.get(&mid).and_then(Value::as_object).cloned() else { continue };
+            let clave = format!("{}/{mid}", self.mundo.id);
+            let estado = self.mision(id, &clave);
+            let nombre = def.get("nombre").and_then(Value::as_str).unwrap_or(&mid).to_string();
+            let descripcion = def.get("descripcion").and_then(Value::as_str).unwrap_or("").to_string();
+            let cantidad = num(def.get("cantidad"), 1.0) as i64;
+            if estado.is_empty() {
+                self.poner_mision(id, &clave, json!({"estado": "activa", "progreso": 0}));
+                println!("[Cardinal] {} aceptó la misión '{nombre}'.", self.jugadores[&id].nombre);
+                return format!("Nueva misión: {nombre}\n{descripcion}");
+            }
+            if estado.get("estado").and_then(Value::as_str) == Some("activa") {
+                let hecho = self.progreso(id, &def, &estado);
+                if hecho < cantidad {
+                    return format!("{nombre}: {hecho}/{cantidad}\n{descripcion}");
+                }
+                return self.entregar(id, &def, &clave, &nombre);
+            }
+        }
+        npc.get("despedida").and_then(Value::as_str).unwrap_or("Gracias por todo, viajero.").to_string()
+    }
+
+    fn entregar(&mut self, id: u32, def: &Map<String, Value>, clave: &str, nombre: &str) -> String {
+        if def.get("tipo").and_then(Value::as_str) == Some("recolectar") {
+            let objetivo = def.get("objetivo").and_then(Value::as_str).unwrap_or("").to_string();
+            self.quitar_objeto(id, &objetivo, num(def.get("cantidad"), 1.0) as i64);
+        }
+        let mut partes = vec![];
+        let recompensa = def.get("recompensa").and_then(Value::as_object).cloned().unwrap_or_default();
+        for (o, c) in recompensa.get("objetos").and_then(Value::as_object).cloned().unwrap_or_default() {
+            let c = c.as_f64().unwrap_or(1.0) as i64;
+            self.dar_objeto(id, &o, c);
+            partes.push(format!("{c} × {}", self.mundo.nombre_objeto(&o)));
+        }
+        let experiencia = num(recompensa.get("experiencia"), 0.0) as i64;
+        if experiencia > 0 {
+            self.ganar_experiencia(id, experiencia);
+            partes.push(format!("{experiencia} EXP"));
+        }
+        if def.get("repetible").and_then(Value::as_bool).unwrap_or(false) {
+            if let Some(m) = self.jugadores.get_mut(&id).unwrap().misiones.as_object_mut() {
+                m.remove(clave);
+            }
+        } else {
+            self.poner_mision(id, clave, json!({"estado": "completada"}));
+        }
+        println!("[Cardinal] {} completó la misión '{nombre}'.", self.jugadores[&id].nombre);
+        format!(
+            "¡Misión completada: {nombre}!\nRecompensa: {}",
+            if partes.is_empty() { "la gratitud del pueblo".to_string() } else { partes.join(", ") }
+        )
+    }
+
+    /// Un jugador derrotó a un enemigo: avanza sus misiones de "derrotar" de ese tipo.
+    fn registrar_derrota(&mut self, id: u32, tipo: &str) {
+        for (mid, def) in self.mundo.misiones() {
+            let Some(def) = def.as_object() else { continue };
+            if def.get("tipo").and_then(Value::as_str) != Some("derrotar") || def.get("objetivo").and_then(Value::as_str) != Some(tipo) {
+                continue;
+            }
+            let clave = format!("{}/{mid}", self.mundo.id);
+            let estado = self.mision(id, &clave);
+            if estado.get("estado").and_then(Value::as_str) != Some("activa") {
+                continue;
+            }
+            let cantidad = num(def.get("cantidad"), 1.0) as i64;
+            let antes = i(&estado, "progreso");
+            let ahora = (antes + 1).min(cantidad);
+            if ahora == antes {
+                continue;
+            }
+            self.poner_mision(id, &clave, json!({"estado": "activa", "progreso": ahora}));
+            let nombre = def.get("nombre").and_then(Value::as_str).unwrap_or(&mid).to_string();
+            self.efecto(Destino::Todos, "texto", id, json!({"texto": format!("{nombre} {ahora}/{cantidad}"), "color": color(1.0, 0.85, 0.4)}));
+            if ahora == cantidad {
+                println!("[Cardinal] {} cumplió el objetivo de '{nombre}'. Puede entregarla.", self.jugadores[&id].nombre);
+            }
+        }
+    }
+
+    /// Quita objetos; si se queda sin uno que tenía equipado, se lo quita del equipo.
+    fn quitar_objeto(&mut self, id: u32, objeto: &str, cantidad: i64) -> bool {
+        let mut j = self.jugadores.remove(&id).unwrap();
+        let actual = i(&j.inventario, objeto);
+        let ok = actual >= cantidad;
+        if ok {
+            if actual - cantidad <= 0 {
+                j.inventario.remove(objeto);
+                let ranuras: Vec<String> =
+                    j.equipo.iter().filter(|(_, v)| v.as_str() == Some(objeto)).map(|(k, _)| k.clone()).collect();
+                if !ranuras.is_empty() {
+                    for r in ranuras {
+                        j.equipo.remove(&r);
+                    }
+                    self.aplicar_reglas(&mut j);
+                }
+            } else {
+                j.inventario.insert(objeto.to_string(), json!(actual - cantidad));
+            }
+        }
+        self.jugadores.insert(id, j);
+        ok
     }
 }
 

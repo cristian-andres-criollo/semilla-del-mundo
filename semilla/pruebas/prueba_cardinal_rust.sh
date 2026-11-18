@@ -61,8 +61,11 @@ cardinal "$TMP/mixto_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --pu
 # --- 4. Guardar y volver, contraseña equivocada y un personaje en un solo mundo ----
 cardinal "$TMP/cuentas.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7976 --nexus="$TMP/nexus4" "${CERT[@]}"
 cardinal "$TMP/cuentas_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --puerto=7977 --nexus="$TMP/nexus4" "${CERT[@]}"
+# --- 5. NPC y misiones ----------------------------------------------------------
+cardinal "$TMP/misiones.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7979 --nexus="$TMP/nexus6" "${CERT[@]}"
 sleep 4
 
+godot "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7979 --nombre=Aventurero --bot=npc --diagnostico --avatares="$(ruta "$TMP/av9")" "${CLIENTE[@]}"
 godot "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7971 --nombre=Luchador --bot=quieto --diagnostico --avatares="$(ruta "$TMP/av1")" "${CLIENTE[@]}"
 godot "$TMP/charla.log" "$DURACION" --join=127.0.0.1 --puerto=7978 --nombre=Charla --chat-al-entrar="Hola desde Godot" --avatares="$(ruta "$TMP/av2")" "${CLIENTE[@]}"
 godot "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7972 --nombre=Viajero --bot=portal --diagnostico --avatares="$(ruta "$TMP/av3")" "${CLIENTE[@]}"
@@ -112,6 +115,15 @@ echo "Viaje mixto (Godot ↔ Rust con el mismo Nexus):"
 comprobar "$TMP/mixto_a.log" "Mixto viaja a 'arena_b'" "el mundo de Godot manda al jugador al de Rust"
 comprobar "$TMP/mixto_b.log" "Mixto llegó desde 'arena_a'" "el mundo de Rust lo recibe"
 comprobar "$TMP/mixto_a.log" "Mixto llegó desde 'arena_b'" "y el de Godot lo recibe de vuelta"
+
+echo "NPC y misiones:"
+comprobar "$TMP/misiones_cliente.log" "\\[Diálogo\\] Guía: Hola, soy el guía" "el NPC responde con su diálogo"
+comprobar "$TMP/misiones.log" "Aventurero aceptó la misión 'Primer encargo'" "hablar acepta la primera misión"
+comprobar "$TMP/misiones.log" "Aventurero cumplió el objetivo de 'Primer encargo'" "derrotar al enemigo cuenta para la misión"
+comprobar "$TMP/misiones.log" "Aventurero completó la misión 'Primer encargo'" "volver a hablar entrega la misión"
+comprobar "$TMP/misiones.log" "Aventurero completó la misión 'Traer una espada'" "misión de recolectar: entrega el objeto"
+comprobar "$TMP/misiones_cliente.log" "INV\\{[^}]*armadura_hierro" "la recompensa llega al inventario"
+comprobar "$TMP/misiones_cliente.log" "Pruebas superadas" "con todo hecho, el NPC se despide"
 
 echo "Cuentas y sesiones:"
 comprobar "$TMP/cuentas.log" "Persistente salió del mundo. Progreso guardado" "al salir se guarda en el Nexus"

@@ -100,6 +100,7 @@ impl Mundo {
                 return Err(format!("el enemigo de tipo '{tipo}' no está en \"tipos_enemigo\""));
             }
         }
+        validar_misiones(&datos, &catalogo)?;
         let mut bloques = vec![];
         for b in lista {
             bloques.push(Bloque::nuevo(
@@ -139,6 +140,14 @@ impl Mundo {
         self.datos.get(clave).and_then(Value::as_array).cloned().unwrap_or_default()
     }
 
+    pub fn misiones(&self) -> Map<String, Value> {
+        self.datos.get("misiones").and_then(Value::as_object).cloned().unwrap_or_default()
+    }
+
+    pub fn npc(&self, id: &str) -> Option<Map<String, Value>> {
+        self.lista("npcs").into_iter().filter_map(|n| n.as_object().cloned()).find(|n| n.get("id").and_then(Value::as_str) == Some(id))
+    }
+
     pub fn nombre_objeto(&self, id: &str) -> String {
         self.catalogo.get(id).and_then(|o| o.get("nombre")).and_then(Value::as_str).unwrap_or(id).to_string()
     }
@@ -151,9 +160,6 @@ impl Mundo {
             Some(Value::Object(o)) => !o.is_empty(),
             _ => false,
         };
-        if tiene("npcs") || tiene("misiones") {
-            faltan.push("NPC y misiones");
-        }
         if tiene("eventos") {
             faltan.push("eventos");
         }
@@ -162,4 +168,80 @@ impl Mundo {
         }
         faltan
     }
+}
+
+fn es_v3(v: Option<&Value>) -> bool {
+    matches!(v.and_then(Value::as_array), Some(a) if a.len() == 3 && a.iter().all(Value::is_number))
+}
+
+/// "misiones" y "npcs" (como `semilla/cardinal/misiones.gd`).
+fn validar_misiones(d: &Map<String, Value>, catalogo: &Map<String, Value>) -> Result<(), String> {
+    let vacio = Map::new();
+    let misiones = match d.get("misiones") {
+        None => &vacio,
+        Some(Value::Object(m)) => m,
+        Some(_) => return Err("'misiones' debe ser un objeto { }".into()),
+    };
+    let tipos = d.get("tipos_enemigo").and_then(Value::as_object);
+    for (id, m) in misiones {
+        let Value::Object(m) = m else { return Err(format!("la misión '{id}' debe ser un objeto {{ }}")) };
+        let tipo = m.get("tipo").and_then(Value::as_str).unwrap_or("");
+        let objetivo = m.get("objetivo").and_then(Value::as_str).unwrap_or("");
+        match tipo {
+            "derrotar" if !tipos.is_some_and(|t| t.contains_key(objetivo)) => {
+                return Err(format!("la misión '{id}' pide derrotar '{objetivo}', que no está en 'tipos_enemigo'"));
+            }
+            "recolectar" if !catalogo.contains_key(objetivo) => {
+                return Err(format!("la misión '{id}' pide el objeto '{objetivo}', que no existe"));
+            }
+            "derrotar" | "recolectar" => {}
+            _ => return Err(format!("la misión '{id}' necesita 'tipo': derrotar o recolectar")),
+        }
+        if num(m.get("cantidad"), 1.0) < 1.0 {
+            return Err(format!("la misión '{id}' necesita una 'cantidad' de al menos 1"));
+        }
+        let recompensa = match m.get("recompensa") {
+            None => &vacio,
+            Some(Value::Object(r)) => r,
+            Some(_) => return Err(format!("la 'recompensa' de '{id}' debe ser un objeto {{ }}")),
+        };
+        match recompensa.get("objetos") {
+            None => {}
+            Some(Value::Object(o)) => {
+                if let Some(falta) = o.keys().find(|k| !catalogo.contains_key(*k)) {
+                    return Err(format!("la recompensa de '{id}' usa el objeto '{falta}', que no existe"));
+                }
+            }
+            Some(_) => return Err(format!("los 'objetos' de la recompensa de '{id}' deben ser {{ \"pocion\": 2 }}")),
+        }
+    }
+    let npcs = match d.get("npcs") {
+        None => vec![],
+        Some(Value::Array(a)) => a.clone(),
+        Some(_) => return Err("'npcs' debe ser una lista [ ]".into()),
+    };
+    let mut vistos = vec![];
+    for (i, n) in npcs.iter().enumerate() {
+        let id = n.get("id").and_then(Value::as_str).unwrap_or("");
+        if id.is_empty() || !es_v3(n.get("pos")) {
+            return Err(format!("el NPC {i} necesita 'id' y 'pos' como [x, y, z]"));
+        }
+        if vistos.contains(&id) {
+            return Err(format!("hay dos NPC con el id '{id}'"));
+        }
+        vistos.push(id);
+        match n.get("misiones") {
+            None => {}
+            Some(Value::Array(ofrece)) => {
+                for mid in ofrece {
+                    let mid = mid.as_str().unwrap_or("");
+                    if !misiones.contains_key(mid) {
+                        return Err(format!("el NPC '{id}' ofrece la misión '{mid}', que no está en 'misiones'"));
+                    }
+                }
+            }
+            Some(_) => return Err(format!("las 'misiones' del NPC '{id}' deben ser una lista [ ]")),
+        }
+    }
+    Ok(())
 }

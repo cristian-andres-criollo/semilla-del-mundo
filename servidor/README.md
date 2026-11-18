@@ -45,14 +45,16 @@ inventario y su pasaporte. Las pruebas lo comprueban.
   equipo y consumibles; subir de nivel; morir y reaparecer; regeneración de recursos.
 - Cuentas y sesiones con el Nexus (un personaje en un solo mundo), guardado cada 5 s y al salir, viajes por
   portales, pasaporte (mundos visitados).
-- Chat general, privados (`/p`), `/pasaporte` y `/ayuda`, con anti-spam.
+- **NPC y misiones**: hablar con un NPC cercano, aceptar, avanzar (derrotar y recolectar), entregar y recibir
+  la recompensa (objetos y experiencia), misiones repetibles. `/decir` responde con el diálogo fijo del NPC.
+- Chat general, privados (`/p`), `/decir`, `/pasaporte` y `/ayuda`, con anti-spam.
 - El protocolo completo de conexión: WebSocket + TLS, `bienvenida`/`hola`, entidades (`aparecer`, `estado` 30 veces
   por segundo, `cambio`), efectos, avisos y latido.
 
 ### Qué falta (en eso trabaja la Fase G)
 
-NPC y misiones, eventos, grupos, NPC con IA, avatares VRM, contenido propio (modelos, texturas y sonidos) y el
-Nexus en red (por ahora, la carpeta compartida). Un mundo que usa algo de eso funciona igual, sin esa parte, y
+Eventos, grupos, NPC con IA, avatares VRM, contenido propio (modelos, texturas y sonidos) y el Nexus en red (por
+ahora, la carpeta compartida). Un mundo que usa algo de eso funciona igual, sin esa parte, y
 Cardinal lo avisa al arrancar.
 
 ## El Nexus
@@ -88,5 +90,5 @@ NEXUS_RUST=../servidor/target/release/semilla-nexus bash pruebas/prueba_red.sh
 ```
 
 `prueba_cardinal_rust.sh` arranca mundos servidos por Cardinal en Rust y les conecta jugadores de Godot (combate,
-objetos, niveles, chat, viajes, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en
+objetos, niveles, chat, NPC y misiones, viajes, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en
 Python y un viaje mixto entre un mundo de Godot y uno de Rust. Todo se ejecuta en GitHub en cada cambio.
