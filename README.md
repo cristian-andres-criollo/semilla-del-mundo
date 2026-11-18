@@ -44,5 +44,8 @@ referencia está hecha sobre **Godot 4** (GDScript):
 | `feature/documentos` | Documentos de planificación y cronograma (.docx) |
 
 ## Probarlo
-Instala [Godot 4](https://godotengine.org/) y sigue el README de la carpeta [`semilla/`](semilla/README.md).
+Descarga el motor propio **«Semilla»** de sus [versiones publicadas](https://github.com/cristian-andres-criollo/Godot-semilla/releases)
+(`semilla-linuxbsd-editor.zip` o `semilla-windows-editor.zip`; también funciona [Godot 4.7](https://godotengine.org/), del
+que parte) y sigue el README de la carpeta [`semilla/`](semilla/README.md): donde ponga `godot`, usa el programa del
+motor Semilla. Las pruebas automáticas y los ejecutables publicados ya usan el motor Semilla.
 Para un servidor completo (Nexus + mundos) con Docker: `docker compose up -d --build`, con los servidores de Rust y sin Godot (ver el mismo README).
