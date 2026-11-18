@@ -12,6 +12,7 @@
 mod fisica;
 mod eventos;
 mod formula;
+mod ia;
 mod juego;
 mod mundo;
 mod nexus;
@@ -99,7 +100,13 @@ async fn main() {
         } else {
             Box::new(nexus::NexusLocal::nuevo(&PathBuf::from(&direccion_nexus)))
         };
-    let mut juego = Juego::nuevo(mundo, nexus, ip_publica, puerto);
+    let ia = ia::Ia::nueva(
+        opciones.contains_key("ia"),
+        &valor("ia").unwrap_or_else(|| ia::URL_POR_DEFECTO.into()),
+        &valor("ia-modelo").unwrap_or_else(|| ia::MODELO_POR_DEFECTO.into()),
+        valor("ia-espera").and_then(|e| e.parse().ok()).unwrap_or(8.0),
+    );
+    let mut juego = Juego::nuevo(mundo, nexus, ia, ip_publica, puerto);
     juego.usar_carpeta_avatares(PathBuf::from(valor("avatares").unwrap_or_else(|| "avatares".into())));
 
     let (eventos, mut recibir) = unbounded_channel();

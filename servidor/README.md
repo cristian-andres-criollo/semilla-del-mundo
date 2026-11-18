@@ -7,7 +7,7 @@ puede hablar con ellos.
 | Programa | Qué hace | Estado |
 |---|---|---|
 | [`nexus/`](nexus/) → `semilla-nexus` | Guarda los personajes (cuentas, sesiones, pasaporte) y sabe qué mundos están en línea. [`nexus.md`](../especificacion/nexus.md) | ✅ Completo |
-| [`cardinal/`](cardinal/) → `semilla-cardinal` | El servidor de un mundo: lo simula, valida a los jugadores y guarda en el Nexus. [`mundo.md`](../especificacion/mundo.md), [`formulas.md`](../especificacion/formulas.md), [`protocolo.md`](../especificacion/protocolo.md) | 🚧 Jugable (ver abajo) |
+| [`cardinal/`](cardinal/) → `semilla-cardinal` | El servidor de un mundo: lo simula, valida a los jugadores y guarda en el Nexus. [`mundo.md`](../especificacion/mundo.md), [`formulas.md`](../especificacion/formulas.md), [`protocolo.md`](../especificacion/protocolo.md) | ✅ Completo |
 
 Hace falta [Rust](https://rustup.rs) (1.85 o más nuevo). Se compilan los dos a la vez:
 
@@ -52,6 +52,9 @@ inventario y su pasaporte. Las pruebas lo comprueban.
 - **Avatares VRM**: recibe el avatar de cada jugador por trozos, comprueba su huella y lo revisa (VRM 0.x o 1.0,
   los mismos límites que la referencia), lo guarda en su caché (`--avatares=CARPETA`) y lo reparte a quien no lo
   tenga; al viajar, el avatar viaja también.
+- **NPC que conversan con IA** (opcional, con Ollama: `--ia[=URL]`, `--ia-modelo`, `--ia-espera`): personalidad y
+  misiones en las instrucciones, historial corto, límite por jugador, y el diálogo fijo si la IA tarda, falla o
+  está apagada.
 - **El Nexus como carpeta compartida o en red** (`--nexus=https://IP:7800 --nexus-clave=… --nexus-cert=nexus.crt`),
   el de Rust o el de Godot, con el certificado del Nexus fijado. Los pedidos van en segundo plano: el juego nunca
   se detiene esperando a la red.
@@ -64,9 +67,10 @@ inventario y su pasaporte. Las pruebas lo comprueban.
 - El protocolo completo de conexión: WebSocket + TLS, `bienvenida`/`hola`, entidades (`aparecer`, `estado` 30 veces
   por segundo, `cambio`), efectos, avisos y latido.
 
-### Qué falta (en eso trabaja la Fase G)
+### Lo que queda
 
-Los NPC con IA (con Ollama). Sin ella el mundo funciona igual: los NPC responden con su diálogo fijo.
+Ya hace todo lo que hace el Cardinal de Godot. Lo siguiente: que el juego (el cliente) use el motor propio
+«Semilla» y que estos servidores sean los que se publican en Docker.
 
 ## El Nexus
 
@@ -101,5 +105,5 @@ NEXUS_RUST=../servidor/target/release/semilla-nexus bash pruebas/prueba_red.sh
 ```
 
 `prueba_cardinal_rust.sh` arranca mundos servidos por Cardinal en Rust y les conecta jugadores de Godot (combate,
-objetos, niveles, chat y grupos, NPC y misiones, eventos, pasaporte, contenido propio, avatares, viajes, el Nexus en red, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en
+objetos, niveles, chat y grupos, NPC y misiones, eventos, pasaporte, contenido propio, avatares, NPC con IA, viajes, el Nexus en red, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en
 Python y un viaje mixto entre un mundo de Godot y uno de Rust. Todo se ejecuta en GitHub en cada cambio.

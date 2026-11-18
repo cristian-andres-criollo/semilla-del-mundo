@@ -52,6 +52,8 @@ timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(
 timeout 60 "$GODOT" --headless --path . -s res://pruebas/vrm_de_prueba.gd -- "$(ruta "$TMP/avatar_b.vrm")" "Avatar B" >>"$TMP/vrm.log" 2>&1
 CLIENTE=(--cert-servidor="$(ruta "$TMP/mundo.crt")" --contrasena=clave123)
 
+# El Ollama falso (NPC con IA) arranca antes que todo: el servidor con IA le habla al arrancar.
+timeout $((DURACION + 20)) "$GODOT" --headless --path . --script res://pruebas/ollama_falso.gd -- --puerto=7998 >"$TMP/ia_ollama_falso.log" 2>&1 &
 # --- 1. Combate, objetos y niveles (un mundo de Rust) -----------------------------
 cardinal "$TMP/combate.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7971 --nexus="$TMP/nexus1" "${CERT[@]}"
 # --- 1b. Chat y el cliente en Python (en otro mundo: el enemigo persigue al más cercano) ---
@@ -92,8 +94,17 @@ timeout 60 "$GODOT" --headless --path . -s res://pruebas/recursos_de_prueba.gd -
 cardinal "$TMP/castillo.log" $((DURACION + 10)) --mundo="$TMP/mundos/castillo.seed" --puerto=7995 --nexus="$TMP/nexus11" "${CERT[@]}"
 # --- 11. Avatares VRM: dos jugadores con avatar propio y uno sin avatar --------------
 cardinal "$TMP/avatar_servidor.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7996 --nexus="$TMP/nexus12" --avatares="$TMP/av_servidor" "${CERT[@]}"
+# --- 12. NPC con IA: un Ollama falso, otro --ia sin nada y otro sin --ia --------------
+cardinal "$TMP/ia_servidor.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7999 --nexus="$TMP/nexus13" \
+	--ia=http://127.0.0.1:7998 --ia-espera=3 "${CERT[@]}"
+cardinal "$TMP/ia_caida_servidor.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=8000 --nexus="$TMP/nexus14" \
+	--ia=http://127.0.0.1:7997 --ia-espera=3 "${CERT[@]}"
+cardinal "$TMP/ia_apagada_servidor.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=8001 --nexus="$TMP/nexus15" "${CERT[@]}"
 sleep 4
 
+godot "$TMP/ia_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7999 --nombre=Charlador --bot=ia --avatares="$(ruta "$TMP/av20")" "${CLIENTE[@]}"
+godot "$TMP/ia_caida_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=8000 --nombre=Charlador --bot=ia --avatares="$(ruta "$TMP/av21")" "${CLIENTE[@]}"
+godot "$TMP/ia_apagada_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=8001 --nombre=Callado --bot=ia --avatares="$(ruta "$TMP/av22")" "${CLIENTE[@]}"
 godot "$TMP/avatar_ana.log" "$DURACION" --join=127.0.0.1 --puerto=7996 --nombre=Ana --bot=quieto --avatares="$(ruta "$TMP/av_ana")" \
 	--avatar="$(ruta "$TMP/avatar_a.vrm")" "${CLIENTE[@]}"
 ( sleep 4; godot "$TMP/avatar_beto.log" $((DURACION - 4)) --join=127.0.0.1 --puerto=7996 --nombre=Beto --bot=quieto --avatares="$(ruta "$TMP/av_beto")" \
@@ -218,6 +229,18 @@ comprobar "$TMP/red_b.log" "Remota llegó desde 'arena_a'" "el mundo de Godot lo
 comprobar "$TMP/red_a.log" "Remota llegó desde 'arena_b'" "y vuelve al de Rust"
 comprobar "$TMP/nexus_servicio.log" "rechazado a /latido: clave incorrecta" "un mundo sin la clave del Nexus no puede anunciarse"
 comprobar "$TMP/sin_cert_nexus.log" "El certificado del Nexus no es el esperado" "un mundo sin el certificado del Nexus no se conecta a él"
+
+echo "NPC con IA (Ollama falso, sin Ollama de verdad):"
+comprobar "$TMP/ia_servidor.log" "\\[IA\\] Modelo .* listo" "Cardinal en Rust se conecta con la IA al arrancar"
+comprobar "$TMP/ia_cliente.log" "\\[Diálogo\\] Guía: Tú: Hola, ¿quién eres\\? / Soy un guía falso" "el NPC con personalidad responde con la IA"
+comprobar "$TMP/ia_ollama_falso.log" "Eres un guia de pruebas muy amable" "el prompt lleva la personalidad del NPC"
+comprobar "$TMP/ia_ollama_falso.log" "Primer encargo.*aún no se la has encargado" "el prompt lleva el estado de las misiones del jugador"
+comprobar "$TMP/ia_ollama_falso.log" "\"role\":\"assistant\"" "la IA recuerda la conversación (historial corto)"
+comprobar "$TMP/ia_cliente.log" "\\[Chat\\] sistema : Espera" "el límite por jugador frena preguntas seguidas"
+comprobar "$TMP/ia_servidor.log" "tardó más de 3 s" "si la IA tarda demasiado, Cardinal deja de esperar"
+comprobar "$TMP/ia_cliente.log" "Tú: Cuéntame algo lento / Hola, soy el guía de pruebas" "si la IA tarda, el NPC usa su diálogo fijo"
+comprobar "$TMP/ia_caida_cliente.log" "Tú: Hola, ¿quién eres\\? / Hola, soy el guía de pruebas" "si no hay IA en esa dirección, el NPC usa su diálogo fijo"
+comprobar "$TMP/ia_apagada_cliente.log" "Tú: Hola, ¿quién eres\\? / Hola, soy el guía de pruebas" "sin --ia, el NPC usa su diálogo fijo"
 
 echo "Avatares VRM:"
 comprobar "$TMP/vrm.log" "VRM de prueba creado" "se crean los avatares de prueba"

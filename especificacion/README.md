@@ -44,5 +44,5 @@ Comprueba la estructura; las reglas entre secciones las comprueba el motor (`--r
 |---|---|
 | Motor de referencia (Godot): `semilla/` | Mundo, fórmulas, Nexus y protocolo completos (el editor en red aún usa la red de Godot) |
 | Cliente mínimo en Python: `semilla/pruebas/cliente_protocolo.py` | Entra en un mundo, chatea, camina y ataca, sin Godot |
-| Servidores sin Godot (Rust): `servidor/` | Nexus completo (`semilla-nexus`). Cardinal (`semilla-cardinal`): mundo, reglas, fórmulas, combate, objetos, NPC y misiones, chat, grupos, eventos, pasaporte, contenido propio, avatares, viajes y el Nexus en red; falta la IA de los NPC |
+| Servidores sin Godot (Rust): `servidor/` | Nexus completo (`semilla-nexus`). Cardinal (`semilla-cardinal`) completos: todo lo que hace el Cardinal de Godot, compatibles con sus mundos y clientes |
 | Motor propio basado en Godot («Semilla») | [Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla): nombre e identidad propios; pasa todas las pruebas |

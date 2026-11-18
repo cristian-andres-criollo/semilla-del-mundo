@@ -12,6 +12,9 @@ Cardinal de la Semilla (sin Godot): el servidor de un mundo.
   --ip-publica=IP         dirección que anuncia en el Nexus para los viajes (127.0.0.1)
   --cert=RUTA.crt         certificado del mundo (si no, crea uno en tls/mundo.crt)
   --llave=RUTA.key        su llave
+  --ia[=URL]              NPC con IA: Ollama en URL (por defecto http://127.0.0.1:11434)
+  --ia-modelo=NOMBRE      modelo de Ollama (llama3.1:8b)
+  --ia-espera=SEGUNDOS    cuánto se espera una respuesta antes de usar el diálogo fijo (8)
   --sin-cifrado           sin TLS: solo en una red de confianza
 
 Los jugadores se conectan con el juego de la Semilla (--join=IP --puerto=PUERTO

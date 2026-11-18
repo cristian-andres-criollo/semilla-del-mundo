@@ -235,6 +235,9 @@ fn leer_todo(flujo: &mut impl Read, destino: &mut Vec<u8>) -> Result<(), String>
                 if destino.len() > MAX_RESPUESTA {
                     return Err("respuesta demasiado grande".into());
                 }
+                if crate::ia::respuesta_completa(destino) {
+                    return Ok(());
+                }
             }
             // El Nexus cierra sin aviso TLS tras responder: lo leído vale.
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof && !destino.is_empty() => return Ok(()),
