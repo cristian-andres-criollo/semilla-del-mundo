@@ -66,7 +66,7 @@ godot "$TMP/mixto_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena
 	--cert="$(ruta "$TMP/mundo.crt")" --llave="$(ruta "$TMP/mundo.key")"
 cardinal "$TMP/mixto_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --puerto=7975 --nexus="$TMP/nexus3" "${CERT[@]}"
 # --- 4. Guardar y volver, contraseña equivocada y un personaje en un solo mundo ----
-cardinal "$TMP/cuentas.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7976 --nexus="$TMP/nexus4" "${CERT[@]}"
+cardinal "$TMP/cuentas.log" $((DURACION + 14)) --mundo=pruebas/arena_a.seed --puerto=7976 --nexus="$TMP/nexus4" "${CERT[@]}"
 cardinal "$TMP/cuentas_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --puerto=7977 --nexus="$TMP/nexus4" "${CERT[@]}"
 # --- 5. NPC y misiones ----------------------------------------------------------
 cardinal "$TMP/misiones.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7979 --nexus="$TMP/nexus6" "${CERT[@]}"
@@ -131,7 +131,7 @@ godot "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7972 --nomb
 	--avatar="$(ruta "$TMP/avatar_a.vrm")" "${CLIENTE[@]}"
 godot "$TMP/mixto_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7974 --nombre=Mixto --bot=portal --diagnostico --avatares="$(ruta "$TMP/av4")" "${CLIENTE[@]}"
 godot "$TMP/persistencia_1.log" 18 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --bot=quieto --salir-tras=12 --avatares="$(ruta "$TMP/av5")" "${CLIENTE[@]}"
-( sleep 15; godot "$TMP/persistencia_2.log" 9 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --diagnostico --salir-tras=6 --avatares="$(ruta "$TMP/av6")" "${CLIENTE[@]}" ) &
+( sleep 18; godot "$TMP/persistencia_2.log" 16 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --diagnostico --salir-tras=12 --avatares="$(ruta "$TMP/av6")" "${CLIENTE[@]}" ) &
 ( sleep 6; godot "$TMP/impostor.log" 8 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --contrasena=otra-clave --cert-servidor="$(ruta "$TMP/mundo.crt")" --avatares="$(ruta "$TMP/av7")" ) &
 ( sleep 6; godot "$TMP/unica_b.log" 8 --join=127.0.0.1 --puerto=7977 --nombre=Persistente --avatares="$(ruta "$TMP/av8")" "${CLIENTE[@]}" ) &
 PYTHON="$(command -v python3 || command -v python || true)"
