@@ -5,6 +5,9 @@ Cardinal de la Semilla (sin Godot): el servidor de un mundo.
   --mundo=RUTA.seed       el mundo que sirve (su id es el nombre del archivo sin .seed)
   --puerto=PUERTO         puerto TCP (7777 si no se indica)
   --nexus=CARPETA         carpeta del Nexus que comparte con los demás mundos (./nexus)
+  --nexus=https://IP:7800 o el servicio del Nexus en red (semilla-nexus o el de Godot), con:
+  --nexus-clave=CLAVE     la clave del servicio del Nexus
+  --nexus-cert=nexus.crt  su certificado (sin él, se exige uno reconocido por una autoridad)
   --ip-publica=IP         dirección que anuncia en el Nexus para los viajes (127.0.0.1)
   --cert=RUTA.crt         certificado del mundo (si no, crea uno en tls/mundo.crt)
   --llave=RUTA.key        su llave

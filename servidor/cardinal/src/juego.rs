@@ -9,7 +9,7 @@
 use crate::eventos::Accion;
 use crate::fisica::{Cuerpo, GRAVEDAD, V3};
 use crate::mundo::{Mundo, num, v3};
-use crate::nexus::ServicioNexus;
+use crate::nexus::{Respuesta, ServicioNexus};
 use crate::reglas::Variables;
 use rand::Rng;
 use serde_json::{Map, Value, json};
@@ -73,6 +73,8 @@ struct Jugador {
     personaje: Map<String, Value>,
     llegada: Instant,
     viajando: bool,
+    /// El servidor de destino mientras el Nexus confirma el viaje.
+    viaje: Option<Map<String, Value>>,
 }
 
 struct Enemigo {
@@ -133,6 +135,8 @@ pub struct Juego {
     pub ip_publica: String,
     pub puerto: u16,
     conexiones: BTreeMap<u32, Conexion>,
+    /// Conexiones esperando la respuesta del Nexus: id -> nombre.
+    presentando: HashMap<u32, String>,
     jugadores: BTreeMap<u32, Jugador>,
     enemigos: BTreeMap<u32, Enemigo>,
     botines: BTreeMap<u32, Botin>,
@@ -192,6 +196,7 @@ impl Juego {
             ip_publica,
             puerto,
             conexiones: BTreeMap::new(),
+            presentando: HashMap::new(),
             jugadores: BTreeMap::new(),
             enemigos: BTreeMap::new(),
             botines: BTreeMap::new(),
@@ -305,7 +310,31 @@ impl Juego {
             return self.rechazar(id, "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes).");
         }
         let contrasena: String = contrasena.chars().take(128).collect();
-        let r = self.nexus.entrar(&nombre, &contrasena, &self.mundo.id);
+        if self.presentando.contains_key(&id) {
+            return;
+        }
+        self.presentando.insert(id, nombre.clone());
+        let mundo = self.mundo.id.clone();
+        self.nexus.entrar(id, &nombre, &contrasena, &mundo);
+    }
+
+    /// El Nexus contestó a un pedido anterior (entrar o viajar).
+    fn atender_nexus(&mut self) {
+        for r in self.nexus.respuestas() {
+            match r {
+                Respuesta::Entrada { id, valor } => {
+                    let Some(nombre) = self.presentando.remove(&id) else { continue };
+                    if self.conexiones.contains_key(&id) {
+                        self.entrada_resuelta(id, &nombre, valor);
+                    }
+                }
+                Respuesta::Salida { id, destino, ok } => self.viaje_resuelto(id, &destino, ok),
+            }
+        }
+    }
+
+    fn entrada_resuelta(&mut self, id: u32, nombre: &str, r: Value) {
+        let nombre = nombre.to_string();
         if r["ok"] != json!(true) {
             let motivo = r["motivo"].as_str().unwrap_or("El Nexus rechazó la entrada.").to_string();
             return self.rechazar(id, &motivo);
@@ -358,13 +387,15 @@ impl Juego {
         if let Some(j) = self.jugadores.get(&id) {
             if !j.viajando {
                 let personaje = self.actualizar_personaje(id);
-                self.nexus.salir(&personaje, &self.mundo.id, "");
+                let mundo = self.mundo.id.clone();
+                self.nexus.salir(&personaje, &mundo, "", None);
                 println!("[Cardinal] {} salió del mundo. Progreso guardado en el Nexus.", j.nombre);
             }
             self.jugadores.remove(&id);
             self.quitar_entidad(id);
         }
         self.conexiones.remove(&id);
+        self.presentando.remove(&id);
     }
 
     /// El servidor se apaga: todos salen y el mundo deja de anunciarse.
@@ -433,6 +464,7 @@ impl Juego {
             personaje,
             llegada: self.ahora(),
             viajando: false,
+            viaje: None,
         };
         self.aplicar_reglas(&mut j);
         j.vida = j.vida_max;
@@ -653,6 +685,7 @@ impl Juego {
     /// Un paso de simulación (60 por segundo).
     pub fn tic(&mut self, dt: f64) {
         self.reloj += Duration::from_secs_f64(dt);
+        self.atender_nexus();
         let ahora = self.ahora();
         self.cumplir_pendientes(ahora);
         let ids: Vec<u32> = self.jugadores.keys().copied().collect();
@@ -964,17 +997,28 @@ impl Juego {
             }
             return;
         };
+        // Mientras el Nexus confirma el guardado (el otro mundo lo leerá enseguida),
+        // la sesión pasa al destino y nadie más entra con este personaje.
         self.salir_grupo(id, true); // los grupos son de este mundo
         let mut personaje = self.actualizar_personaje(id);
         personaje.insert("mundo".into(), json!(destino));
         personaje.insert("viene_de".into(), json!(self.mundo.id));
-        if !self.nexus.salir(&personaje, &self.mundo.id, destino) {
+        let j = self.jugadores.get_mut(&id).unwrap();
+        j.viajando = true;
+        j.viaje = Some(servidor);
+        let mundo = self.mundo.id.clone();
+        self.nexus.salir(&personaje, &mundo, destino, Some(id));
+    }
+
+    fn viaje_resuelto(&mut self, id: u32, destino: &str, ok: bool) {
+        let Some(j) = self.jugadores.get_mut(&id) else { return };
+        let servidor = j.viaje.take().unwrap_or_default();
+        if !ok {
+            j.viajando = false;
             self.aviso(id, "El Nexus no responde: no se puede viajar ahora.");
             return;
         }
-        let j = self.jugadores.get_mut(&id).unwrap();
-        j.viajando = true;
-        let (ip, puerto) = (servidor["ip"].as_str().unwrap_or("").to_string(), i(&servidor, "puerto"));
+        let (ip, puerto) = (servidor.get("ip").and_then(Value::as_str).unwrap_or("").to_string(), i(&servidor, "puerto"));
         let nombre = servidor.get("nombre").and_then(Value::as_str).unwrap_or(destino).to_string();
         println!("[Cardinal] {} viaja a '{destino}' ({ip}:{puerto}).", j.nombre);
         self.enviar(Destino::Uno(id), json!({"t": "viajar", "ip": ip, "puerto": puerto, "nombre": nombre}));
@@ -2042,6 +2086,7 @@ mod pruebas {
         let mut juego = arena();
         juego.tomar_salida();
         juego.hola(2, "Kirito", "secreto1");
+        juego.tic(1.0 / 60.0); // la respuesta del Nexus llega en el siguiente paso
         let t = tipos(&juego.tomar_salida());
         assert_eq!(t[0], "mundo");
         assert!(t.contains(&"aparecer".to_string()) && t.contains(&"aviso".to_string()), "{t:?}");
@@ -2062,6 +2107,7 @@ mod pruebas {
         assert!(t.contains(&"estado".to_string()) && t.contains(&"cambio".to_string()) && t.contains(&"efecto".to_string()));
         // Contraseña equivocada: rechazo y cierre.
         juego.hola(3, "Kirito", "otra_clave");
+        juego.tic(1.0 / 60.0);
         let s = juego.tomar_salida();
         assert!(tipos(&s).contains(&"aviso".to_string()));
         assert!(!juego.jugadores.contains_key(&3));
@@ -2071,6 +2117,7 @@ mod pruebas {
     fn chat_y_antispam() {
         let mut juego = arena();
         juego.hola(2, "Asuna", "secreto1");
+        juego.tic(1.0 / 60.0);
         juego.tomar_salida();
         juego.mensaje(2, json!({"t": "chat", "texto": "hola\u{7} a todos"}).as_object().unwrap());
         let s = juego.tomar_salida();

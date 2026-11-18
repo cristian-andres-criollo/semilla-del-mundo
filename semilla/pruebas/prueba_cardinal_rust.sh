@@ -9,6 +9,8 @@ set -u
 
 GODOT="${GODOT:-godot}"
 CARDINAL="${CARDINAL:-../servidor/target/release/semilla-cardinal}"
+NEXUS_RUST="${NEXUS_RUST:-../servidor/target/release/semilla-nexus}"
+CLAVE_NEXUS="clave-de-prueba-123"
 TMP="$(mktemp -d)"
 DURACION=24
 fallos=0
@@ -70,8 +72,21 @@ cardinal "$TMP/eventos.log" $((DURACION + 10)) --mundo=pruebas/arena_eventos.see
 # --- 8. Pasaporte: un mundo da una llave y un logro; el otro los reconoce ------------
 cardinal "$TMP/pasaporte_valle.log" $((DURACION + 10)) --mundo=pruebas/pasaporte_a.seed --puerto=7982 --nexus="$TMP/nexus9" "${CERT[@]}"
 cardinal "$TMP/pasaporte_ciudad.log" $((DURACION + 10)) --mundo=pruebas/pasaporte_b.seed --puerto=7983 --nexus="$TMP/nexus9" "${CERT[@]}"
+# --- 9. Nexus en red: el servicio en Rust y dos mundos por HTTPS (uno de Rust y otro de Godot) ---
+timeout $((DURACION + 14)) "$NEXUS_RUST" --puerto-nexus=7822 --nexus="$TMP/nexus10" --nexus-clave="$CLAVE_NEXUS" >"$TMP/nexus_servicio.log" 2>&1 &
+for _ in $(seq 1 40); do [ -f "$TMP/nexus10/tls/nexus.crt" ] && break; sleep 0.25; done
+NX=(--nexus=https://127.0.0.1:7822 --nexus-cert="$TMP/nexus10/tls/nexus.crt" --nexus-clave="$CLAVE_NEXUS")
+cardinal "$TMP/red_a.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7991 "${NX[@]}" "${CERT[@]}"
+godot "$TMP/red_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7992 \
+	--nexus=https://127.0.0.1:7822 --nexus-cert="$(ruta "$TMP/nexus10/tls/nexus.crt")" --nexus-clave="$CLAVE_NEXUS" \
+	--cert="$(ruta "$TMP/mundo.crt")" --llave="$(ruta "$TMP/mundo.key")"
+cardinal "$TMP/intruso.log" 10 --mundo=pruebas/arena_b.seed --puerto=7993 --nexus=https://127.0.0.1:7822 \
+	--nexus-cert="$TMP/nexus10/tls/nexus.crt" --nexus-clave=clave-equivocada "${CERT[@]}"
+cardinal "$TMP/sin_cert_nexus.log" 10 --mundo=pruebas/arena_b.seed --puerto=7994 --nexus=https://127.0.0.1:7822 \
+	--nexus-clave="$CLAVE_NEXUS" "${CERT[@]}"
 sleep 4
 
+godot "$TMP/red_viajera.log" "$DURACION" --join=127.0.0.1 --puerto=7991 --nombre=Remota --bot=portal --diagnostico --avatares="$(ruta "$TMP/av17")" "${CLIENTE[@]}"
 godot "$TMP/eventos_visitante_1.log" 17 --join=127.0.0.1 --puerto=7981 --nombre=Visitante --bot=quieto --salir-tras=13 --avatares="$(ruta "$TMP/av12")" "${CLIENTE[@]}"
 # Corredor entra después: así Visitante ocupa el punto de aparición, al alcance de los limos.
 ( sleep 3; godot "$TMP/eventos_corredor.log" $((DURACION - 3)) --join=127.0.0.1 --puerto=7981 --nombre=Corredor --bot --avatares="$(ruta "$TMP/av13")" "${CLIENTE[@]}" ) &
@@ -175,6 +190,15 @@ comprobar "$TMP/pasaporte_viajera.log" "La puerta antigua reconoce tu llave del 
 comprobar "$TMP/pasaporte_viajera.log" "Tienes 2 logros: eres un coleccionista" "y los logros conseguidos en otros mundos"
 comprobar "$TMP/pasaporte_viajera.log" "Pasaporte de Viajera .*pasaporte_a \\(1 vez\\), pasaporte_b \\(1 vez\\).*Logros \\(2\\)" "/pasaporte muestra mundos visitados y logros"
 comprobar "$TMP/pasaporte_novata.log" "La puerta antigua no se abre" "quien no estuvo en el otro mundo no tiene la llave"
+
+echo "Nexus en red (HTTPS):"
+comprobar "$TMP/red_a.log" "Anunciado en el Nexus \\(https://127.0.0.1:7822\\)" "Cardinal en Rust usa el Nexus en red"
+comprobar "$TMP/nexus_servicio.log" "Entrada de 'Remota': aceptada" "el Nexus en red acepta la cuenta"
+comprobar "$TMP/red_a.log" "Remota viaja a 'arena_b'" "un mundo de Rust manda al jugador a uno de Godot por el Nexus en red"
+comprobar "$TMP/red_b.log" "Remota llegó desde 'arena_a'" "el mundo de Godot lo recibe del Nexus en red"
+comprobar "$TMP/red_a.log" "Remota llegó desde 'arena_b'" "y vuelve al de Rust"
+comprobar "$TMP/nexus_servicio.log" "rechazado a /latido: clave incorrecta" "un mundo sin la clave del Nexus no puede anunciarse"
+comprobar "$TMP/sin_cert_nexus.log" "El certificado del Nexus no es el esperado" "un mundo sin el certificado del Nexus no se conecta a él"
 
 echo "Cuentas y sesiones:"
 comprobar "$TMP/cuentas.log" "Persistente salió del mundo. Progreso guardado" "al salir se guarda en el Nexus"

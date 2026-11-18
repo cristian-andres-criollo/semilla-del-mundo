@@ -31,7 +31,7 @@ La primera vez crea su certificado en `tls/mundo.crt` (con su llave `tls/mundo.k
 jugadores lo usan para verificar el servidor (`--cert-servidor=mundo.crt`). También acepta los certificados que crea
 Godot (`--cert=… --llave=…`). `semilla-cardinal --ayuda` muestra todas las opciones.
 
-**Mundos de Godot y de Rust juntos.** Si comparten la carpeta del Nexus (`--nexus=CARPETA` en los dos), un
+**Mundos de Godot y de Rust juntos.** Si comparten el Nexus (la misma carpeta o el mismo servicio en red), un
 jugador viaja por un portal de un mundo servido por Godot a otro servido por Rust y vuelve, con su nivel, su
 inventario y su pasaporte. Las pruebas lo comprueban.
 
@@ -46,6 +46,9 @@ inventario y su pasaporte. Las pruebas lo comprueban.
 - **Eventos** (la lógica de cada mundo, sin código): zonas, variables del mundo, marcas del jugador, condiciones,
   `esperar`, puertas que se abren, bloques que se mueven (también en el servidor: chocan donde se ven), enemigos que
   aparecen, trampas, logros, mensajes y sonidos, con los mismos límites que la referencia.
+- **El Nexus como carpeta compartida o en red** (`--nexus=https://IP:7800 --nexus-clave=… --nexus-cert=nexus.crt`),
+  el de Rust o el de Godot, con el certificado del Nexus fijado. Los pedidos van en segundo plano: el juego nunca
+  se detiene esperando a la red.
 - Cuentas y sesiones con el Nexus (un personaje en un solo mundo), guardado cada 5 s y al salir, viajes por
   portales y el **pasaporte** (marcas, mundos visitados y logros que otros mundos pueden leer).
 - **NPC y misiones**: hablar con un NPC cercano, aceptar, avanzar (derrotar y recolectar), entregar y recibir
@@ -57,8 +60,7 @@ inventario y su pasaporte. Las pruebas lo comprueban.
 
 ### Qué falta (en eso trabaja la Fase G)
 
-NPC con IA, avatares VRM, contenido propio (modelos, texturas y sonidos) y el Nexus en red (por
-ahora, la carpeta compartida). Un mundo que usa algo de eso funciona igual, sin esa parte, y
+NPC con IA, avatares VRM y contenido propio (modelos, texturas y sonidos). Un mundo que usa algo de eso funciona igual, sin esa parte, y
 Cardinal lo avisa al arrancar.
 
 ## El Nexus
@@ -94,5 +96,5 @@ NEXUS_RUST=../servidor/target/release/semilla-nexus bash pruebas/prueba_red.sh
 ```
 
 `prueba_cardinal_rust.sh` arranca mundos servidos por Cardinal en Rust y les conecta jugadores de Godot (combate,
-objetos, niveles, chat y grupos, NPC y misiones, eventos, pasaporte, viajes, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en
+objetos, niveles, chat y grupos, NPC y misiones, eventos, pasaporte, viajes, el Nexus en red, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en
 Python y un viaje mixto entre un mundo de Godot y uno de Rust. Todo se ejecuta en GitHub en cada cambio.

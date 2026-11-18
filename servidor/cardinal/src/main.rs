@@ -1,11 +1,13 @@
 //! Cardinal de la Semilla, sin Godot: el servidor de un mundo.
 //!
-//!   semilla-cardinal --mundo=RUTA.seed [--puerto=7777] [--nexus=CARPETA]
-//!                    [--ip-publica=IP] [--cert=RUTA.crt --llave=RUTA.key] [--sin-cifrado]
+//!   semilla-cardinal --mundo=RUTA.seed [--puerto=7777] [--ip-publica=IP]
+//!                    [--nexus=CARPETA | --nexus=https://IP:7800 --nexus-clave=CLAVE --nexus-cert=nexus.crt]
+//!                    [--cert=RUTA.crt --llave=RUTA.key] [--sin-cifrado]
 //!
 //! Habla el protocolo de la Semilla (especificacion/protocolo.md): los clientes
 //! de Godot, el cliente en Python o cualquier otro se conectan igual que a un
-//! mundo de Godot. Comparte el Nexus (una carpeta) con los demás mundos.
+//! mundo de Godot. Comparte el Nexus (una carpeta o el servicio en red) con los
+//! demás mundos.
 
 mod fisica;
 mod eventos;
@@ -56,10 +58,7 @@ async fn main() {
         None => PUERTO_POR_DEFECTO,
         Some(p) => p.parse().unwrap_or_else(|_| fallar(&format!("[Red] Puerto no válido: {p}"))),
     };
-    let carpeta_nexus = valor("nexus").unwrap_or_else(|| "nexus".into());
-    if carpeta_nexus.starts_with("http://") || carpeta_nexus.starts_with("https://") {
-        fallar("[Cardinal] Este servidor todavía usa el Nexus como carpeta (--nexus=CARPETA). El Nexus en red llegará pronto.");
-    }
+    let direccion_nexus = valor("nexus").unwrap_or_else(|| "nexus".into());
     let ip_publica = valor("ip-publica").unwrap_or_else(|| "127.0.0.1".into());
 
     // Cifrado TLS: el certificado del mundo (lo crea si no se da uno).
@@ -85,8 +84,21 @@ async fn main() {
     println!("[Red] Servidor escuchando en el puerto {puerto} (protocolo Semilla {} sobre WebSocket, {detalle}) — Cardinal sin Godot, Rust", red::PROTOCOLO);
     println!("[Mundo] Construido '{}' con {} bloques.", mundo.nombre(), mundo.bloques.len());
 
-    let nexus = nexus::NexusLocal::nuevo(&PathBuf::from(&carpeta_nexus));
-    let mut juego = Juego::nuevo(mundo, Box::new(nexus), ip_publica, puerto);
+    let nexus: Box<dyn nexus::ServicioNexus> =
+        if direccion_nexus.starts_with("http://") || direccion_nexus.starts_with("https://") {
+            let clave = valor("nexus-clave").unwrap_or_default();
+            if clave.chars().count() < 8 {
+                fallar("[Nexus] Falta --nexus-clave=CLAVE (al menos 8 caracteres): la del servicio del Nexus.");
+            }
+            let cert = valor("nexus-cert").map(PathBuf::from);
+            Box::new(
+                nexus::NexusRemoto::nuevo(&direccion_nexus, &clave, cert.as_deref())
+                    .unwrap_or_else(|e| fallar(&format!("[Nexus] {e}"))),
+            )
+        } else {
+            Box::new(nexus::NexusLocal::nuevo(&PathBuf::from(&direccion_nexus)))
+        };
+    let mut juego = Juego::nuevo(mundo, nexus, ip_publica, puerto);
 
     let (eventos, mut recibir) = unbounded_channel();
     tokio::spawn(red::escuchar(oyente, tls, eventos));
