@@ -316,6 +316,10 @@ else
 	echo "  OK    ningún registro tiene errores"
 fi
 
+if [ "$fallos" -ne 0 ]; then
+	echo "--- Últimas líneas de cada registro ---"
+	for f in "$TMP"/*.log; do echo "== $(basename "$f")"; grep -vE "Unreferenced|string_name|RID alloc|PagedAlloc|^\s*$" "$f" | tail -8; done
+fi
 if [ "$fallos" -eq 0 ]; then
 	echo "RESULTADO: TODO BIEN (0 fallos)"
 	exit 0
