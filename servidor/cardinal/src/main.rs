@@ -8,6 +8,7 @@
 //! mundo de Godot. Comparte el Nexus (una carpeta) con los demás mundos.
 
 mod fisica;
+mod eventos;
 mod formula;
 mod juego;
 mod mundo;

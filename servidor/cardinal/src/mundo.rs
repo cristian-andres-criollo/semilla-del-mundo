@@ -1,6 +1,7 @@
 //! Un mundo `.seed` (especificacion/mundo.md) visto por el servidor: sus datos,
 //! sus reglas, su catálogo de objetos y sus bloques sólidos.
 
+use crate::eventos::{self, Eventos};
 use crate::fisica::{Bloque, V3};
 use crate::reglas::Reglas;
 use serde_json::{Map, Value, json};
@@ -13,6 +14,9 @@ pub struct Mundo {
     pub reglas: Reglas,
     pub catalogo: Map<String, Value>,
     pub bloques: Vec<Bloque>,
+    /// "id" de bloque -> índice en `bloques` (los eventos los ocultan, muestran o mueven).
+    pub ids_bloques: Vec<(String, usize)>,
+    pub eventos: Eventos,
 }
 
 /// Los objetos que todos los mundos entienden (`semilla/core/objetos.gd`).
@@ -101,15 +105,21 @@ impl Mundo {
             }
         }
         validar_misiones(&datos, &catalogo)?;
+        let estadisticas: Vec<String> = reglas.estadisticas.iter().map(|e| e.id.clone()).collect();
+        let eventos = eventos::compilar(&datos, &catalogo, &estadisticas)?;
         let mut bloques = vec![];
+        let mut ids_bloques = vec![];
         for b in lista {
+            if let Some(id) = b.get("id").and_then(Value::as_str) {
+                ids_bloques.push((id.to_string(), bloques.len()));
+            }
             bloques.push(Bloque::nuevo(
                 v3(b.get("pos"), V3::ZERO),
                 v3(b.get("tam"), V3::new(1.0, 1.0, 1.0)),
                 num(b.get("giro"), 0.0).to_radians(),
             ));
         }
-        Ok(Mundo { id, datos, reglas, catalogo, bloques })
+        Ok(Mundo { id, datos, reglas, catalogo, bloques, ids_bloques, eventos })
     }
 
     pub fn nombre(&self) -> String {
@@ -148,6 +158,10 @@ impl Mundo {
         self.lista("npcs").into_iter().filter_map(|n| n.as_object().cloned()).find(|n| n.get("id").and_then(Value::as_str) == Some(id))
     }
 
+    pub fn indice_bloque(&self, id: &str) -> Option<usize> {
+        self.ids_bloques.iter().find(|(n, _)| n == id).map(|(_, i)| *i)
+    }
+
     pub fn nombre_objeto(&self, id: &str) -> String {
         self.catalogo.get(id).and_then(|o| o.get("nombre")).and_then(Value::as_str).unwrap_or(id).to_string()
     }
@@ -160,9 +174,6 @@ impl Mundo {
             Some(Value::Object(o)) => !o.is_empty(),
             _ => false,
         };
-        if tiene("eventos") {
-            faltan.push("eventos");
-        }
         if tiene("recursos") {
             faltan.push("contenido propio (modelos, texturas y sonidos)");
         }

@@ -65,8 +65,19 @@ cardinal "$TMP/cuentas_b.log" $((DURACION + 10)) --mundo=pruebas/arena_b.seed --
 cardinal "$TMP/misiones.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7979 --nexus="$TMP/nexus6" "${CERT[@]}"
 # --- 6. Chat y grupos: dos bots se saludan, forman grupo y cazan juntos ----------
 cardinal "$TMP/grupo.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7980 --nexus="$TMP/nexus7" "${CERT[@]}"
+# --- 7. Eventos del mundo: zonas, puerta, marcas, refuerzos y trampa ---------------
+cardinal "$TMP/eventos.log" $((DURACION + 10)) --mundo=pruebas/arena_eventos.seed --puerto=7981 --nexus="$TMP/nexus8" "${CERT[@]}"
+# --- 8. Pasaporte: un mundo da una llave y un logro; el otro los reconoce ------------
+cardinal "$TMP/pasaporte_valle.log" $((DURACION + 10)) --mundo=pruebas/pasaporte_a.seed --puerto=7982 --nexus="$TMP/nexus9" "${CERT[@]}"
+cardinal "$TMP/pasaporte_ciudad.log" $((DURACION + 10)) --mundo=pruebas/pasaporte_b.seed --puerto=7983 --nexus="$TMP/nexus9" "${CERT[@]}"
 sleep 4
 
+godot "$TMP/eventos_visitante_1.log" 17 --join=127.0.0.1 --puerto=7981 --nombre=Visitante --bot=quieto --salir-tras=13 --avatares="$(ruta "$TMP/av12")" "${CLIENTE[@]}"
+# Corredor entra después: así Visitante ocupa el punto de aparición, al alcance de los limos.
+( sleep 3; godot "$TMP/eventos_corredor.log" $((DURACION - 3)) --join=127.0.0.1 --puerto=7981 --nombre=Corredor --bot --avatares="$(ruta "$TMP/av13")" "${CLIENTE[@]}" ) &
+( sleep 19; godot "$TMP/eventos_visitante_2.log" 10 --join=127.0.0.1 --puerto=7981 --nombre=Visitante --salir-tras=7 --avatares="$(ruta "$TMP/av14")" "${CLIENTE[@]}" ) &
+godot "$TMP/pasaporte_viajera.log" "$DURACION" --join=127.0.0.1 --puerto=7982 --nombre=Viajera --bot=portal --chat-al-entrar=/pasaporte --avatares="$(ruta "$TMP/av15")" "${CLIENTE[@]}"
+( sleep 4; godot "$TMP/pasaporte_novata.log" 14 --join=127.0.0.1 --puerto=7983 --nombre=Novata --salir-tras=10 --avatares="$(ruta "$TMP/av16")" "${CLIENTE[@]}" ) &
 godot "$TMP/grupo_alfa.log" "$DURACION" --join=127.0.0.1 --puerto=7980 --nombre=Alfa --bot=grupo --avatares="$(ruta "$TMP/av10")" "${CLIENTE[@]}"
 godot "$TMP/grupo_beta.log" "$DURACION" --join=127.0.0.1 --puerto=7980 --nombre=Beta --bot=grupo --avatares="$(ruta "$TMP/av11")" "${CLIENTE[@]}"
 godot "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7979 --nombre=Aventurero --bot=npc --diagnostico --avatares="$(ruta "$TMP/av9")" "${CLIENTE[@]}"
@@ -139,6 +150,31 @@ comprobar "$TMP/grupo_alfa.log" "\\[Chat\\] grupo Beta: Listos para cazar" "el c
 comprobar "$TMP/grupo_beta.log" "\\[Chat\\] privado_de Alfa: Te cubro la espalda" "el mensaje privado llega a su destino"
 comprobar "$TMP/grupo_alfa.log" "Vas demasiado rápido" "el límite anti-spam frena una ráfaga larga"
 comprobar "$TMP/grupo.log"      "El grupo de (Alfa|Beta) reparte [0-9]+ EXP entre 2 jugadores" "el grupo comparte la experiencia"
+
+echo "Eventos del mundo:"
+comprobar "$TMP/eventos.log" "\\[Eventos\\] 6 eventos, 2 zonas y 2 variables" "Cardinal carga los eventos del mundo"
+comprobar "$TMP/eventos_visitante_1.log" "Hola Visitante: es tu visita número 1 \\(visitas del mundo: [12]\\)" "al entrar al mundo: mensaje con variables y marcas"
+comprobar "$TMP/eventos_visitante_1.log" "Encontraste 2 pociones en la entrada" "al entrar en una zona: un regalo"
+comprobar "$TMP/eventos.log" "'refuerzos'\\." "un evento por tiempo («cada»)"
+comprobar "$TMP/eventos.log" "Un evento hizo aparecer a Limo de evento" "un evento hace aparecer un enemigo"
+comprobar "$TMP/eventos.log" "'abrir_puerta' por" "al derrotar: una condición con una variable del mundo"
+comprobar "$TMP/eventos_corredor.log" "\\[Mundo\\] Bloque 'puerta' oculto" "la puerta se abre en los clientes"
+comprobar "$TMP/eventos_corredor.log" "\\[Mundo\\] Bloque 'puerta' visible en \\(0.0, 1.0, -8.0\\)" "tras esperar, se cierra y se mueve"
+comprobar "$TMP/eventos_corredor.log" "¡Una trampa! Vuelves a la entrada" "una trampa: daño y teletransporte"
+comprobar "$TMP/eventos_visitante_2.log" "es tu visita número 2" "las marcas del jugador se guardan en el Nexus"
+comprobar "$TMP/eventos_visitante_2.log" "\\[Mundo\\] Bloque 'puerta' visible en \\(0.0, 1.0, -8.0\\)" "quien llega tarde ve la puerta donde está ahora"
+if [ "$(grep -c "'regalo' por Visitante" "$TMP/eventos.log")" = "1" ]; then
+	echo "  OK    «una vez por jugador» no se repite al volver"
+else
+	echo "  FALLO «una vez por jugador» no se repite al volver"; fallos=$((fallos + 1))
+fi
+
+echo "Pasaporte universal:"
+comprobar "$TMP/pasaporte_viajera.log" "¡Logro conseguido: Explorador del valle!" "un evento da un logro"
+comprobar "$TMP/pasaporte_viajera.log" "La puerta antigua reconoce tu llave del valle \\(visitaste el valle 1" "otro mundo lee una marca y las visitas de este"
+comprobar "$TMP/pasaporte_viajera.log" "Tienes 2 logros: eres un coleccionista" "y los logros conseguidos en otros mundos"
+comprobar "$TMP/pasaporte_viajera.log" "Pasaporte de Viajera .*pasaporte_a \\(1 vez\\), pasaporte_b \\(1 vez\\).*Logros \\(2\\)" "/pasaporte muestra mundos visitados y logros"
+comprobar "$TMP/pasaporte_novata.log" "La puerta antigua no se abre" "quien no estuvo en el otro mundo no tiene la llave"
 
 echo "Cuentas y sesiones:"
 comprobar "$TMP/cuentas.log" "Persistente salió del mundo. Progreso guardado" "al salir se guarda en el Nexus"

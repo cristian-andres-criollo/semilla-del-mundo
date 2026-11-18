@@ -6,13 +6,14 @@
 //! `core/enemigo.gd`) con los mismos mensajes en la consola. Todavía no: NPC y
 //! misiones, eventos, grupos, IA, avatares ni contenido propio (ver README).
 
+use crate::eventos::Accion;
 use crate::fisica::{Cuerpo, GRAVEDAD, V3};
 use crate::mundo::{Mundo, num, v3};
 use crate::nexus::ServicioNexus;
 use crate::reglas::Variables;
 use rand::Rng;
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 const INVULNERABLE_AL_REVIVIR: Duration = Duration::from_millis(2000);
@@ -93,6 +94,8 @@ struct Enemigo {
     cuerpo: Cuerpo,
     orientacion: f64,
     ultimo_ataque: Option<Instant>,
+    /// Lo creó un evento: no reaparece solo.
+    de_evento: bool,
 }
 
 struct Botin {
@@ -101,6 +104,14 @@ struct Botin {
     pos: V3,
     reaparicion: f64,
     nacio: Instant,
+}
+
+/// Una secuencia de acciones de un evento en curso ("esperar" la pausa).
+struct Secuencia {
+    evento: usize,
+    paso: usize,
+    peer: u32, // 0 = sin jugador
+    reanudar: Instant,
 }
 
 enum Pendiente {
@@ -132,6 +143,21 @@ pub struct Juego {
     grupo_de: HashMap<u32, u32>,
     invitaciones: HashMap<u32, u32>,
     siguiente_grupo: u32,
+    // Eventos (como semilla/cardinal/eventos.gd).
+    variables: Vec<(String, f64)>,
+    dentro: HashMap<u32, Vec<String>>,
+    disparados: HashMap<usize, u32>,
+    por_jugador: HashSet<String>,
+    espera_hasta: HashMap<String, Instant>,
+    secuencias: Vec<Secuencia>,
+    acciones_segundo: (u64, u32),
+    enemigos_de_eventos: usize,
+    proximo_cada: HashMap<usize, Instant>,
+    inicio_pendiente: bool,
+    /// id de bloque -> (visible, posición): lo que cambiaron los eventos (para quien llega tarde).
+    estado_bloques: Vec<(String, bool, V3)>,
+    /// Bloques moviéndose: (índice, desde, hasta, inicio, duración).
+    movimientos: Vec<(usize, V3, V3, Instant, f64)>,
     pendientes: Vec<(Instant, Pendiente)>,
     salida: Vec<Salida>,
     inicio: Instant,
@@ -175,6 +201,18 @@ impl Juego {
             grupo_de: HashMap::new(),
             invitaciones: HashMap::new(),
             siguiente_grupo: 1,
+            variables: vec![],
+            dentro: HashMap::new(),
+            disparados: HashMap::new(),
+            por_jugador: HashSet::new(),
+            espera_hasta: HashMap::new(),
+            secuencias: vec![],
+            acciones_segundo: (0, 0),
+            enemigos_de_eventos: 0,
+            proximo_cada: HashMap::new(),
+            inicio_pendiente: true,
+            estado_bloques: vec![],
+            movimientos: vec![],
             pendientes: vec![],
             salida: vec![],
             inicio: Instant::now(),
@@ -188,6 +226,7 @@ impl Juego {
             let objeto = o.get("objeto").and_then(Value::as_str).unwrap_or("").to_string();
             juego.crear_botin(&objeto, v3(o.get("pos"), V3::ZERO), num(o.get("reaparicion"), 30.0));
         }
+        juego.preparar_eventos();
         juego.latido();
         println!(
             "[Cardinal] Mundo '{}' ({}) en línea con {} enemigos. Anunciado en el Nexus ({}) como {}:{}.",
@@ -253,6 +292,10 @@ impl Juego {
             }
         }
         self.enviar(Destino::Uno(id), json!({"t": "avatares", "mapa": {}}));
+        // Puertas abiertas, bloques movidos...
+        for (bloque, visible, pos) in self.estado_bloques.clone() {
+            self.enviar(Destino::Uno(id), json!({"t": "bloque", "id": bloque, "visible": visible, "pos": vec_json(pos), "duracion": 0.0}));
+        }
         self.presentar(id, nombre, contrasena);
     }
 
@@ -297,6 +340,7 @@ impl Juego {
         };
         println!("[Cardinal] {texto}");
         self.aviso(id, &texto);
+        self.disparar("entrar_mundo", Some(id), "");
     }
 
     fn rechazar(&mut self, id: u32, motivo: &str) {
@@ -309,6 +353,7 @@ impl Juego {
     pub fn desconectar(&mut self, id: u32) {
         if self.jugadores.contains_key(&id) {
             self.salir_grupo(id, false);
+            self.dentro.remove(&id);
         }
         if let Some(j) = self.jugadores.get(&id) {
             if !j.viajando {
@@ -459,6 +504,7 @@ impl Juego {
             cuerpo: Cuerpo::nuevo(pos, tamano * 0.4, tamano * 0.8),
             orientacion: 0.0,
             ultimo_ataque: None,
+            de_evento: false,
         });
         self.anunciar(id);
         id
@@ -628,6 +674,7 @@ impl Juego {
             self.revisar_portales(id, ahora);
         }
         self.revisar_botines(ahora);
+        self.tic_eventos(ahora);
     }
 
     fn cumplir_pendientes(&mut self, ahora: Instant) {
@@ -761,6 +808,7 @@ impl Juego {
         if muerto {
             println!("[Cardinal] {nombre} fue derrotado. Reaparece en el inicio.");
             self.revivir(id);
+            self.disparar("morir", Some(id), "");
         }
     }
 
@@ -802,6 +850,7 @@ impl Juego {
                 self.ganar_experiencia(r, cada_uno);
                 self.registrar_derrota(r, &e.tipo);
             }
+            self.disparar("derrotar", Some(atacante), &e.tipo);
         }
         self.enviar(Destino::Todos, json!({"t": "efecto", "tipo": "estallido", "pos": vec_json(e.cuerpo.pos), "color": e.color}));
         let tipos = self.mundo.tipos_enemigo();
@@ -814,7 +863,11 @@ impl Juego {
                 self.crear_botin(&objeto, e.cuerpo.pos + desvio, -1.0);
             }
         }
-        self.pendientes.push((self.ahora() + Duration::from_secs_f64(e.reaparicion.max(0.0)), Pendiente::Enemigo(e.tipo, e.casa)));
+        if e.de_evento {
+            self.enemigos_de_eventos = self.enemigos_de_eventos.saturating_sub(1); // los de eventos no reaparecen solos
+        } else {
+            self.pendientes.push((self.ahora() + Duration::from_secs_f64(e.reaparicion.max(0.0)), Pendiente::Enemigo(e.tipo, e.casa)));
+        }
         self.quitar_entidad(id);
     }
 
@@ -861,6 +914,7 @@ impl Juego {
                 if self.dar_objeto(jid, &objeto, 1) {
                     let b = self.botines.remove(&id).unwrap();
                     println!("[Cardinal] {} recogió {}.", self.jugadores[&jid].nombre, b.nombre_visible);
+                    self.disparar("recoger", Some(jid), &b.objeto);
                     if b.reaparicion > 0.0 {
                         self.pendientes.push((ahora + Duration::from_secs_f64(b.reaparicion), Pendiente::Botin(b.objeto, pos, b.reaparicion)));
                     }
@@ -1417,6 +1471,7 @@ impl Juego {
             return;
         }
         let texto = self.misiones_hablar(id, &npc);
+        self.disparar("hablar", Some(id), npc_id);
         let lineas: Vec<Value> = npc.get("dialogo").and_then(Value::as_array).cloned().unwrap_or_default()
             .iter().map(|l| json!(l.as_str().map(String::from).unwrap_or_else(|| l.to_string()))).collect();
         let nombre = npc.get("nombre").and_then(Value::as_str).unwrap_or(npc_id);
@@ -1570,6 +1625,359 @@ impl Juego {
         }
         self.jugadores.insert(id, j);
         ok
+    }
+}
+
+// --- Eventos (como semilla/cardinal/eventos.gd) ------------------------------------------
+
+const MAX_MARCAS: usize = 100;
+const MAX_LOGROS: usize = 1000;
+const MAX_EN_CURSO: usize = 100;
+const MAX_ACCIONES_POR_SEGUNDO: u32 = 400;
+const MAX_ENEMIGOS_DE_EVENTOS: usize = 50;
+
+impl Juego {
+    fn preparar_eventos(&mut self) {
+        self.variables = self.mundo.eventos.variables.clone();
+        let ahora = self.ahora();
+        for ev in &self.mundo.eventos.eventos {
+            if ev.cuando == "cada" {
+                self.proximo_cada.insert(ev.indice, ahora + Duration::from_secs_f64(ev.segundos));
+            }
+        }
+        for (id, i) in &self.mundo.ids_bloques {
+            self.estado_bloques.push((id.clone(), true, self.mundo.bloques[*i].centro));
+        }
+        let e = &self.mundo.eventos;
+        if !e.eventos.is_empty() {
+            println!("[Eventos] {} eventos, {} zonas y {} variables en este mundo.", e.eventos.len(), e.zonas.len(), e.variables.len());
+        }
+    }
+
+    /// Algo pasó: ejecuta los eventos con ese "cuando" cuyo filtro encaja.
+    fn disparar(&mut self, cuando: &str, jugador: Option<u32>, valor: &str) {
+        let indices: Vec<usize> = self
+            .mundo
+            .eventos
+            .eventos
+            .iter()
+            .filter(|ev| ev.cuando == cuando)
+            .filter(|ev| match &ev.filtro {
+                Some((_, v)) if !v.is_empty() => v == valor,
+                _ => true,
+            })
+            .map(|ev| ev.indice)
+            .collect();
+        for i in indices {
+            self.disparar_uno(i, jugador);
+        }
+    }
+
+    fn disparar_uno(&mut self, i: usize, jugador: Option<u32>) {
+        let ev = &self.mundo.eventos.eventos[i];
+        if jugador.is_some_and(|j| !self.jugadores.contains_key(&j)) {
+            return;
+        }
+        if ev.una_vez && self.disparados.get(&i).copied().unwrap_or(0) > 0 {
+            return;
+        }
+        let nombre = jugador.map(|j| self.jugadores[&j].nombre.to_lowercase()).unwrap_or_default();
+        let clave = format!("{i}/{nombre}");
+        if ev.una_vez_por_jugador && self.por_jugador.contains(&clave) {
+            return;
+        }
+        let ahora = self.ahora();
+        if self.espera_hasta.get(&clave).is_some_and(|t| ahora < *t) {
+            return;
+        }
+        if let Some(si) = &ev.si {
+            if crate::formula::evaluar(si, &self.variables_evento(jugador)) == 0.0 {
+                return;
+            }
+        }
+        if self.secuencias.len() >= MAX_EN_CURSO {
+            eprintln!("WARNING: [Eventos] Demasiadas secuencias a la vez: se ignora '{}'.", ev.id);
+            return;
+        }
+        let (id_evento, una_vez_por_jugador, espera) = (ev.id.clone(), ev.una_vez_por_jugador, ev.espera);
+        *self.disparados.entry(i).or_insert(0) += 1;
+        if una_vez_por_jugador {
+            self.por_jugador.insert(clave.clone());
+        }
+        if espera > 0.0 {
+            self.espera_hasta.insert(clave, ahora + Duration::from_secs_f64(espera));
+        }
+        match jugador {
+            Some(j) => println!("[Eventos] '{id_evento}' por {}.", self.jugadores[&j].nombre),
+            None => println!("[Eventos] '{id_evento}'."),
+        }
+        self.secuencias.push(Secuencia { evento: i, paso: 0, peer: jugador.unwrap_or(0), reanudar: ahora });
+        self.avanzar_secuencias();
+    }
+
+    fn tic_eventos(&mut self, ahora: Instant) {
+        if self.inicio_pendiente {
+            self.inicio_pendiente = false;
+            self.disparar("inicio", None, "");
+        }
+        let vencidos: Vec<usize> = self.proximo_cada.iter().filter(|(_, t)| **t <= ahora).map(|(i, _)| *i).collect();
+        for i in vencidos {
+            let segundos = self.mundo.eventos.eventos[i].segundos;
+            self.proximo_cada.insert(i, ahora + Duration::from_secs_f64(segundos));
+            self.disparar_uno(i, None);
+        }
+        // Zonas: quién entra o sale de cada una.
+        if !self.mundo.eventos.zonas.is_empty() {
+            let ids: Vec<u32> = self.jugadores.keys().copied().collect();
+            for id in ids {
+                let Some(j) = self.jugadores.get(&id) else { continue };
+                if j.vida <= 0 {
+                    continue;
+                }
+                let pos = j.cuerpo.pos;
+                let ahora_dentro: Vec<String> =
+                    self.mundo.eventos.zonas.iter().filter(|(_, z)| z.contiene(&pos)).map(|(n, _)| n.clone()).collect();
+                let antes = self.dentro.insert(id, ahora_dentro.clone()).unwrap_or_default();
+                for z in ahora_dentro.iter().filter(|z| !antes.contains(z)) {
+                    self.disparar("entrar_zona", Some(id), z);
+                }
+                for z in antes.iter().filter(|z| !ahora_dentro.contains(z)) {
+                    self.disparar("salir_zona", Some(id), z);
+                }
+            }
+        }
+        // Bloques que se mueven (el servidor también los mueve: chocan donde se ven).
+        self.movimientos.retain(|(i, desde, hasta, inicio, duracion)| {
+            let t = (ahora.duration_since(*inicio).as_secs_f64() / duracion.max(1e-6)).min(1.0);
+            let suave = 0.5 - 0.5 * (std::f64::consts::PI * t).cos(); // como TRANS_SINE / EASE_IN_OUT
+            self.mundo.bloques[*i].centro = *desde + (*hasta - *desde) * suave;
+            t < 1.0
+        });
+        self.avanzar_secuencias();
+    }
+
+    /// Ejecuta las acciones de las secuencias que pueden seguir.
+    fn avanzar_secuencias(&mut self) {
+        let mut k = 0;
+        while k < self.secuencias.len() {
+            let ahora = self.ahora();
+            if self.secuencias[k].reanudar > ahora {
+                k += 1;
+                continue;
+            }
+            let Secuencia { evento, paso, peer, .. } = self.secuencias[k];
+            let acciones = &self.mundo.eventos.eventos[evento].hacer;
+            if paso >= acciones.len() {
+                self.secuencias.remove(k);
+                continue;
+            }
+            let accion = acciones[paso].clone();
+            self.secuencias[k].paso += 1;
+            if let Accion::Esperar(s) = accion {
+                self.secuencias[k].reanudar = ahora + Duration::from_secs_f64(s);
+                continue;
+            }
+            let segundo = self.reloj.as_secs();
+            if self.acciones_segundo.0 != segundo {
+                self.acciones_segundo = (segundo, 0);
+            }
+            self.acciones_segundo.1 += 1;
+            if self.acciones_segundo.1 > MAX_ACCIONES_POR_SEGUNDO {
+                eprintln!("WARNING: [Eventos] Demasiadas acciones por segundo: se corta la secuencia.");
+                self.secuencias.remove(k);
+                continue;
+            }
+            let jugador = (peer != 0 && self.jugadores.contains_key(&peer)).then_some(peer);
+            if accion.del_jugador() && jugador.is_none() {
+                continue; // se fue mientras tanto
+            }
+            self.accion(&accion, jugador);
+        }
+    }
+
+    fn accion(&mut self, a: &Accion, jugador: Option<u32>) {
+        let v = self.variables_evento(jugador);
+        let calcular = |n: &crate::formula::Nodo| crate::formula::evaluar(n, &v);
+        match a {
+            Accion::Mensaje { texto, a_todos } => {
+                let texto = self.rellenar(texto, &v, jugador);
+                println!("[Eventos] Mensaje: {texto}");
+                match jugador {
+                    Some(j) if !a_todos => self.aviso(j, &texto),
+                    _ => {
+                        let ids: Vec<u32> = self.jugadores.keys().copied().collect();
+                        for j in ids {
+                            self.aviso(j, &texto);
+                        }
+                    }
+                }
+            }
+            Accion::DarObjeto { objeto, cantidad } => {
+                for _ in 0..*cantidad {
+                    self.dar_objeto(jugador.unwrap(), objeto, 1);
+                }
+            }
+            Accion::QuitarObjeto { objeto, cantidad } => {
+                let j = jugador.unwrap();
+                let tiene = i(&self.jugadores[&j].inventario, objeto);
+                self.quitar_objeto(j, objeto, (*cantidad).min(tiene));
+            }
+            Accion::DarExperiencia(n) => {
+                let c = (crate::formula::redondear(calcular(n)) as i64).max(0);
+                if c > 0 {
+                    self.ganar_experiencia(jugador.unwrap(), c);
+                }
+            }
+            Accion::Restaurar(lista) => {
+                let cantidades: Vec<(String, i64)> =
+                    lista.iter().map(|(r, n)| (r.clone(), (crate::formula::redondear(calcular(n)) as i64).max(0))).collect();
+                self.restaurar(jugador.unwrap(), &cantidades);
+            }
+            Accion::Danio(n) => {
+                let c = (crate::formula::redondear(calcular(n)) as i64).max(0);
+                if c > 0 {
+                    self.danio_a_jugador(jugador.unwrap(), c);
+                }
+            }
+            Accion::Teletransportar(p) => {
+                let j = self.jugadores.get_mut(&jugador.unwrap()).unwrap();
+                j.cuerpo.pos = *p;
+                j.cuerpo.vel = V3::ZERO;
+            }
+            Accion::Variable { nombre, valor } => {
+                let x = calcular(valor);
+                if let Some(var) = self.variables.iter_mut().find(|(n, _)| n == nombre) {
+                    var.1 = x;
+                }
+            }
+            Accion::Marca { nombre, valor } => {
+                let x = calcular(valor);
+                let clave = format!("{}/{nombre}", self.mundo.id);
+                let j = self.jugadores.get_mut(&jugador.unwrap()).unwrap();
+                let marcas = j.personaje.entry("marcas").or_insert_with(|| json!({}));
+                if let Some(m) = marcas.as_object_mut() {
+                    if m.len() < MAX_MARCAS || m.contains_key(&clave) {
+                        m.insert(clave, json!(x));
+                    }
+                }
+            }
+            Accion::OcultarBloque(b) | Accion::MostrarBloque(b) => {
+                let visible = matches!(a, Accion::MostrarBloque(_));
+                self.cambiar_bloque(b, Some(visible), None, 0.0);
+            }
+            Accion::MoverBloque { bloque, pos, duracion } => self.cambiar_bloque(bloque, None, Some(*pos), *duracion),
+            Accion::Sonido { nombre, a_todos } => {
+                let m = json!({"t": "sonido", "recurso": nombre});
+                match jugador {
+                    Some(j) if !a_todos => self.enviar(Destino::Uno(j), m),
+                    _ => self.enviar(Destino::Todos, m),
+                }
+            }
+            Accion::Logro { id, nombre } => {
+                let j = jugador.unwrap();
+                let clave = format!("{}/{id}", self.mundo.id);
+                let fecha = semilla_nexus::datos::fecha_hora();
+                let jug = self.jugadores.get_mut(&j).unwrap();
+                let logros = jug.personaje.entry("logros").or_insert_with(|| json!({}));
+                let Some(m) = logros.as_object_mut() else { return };
+                if m.contains_key(&clave) || m.len() >= MAX_LOGROS {
+                    return;
+                }
+                m.insert(clave, json!({"nombre": nombre, "fecha": fecha}));
+                println!("[Eventos] {} consiguió el logro '{nombre}'.", jug.nombre);
+                self.aviso(j, &format!("¡Logro conseguido: {nombre}!"));
+            }
+            Accion::AparecerEnemigo { tipo, pos } => {
+                if self.enemigos_de_eventos < MAX_ENEMIGOS_DE_EVENTOS {
+                    self.enemigos_de_eventos += 1;
+                    let id = self.crear_enemigo(tipo, *pos);
+                    let e = self.enemigos.get_mut(&id).unwrap();
+                    e.de_evento = true;
+                    println!("[Cardinal] Un evento hizo aparecer a {}.", e.nombre_visible);
+                }
+            }
+            Accion::Esperar(_) => {}
+        }
+    }
+
+    /// Muestra, oculta o mueve un bloque con "id" (en el servidor y en todos los clientes).
+    fn cambiar_bloque(&mut self, id: &str, visible: Option<bool>, pos: Option<V3>, duracion: f64) {
+        let Some(indice) = self.mundo.indice_bloque(id) else { return };
+        let Some(estado) = self.estado_bloques.iter_mut().find(|(n, _, _)| n == id) else { return };
+        if let Some(v) = visible {
+            estado.1 = v;
+            self.mundo.bloques[indice].activo = v;
+        }
+        if let Some(p) = pos {
+            estado.2 = p;
+            self.movimientos.retain(|(i, ..)| *i != indice);
+            if duracion <= 0.0 {
+                self.mundo.bloques[indice].centro = p;
+            } else {
+                let desde = self.mundo.bloques[indice].centro;
+                let ahora = self.inicio + self.reloj;
+                self.movimientos.push((indice, desde, p, ahora, duracion));
+            }
+        }
+        let (visible, pos) = (estado.1, estado.2);
+        self.enviar(Destino::Todos, json!({"t": "bloque", "id": id, "visible": visible, "pos": vec_json(pos), "duracion": duracion}));
+    }
+
+    /// Variables de las fórmulas de los eventos (como _variables_para de Godot).
+    fn variables_evento(&self, jugador: Option<u32>) -> Variables {
+        let mut v = Variables::new();
+        v.insert("jugadores".into(), self.jugadores.len() as f64);
+        for (n, x) in &self.variables {
+            v.insert(format!("mundo.{n}"), *x);
+        }
+        let Some(j) = jugador.and_then(|id| self.jugadores.get(&id)) else { return v };
+        v.insert("jugador.nivel".into(), j.nivel as f64);
+        for (k, x) in &j.stats {
+            v.insert(format!("jugador.{k}"), x.as_f64().unwrap_or(0.0));
+        }
+        v.insert("jugador.vida_actual".into(), j.vida as f64);
+        for (k, x) in &j.recursos {
+            v.insert(format!("jugador.{k}_actual"), x.as_f64().unwrap_or(0.0));
+        }
+        for (k, x) in &j.inventario {
+            v.insert(format!("objeto.{k}"), x.as_f64().unwrap_or(0.0));
+        }
+        let prefijo = format!("{}/", self.mundo.id);
+        if let Some(Value::Object(marcas)) = j.personaje.get("marcas") {
+            for (clave, x) in marcas {
+                let x = x.as_f64().unwrap_or(0.0);
+                if let Some(propia) = clave.strip_prefix(&prefijo) {
+                    v.insert(format!("marca.{propia}"), x);
+                }
+                // Pasaporte: las marcas de todos los mundos, para leer ("pasaporte.desierto.llave").
+                v.insert(format!("pasaporte.{}", clave.replace('/', ".")), x);
+            }
+        }
+        if let Some(Value::Object(visitados)) = j.personaje.get("visitados") {
+            for (mundo, x) in visitados {
+                v.insert(format!("visitado.{mundo}"), x.get("veces").and_then(Value::as_f64).unwrap_or(0.0));
+            }
+        }
+        let logros = j.personaje.get("logros").and_then(Value::as_object).cloned().unwrap_or_default();
+        for clave in logros.keys() {
+            v.insert(format!("logro.{}", clave.replace('/', ".")), 1.0);
+        }
+        v.insert("jugador.logros".into(), logros.len() as f64);
+        v
+    }
+
+    /// "{jugador}" y cualquier variable entre llaves: "{mundo.derrotas}", "{marca.visitas}"...
+    fn rellenar(&self, texto: &str, v: &Variables, jugador: Option<u32>) -> String {
+        let nombre = jugador.map(|j| self.jugadores[&j].nombre.clone()).unwrap_or_default();
+        let mut r = texto.replace("{jugador}", &nombre);
+        if !r.contains('{') {
+            return r;
+        }
+        for (clave, x) in v {
+            let bonito = if (x - x.round()).abs() < 1e-9 { format!("{}", *x as i64) } else { format!("{x:.1}") };
+            r = r.replace(&format!("{{{clave}}}"), &bonito);
+        }
+        r
     }
 }
 
