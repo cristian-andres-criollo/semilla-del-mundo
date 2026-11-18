@@ -15,6 +15,7 @@ Cardinal de la Semilla (sin Godot): el servidor de un mundo.
   --ia[=URL]              NPC con IA: Ollama en URL (por defecto http://127.0.0.1:11434)
   --ia-modelo=NOMBRE      modelo de Ollama (llama3.1:8b)
   --ia-espera=SEGUNDOS    cuánto se espera una respuesta antes de usar el diálogo fijo (8)
+  --crear-certificado[=BASE]  crea BASE.crt y BASE.key (tls/mundo si no se indica) y sale
   --sin-cifrado           sin TLS: solo en una red de confianza
 
 Los jugadores se conectan con el juego de la Semilla (--join=IP --puerto=PUERTO

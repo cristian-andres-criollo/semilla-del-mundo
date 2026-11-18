@@ -29,7 +29,8 @@ mundo servido por Godot**.
 
 La primera vez crea su certificado en `tls/mundo.crt` (con su llave `tls/mundo.key`, que nunca se comparte); los
 jugadores lo usan para verificar el servidor (`--cert-servidor=mundo.crt`). También acepta los certificados que crea
-Godot (`--cert=… --llave=…`). `semilla-cardinal --ayuda` muestra todas las opciones.
+Godot (`--cert=… --llave=…`). `semilla-cardinal --ayuda` muestra todas las opciones; `--crear-certificado=BASE` crea un certificado para compartirlo
+entre varios mundos.
 
 **Mundos de Godot y de Rust juntos.** Si comparten el Nexus (la misma carpeta o el mismo servicio en red), un
 jugador viaja por un portal de un mundo servido por Godot a otro servido por Rust y vuelve, con su nivel, su
@@ -69,8 +70,8 @@ inventario y su pasaporte. Las pruebas lo comprueban.
 
 ### Lo que queda
 
-Ya hace todo lo que hace el Cardinal de Godot. Lo siguiente: que el juego (el cliente) use el motor propio
-«Semilla» y que estos servidores sean los que se publican en Docker.
+Ya hace todo lo que hace el Cardinal de Godot, y son estos servidores los que se publican en Docker
+(`docker compose up -d --build` en la raíz). Lo siguiente: que el juego (el cliente) use el motor propio «Semilla».
 
 ## El Nexus
 

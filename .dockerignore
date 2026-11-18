@@ -1,5 +1,8 @@
-# Solo el proyecto de Godot entra en la imagen.
+# Solo entra en la imagen lo necesario: los servidores de Rust (servidor/) y el
+# proyecto de la Semilla (semilla/, con sus mundos), sin compilaciones ni pruebas.
 *
 !semilla/
+!servidor/
 semilla/.godot/
 semilla/pruebas/
+servidor/target/

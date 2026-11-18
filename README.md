@@ -45,4 +45,4 @@ referencia está hecha sobre **Godot 4** (GDScript):
 
 ## Probarlo
 Instala [Godot 4](https://godotengine.org/) y sigue el README de la carpeta [`semilla/`](semilla/README.md).
-Para un servidor completo (Nexus + mundos) con Docker: `docker compose up -d --build` (ver el mismo README).
+Para un servidor completo (Nexus + mundos) con Docker: `docker compose up -d --build`, con los servidores de Rust y sin Godot (ver el mismo README).
