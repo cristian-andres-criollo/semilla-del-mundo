@@ -7,10 +7,8 @@
 //! archivos y las mismas respuestas que el servicio de referencia
 //! (`semilla/nexus/servicio.gd`): los mundos de Godot se conectan a él igual.
 
-mod datos;
-mod tls;
-
-use datos::{Nexus, entero, izquierda, mundo_valido, nombre_valido, sanear, texto};
+use semilla_nexus::datos::{Nexus, entero, izquierda, mundo_valido, nombre_valido, sanear, texto};
+use semilla_nexus::tls;
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;

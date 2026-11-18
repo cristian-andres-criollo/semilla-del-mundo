@@ -44,5 +44,5 @@ Comprueba la estructura; las reglas entre secciones las comprueba el motor (`--r
 |---|---|
 | Motor de referencia (Godot): `semilla/` | Mundo, fórmulas, Nexus y protocolo completos (el editor en red aún usa la red de Godot) |
 | Cliente mínimo en Python: `semilla/pruebas/cliente_protocolo.py` | Entra en un mundo, chatea, camina y ataca, sin Godot |
-| Servidor sin Godot (Rust): `servidor/` | Nexus completo (`semilla-nexus`), compatible con los mundos de Godot. Cardinal: pendiente |
+| Servidores sin Godot (Rust): `servidor/` | Nexus (`semilla-nexus`) y Cardinal (`semilla-cardinal`) completos: hacen todo lo que hace la referencia y son compatibles con sus mundos y clientes |
 | Motor propio basado en Godot («Semilla») | [Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla): nombre e identidad propios; pasa todas las pruebas |

@@ -1,0 +1,442 @@
+//! Los eventos de un mundo (especificacion/mundo.md, «Eventos»): "cuando pasa X,
+//! si se cumple Y, haz Z". Aquí se compilan y validan, con los mismos errores
+//! que `semilla/cardinal/eventos.gd`; los ejecuta `juego.rs`.
+
+use crate::fisica::V3;
+use crate::formula::{self, Nodo};
+use serde_json::{Map, Value};
+
+const MAX_EVENTOS: usize = 200;
+const MAX_ACCIONES: usize = 20;
+const MAX_ZONAS: usize = 100;
+const MAX_VARIABLES: usize = 100;
+const MAX_ESPERA_S: f64 = 300.0;
+const MIN_CADA_S: f64 = 1.0;
+
+const DISPARADORES: &[&str] = &["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir"];
+const ACCIONES: &[&str] = &[
+    "mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "variable",
+    "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque", "aparecer_enemigo", "esperar", "sonido", "logro",
+];
+/// Acciones que necesitan a un jugador (no valen en "inicio" ni "cada").
+const DEL_JUGADOR: &[&str] = &["dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "marca", "logro"];
+
+#[derive(Debug, Clone)]
+pub enum Zona {
+    Circulo { centro: V3, radio: f64, alto: f64 },
+    Caja { pos: V3, tam: V3 },
+}
+
+impl Zona {
+    pub fn contiene(&self, p: &V3) -> bool {
+        match self {
+            Zona::Circulo { centro, radio, alto } => p.distancia_plana(centro) <= *radio && (p.y - centro.y).abs() <= *alto,
+            Zona::Caja { pos, tam } => {
+                let (min, max) = (*pos - *tam * 0.5, *pos + *tam * 0.5);
+                p.x >= min.x && p.x <= max.x && p.y >= min.y - 0.1 && p.y <= max.y && p.z >= min.z && p.z <= max.z
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Accion {
+    Mensaje { texto: String, a_todos: bool },
+    DarObjeto { objeto: String, cantidad: i64 },
+    QuitarObjeto { objeto: String, cantidad: i64 },
+    DarExperiencia(Nodo),
+    Danio(Nodo),
+    Restaurar(Vec<(String, Nodo)>),
+    Teletransportar(V3),
+    Variable { nombre: String, valor: Nodo },
+    Marca { nombre: String, valor: Nodo },
+    OcultarBloque(String),
+    MostrarBloque(String),
+    MoverBloque { bloque: String, pos: V3, duracion: f64 },
+    AparecerEnemigo { tipo: String, pos: V3 },
+    Esperar(f64),
+    Sonido { nombre: String, a_todos: bool },
+    Logro { id: String, nombre: String },
+}
+
+impl Accion {
+    pub fn del_jugador(&self) -> bool {
+        matches!(
+            self,
+            Accion::DarObjeto { .. } | Accion::QuitarObjeto { .. } | Accion::DarExperiencia(_) | Accion::Restaurar(_)
+                | Accion::Danio(_) | Accion::Teletransportar(_) | Accion::Marca { .. } | Accion::Logro { .. }
+        )
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Evento {
+    pub id: String,
+    pub cuando: String,
+    pub indice: usize,
+    pub una_vez: bool,
+    pub una_vez_por_jugador: bool,
+    pub espera: f64,
+    /// (clave, valor): "zona", "enemigo", "objeto" o "npc" ("" = cualquiera).
+    pub filtro: Option<(String, String)>,
+    pub segundos: f64,
+    pub si: Option<Nodo>,
+    pub hacer: Vec<Accion>,
+}
+
+pub struct Eventos {
+    pub eventos: Vec<Evento>,
+    pub variables: Vec<(String, f64)>,
+    pub zonas: Vec<(String, Zona)>,
+}
+
+/// `^[a-z_][a-z0-9_]{0,29}$`
+fn nombre_valido(s: &str) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty() && b.len() <= 30 && (b[0].is_ascii_lowercase() || b[0] == b'_')
+        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
+}
+
+pub fn v3(v: Option<&Value>) -> Option<V3> {
+    match v.and_then(Value::as_array) {
+        Some(a) if a.len() == 3 && a.iter().all(Value::is_number) => {
+            Some(V3::new(a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?))
+        }
+        _ => None,
+    }
+}
+
+fn texto(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        otro => otro.to_string(),
+    }
+}
+
+/// Compila y valida las zonas, variables y eventos del mundo.
+pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisticas: &[String]) -> Result<Eventos, String> {
+    let vacio = Map::new();
+    let variables = match d.get("variables") {
+        None => &vacio,
+        Some(Value::Object(m)) if m.len() <= MAX_VARIABLES => m,
+        _ => return Err(format!("'variables' debe ser un objeto con hasta {MAX_VARIABLES} variables")),
+    };
+    let mut lista_variables = vec![];
+    for (nombre, v) in variables {
+        match v.as_f64() {
+            Some(x) if nombre_valido(nombre) => lista_variables.push((nombre.clone(), x)),
+            _ => return Err(format!("la variable '{nombre}' debe tener un nombre en minúsculas y un valor numérico")),
+        }
+    }
+    let zonas = match d.get("zonas") {
+        None => &vacio,
+        Some(Value::Object(m)) if m.len() <= MAX_ZONAS => m,
+        _ => return Err(format!("'zonas' debe ser un objeto con hasta {MAX_ZONAS} zonas")),
+    };
+    let mut lista_zonas = vec![];
+    for (nombre, z) in zonas {
+        let Value::Object(z) = z else {
+            return Err(format!("la zona '{nombre}' debe tener un nombre en minúsculas y ser un objeto {{ }}"));
+        };
+        if !nombre_valido(nombre) {
+            return Err(format!("la zona '{nombre}' debe tener un nombre en minúsculas y ser un objeto {{ }}"));
+        }
+        let zona = if let (Some(centro), Some(radio)) = (v3(z.get("centro")), z.get("radio").and_then(Value::as_f64)) {
+            Zona::Circulo { centro, radio, alto: z.get("alto").and_then(Value::as_f64).unwrap_or(3.0) }
+        } else if let (Some(pos), Some(tam)) = (v3(z.get("pos")), v3(z.get("tam"))) {
+            Zona::Caja { pos, tam }
+        } else {
+            return Err(format!("la zona '{nombre}' necesita 'centro' y 'radio', o 'pos' y 'tam' como [x, y, z]"));
+        };
+        lista_zonas.push((nombre.clone(), zona));
+    }
+    let mut ids_bloques: Vec<String> = vec![];
+    for b in d.get("bloques").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(id) = b.get("id") {
+            match id.as_str() {
+                Some(s) if nombre_valido(s) && !ids_bloques.iter().any(|x| x == s) => ids_bloques.push(s.to_string()),
+                _ => return Err(format!("el id de bloque '{}' no es válido o está repetido", texto(id))),
+            }
+        }
+    }
+    let tipos_enemigo = d.get("tipos_enemigo").and_then(Value::as_object).cloned().unwrap_or_default();
+    let npcs: Vec<String> = d.get("npcs").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(|n| n.get("id").map(texto)).collect();
+
+    let lista = match d.get("eventos") {
+        None => vec![],
+        Some(Value::Array(a)) if a.len() <= MAX_EVENTOS => a.clone(),
+        _ => return Err(format!("'eventos' debe ser una lista de hasta {MAX_EVENTOS} eventos")),
+    };
+    let mut compilados = vec![];
+    for (i, e) in lista.iter().enumerate() {
+        let mut nombre_evento = format!("el evento {}", i + 1);
+        let Value::Object(e) = e else { return Err(format!("{nombre_evento} debe ser un objeto {{ }}")) };
+        if let Some(id) = e.get("id") {
+            nombre_evento = format!("el evento '{}'", texto(id));
+        }
+        let cuando = e.get("cuando").map(texto).unwrap_or_default();
+        if !DISPARADORES.contains(&cuando.as_str()) {
+            return Err(format!("{nombre_evento} necesita 'cuando': uno de {}", DISPARADORES.join(", ")));
+        }
+        let con_jugador = cuando != "inicio" && cuando != "cada";
+        let mut ev = Evento {
+            id: e.get("id").map(texto).unwrap_or_else(|| format!("evento_{}", i + 1)),
+            cuando: cuando.clone(),
+            indice: i,
+            una_vez: e.get("una_vez").and_then(Value::as_bool).unwrap_or(false),
+            una_vez_por_jugador: e.get("una_vez_por_jugador").and_then(Value::as_bool).unwrap_or(false),
+            espera: e.get("espera").and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 3600.0),
+            filtro: None,
+            segundos: 0.0,
+            si: None,
+            hacer: vec![],
+        };
+        match cuando.as_str() {
+            "entrar_zona" | "salir_zona" => {
+                let zona = e.get("zona").map(texto).unwrap_or_default();
+                if !lista_zonas.iter().any(|(n, _)| *n == zona) {
+                    return Err(format!("{nombre_evento} usa la zona '{zona}', que no está en 'zonas'"));
+                }
+                ev.filtro = Some(("zona".into(), zona));
+            }
+            "derrotar" => {
+                let enemigo = e.get("enemigo").map(texto).unwrap_or_default();
+                if e.contains_key("enemigo") && !tipos_enemigo.contains_key(&enemigo) {
+                    return Err(format!("{nombre_evento} usa el enemigo '{enemigo}', que no está en 'tipos_enemigo'"));
+                }
+                ev.filtro = Some(("enemigo".into(), enemigo));
+            }
+            "recoger" => {
+                let objeto = e.get("objeto").map(texto).unwrap_or_default();
+                if e.contains_key("objeto") && !catalogo.contains_key(&objeto) {
+                    return Err(format!("{nombre_evento} usa el objeto '{objeto}', que no existe"));
+                }
+                ev.filtro = Some(("objeto".into(), objeto));
+            }
+            "hablar" => {
+                let npc = e.get("npc").map(texto).unwrap_or_default();
+                if e.contains_key("npc") && !npcs.contains(&npc) {
+                    return Err(format!("{nombre_evento} usa el NPC '{npc}', que no existe"));
+                }
+                ev.filtro = Some(("npc".into(), npc));
+            }
+            "cada" => match e.get("segundos").and_then(Value::as_f64) {
+                Some(s) if s >= MIN_CADA_S => ev.segundos = s,
+                _ => return Err(format!("{nombre_evento} necesita 'segundos' (al menos {})", MIN_CADA_S as i64)),
+            },
+            _ => {}
+        }
+        let permitidas = permitidas(&lista_variables, estadisticas, catalogo, con_jugador);
+        if let Some(si) = e.get("si") {
+            ev.si = Some(formula_con(si, &permitidas, &format!("{nombre_evento} ('si')"))?);
+        }
+        let hacer = match e.get("hacer") {
+            Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_ACCIONES => a,
+            _ => return Err(format!("{nombre_evento} necesita 'hacer': una lista de 1 a {MAX_ACCIONES} acciones")),
+        };
+        for (j, a) in hacer.iter().enumerate() {
+            let donde = format!("{nombre_evento}, acción {}", j + 1);
+            ev.hacer.push(accion(a, &donde, con_jugador, &permitidas, variables, catalogo, estadisticas, &ids_bloques, &tipos_enemigo, d)?);
+        }
+        compilados.push(ev);
+    }
+    Ok(Eventos { eventos: compilados, variables: lista_variables, zonas: lista_zonas })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn accion(
+    a: &Value, donde: &str, con_jugador: bool, permitidas: &[String], variables: &Map<String, Value>,
+    catalogo: &Map<String, Value>, estadisticas: &[String], ids_bloques: &[String], tipos_enemigo: &Map<String, Value>,
+    datos: &Map<String, Value>,
+) -> Result<Accion, String> {
+    let Value::Object(a) = a else { return Err(format!("{donde} debe ser un objeto {{ }}")) };
+    let mut tipo = "";
+    for clave in a.keys() {
+        if let Some(t) = ACCIONES.iter().find(|t| **t == clave) {
+            if !tipo.is_empty() {
+                return Err(format!("{donde} tiene dos acciones ('{tipo}' y '{clave}'): una por objeto"));
+            }
+            tipo = t;
+        }
+    }
+    if tipo.is_empty() {
+        return Err(format!("{donde} no dice qué hacer (una de: {})", ACCIONES.join(", ")));
+    }
+    if DEL_JUGADOR.contains(&tipo) && !con_jugador {
+        return Err(format!("{donde}: '{tipo}' necesita un jugador, y este evento no lo tiene ('inicio' o 'cada')"));
+    }
+    let v = &a[tipo];
+    let destino_todos = |a: &Map<String, Value>| {
+        !con_jugador || a.get("a").map(texto).unwrap_or_else(|| if con_jugador { "jugador".into() } else { "todos".into() }) == "todos"
+    };
+    Ok(match tipo {
+        "mensaje" => match v.as_str() {
+            Some(t) if t.chars().count() <= 300 => Accion::Mensaje { texto: t.to_string(), a_todos: destino_todos(a) },
+            _ => return Err(format!("{donde}: 'mensaje' debe ser un texto de hasta 300 caracteres")),
+        },
+        "dar_objeto" | "quitar_objeto" => {
+            let objeto = texto(v);
+            if !catalogo.contains_key(&objeto) {
+                return Err(format!("{donde}: el objeto '{objeto}' no existe"));
+            }
+            let cantidad = (a.get("cantidad").and_then(Value::as_f64).unwrap_or(1.0) as i64).clamp(1, 99);
+            if tipo == "dar_objeto" { Accion::DarObjeto { objeto, cantidad } } else { Accion::QuitarObjeto { objeto, cantidad } }
+        }
+        "dar_experiencia" => Accion::DarExperiencia(formula_con(v, permitidas, &format!("{donde} ('{tipo}')"))?),
+        "danio" => Accion::Danio(formula_con(v, permitidas, &format!("{donde} ('{tipo}')"))?),
+        "restaurar" => {
+            let Some(m) = v.as_object().filter(|m| !m.is_empty()) else {
+                return Err(format!("{donde}: 'restaurar' debe ser un objeto {{recurso: cantidad}}"));
+            };
+            let mut arboles = vec![];
+            for (recurso, f) in m {
+                if !estadisticas.contains(recurso) {
+                    return Err(format!("{donde}: 'restaurar' usa '{recurso}', que no es una estadística del mundo"));
+                }
+                arboles.push((recurso.clone(), formula_con(f, permitidas, &format!("{donde} ('restaurar')"))?));
+            }
+            Accion::Restaurar(arboles)
+        }
+        "teletransportar" => match v3(Some(v)) {
+            Some(p) => Accion::Teletransportar(p),
+            None => return Err(format!("{donde}: 'teletransportar' necesita una posición [x, y, z]")),
+        },
+        "variable" | "marca" => {
+            let nombre = texto(v);
+            if !nombre_valido(&nombre) {
+                return Err(format!("{donde}: '{tipo}' necesita un nombre en minúsculas"));
+            }
+            if tipo == "variable" && !variables.contains_key(&nombre) {
+                return Err(format!("{donde}: la variable '{nombre}' no está declarada en 'variables'"));
+            }
+            let valor = formula_con(a.get("valor").unwrap_or(&Value::from(1)), permitidas, &format!("{donde} ('valor')"))?;
+            if tipo == "variable" { Accion::Variable { nombre, valor } } else { Accion::Marca { nombre, valor } }
+        }
+        "mover_bloque" | "ocultar_bloque" | "mostrar_bloque" => {
+            let bloque = texto(v);
+            if !ids_bloques.contains(&bloque) {
+                return Err(format!("{donde}: no hay ningún bloque con \"id\": \"{bloque}\""));
+            }
+            match tipo {
+                "ocultar_bloque" => Accion::OcultarBloque(bloque),
+                "mostrar_bloque" => Accion::MostrarBloque(bloque),
+                _ => match v3(a.get("a")) {
+                    Some(pos) => Accion::MoverBloque {
+                        bloque,
+                        pos,
+                        duracion: a.get("duracion").and_then(Value::as_f64).unwrap_or(1.0).clamp(0.0, 60.0),
+                    },
+                    None => return Err(format!("{donde}: 'mover_bloque' necesita \"a\": [x, y, z]")),
+                },
+            }
+        }
+        "aparecer_enemigo" => {
+            let tipo_e = texto(v);
+            if !tipos_enemigo.contains_key(&tipo_e) {
+                return Err(format!("{donde}: el enemigo '{tipo_e}' no está en 'tipos_enemigo'"));
+            }
+            match v3(a.get("pos")) {
+                Some(pos) => Accion::AparecerEnemigo { tipo: tipo_e, pos },
+                None => return Err(format!("{donde}: 'aparecer_enemigo' necesita \"pos\": [x, y, z]")),
+            }
+        }
+        "logro" => {
+            let id = texto(v);
+            if !nombre_valido(&id) {
+                return Err(format!("{donde}: 'logro' necesita un id en minúsculas"));
+            }
+            let nombre = a.get("nombre").map(texto).unwrap_or_default();
+            if nombre.trim().is_empty() || nombre.chars().count() > 60 {
+                return Err(format!("{donde}: el logro necesita \"nombre\" (hasta 60 caracteres), el que verá el jugador"));
+            }
+            Accion::Logro { id, nombre }
+        }
+        "sonido" => {
+            let nombre = texto(v);
+            let recurso = datos.get("recursos").and_then(|r| r.get(&nombre));
+            if recurso.and_then(|r| r.get("tipo")).and_then(Value::as_str) != Some("sonido") {
+                return Err(format!("{donde}: '{nombre}' no es un recurso de tipo 'sonido' del mundo"));
+            }
+            Accion::Sonido { nombre, a_todos: destino_todos(a) }
+        }
+        _ => match v.as_f64() {
+            Some(s) if (0.0..=MAX_ESPERA_S).contains(&s) => Accion::Esperar(s),
+            _ => return Err(format!("{donde}: 'esperar' debe ser un número de 0 a {} segundos", MAX_ESPERA_S as i64)),
+        },
+    })
+}
+
+fn permitidas(variables: &[(String, f64)], estadisticas: &[String], catalogo: &Map<String, Value>, con_jugador: bool) -> Vec<String> {
+    let mut p = vec!["jugadores".to_string()];
+    p.extend(variables.iter().map(|(n, _)| format!("mundo.{n}")));
+    if con_jugador {
+        p.push("jugador.nivel".into());
+        p.push("jugador.logros".into());
+        p.extend(["pasaporte.*", "visitado.*", "logro.*"].map(String::from));
+        for id in estadisticas {
+            p.push(format!("jugador.{id}"));
+            p.push(format!("jugador.{id}_actual"));
+        }
+        p.extend(catalogo.keys().map(|id| format!("objeto.{id}")));
+    }
+    p
+}
+
+fn formula_con(v: &Value, permitidas: &[String], donde: &str) -> Result<Nodo, String> {
+    let f = formula::compilar(v).map_err(|m| format!("{donde}: {m}"))?;
+    for var in &f.variables {
+        if permitidas.contains(var) || var.starts_with("marca.") {
+            continue;
+        }
+        let por_prefijo = ["pasaporte.", "visitado.", "logro."]
+            .iter()
+            .any(|pre| permitidas.contains(&format!("{pre}*")) && var.starts_with(pre));
+        if por_prefijo {
+            continue;
+        }
+        let pista = if var.starts_with("mundo.") { " (declárala en 'variables')" } else { "" };
+        return Err(format!("{donde}: no existe la variable '{var}'{pista}"));
+    }
+    Ok(f.arbol)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use serde_json::json;
+
+    fn compilar_json(v: Value) -> Result<Eventos, String> {
+        let catalogo = crate::mundo::catalogo_base();
+        compilar(v.as_object().unwrap(), &catalogo, &["vida".into(), "ataque".into(), "defensa".into()])
+    }
+
+    #[test]
+    fn compila_la_arena_de_eventos() {
+        let texto = include_str!("../../../semilla/pruebas/arena_eventos.seed");
+        let d: Value = serde_json::from_str(texto).unwrap();
+        let e = compilar_json(d).unwrap();
+        assert_eq!((e.eventos.len(), e.zonas.len(), e.variables.len()), (6, 2, 2));
+        assert!(matches!(e.eventos[3].hacer[2], Accion::Esperar(s) if s == 3.0));
+        let trampa = &e.zonas.iter().find(|(n, _)| n == "trampa").unwrap().1;
+        assert!(trampa.contiene(&V3::new(7.0, 0.0, 0.0)) && !trampa.contiene(&V3::new(0.0, 0.0, 0.0)));
+    }
+
+    #[test]
+    fn errores_claros() {
+        for (eventos, parte) in [
+            (json!([{"cuando": "nunca", "hacer": [{"esperar": 1}]}]), "necesita 'cuando'"),
+            (json!([{"cuando": "inicio", "hacer": [{"dar_objeto": "pocion"}]}]), "necesita un jugador"),
+            (json!([{"cuando": "entrar_zona", "zona": "x", "hacer": [{"esperar": 1}]}]), "que no está en 'zonas'"),
+            (json!([{"cuando": "entrar_mundo", "hacer": [{"mensaje": "a", "esperar": 1}]}]), "dos acciones"),
+            (json!([{"cuando": "entrar_mundo", "si": "mundo.x > 1", "hacer": [{"esperar": 1}]}]), "declárala en 'variables'"),
+            (json!([{"cuando": "cada", "segundos": 0.5, "hacer": [{"esperar": 1}]}]), "al menos 1"),
+            (json!([{"cuando": "entrar_mundo", "hacer": [{"ocultar_bloque": "puerta"}]}]), "no hay ningún bloque"),
+            (json!([{"cuando": "entrar_mundo", "hacer": [{"logro": "x"}]}]), "necesita \"nombre\""),
+        ] {
+            let error = compilar_json(json!({"eventos": eventos})).err().unwrap_or_default();
+            assert!(error.contains(parte), "{error}");
+        }
+        assert!(compilar_json(json!({"eventos": [{"cuando": "entrar_mundo", "si": "pasaporte.valle.llave + visitado.valle + logro.valle.x + marca.y", "hacer": [{"esperar": 0}]}]})).is_ok());
+    }
+}

@@ -1,0 +1,22 @@
+Cardinal de la Semilla (sin Godot): el servidor de un mundo.
+
+  semilla-cardinal --mundo=RUTA.seed [opciones]
+
+  --mundo=RUTA.seed       el mundo que sirve (su id es el nombre del archivo sin .seed)
+  --puerto=PUERTO         puerto TCP (7777 si no se indica)
+  --nexus=CARPETA         carpeta del Nexus que comparte con los demás mundos (./nexus)
+  --nexus=https://IP:7800 o el servicio del Nexus en red (semilla-nexus o el de Godot), con:
+  --nexus-clave=CLAVE     la clave del servicio del Nexus
+  --nexus-cert=nexus.crt  su certificado (sin él, se exige uno reconocido por una autoridad)
+  --avatares=CARPETA      caché de los avatares VRM que suben los jugadores (./avatares)
+  --ip-publica=IP         dirección que anuncia en el Nexus para los viajes (127.0.0.1)
+  --cert=RUTA.crt         certificado del mundo (si no, crea uno en tls/mundo.crt)
+  --llave=RUTA.key        su llave
+  --ia[=URL]              NPC con IA: Ollama en URL (por defecto http://127.0.0.1:11434)
+  --ia-modelo=NOMBRE      modelo de Ollama (llama3.1:8b)
+  --ia-espera=SEGUNDOS    cuánto se espera una respuesta antes de usar el diálogo fijo (8)
+  --sin-cifrado           sin TLS: solo en una red de confianza
+
+Los jugadores se conectan con el juego de la Semilla (--join=IP --puerto=PUERTO
+--cert-servidor=mundo.crt) o con cualquier programa que hable el protocolo.
+Especificación: especificacion/protocolo.md

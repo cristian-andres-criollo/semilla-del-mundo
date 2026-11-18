@@ -26,10 +26,10 @@ jobs:
         run: python3 especificacion/probar_esquema.py
 
   servidor:
-    # Servidores sin Godot (servidor/, en Rust). El Nexus de Rust se prueba con
-    # sus pruebas propias y, además, con mundos de Godot reales conectados a él.
+    # Servidores sin Godot (servidor/, en Rust): el Nexus y Cardinal se prueban
+    # con sus pruebas propias y, además, con mundos y clientes de Godot reales.
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       GODOT_VERSION: "4.7.2"
     steps:
@@ -43,11 +43,11 @@ jobs:
             servidor/target
           key: cargo-${{ runner.os }}-${{ hashFiles('servidor/Cargo.lock') }}
 
-      - name: Pruebas del Nexus en Rust
+      - name: Pruebas de los servidores en Rust (Nexus y Cardinal)
         working-directory: servidor
         run: cargo test --locked
 
-      - name: Compilar el Nexus en Rust
+      - name: Compilar los servidores en Rust
         working-directory: servidor
         run: cargo build --release --locked
 
@@ -64,6 +64,10 @@ jobs:
       - name: Prueba de red con el Nexus en Rust (mundos de Godot + Nexus sin Godot)
         working-directory: semilla
         run: NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_red.sh
+
+      - name: Prueba de Cardinal en Rust (clientes de Godot y Python, viaje mixto Godot ↔ Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_cardinal_rust.sh
 
   pruebas:
     runs-on: ubuntu-latest
