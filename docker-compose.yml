@@ -1,4 +1,5 @@
-# Una Semilla completa en una sola máquina: el Nexus y dos mundos que lo comparten.
+# Una Semilla completa en una sola máquina: el Nexus y dos mundos que lo comparten,
+# con los servidores de Rust (sin Godot, ver servidor/ y Dockerfile).
 #
 #   1. Copia .env.ejemplo a .env y cambia NEXUS_CLAVE (y IP_PUBLICA si otros
 #      jugadores se conectan desde otras PCs: pon la IP de esta máquina).
@@ -27,15 +28,15 @@ services:
     entrypoint: ["sh", "-c"]
     command:
       - >-
-        godot --headless --path /semilla -- --crear-certificado=/home/semilla/certificados/mundo &&
-        godot --headless --path /semilla -- --crear-certificado=/home/semilla/certificados/nexus
+        semilla-cardinal --crear-certificado=/home/semilla/certificados/mundo &&
+        semilla-cardinal --crear-certificado=/home/semilla/certificados/nexus
     volumes:
       - certificados:/home/semilla/certificados
 
   nexus:
     build: .
     <<: *certificados
-    command: ["--nexus-servicio", "--puerto-nexus=7800", "--nexus=/home/semilla/datos/nexus", "--nexus-clave=${NEXUS_CLAVE:?Define NEXUS_CLAVE en el archivo .env}",
+    command: ["semilla-nexus", "--puerto-nexus=7800", "--nexus=/home/semilla/datos/nexus", "--nexus-clave=${NEXUS_CLAVE:?Define NEXUS_CLAVE en el archivo .env}",
               "--nexus-cert=/home/semilla/certificados/nexus.crt", "--nexus-llave=/home/semilla/certificados/nexus.key"]
     volumes:
       - datos-nexus:/home/semilla/datos
@@ -45,7 +46,7 @@ services:
   inicio:
     build: .
     <<: *certificados
-    command: ["--server", "--mundo=inicio", "--puerto=7777", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
+    command: ["semilla-cardinal", "--mundo=mundos/inicio.seed", "--puerto=7777", "--avatares=/home/semilla/datos/avatares", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
               "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",
               "--nexus=https://nexus:7800", "--nexus-cert=/home/semilla/certificados/nexus.crt", "--nexus-clave=${NEXUS_CLAVE}"]
     ports:
@@ -55,7 +56,7 @@ services:
   desierto:
     build: .
     <<: *certificados
-    command: ["--server", "--mundo=desierto", "--puerto=7778", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
+    command: ["semilla-cardinal", "--mundo=mundos/desierto.seed", "--puerto=7778", "--avatares=/home/semilla/datos/avatares", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
               "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",
               "--nexus=https://nexus:7800", "--nexus-cert=/home/semilla/certificados/nexus.crt", "--nexus-clave=${NEXUS_CLAVE}"]
     ports:

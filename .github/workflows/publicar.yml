@@ -85,8 +85,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Construir la imagen
-        run: docker build -t semilla .
+      - name: Construir la imagen (servidores de Rust, sin Godot)
+        run: |
+          docker build -t semilla .
+          docker images semilla --format "Tamaño de la imagen: {{.Size}}"
+
+      - name: Construir la imagen con Godot (Dockerfile.godot)
+        run: docker build -f Dockerfile.godot -t semilla-godot .
 
       - name: Levantar el Nexus y un mundo con docker compose
         env:
@@ -97,6 +102,7 @@ jobs:
           docker compose logs nexus inicio | tee /tmp/compose.log | grep -v "Unreferenced\|RID\|Paged" | tail -20
           grep -q "Servicio en el puerto 7800 (HTTPS" /tmp/compose.log
           grep -q "Servidor escuchando en el puerto 7777 (protocolo Semilla 1 sobre WebSocket, cifrado TLS" /tmp/compose.log
+          grep -q "Cardinal sin Godot, Rust" /tmp/compose.log
           grep -q "Anunciado en el Nexus (https://nexus:7800)" /tmp/compose.log
           # El latido del mundo llegó al Nexus: quedó registrado en su carpeta de datos.
           docker compose exec -T nexus ls /home/semilla/datos/nexus/mundos | tee /dev/stderr | grep -q "inicio.json"

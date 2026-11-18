@@ -1,34 +1,28 @@
-# Imagen de servidor de la Semilla: sirve tanto para un MUNDO como para el NEXUS.
-# No necesita exportar el juego: usa Godot sin ventana (headless) con el proyecto.
+# Imagen de servidor de la Semilla, SIN Godot: los servidores escritos en Rust
+# (servidor/). Sirve tanto para un MUNDO (semilla-cardinal) como para el NEXUS
+# (semilla-nexus), y trae los mundos del proyecto (semilla/mundos).
 #
 #   docker build -t semilla .
-#   docker run --rm -p 7777:7777 semilla --server --mundo=inicio
+#   docker run --rm -p 7777:7777 semilla semilla-cardinal --mundo=mundos/inicio.seed
 #
 # Para varios mundos y un Nexus compartido, usa docker-compose.yml.
-FROM ubuntu:24.04
+# (La imagen con Godot, el motor de referencia, está en Dockerfile.godot.)
 
-ARG GODOT_VERSION=4.7.2
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl unzip libfontconfig1 \
- && rm -rf /var/lib/apt/lists/* \
- && curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
- && unzip -q /tmp/godot.zip -d /tmp/godot \
- && mv /tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot \
- && rm -rf /tmp/godot /tmp/godot.zip \
- && useradd --create-home semilla
+FROM rust:1-slim-bookworm AS compilar
+WORKDIR /fuente
+COPY servidor/ ./
+RUN cargo build --release --locked && strip target/release/semilla-cardinal target/release/semilla-nexus
 
+FROM debian:bookworm-slim
+RUN useradd --create-home semilla
+COPY --from=compilar /fuente/target/release/semilla-cardinal /fuente/target/release/semilla-nexus /usr/local/bin/
+COPY --chown=semilla:semilla semilla/mundos/ /semilla/mundos/
 WORKDIR /semilla
-COPY --chown=semilla:semilla semilla/ /semilla/
 USER semilla
-# Importa el proyecto una vez al construir la imagen (arranques más rápidos).
-RUN timeout 300 godot --headless --path /semilla --import || true
-
-# Los datos del Nexus (personajes y mundos en línea) viven en /datos: monta un volumen ahí.
-# Los certificados (cifrado TLS y HTTPS) se pueden compartir montando /certificados.
 ENV HOME=/home/semilla
+# Los datos del Nexus (personajes y mundos en línea) viven en /home/semilla/datos:
+# monta un volumen ahí. Los certificados se pueden compartir en /home/semilla/certificados.
 RUN mkdir -p /home/semilla/datos /home/semilla/certificados
 VOLUME ["/home/semilla/datos"]
-
 EXPOSE 7777/tcp 7800/tcp
-ENTRYPOINT ["godot", "--headless", "--path", "/semilla", "--"]
-CMD ["--server", "--mundo=inicio"]
+CMD ["semilla-cardinal", "--mundo=mundos/inicio.seed"]

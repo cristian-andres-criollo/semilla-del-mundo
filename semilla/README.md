@@ -318,7 +318,9 @@ ese personaje (su «sesión») y rechaza entrar con él en otro: «'Kirito' ya e
 - Se comprueba después de la contraseña: nadie puede averiguar dónde juega otro sin saber su contraseña.
 
 ## Docker y ejecutables
-**Docker** (en la raíz del repositorio): una imagen que sirve tanto para el Nexus como para un mundo.
+**Docker** (en la raíz del repositorio): una imagen con los **servidores de Rust, sin Godot** (`semilla-cardinal` y
+`semilla-nexus`, ver [servidor/](../servidor/README.md)), que sirve tanto para el Nexus como para un mundo y trae los
+mundos de `semilla/mundos`. Si prefieres los servidores de Godot, usa `Dockerfile.godot`.
 
 ```
 cp .env.ejemplo .env        # y cambia NEXUS_CLAVE (y IP_PUBLICA si juegan desde otras PCs)
@@ -328,7 +330,8 @@ docker compose up -d --build
 Levanta el Nexus y dos mundos (pradera en el puerto TCP 7777 y desierto en el 7778) que lo comparten.
 Los personajes se guardan en el volumen `datos-nexus`. Antes, un servicio `certificados` crea una sola vez
 los certificados del cifrado en el volumen `certificados` (los dos mundos usan el mismo). Dale a tus
-jugadores el certificado de los mundos y se unen con `--join=IP_PUBLICA`:
+jugadores el certificado de los mundos y se unen con `--join=IP_PUBLICA`. Para servir un mundo propio, cópialo a
+`semilla/mundos/` (con su carpeta de recursos) antes de construir la imagen:
 
 ```
 docker compose cp inicio:/home/semilla/certificados/mundo.crt .

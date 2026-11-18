@@ -53,6 +53,23 @@ async fn main() {
         println!("{}", include_str!("ayuda.txt"));
         return;
     }
+    // --crear-certificado=BASE: crea BASE.crt (público) y BASE.key (secreta) y sale,
+    // para usar el mismo certificado en varios servidores (no sobrescribe nada).
+    if opciones.contains_key("crear-certificado") {
+        let base = valor("crear-certificado").unwrap_or_else(|| "tls/mundo".into());
+        let (cert, llave) = (PathBuf::from(format!("{base}.crt")), PathBuf::from(format!("{base}.key")));
+        let existia = cert.exists() && llave.exists();
+        if let Err(e) = semilla_nexus::tls::cargar_o_crear(&cert, &llave, true) {
+            fallar(&format!("[TLS] {e}"));
+        }
+        if existia {
+            println!("[TLS] Ya existe {}.crt / .key: no se cambió nada.", base);
+        } else {
+            println!("[TLS] Certificado creado: {base}.crt (público: se puede compartir) y {base}.key (secreta: solo en los servidores).");
+        }
+        println!("[TLS] Huella SHA-256: {}", semilla_nexus::tls::huella(&cert));
+        return;
+    }
     let ruta_mundo = valor("mundo").unwrap_or_else(|| fallar("[Cardinal] Falta --mundo=RUTA.seed (el mundo que sirve este servidor)."));
     let mundo = mundo::Mundo::cargar(&PathBuf::from(&ruta_mundo))
         .unwrap_or_else(|e| fallar(&format!("[Cardinal] El mundo {ruta_mundo} no es válido: {e}")));
