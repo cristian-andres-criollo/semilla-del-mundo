@@ -1,0 +1,8 @@
+# Servidores de la Semilla escritos sin Godot (Fase G). Implementan la
+# especificación de ../especificacion/.
+[workspace]
+members = ["nexus"]
+resolver = "2"
+
+[profile.release]
+strip = true

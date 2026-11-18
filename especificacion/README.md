@@ -9,7 +9,7 @@ escribir un servidor, un cliente o una herramienta compatible, en cualquier leng
 | [mundo.md](mundo.md) y [esquemas/mundo.schema.json](esquemas/mundo.schema.json) | El formato de los mundos (`.seed` versión 2): reglas de juego, eventos, recursos, NPC, misiones... |
 | [formulas.md](formulas.md) | El lenguaje de las fórmulas que escriben los creadores |
 | [nexus.md](nexus.md) | El servicio que guarda los personajes (cuentas, sesiones, pasaporte) |
-| [protocolo.md](protocolo.md) | Cómo hablan el jugador y el servidor de un mundo (borrador v1) |
+| [protocolo.md](protocolo.md) | Cómo hablan el jugador y el servidor de un mundo (versión 1: WebSocket + TLS + JSON) |
 
 ## Principios
 
@@ -42,6 +42,7 @@ Comprueba la estructura; las reglas entre secciones las comprueba el motor (`--r
 
 | | Estado |
 |---|---|
-| Motor de referencia (Godot): `semilla/` | Mundo, fórmulas y Nexus completos. Red: sistema propio de Godot (pasará a `protocolo.md`) |
-| Servidor sin Godot (Rust) | Pendiente (Fase G) |
-| Motor propio basado en Godot («Semilla») | Pendiente (Fase G) |
+| Motor de referencia (Godot): `semilla/` | Mundo, fórmulas, Nexus y protocolo completos (el editor en red aún usa la red de Godot) |
+| Cliente mínimo en Python: `semilla/pruebas/cliente_protocolo.py` | Entra en un mundo, chatea, camina y ataca, sin Godot |
+| Servidor sin Godot (Rust): `servidor/` | Nexus completo (`semilla-nexus`), compatible con los mundos de Godot. Cardinal: pendiente |
+| Motor propio basado en Godot («Semilla») | [Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla): nombre e identidad propios; pasa todas las pruebas |

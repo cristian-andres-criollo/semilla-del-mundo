@@ -18,6 +18,7 @@ referencia está hecha sobre **Godot 4** (GDScript):
 - **Vida en el mundo:** objetos e inventario que viajan entre mundos, NPCs con misiones, chat y grupos.
 - **Nexus en red y cuentas:** mundos en varias PCs compartiendo personajes con contraseña; Docker y ejecutables.
 - **Cada mundo, su juego:** reglas propias (estadísticas, fórmulas, habilidades), eventos sin código, modelos, texturas y sonidos propios, kit del creador y un pasaporte universal entre mundos.
+- **Sin depender de Godot (en camino):** jugadores y mundos hablan un **protocolo abierto** propio ([WebSocket + TLS + JSON](especificacion/protocolo.md)) que cualquier lenguaje puede usar; el Nexus ya existe escrito en Rust ([`servidor/`](servidor/README.md)), y el motor gráfico propio, **«Semilla»**, parte de Godot con licencia MIT ([Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla)).
 
 ## Hoja de ruta
 | Hito | Descripción | Estado |
@@ -31,7 +32,7 @@ referencia está hecha sobre **Godot 4** (GDScript):
 | Fase B | Objetos e inventario, NPCs y misiones, chat y grupos | ✅ |
 | Fase C | Nexus en red, cuentas con contraseña, Docker y ejecutables | ✅ |
 | Fase D | Cardinal con IA, avatares VRM, realidad virtual, edición colaborativa | ✅ |
-| Fase E | Seguridad: cifrado (DTLS y HTTPS) y un personaje en un solo mundo | ✅ |
+| Fase E | Seguridad: cifrado (TLS y HTTPS) y un personaje en un solo mundo | ✅ |
 | Fase F | La Semilla como motor: reglas, eventos y contenido de cada mundo, kit del creador, pasaporte | ✅ |
 | Fase G | Independencia: especificación propia, protocolo abierto, servidor sin Godot y motor propio «Semilla» | 🚧 |
 

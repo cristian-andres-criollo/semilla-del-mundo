@@ -21,14 +21,14 @@ const GRACIA_PORTAL_MS := 3000         # al llegar, los portales no se activan d
 const INTERVALO_LATIDO_S := 5.0        # cada cuánto se anuncia el mundo y se guarda el progreso
 
 var _main: Node
-var _spawner_jugadores: MultiplayerSpawner
+var _spawner_jugadores: Node
 var _jugadores: Node
-var _spawner_enemigos: MultiplayerSpawner
+var _spawner_enemigos: Node
 var _mundo: Mundo
 var _id_mundo := ""
 var _anfitrion_juega: bool
 var _contador_enemigos := 0
-var _spawner_botin: MultiplayerSpawner
+var _spawner_botin: Node
 var _botines: Node
 var _contador_botin := 0
 var _social: Social
@@ -43,8 +43,8 @@ var _viajando := {}        # peer_id -> true mientras viaja
 var _aviso_portal_ms := {} # peer_id -> último aviso de portal (para no repetir)
 
 
-func configurar(main: Node, spawner_jugadores: MultiplayerSpawner, jugadores: Node,
-		spawner_enemigos: MultiplayerSpawner, mundo: Mundo, id_mundo: String, anfitrion_juega: bool) -> void:
+func configurar(main: Node, spawner_jugadores: Node, jugadores: Node,
+		spawner_enemigos: Node, mundo: Mundo, id_mundo: String, anfitrion_juega: bool) -> void:
 	_main = main
 	_spawner_jugadores = spawner_jugadores
 	_jugadores = jugadores
@@ -54,7 +54,7 @@ func configurar(main: Node, spawner_jugadores: MultiplayerSpawner, jugadores: No
 	_anfitrion_juega = anfitrion_juega
 
 
-func configurar_botines(spawner: MultiplayerSpawner, contenedor: Node) -> void:
+func configurar_botines(spawner: Node, contenedor: Node) -> void:
 	_spawner_botin = spawner
 	_botines = contenedor
 
@@ -210,7 +210,7 @@ func _rechazar(id: int, motivo: String) -> void:
 
 func _crear_jugador(id: int, personaje: Dictionary) -> void:
 	# Los datos viajan a todos los clientes; cada uno construye el mismo jugador.
-	var jugador := _spawner_jugadores.spawn({
+	var jugador: Node = _spawner_jugadores.spawn({
 		"reglas": _mundo.datos_reglas(),  # viajan con él: el cliente puede tenerlo antes que el mundo
 		"id": id,
 		"pos": _punto_libre(),
@@ -463,7 +463,7 @@ func _usar_portal(id: int, portal: Dictionary) -> void:
 
 func _crear_enemigo(tipo: String, posicion: Vector3) -> Node:
 	_contador_enemigos += 1
-	var enemigo := _spawner_enemigos.spawn({
+	var enemigo: Node = _spawner_enemigos.spawn({
 		"n": _contador_enemigos,
 		"tipo": tipo,
 		"reglas": _mundo.datos_reglas(),
@@ -513,7 +513,7 @@ func _crear_botin(id: String, posicion: Vector3, reaparicion: float) -> void:
 	if not catalogo.has(id):
 		return
 	_contador_botin += 1
-	var botin := _spawner_botin.spawn({
+	var botin: Node = _spawner_botin.spawn({
 		"n": _contador_botin,
 		"objeto": id,
 		"def": catalogo[id],

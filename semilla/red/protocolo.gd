@@ -1,0 +1,911 @@
+extends MultiplayerAPIExtension
+## El protocolo propio de la Semilla (especificacion/protocolo.md): WebSocket
+## sobre TLS con mensajes JSON. Reemplaza al sistema de red interno de Godot.
+##
+## Se instala en la escena principal (main.gd) con SceneTree.set_multiplayer.
+## El resto del código no cambia: sigue usando @rpc, "rpc_id(...)",
+## "multiplayer.is_server()"... Esta capa traduce cada llamada a un mensaje del
+## protocolo (por ejemplo, jugador.mostrar_golpe.rpc(7) → {"t":"efecto",
+## "tipo":"golpe","id":5,"cantidad":7}) y cada mensaje recibido a la llamada.
+## Por eso cualquier programa que hable el protocolo, en cualquier lenguaje,
+## puede ser cliente o servidor de la Semilla.
+##
+## Jugadores, enemigos y objetos son «entidades» (red/aparecedor.gd): el
+## servidor envía aparecer / desaparecer / estado (posiciones, 30 por segundo)
+## / cambio (vida, nivel, inventario...).
+##
+## Solo se aceptan los mensajes de cada sentido (lo que un cliente puede pedir y
+## lo que un servidor puede mandar), con sus campos convertidos al tipo esperado.
+
+const Clases = preload("res://red/clases.gd")
+
+const VERSION := 1
+const MOTOR := "semilla"
+const SUBPROTOCOLO := "semilla.1"
+const MAX_MENSAJE := 64 * 1024
+const MAX_MUNDO := 8 * 1024 * 1024
+const MAX_CONEXIONES := 64
+const ESPERA_HOLA_MS := 10000
+const LATIDO_MS := 5000
+const PERDIDA_MS := 15000
+const MAX_INVALIDOS := 20          # por minuto; más, y se cierra la conexión
+const ENVIOS_POR_SEGUNDO := 30.0
+const MAX_PENDIENTE := 1024 * 1024 # bytes sin enviar a un cliente: si pasa, se saltan posiciones
+const REPETIR_ENTRADA_MS := 250    # la entrada del jugador se repite aunque no cambie
+
+# Tipos de campo: texto, entero, decimal, sí/no, vectores, color, lista de
+# textos, bytes (Base64), diccionario y diccionario con claves numéricas.
+const T := "s"
+const I := "i"
+const F := "f"
+const B := "b"
+const V3 := "v3"
+const V2 := "v2"
+const C := "c"
+const LS := "ls"
+const BYTES := "bytes"
+const D := "d"
+const DI := "di"
+
+## Servidor → cliente. método → {t, tipo?, destino, campos [[nombre, tipo]...]}
+## destino: "main" (escena principal), "entidad" (lleva "id"), "propio" (el
+## jugador de quien recibe), "avatares", "recursos".
+const S_C := {
+	"mostrar_mensaje": {"t": "aviso", "destino": "main", "campos": [["texto", T]]},
+	"mostrar_estallido": {"t": "efecto", "tipo": "estallido", "destino": "main", "campos": [["pos", V3], ["color", C]]},
+	"viajar": {"t": "viajar", "destino": "main", "campos": [["ip", T], ["puerto", I], ["nombre", T]]},
+	"reproducir_sonido": {"t": "sonido", "destino": "main", "campos": [["recurso", T]]},
+	"cambiar_bloque": {"t": "bloque", "destino": "main", "campos": [["id", T], ["visible", B], ["pos", V3], ["duracion", F]]},
+	"mostrar_texto": {"t": "efecto", "tipo": "texto", "destino": "entidad", "campos": [["texto", T], ["color", C]]},
+	"mostrar_golpe": {"t": "efecto", "tipo": "golpe", "destino": "entidad", "campos": [["cantidad", I]]},
+	"mostrar_habilidad": {"t": "efecto", "tipo": "habilidad", "destino": "entidad", "campos": [["texto", T], ["color", C], ["radio", F]]},
+	"mostrar_ataque": {"t": "efecto", "tipo": "ataque", "destino": "entidad", "campos": []},
+	"mostrar_subida": {"t": "efecto", "tipo": "subida", "destino": "entidad", "campos": [["cantidad", I]]},
+	"recibir_chat": {"t": "chat", "destino": "propio", "campos": [["canal", T], ["autor", T], ["texto", T]]},
+	"recibir_grupo": {"t": "grupo", "destino": "propio", "campos": [["miembros", LS], ["lider", T]]},
+	"mostrar_dialogo": {"t": "dialogo", "destino": "propio", "campos": [["npc", T], ["lineas", LS], ["texto", T]]},
+	"todos": {"t": "avatares", "destino": "avatares", "campos": [["mapa", DI]]},
+	"asignar": {"t": "avatar", "destino": "avatares", "campos": [["jugador", I], ["huella", T]]},
+	"pedir_subida": {"t": "avatar_pedir", "destino": "avatares", "campos": [["huella", T]]},
+	"trozo_recibido": {"t": "avatar_recibido", "destino": "avatares", "campos": [["huella", T], ["i", I]]},
+	"bajar_trozo": {"t": "avatar_trozo", "destino": "avatares", "campos": [["huella", T], ["i", I], ["tamano", I], ["datos", BYTES]]},
+	"trozo": {"t": "recurso_trozo", "destino": "recursos", "campos": [["huella", T], ["i", I], ["datos", BYTES]]},
+}
+
+## Cliente → servidor.
+const C_S := {
+	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["contrasena", T]]},
+	"recibir_entrada": {"t": "entrada", "destino": "propio", "campos": [["dir", V2], ["salto", B]]},
+	"pedir_ataque": {"t": "atacar", "destino": "propio", "campos": []},
+	"usar_habilidad": {"t": "habilidad", "destino": "propio", "campos": [["id", T]]},
+	"usar_objeto": {"t": "usar", "destino": "propio", "campos": [["objeto", T]]},
+	"hablar": {"t": "hablar", "destino": "propio", "campos": [["npc", T]]},
+	"enviar_chat": {"t": "chat", "destino": "propio", "campos": [["texto", T]]},
+	"ofrecer": {"t": "avatar_ofrecer", "destino": "avatares", "campos": [["huella", T], ["tamano", I]]},
+	"subir_trozo": {"t": "avatar_trozo", "destino": "avatares", "campos": [["huella", T], ["i", I], ["datos", BYTES]]},
+	"pedir_descarga": {"t": "avatar_bajar", "destino": "avatares", "campos": [["huella", T]]},
+	"trozo_bajado": {"t": "avatar_recibido", "destino": "avatares", "campos": [["huella", T], ["i", I]]},
+	"pedir": {"t": "recurso_pedir", "destino": "recursos", "campos": [["huella", T]]},
+	"confirmar": {"t": "recurso_recibido", "destino": "recursos", "campos": [["huella", T], ["i", I]]},
+}
+
+## Nodo donde está instalada esta capa (la escena principal).
+var raiz: Node
+
+var _modo := ""  # "", "servidor" o "cliente"
+var _mi_id := 1
+var _remitente := 0
+var _peer: MultiplayerPeer
+var _recibir_sc := {}  # "t" o "t/tipo" -> método (índices de S_C y C_S)
+var _recibir_cs := {}
+var _configs := {}     # script -> configuración de @rpc
+
+# Servidor
+var _tcp: TCPServer
+var _tls: TLSOptions
+var _conexiones := {}  # id -> {tcp, tls, ws, fase, desde, rx, tx, invalidos, cerrando}
+var _siguiente_conexion := 2
+
+# Cliente
+var _ws: WebSocketPeer
+var _abierto := false   # llegó la bienvenida
+var _rx_ms := 0
+var _tx_ms := 0
+var _ultima_entrada := []
+var _ultima_entrada_ms := 0
+
+# Entidades: id -> nodo, y lo último enviado de cada una (servidor).
+var _entidades := {}
+var _enviado := {}
+var _aparecedores := {}  # clase -> aparecedor (red/aparecedor.gd)
+var _siguiente_entidad := 1000
+var _ultimo_envio_ms := 0
+
+
+func _init(nodo_raiz: Node) -> void:
+	raiz = nodo_raiz
+	for metodo in S_C:
+		_recibir_sc[_clave(S_C[metodo])] = metodo
+	for metodo in C_S:
+		_recibir_cs[_clave(C_S[metodo])] = metodo
+
+
+static func _clave(def: Dictionary) -> String:
+	return str(def["t"]) + ("/" + str(def["tipo"]) if def.has("tipo") else "")
+
+
+# --- Arrancar y cerrar --------------------------------------------------------
+
+## Servidor: escucha en el puerto (con TLS si se da tls).
+func servidor(puerto: int, tls: TLSOptions) -> Error:
+	cerrar()
+	_tcp = TCPServer.new()
+	var err := _tcp.listen(puerto, "*")
+	if err != OK:
+		_tcp = null
+		return err
+	_tls = tls
+	_modo = "servidor"
+	_mi_id = 1
+	_peer = PeerSemilla.new(self)
+	return OK
+
+
+## Cliente: se conecta a ws(s)://host:puerto/semilla.
+func cliente(url: String, tls: TLSOptions) -> Error:
+	cerrar()
+	_ws = WebSocketPeer.new()
+	_ws.supported_protocols = PackedStringArray([SUBPROTOCOLO])
+	_ws.inbound_buffer_size = MAX_MUNDO + MAX_MENSAJE
+	_ws.outbound_buffer_size = 4 * MAX_MENSAJE * 2
+	_ws.max_queued_packets = 8192
+	var err := _ws.connect_to_url(url, tls)
+	if err != OK:
+		_ws = null
+		return err
+	_modo = "cliente"
+	_mi_id = 0  # hasta que el servidor dé la bienvenida
+	_abierto = false
+	_rx_ms = Time.get_ticks_msec()
+	_tx_ms = _rx_ms
+	_peer = PeerSemilla.new(self)
+	return OK
+
+
+func cerrar() -> void:
+	for id in _conexiones:
+		var c: Dictionary = _conexiones[id]
+		if c.get("ws"):
+			(c["ws"] as WebSocketPeer).close()
+		elif c.get("tls"):
+			(c["tls"] as StreamPeerTLS).disconnect_from_stream()
+		else:
+			(c["tcp"] as StreamPeerTCP).disconnect_from_host()
+	_conexiones.clear()
+	if _tcp:
+		_tcp.stop()
+		_tcp = null
+	if _ws:
+		_ws.close()
+		_ws = null
+	_modo = ""
+	_mi_id = 1
+	_abierto = false
+	_peer = null
+	_entidades.clear()
+	_enviado.clear()
+
+
+## Servidor: echa a un cliente (lo que ya se le envió le llega antes).
+func desconectar(id: int) -> void:
+	var c: Dictionary = _conexiones.get(id, {})
+	if c.is_empty() or c.get("cerrando", false):
+		return
+	c["cerrando"] = true
+	c["desde"] = Time.get_ticks_msec()
+	if c.get("ws"):
+		(c["ws"] as WebSocketPeer).close(1000, "Desconectado por el servidor")
+	else:
+		_quitar_conexion(id)
+
+
+func es_servidor_activo() -> bool:
+	return _modo == "servidor"
+
+
+# --- MultiplayerAPI --------------------------------------------------------------
+
+func _get_unique_id() -> int:
+	return _mi_id
+
+
+func _get_peer_ids() -> PackedInt32Array:
+	var ids := PackedInt32Array()
+	if _modo == "servidor":
+		for id in _conexiones:
+			if _conexiones[id]["fase"] == "listo" and not _conexiones[id].get("cerrando", false):
+				ids.append(id)
+	elif _modo == "cliente" and _abierto:
+		ids.append(1)
+	return ids
+
+
+func _get_remote_sender_id() -> int:
+	return _remitente
+
+
+func _set_multiplayer_peer(peer: MultiplayerPeer) -> void:
+	if peer == null:
+		cerrar()
+
+
+func _get_multiplayer_peer() -> MultiplayerPeer:
+	return _peer
+
+
+func _object_configuration_add(_objeto: Object, _configuracion: Variant) -> Error:
+	return OK
+
+
+func _object_configuration_remove(_objeto: Object, _configuracion: Variant) -> Error:
+	return OK
+
+
+func _poll() -> Error:
+	if _modo == "servidor":
+		_poll_servidor()
+		_replicar()
+	elif _modo == "cliente":
+		_poll_cliente()
+	return OK
+
+
+## Una llamada @rpc del juego: se ejecuta aquí si es "call_local" y, si hay que
+## enviarla, se traduce a un mensaje del protocolo.
+func _rpc(peer: int, objeto: Object, metodo: StringName, args: Array) -> Error:
+	var nodo := objeto as Node
+	var local := bool(_config(objeto, metodo).get("call_local", false))
+	var aqui := peer == 0 or peer == _mi_id or (peer < 0 and -peer != _mi_id)
+	if local and aqui:
+		_llamar(nodo, metodo, args, _mi_id)
+	if peer == _mi_id or _modo == "":
+		return OK
+	var m := str(metodo)
+	if _modo == "servidor":
+		if m == "recibir_mundo":
+			_enviar_mundo(peer, str(args[0]))
+			return OK
+		var def: Dictionary = S_C.get(m, {})
+		if def.is_empty():
+			push_error("[Protocolo] '%s' no es un mensaje del servidor." % m)
+			return ERR_INVALID_PARAMETER
+		var texto := JSON.stringify(_codificar(def, nodo, args))
+		for destino in _destinos(peer):
+			_enviar_texto(destino, texto)
+	else:
+		var def: Dictionary = C_S.get(m, {})
+		if def.is_empty():
+			push_error("[Protocolo] '%s' no es un mensaje del cliente." % m)
+			return ERR_INVALID_PARAMETER
+		if m == "recibir_entrada" and not _entrada_cambio(args):
+			return OK
+		_enviar_texto(1, JSON.stringify(_codificar(def, nodo, args)))
+	return OK
+
+
+func _config(objeto: Object, metodo: StringName) -> Dictionary:
+	var script: Script = objeto.get_script()
+	if script == null:
+		return {}
+	if not _configs.has(script):
+		_configs[script] = script.get_rpc_config()
+	return _configs[script].get(metodo, {})
+
+
+func _llamar(nodo: Node, metodo: StringName, args: Array, remitente: int) -> void:
+	if nodo == null or not is_instance_valid(nodo) or not nodo.has_method(metodo):
+		return
+	var antes := _remitente
+	_remitente = remitente
+	nodo.callv(metodo, args)
+	_remitente = antes
+
+
+func _destinos(peer: int) -> PackedInt32Array:
+	var listos := _get_peer_ids()
+	if peer == 0:
+		return listos
+	if peer < 0:
+		var otros := PackedInt32Array()
+		for id in listos:
+			if id != -peer:
+				otros.append(id)
+		return otros
+	return PackedInt32Array([peer]) if peer in listos else PackedInt32Array()
+
+
+## La entrada (teclas) se envía al cambiar y, si no, cada REPETIR_ENTRADA_MS.
+func _entrada_cambio(args: Array) -> bool:
+	var ahora := Time.get_ticks_msec()
+	if args == _ultima_entrada and ahora - _ultima_entrada_ms < REPETIR_ENTRADA_MS:
+		return false
+	_ultima_entrada = args.duplicate()
+	_ultima_entrada_ms = ahora
+	return true
+
+
+# --- Codificar y decodificar --------------------------------------------------
+
+func _codificar(def: Dictionary, nodo: Node, args: Array) -> Dictionary:
+	var msg := {"t": def["t"]}
+	if def.has("tipo"):
+		msg["tipo"] = def["tipo"]
+	if def["destino"] == "entidad" and nodo.has_meta("id_red"):
+		msg["id"] = int(nodo.get_meta("id_red"))
+	var campos: Array = def["campos"]
+	for i in campos.size():
+		msg[campos[i][0]] = a_json(args[i] if i < args.size() else null)
+	if def["t"] == "hola":
+		msg["protocolo"] = VERSION
+	return msg
+
+
+## Convierte un valor de Godot a algo que JSON entiende.
+static func a_json(v: Variant) -> Variant:
+	match typeof(v):
+		TYPE_VECTOR3:
+			return [snappedf(v.x, 0.001), snappedf(v.y, 0.001), snappedf(v.z, 0.001)]
+		TYPE_VECTOR2:
+			return [snappedf(v.x, 0.001), snappedf(v.y, 0.001)]
+		TYPE_COLOR:
+			return "#" + (v as Color).to_html(false)
+		TYPE_PACKED_BYTE_ARRAY:
+			return Marshalls.raw_to_base64(v)
+		TYPE_PACKED_STRING_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY, TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY:
+			return Array(v)
+		TYPE_FLOAT:
+			return v if is_finite(v) else 0.0
+		TYPE_DICTIONARY:
+			var d := {}
+			for k in v:
+				d[str(k)] = a_json(v[k])
+			return d
+		TYPE_ARRAY:
+			var a := []
+			for x in v:
+				a.append(a_json(x))
+			return a
+		TYPE_STRING_NAME, TYPE_NODE_PATH:
+			return str(v)
+	return v
+
+
+## Convierte un valor recibido al tipo esperado (nunca falla: si no encaja, da
+## el valor vacío de ese tipo).
+static func desde_json(v: Variant, tipo: String) -> Variant:
+	match tipo:
+		T:
+			return v if v is String else ("" if v == null else str(v))
+		I:
+			return int(v) if (v is float or v is int) and is_finite(float(v)) else 0
+		F:
+			return float(v) if (v is float or v is int) and is_finite(float(v)) else 0.0
+		B:
+			return v if v is bool else false
+		V3:
+			if v is Array and v.size() == 3 and _numeros(v):
+				return Vector3(v[0], v[1], v[2])
+			return Vector3.ZERO
+		V2:
+			if v is Array and v.size() == 2 and _numeros(v):
+				return Vector2(v[0], v[1])
+			return Vector2.ZERO
+		C:
+			return Color.from_string(str(v), Color.WHITE) if v is String else Color.WHITE
+		LS:
+			var l := PackedStringArray()
+			if v is Array:
+				for x in v:
+					l.append(str(x))
+			return l
+		BYTES:
+			return Marshalls.base64_to_raw(v) if v is String else PackedByteArray()
+		D:
+			return normalizar(v) if v is Dictionary else {}
+		DI:
+			var d := {}
+			if v is Dictionary:
+				for k in v:
+					if str(k).is_valid_int():
+						d[int(k)] = normalizar(v[k])
+			return d
+	return v
+
+
+static func _numeros(a: Array) -> bool:
+	for x in a:
+		if not (x is float or x is int) or not is_finite(float(x)):
+			return false
+	return true
+
+
+## JSON no distingue enteros de decimales: los números enteros vuelven a ser int.
+static func normalizar(v: Variant) -> Variant:
+	if v is float and is_finite(v) and v == floorf(v) and absf(v) < 9.0e15:
+		return int(v)
+	if v is Dictionary:
+		var d := {}
+		for k in v:
+			d[k] = normalizar(v[k])
+		return d
+	if v is Array:
+		var a := []
+		for x in v:
+			a.append(normalizar(x))
+		return a
+	return v
+
+
+## Valor recibido para una propiedad de un nodo, con el tipo que ya tiene.
+static func para_propiedad(actual: Variant, v: Variant) -> Variant:
+	match typeof(actual):
+		TYPE_INT:
+			return desde_json(v, I)
+		TYPE_FLOAT:
+			return desde_json(v, F)
+		TYPE_BOOL:
+			return desde_json(v, B)
+		TYPE_STRING:
+			return desde_json(v, T)
+		TYPE_VECTOR3:
+			return desde_json(v, V3)
+		TYPE_DICTIONARY:
+			return desde_json(v, D)
+		TYPE_ARRAY:
+			return normalizar(v) if v is Array else []
+	return normalizar(v)
+
+
+func _args(def: Dictionary, msg: Dictionary) -> Array:
+	var args := []
+	for campo in def["campos"]:
+		args.append(desde_json(msg.get(campo[0]), campo[1]))
+	return args
+
+
+func _destino(def: Dictionary, msg: Dictionary, remitente: int) -> Node:
+	match def["destino"]:
+		"main":
+			return raiz
+		"entidad":
+			return _entidades.get(int(desde_json(msg.get("id"), I)))
+		"propio":
+			var quien := remitente if _modo == "servidor" else _mi_id
+			return raiz.get_node_or_null("Jugadores/%d" % quien)
+		"avatares":
+			return raiz.get_node_or_null("Avatares")
+		"recursos":
+			return raiz.get_node_or_null("RecursosMundo")
+	return null
+
+
+# --- Servidor: conexiones -----------------------------------------------------
+
+func _poll_servidor() -> void:
+	var ahora := Time.get_ticks_msec()
+	while _tcp and _tcp.is_connection_available():
+		var tcp := _tcp.take_connection()
+		if _conexiones.size() >= MAX_CONEXIONES:
+			tcp.disconnect_from_host()
+			continue
+		var id := _siguiente_conexion
+		_siguiente_conexion += 1
+		var c := {"tcp": tcp, "fase": "tls", "desde": ahora, "rx": ahora, "tx": ahora, "invalidos": []}
+		if _tls:
+			var tls := StreamPeerTLS.new()
+			if tls.accept_stream(tcp, _tls) != OK:
+				tcp.disconnect_from_host()
+				continue
+			c["tls"] = tls
+		else:
+			_abrir_ws(c, tcp)
+		_conexiones[id] = c
+	for id in _conexiones.keys():
+		if not _conexiones.has(id):
+			continue
+		var c: Dictionary = _conexiones[id]
+		if c["fase"] == "tls":
+			var tls: StreamPeerTLS = c["tls"]
+			tls.poll()
+			var estado := tls.get_status()
+			if estado == StreamPeerTLS.STATUS_CONNECTED:
+				_abrir_ws(c, tls)
+			elif estado != StreamPeerTLS.STATUS_HANDSHAKING or ahora - int(c["desde"]) > ESPERA_HOLA_MS:
+				_quitar_conexion(id)  # cifrado inválido o demasiado lento
+			continue
+		var ws: WebSocketPeer = c["ws"]
+		ws.poll()
+		var listo := ws.get_ready_state()
+		if listo == WebSocketPeer.STATE_CLOSED:
+			_quitar_conexion(id)
+			continue
+		if c.get("cerrando", false):
+			if ahora - int(c["desde"]) > 2000:
+				_quitar_conexion(id)
+			continue
+		if c["fase"] == "ws" and listo == WebSocketPeer.STATE_OPEN:
+			c["fase"] = "hola"
+			_enviar_texto(id, JSON.stringify({"t": "bienvenida", "protocolo": VERSION, "motor": MOTOR, "id": id}))
+		while ws.get_available_packet_count() > 0 and _conexiones.has(id):
+			var paquete := ws.get_packet()
+			c["rx"] = ahora
+			_recibir_en_servidor(id, paquete)
+		if not _conexiones.has(id) or c.get("cerrando", false):
+			continue
+		if c["fase"] != "listo" and ahora - int(c["desde"]) > ESPERA_HOLA_MS:
+			print("[Protocolo] Conexión %d no se presentó a tiempo." % id)
+			desconectar(id)
+		elif c["fase"] == "listo" and ahora - int(c["rx"]) > PERDIDA_MS:
+			print("[Protocolo] Conexión %d sin respuesta: se da por perdida." % id)
+			_quitar_conexion(id)
+		elif ahora - int(c["tx"]) > LATIDO_MS and listo == WebSocketPeer.STATE_OPEN:
+			_enviar_texto(id, "{\"t\":\"ping\"}")
+
+
+func _abrir_ws(c: Dictionary, flujo: StreamPeer) -> void:
+	var ws := WebSocketPeer.new()
+	ws.supported_protocols = PackedStringArray([SUBPROTOCOLO])
+	ws.inbound_buffer_size = MAX_MENSAJE + 1024
+	ws.outbound_buffer_size = MAX_MUNDO + MAX_MENSAJE
+	ws.max_queued_packets = 8192
+	ws.accept_stream(flujo)
+	c["ws"] = ws
+	c["fase"] = "ws"
+
+
+func _quitar_conexion(id: int) -> void:
+	var c: Dictionary = _conexiones.get(id, {})
+	if c.is_empty():
+		return
+	_conexiones.erase(id)
+	if c.get("ws"):
+		(c["ws"] as WebSocketPeer).close()
+	elif c.get("tls"):
+		(c["tls"] as StreamPeerTLS).disconnect_from_stream()
+	else:
+		(c["tcp"] as StreamPeerTCP).disconnect_from_host()
+	if c["fase"] == "listo":
+		peer_disconnected.emit(id)
+
+
+func _recibir_en_servidor(id: int, paquete: PackedByteArray) -> void:
+	var c: Dictionary = _conexiones[id]
+	var msg: Variant = null
+	if paquete.size() <= MAX_MENSAJE:
+		msg = JSON.parse_string(paquete.get_string_from_utf8())
+	if not msg is Dictionary or not msg.get("t") is String:
+		_invalido(id)
+		return
+	var t: String = msg["t"]
+	if t == "ping":
+		_enviar_texto(id, "{\"t\":\"pong\"}")
+		return
+	if t == "pong":
+		return
+	if c["fase"] == "hola":
+		if t != "hola":
+			_invalido(id)
+			return
+		if int(desde_json(msg.get("protocolo"), I)) != VERSION:
+			_enviar_texto(id, JSON.stringify({"t": "aviso", "texto": "Este mundo habla la versión %d del protocolo de la Semilla: actualiza tu programa." % VERSION}))
+			desconectar(id)
+			return
+		c["fase"] = "listo"
+		peer_connected.emit(id)
+	var metodo: String = _recibir_cs.get(t + ("/" + str(msg["tipo"]) if msg.get("tipo") is String else ""), _recibir_cs.get(t, ""))
+	if metodo == "":
+		_invalido(id)
+		return
+	var def: Dictionary = C_S[metodo]
+	_llamar(_destino(def, msg, id), metodo, _args(def, msg), id)
+
+
+func _invalido(id: int) -> void:
+	var c: Dictionary = _conexiones.get(id, {})
+	if c.is_empty():
+		return
+	var ahora := Time.get_ticks_msec()
+	var lista: Array = c["invalidos"]
+	lista.append(ahora)
+	while not lista.is_empty() and ahora - int(lista[0]) > 60000:
+		lista.pop_front()
+	if lista.size() > MAX_INVALIDOS:
+		print("[Protocolo] Conexión %d envía demasiados mensajes inválidos: se cierra." % id)
+		desconectar(id)
+
+
+func _enviar_texto(id: int, texto: String) -> void:
+	var ws: WebSocketPeer = _ws if _modo == "cliente" else _conexiones.get(id, {}).get("ws")
+	if ws == null or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	if ws.send_text(texto) != OK:
+		push_warning("[Protocolo] No se pudo enviar un mensaje a %d (%d bytes)." % [id, texto.length()])
+	if _modo == "cliente":
+		_tx_ms = Time.get_ticks_msec()
+	else:
+		_conexiones[id]["tx"] = Time.get_ticks_msec()
+
+
+## El mundo va como objeto JSON dentro del mensaje; detrás, todo lo que ya hay en él.
+func _enviar_mundo(peer: int, texto_mundo: String) -> void:
+	for destino in _destinos(peer):
+		_enviar_texto(destino, "{\"t\":\"mundo\",\"datos\":" + texto_mundo + "}")
+		for id in _entidades:
+			var nodo: Node = _entidades[id]
+			if is_instance_valid(nodo) and not nodo.is_queued_for_deletion():
+				_enviar_texto(destino, JSON.stringify(_aparecer(id, nodo)))
+
+
+# --- Cliente --------------------------------------------------------------------
+
+func _poll_cliente() -> void:
+	if _ws == null:
+		return
+	_ws.poll()
+	var ahora := Time.get_ticks_msec()
+	var estado := _ws.get_ready_state()
+	if estado == WebSocketPeer.STATE_CLOSED:
+		var abierto := _abierto
+		cerrar()
+		if abierto:
+			server_disconnected.emit()
+		else:
+			connection_failed.emit()
+		return
+	while _ws and _ws.get_available_packet_count() > 0:
+		_rx_ms = ahora
+		_recibir_en_cliente(_ws.get_packet())
+	if _ws == null or estado != WebSocketPeer.STATE_OPEN:
+		return
+	if ahora - _rx_ms > PERDIDA_MS:
+		print("[Protocolo] El servidor no responde: se da la conexión por perdida.")
+		var abierto := _abierto
+		cerrar()
+		if abierto:
+			server_disconnected.emit()
+		else:
+			connection_failed.emit()
+	elif ahora - _tx_ms > LATIDO_MS:
+		_enviar_texto(1, "{\"t\":\"ping\"}")
+
+
+func _recibir_en_cliente(paquete: PackedByteArray) -> void:
+	var msg: Variant = JSON.parse_string(paquete.get_string_from_utf8())
+	if not msg is Dictionary or not msg.get("t") is String:
+		return
+	var t: String = msg["t"]
+	match t:
+		"ping":
+			_enviar_texto(1, "{\"t\":\"pong\"}")
+		"pong":
+			pass
+		"bienvenida":
+			if _abierto:
+				return
+			if int(desde_json(msg.get("protocolo"), I)) != VERSION:
+				push_error("[Protocolo] El servidor habla la versión %s del protocolo (esta es la %d)." % [msg.get("protocolo"), VERSION])
+				cerrar()
+				connection_failed.emit()
+				return
+			_mi_id = int(desde_json(msg.get("id"), I))
+			_abierto = true
+			peer_connected.emit(1)
+			connected_to_server.emit()
+		"mundo":
+			if msg.get("datos") is Dictionary:
+				_llamar(raiz, "recibir_mundo", [JSON.stringify(msg["datos"])], 1)
+		"aparecer":
+			_aparecer_en_cliente(msg)
+		"desaparecer":
+			var id := int(desde_json(msg.get("id"), I))
+			var nodo: Node = _entidades.get(id)
+			_entidades.erase(id)
+			if nodo and is_instance_valid(nodo):
+				nodo.queue_free()
+		"estado":
+			if msg.get("e") is Array:
+				for fila in msg["e"]:
+					if fila is Array and fila.size() == 5 and _numeros(fila):
+						var nodo: Node = _entidades.get(int(fila[0]))
+						if nodo and is_instance_valid(nodo):
+							nodo.set("pos_red", Vector3(fila[1], fila[2], fila[3]))
+							nodo.set("orientacion", float(fila[4]))
+		"cambio":
+			var nodo: Node = _entidades.get(int(desde_json(msg.get("id"), I)))
+			if nodo and is_instance_valid(nodo):
+				_aplicar_campos(nodo, msg)
+		_:
+			var metodo: String = _recibir_sc.get(t + ("/" + str(msg["tipo"]) if msg.get("tipo") is String else ""), _recibir_sc.get(t, ""))
+			if metodo != "":
+				var def: Dictionary = S_C[metodo]
+				_llamar(_destino(def, msg, 1), metodo, _args(def, msg), 1)
+
+
+## Solo las propiedades que el servidor replica (las del Sincronizador).
+func _aplicar_campos(nodo: Node, msg: Dictionary) -> void:
+	var sinc := nodo.get_node_or_null("Sincronizador")
+	if sinc == null:
+		return
+	for campo in sinc.al_cambiar:
+		if msg.has(campo):
+			nodo.set(campo, para_propiedad(nodo.get(campo), msg[campo]))
+
+
+# --- Entidades ------------------------------------------------------------------
+
+func registrar_aparecedor(clase: String, aparecedor: Node) -> void:
+	_aparecedores[clase] = aparecedor
+
+
+## Servidor: una entidad nueva (la crea red/aparecedor.gd). Todos la ven aparecer.
+func registrar_entidad(nodo: Node, clase: String, datos: Dictionary) -> void:
+	var id: int
+	if clase == "jugador":
+		id = int(datos["id"])
+	else:
+		id = _siguiente_entidad
+		_siguiente_entidad += 1
+	nodo.set_meta("id_red", id)
+	nodo.set_meta("clase_red", clase)
+	nodo.set_meta("datos_red", datos)
+	_entidades[id] = nodo
+	_enviado[id] = _foto(nodo)
+	nodo.tree_exiting.connect(_quitar_entidad.bind(id, nodo), CONNECT_ONE_SHOT)
+	if _modo == "servidor":
+		var texto := JSON.stringify(_aparecer(id, nodo))
+		for destino in _destinos(0):
+			_enviar_texto(destino, texto)
+
+
+func _quitar_entidad(id: int, nodo: Node) -> void:
+	if _entidades.get(id) != nodo:
+		return
+	_entidades.erase(id)
+	_enviado.erase(id)
+	if _modo == "servidor":
+		var texto := JSON.stringify({"t": "desaparecer", "id": id})
+		for destino in _destinos(0):
+			_enviar_texto(destino, texto)
+
+
+func _aparecer(id: int, nodo: Node) -> Dictionary:
+	var msg := {"t": "aparecer", "id": id, "clase": nodo.get_meta("clase_red")}
+	msg.merge(Clases.codificar(nodo.get_meta("clase_red"), nodo, nodo.get_meta("datos_red")))
+	var pos: Variant = nodo.get("pos_red")
+	msg["pos"] = a_json(pos if pos is Vector3 else (nodo as Node3D).position)
+	msg["giro"] = snappedf(float(nodo.get("orientacion")), 0.001) if nodo.get("orientacion") != null else 0.0
+	var sinc := nodo.get_node_or_null("Sincronizador")
+	if sinc:
+		for campo in sinc.al_cambiar:
+			msg[campo] = a_json(nodo.get(campo))
+	return msg
+
+
+func _aparecer_en_cliente(msg: Dictionary) -> void:
+	var id := int(desde_json(msg.get("id"), I))
+	var clase := str(msg.get("clase", ""))
+	var aparecedor: Node = _aparecedores.get(clase)
+	if aparecedor == null or _entidades.has(id):
+		return
+	var datos := Clases.decodificar(clase, id, msg, raiz.get_node_or_null("Mundo"))
+	if datos.is_empty():
+		return
+	var nodo: Node = aparecedor.spawn_function.call(datos)
+	nodo.set_meta("id_red", id)
+	aparecedor.get_node(aparecedor.spawn_path).add_child(nodo, true)
+	_entidades[id] = nodo
+	_aplicar_campos(nodo, msg)
+	if msg.has("giro") and nodo.get("orientacion") != null:
+		nodo.set("orientacion", desde_json(msg["giro"], F))
+
+
+## Lo replicable de una entidad, para saber qué cambió.
+func _foto(nodo: Node) -> Dictionary:
+	var f := {}
+	var sinc := nodo.get_node_or_null("Sincronizador")
+	if sinc == null:
+		return f
+	for campo in sinc.siempre:
+		f[campo] = nodo.get(campo)
+	for campo in sinc.al_cambiar:
+		var v: Variant = nodo.get(campo)
+		f[campo] = v.duplicate(true) if v is Dictionary or v is Array else v
+	return f
+
+
+## Servidor, 30 veces por segundo: posiciones que cambiaron (estado) y otros
+## campos que cambiaron (cambio).
+func _replicar() -> void:
+	var ahora := Time.get_ticks_msec()
+	if ahora - _ultimo_envio_ms < 1000.0 / ENVIOS_POR_SEGUNDO:
+		return
+	_ultimo_envio_ms = ahora
+	var destinos := _get_peer_ids()
+	var filas := []
+	var cambios := []
+	for id in _entidades:
+		var nodo: Node = _entidades[id]
+		if not is_instance_valid(nodo):
+			continue
+		var sinc := nodo.get_node_or_null("Sincronizador")
+		if sinc == null:
+			continue
+		var antes: Dictionary = _enviado[id]
+		if "pos_red" in sinc.siempre:
+			var pos: Vector3 = nodo.get("pos_red")
+			var giro := float(nodo.get("orientacion"))
+			if not antes.has("pos_red") or (antes["pos_red"] as Vector3).distance_squared_to(pos) > 0.000001 \
+					or absf(float(antes.get("orientacion", 0.0)) - giro) > 0.001:
+				antes["pos_red"] = pos
+				antes["orientacion"] = giro
+				filas.append([id, snappedf(pos.x, 0.001), snappedf(pos.y, 0.001), snappedf(pos.z, 0.001), snappedf(giro, 0.001)])
+		var cambio := {}
+		for campo in sinc.al_cambiar:
+			var v: Variant = nodo.get(campo)
+			if not antes.has(campo) or typeof(antes[campo]) != typeof(v) or antes[campo] != v:
+				antes[campo] = v.duplicate(true) if v is Dictionary or v is Array else v
+				cambio[campo] = a_json(v)
+		if not cambio.is_empty():
+			cambio["t"] = "cambio"
+			cambio["id"] = id
+			cambios.append(JSON.stringify(cambio))
+	if destinos.is_empty():
+		return
+	var estado := JSON.stringify({"t": "estado", "tic": ahora, "e": filas}) if not filas.is_empty() else ""
+	for destino in destinos:
+		var ws: WebSocketPeer = _conexiones[destino]["ws"]
+		# Un cliente lento no recibe posiciones hasta ponerse al día (le llegan
+		# las siguientes); los cambios sí, porque no se repiten.
+		if estado != "" and ws.get_current_outbound_buffered_amount() < MAX_PENDIENTE:
+			_enviar_texto(destino, estado)
+		for texto in cambios:
+			_enviar_texto(destino, texto)
+
+
+## Lo que el resto del código ve como "multiplayer.multiplayer_peer": sirve para
+## echar a un cliente (disconnect_peer) o cerrar la conexión (close).
+class PeerSemilla extends MultiplayerPeerExtension:
+	var _api: WeakRef
+
+	func _init(api: Object) -> void:
+		_api = weakref(api)
+
+	func _disconnect_peer(peer: int, _force: bool) -> void:
+		var api: Object = _api.get_ref()
+		if api:
+			api.desconectar(peer)
+
+	func _close() -> void:
+		var api: Object = _api.get_ref()
+		if api:
+			api.cerrar()
+
+	func _get_unique_id() -> int:
+		var api: Object = _api.get_ref()
+		return api.get_unique_id() if api else 1
+
+	func _is_server() -> bool:
+		var api: Object = _api.get_ref()
+		return api != null and api.es_servidor_activo()
+
+	func _get_connection_status() -> MultiplayerPeer.ConnectionStatus:
+		return MultiplayerPeer.CONNECTION_CONNECTED
+
+	func _poll() -> void:
+		pass
+
+	func _get_available_packet_count() -> int:
+		return 0
+
+	func _get_max_packet_size() -> int:
+		return MAX_MENSAJE
