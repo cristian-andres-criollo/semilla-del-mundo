@@ -120,7 +120,7 @@ jobs:
       - uses: actions/cache/save@v4
         with:
           path: build/macos
-          key: macos-exportado-${{ github.run_id }}-${{ github.run_attempt }}
+          key: macos-exportado-${{ github.run_id }}
 
       - name: Crear la versión (solo con etiqueta v*)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -139,7 +139,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: build/macos
-          key: macos-exportado-${{ github.run_id }}-${{ github.run_attempt }}
+          key: macos-exportado-${{ github.run_id }}
           fail-on-cache-miss: true
 
       - name: Servidores de Rust universales (Apple Silicon e Intel)
