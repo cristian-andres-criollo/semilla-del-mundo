@@ -18,6 +18,12 @@ extends RefCounted
 const Mundo = preload("res://core/mundo.gd")
 
 const LISTAS := ["bloques", "enemigos", "portales"]
+## Secciones del juego que se cambian enteras con la operación "seccion" (el panel
+## «Juego» del editor): NPC, misiones, objetos, enemigos, reglas, eventos...
+## Las que son listas; las demás son objetos { }.
+const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables"]
+const SECCIONES_LISTA := ["npcs", "eventos"]
+const MAX_SECCION := 60000  # caracteres de JSON (cabe en un mensaje de la red)
 const CLAVES_CIELO := ["arriba", "horizonte", "suelo"]
 const MAX_HISTORIAL := 60
 const MAX_PORTALES := 100
@@ -150,6 +156,17 @@ func _nuevo_id() -> String:
 ## creadores terminan con exactamente el mismo resultado.
 static func aplicar(d: Dictionary, op: Dictionary) -> Dictionary:
 	match str(op.get("op", "")):
+		"seccion":
+			var clave := str(op["clave"])
+			var anterior: Variant = d.get(clave)
+			anterior = anterior.duplicate(true) if anterior is Dictionary or anterior is Array else anterior
+			if op.get("valor") == null:
+				d.erase(clave)
+			else:
+				d[clave] = op["valor"].duplicate(true)
+				if clave == "reglas":
+					d["version"] = maxi(int(d.get("version", 1)), 2)  # un mundo con reglas es versión 2
+			return {"op": "seccion", "clave": clave, "valor": anterior}
 		"agregar":
 			var lista: Array = d[op["lista"]]
 			var elemento: Dictionary = op["elemento"].duplicate(true)
@@ -265,6 +282,19 @@ static func sanear(op: Variant) -> Dictionary:
 			if not CLAVES_CIELO.has(clave) or color == "":
 				return {"error": "color de cielo inválido"}
 			return {"op": {"op": "cielo", "clave": clave, "color": color}}
+		"seccion":
+			var clave := str(op.get("clave", ""))
+			if not clave in SECCIONES:
+				return {"error": "no existe la sección '%s'" % clave}
+			var valor: Variant = op.get("valor")
+			if valor != null:
+				var es_lista := clave in SECCIONES_LISTA
+				if (es_lista and not valor is Array) or (not es_lista and not valor is Dictionary):
+					return {"error": "la sección '%s' debe ser %s" % [clave, "una lista [ ]" if es_lista else "un objeto { }"]}
+				if JSON.stringify(valor).length() > MAX_SECCION:
+					return {"error": "la sección '%s' es demasiado grande" % clave}
+				valor = JSON.parse_string(JSON.stringify(valor))  # copia limpia, solo JSON
+			return {"op": {"op": "seccion", "clave": clave, "valor": valor}}
 		"nombre":
 			var texto: Variant = op.get("texto")
 			if not texto is String or texto.strip_edges() == "" or texto.length() > MAX_TEXTO:

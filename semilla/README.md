@@ -365,7 +365,25 @@ versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta 
 | **2 Enemigo** | Pone un enemigo del tipo elegido. Hay un catálogo listo (limo, lobo, escorpión, gólem…) que se copia al mundo |
 | **3 Portal** | Pone un portal hacia otro mundo (escribe el archivo de destino, por ejemplo `desierto`) |
 | **4 Aparición** | Mueve el lugar donde aparecen los jugadores |
-| **5 Borrar** | Borra el enemigo o portal más cercano, o el bloque señalado |
+| **5 Borrar** | Borra el enemigo, portal o NPC más cercano, o el bloque señalado |
+| **6 NPC** | Pone un NPC (después le das nombre, diálogo, personalidad y misiones en «Juego del mundo») |
+
+**El juego de este mundo, con el ratón.** El botón «NPC, misiones, objetos, enemigos, reglas y eventos…» abre el panel
+**«Juego del mundo»**, con una pestaña para cada cosa que hace de un mundo un juego, sin escribir el `.seed`:
+
+| Pestaña | Qué editas |
+|---|---|
+| NPC | Nombre, color, lo que dice, su personalidad (para la IA), las misiones que da (casillas) y su despedida |
+| Misiones | Nombre, descripción, derrotar o recolectar, objetivo (de una lista), cantidad y recompensa (experiencia y objeto) |
+| Objetos | Consumibles (vida que cura) y equipo (arma, armadura…) con sus bonos de ataque, defensa y vida |
+| Enemigos | Tipos de enemigo: vida, ataque, defensa, velocidad, visión, experiencia, reaparición y botín |
+| Reglas | Vida, ataque y defensa (base y por nivel), velocidad, salto, ataque básico y las fórmulas de daño y de experiencia |
+| Eventos | «Cuando pasa algo, haz esto»: al entrar en una zona, derrotar, recoger, hablar…; acciones como dar objetos, mensajes, abrir puertas (bloques), aparecer enemigos o teletransportar |
+| Zonas y Variables | Las zonas y variables que usan los eventos |
+
+Cada «Guardar» se revisa con las mismas reglas que el juego: si algo no es válido (una fórmula mal escrita, una
+misión de un enemigo que no existe…), no se aplica y se dice por qué. Funciona igual editando entre varios, y
+**Ctrl+Z** lo deshace.
 
 Cámara: WASD mover · Q/E bajar/subir · Shift más rápido · clic derecho + arrastrar para girar · rueda para el zoom.
 **Ctrl+Z** deshace (hasta 60 pasos) · **Ctrl+S** guarda · **Probar** guarda y te mete a jugar ese mundo (**F5** vuelve al editor).

@@ -28,11 +28,16 @@ const CATALOGO_ENEMIGOS := Operaciones.CATALOGO_ENEMIGOS
 ## Autor de los cambios hechos en esta PC (1 = anfitrión o editor a solas).
 const AUTOR_LOCAL := 1
 
-enum Herramienta { BLOQUE, ENEMIGO, PORTAL, APARICION, BORRAR }
-const NOMBRES_HERRAMIENTA := ["1 Bloque", "2 Enemigo", "3 Portal", "4 Aparición", "5 Borrar"]
+enum Herramienta { BLOQUE, ENEMIGO, PORTAL, APARICION, BORRAR, NPC }
+const NOMBRES_HERRAMIENTA := ["1 Bloque", "2 Enemigo", "3 Portal", "4 Aparición", "5 Borrar", "6 NPC"]
+const PanelJuego = preload("res://editor/panel_juego.gd")
 
 var datos: Dictionary = {}
 var id_mundo := ""
+## El motivo del último cambio rechazado (lo muestra el panel «Juego del mundo»).
+var ultimo_error := ""
+## Panel «Juego del mundo»: NPC, misiones, objetos, enemigos, reglas y eventos.
+var panel_juego: Window
 var herramienta: int = Herramienta.BLOQUE
 var tamano_bloque := Vector3(2.0, 1.0, 2.0)
 var color_bloque := Color("#9a7f66")
@@ -115,6 +120,9 @@ func _ready() -> void:
 	_crear_camara()
 	_crear_fantasma()
 	_crear_interfaz()
+	panel_juego = PanelJuego.new()
+	panel_juego.editor = self
+	add_child(panel_juego)
 
 	var red := get_node_or_null("/root/Red")
 	var opciones: Dictionary = red.opciones if red else {}
@@ -214,6 +222,8 @@ func _poner_datos(d: Dictionary) -> void:
 	motor.reiniciar(datos)
 	_reconstruir()
 	_sincronizar_interfaz()
+	if panel_juego:
+		panel_juego.refrescar()
 
 
 func colocar_bloque(centro: Vector3) -> bool:
@@ -252,8 +262,27 @@ func poner_nombre(texto: String) -> bool:
 	return _enviar({"op": "nombre", "texto": texto})
 
 
-## Borra el enemigo o portal más cercano al punto; si no hay, el bloque señalado.
-## Devuelve qué se borró ("enemigo", "portal", "bloque") o "".
+## Cambia una sección entera del juego (NPC, misiones, objetos, enemigos, reglas,
+## eventos, zonas, variables): se revisa como todo lo demás. `valor` null la quita.
+func poner_seccion(clave: String, valor: Variant) -> bool:
+	ultimo_error = ""
+	return _enviar({"op": "seccion", "clave": clave, "valor": valor})
+
+
+## Coloca un NPC nuevo (se edita en el panel «Juego del mundo»).
+func colocar_npc(posicion: Vector3) -> bool:
+	var npcs: Array = datos.get("npcs", []).duplicate(true)
+	var n := npcs.size() + 1
+	var ids := npcs.map(func(x: Variant) -> String: return str(x.get("id", "")) if x is Dictionary else "")
+	while ids.has("npc_%d" % n):
+		n += 1
+	npcs.append({"id": "npc_%d" % n, "nombre": "Aldeano %d" % n, "pos": _a_lista(posicion), "color": "#c9a0dc",
+		"dialogo": ["¡Hola, viajero!"]})
+	return poner_seccion("npcs", npcs)
+
+
+## Borra el enemigo, portal o NPC más cercano al punto; si no hay, el bloque señalado.
+## Devuelve qué se borró ("enemigo", "portal", "npc", "bloque") o "".
 ## (En una sesión como invitado, qué se pidió borrar: el anfitrión decide.)
 func borrar_en(punto: Vector3, objeto: Object) -> String:
 	for lista_nombre in ["enemigos", "portales"]:
@@ -264,6 +293,13 @@ func borrar_en(punto: Vector3, objeto: Object) -> String:
 				if _enviar({"op": "borrar", "lista": lista_nombre, "id": str(lista[i]["_id"])}):
 					return "enemigo" if lista_nombre == "enemigos" else "portal"
 				return ""
+	var npcs: Array = datos.get("npcs", [])
+	for i in range(npcs.size() - 1, -1, -1):
+		var p := Mundo.vector(npcs[i].get("pos")) if npcs[i] is Dictionary else Vector3.INF
+		if Vector2(p.x - punto.x, p.z - punto.z).length() <= 1.5 and absf(p.y - punto.y) < 3.0:
+			var resto := npcs.duplicate(true)
+			resto.remove_at(i)
+			return "npc" if poner_seccion("npcs", resto if not resto.is_empty() else null) else ""
 	if objeto and objeto.has_meta("id_bloque"):
 		var id := str(objeto.get_meta("id_bloque"))
 		if Operaciones.buscar(datos["bloques"], id) >= 0 and _enviar({"op": "borrar", "lista": "bloques", "id": id}):
@@ -334,11 +370,14 @@ func al_aplicar_operacion(op: Dictionary, autor: int) -> void:
 		_reconstruir()
 	else:
 		_reconstruir_pendiente = true  # varios cambios en un mismo cuadro: una sola reconstrucción
-	if op["op"] in ["cielo", "nombre"] or op.has("definicion") or op.has("quitar_tipo"):
+	if op["op"] in ["cielo", "nombre", "seccion"] or op.has("definicion") or op.has("quitar_tipo"):
 		_sincronizar_interfaz()
+	if panel_juego and op["op"] in ["seccion", "agregar", "borrar"]:
+		panel_juego.refrescar()
 
 
 func al_rechazar(motivo: String) -> void:
+	ultimo_error = motivo
 	poner_estado("Cambio rechazado: " + motivo)
 
 
@@ -349,6 +388,8 @@ func recibir_mundo(d: Dictionary, id: String) -> void:
 	motor.datos = datos
 	_reconstruir()
 	_sincronizar_interfaz()
+	if panel_juego:
+		panel_juego.refrescar()
 
 
 ## Se abrió, cerró o perdió una sesión de edición.
@@ -451,7 +492,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			poner_estado("Deshecho." if deshacer() else "No hay nada que deshacer.")
 		elif event.ctrl_pressed and event.physical_keycode == KEY_S:
 			_on_guardar()
-		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_5:
+		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_6:
 			_elegir_herramienta(event.physical_keycode - KEY_1)
 		elif event.physical_keycode == KEY_R:
 			giro = fmod(giro + 15.0, 360.0)
@@ -474,6 +515,11 @@ func _aplicar_herramienta() -> void:
 		Herramienta.APARICION:
 			if poner_aparicion(_cursor_pos.snapped(rejilla)):
 				poner_estado("Punto de aparición movido.")
+		Herramienta.NPC:
+			if colocar_npc(_cursor_pos.snapped(rejilla)):
+				poner_estado("NPC colocado: ponle nombre, diálogo y misiones en «Juego del mundo».")
+				if panel_juego:
+					panel_juego.popup_centered()
 		Herramienta.BORRAR:
 			var borrado := borrar_en(_cursor_pos, _cursor_objeto)
 			poner_estado("Borrado: %s." % borrado if borrado != "" else "No hay nada que borrar ahí.")
@@ -640,7 +686,7 @@ func _crear_interfaz() -> void:
 
 	_titulo(caja, "Herramienta")
 	var rejilla := GridContainer.new()
-	rejilla.columns = 3
+	rejilla.columns = 2
 	caja.add_child(rejilla)
 	var grupo := ButtonGroup.new()
 	for i in NOMBRES_HERRAMIENTA.size():
@@ -706,6 +752,16 @@ func _crear_interfaz() -> void:
 	_campo_nombre_portal.placeholder_text = "Pradera de Inicio"
 	_campo_nombre_portal.text_changed.connect(func(t: String) -> void: nombre_portal = t)
 	seccion.add_child(_campo_nombre_portal)
+
+	_titulo(caja, "El juego de este mundo")
+	var boton_juego := Button.new()
+	boton_juego.text = "NPC, misiones, objetos, enemigos, reglas y eventos…"
+	boton_juego.tooltip_text = "Todo lo que hace de tu mundo un juego, con el ratón (sin escribir el .seed)."
+	boton_juego.focus_mode = Control.FOCUS_NONE
+	boton_juego.pressed.connect(func() -> void:
+		panel_juego.refrescar()
+		panel_juego.popup_centered())
+	caja.add_child(boton_juego)
 
 	_titulo(caja, "Cielo (arriba, horizonte, suelo)")
 	var fila_cielo := HBoxContainer.new()
