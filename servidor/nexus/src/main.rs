@@ -77,6 +77,8 @@ fn main() {
 
     let servicio = Arc::new(Servicio { nexus: Mutex::new(Nexus::new(&raiz)), clave });
     let abiertas = Arc::new(AtomicUsize::new(0));
+    #[cfg(unix)]
+    apagar_con_senales(servicio.clone(), abiertas.clone());
     for entrante in oyente.incoming() {
         let Ok(tcp) = entrante else { continue };
         if abiertas.load(Ordering::SeqCst) >= MAX_CONEXIONES {
@@ -89,6 +91,31 @@ fn main() {
             abiertas.fetch_sub(1, Ordering::SeqCst);
         });
     }
+}
+
+/// Con SIGTERM (`docker stop`) o SIGINT (Ctrl+C) se apaga enseguida y en orden:
+/// deja terminar los pedidos en curso (como mucho 3 s) y sale sin ningún archivo
+/// a medio escribir. Sin esto, como primer proceso de un contenedor ignoraría
+/// SIGTERM y Docker tendría que esperar 10 s para forzarlo.
+#[cfg(unix)]
+fn apagar_con_senales(servicio: Arc<Servicio>, abiertas: Arc<AtomicUsize>) {
+    use signal_hook::consts::{SIGINT, SIGTERM};
+    let mut senales = signal_hook::iterator::Signals::new([SIGTERM, SIGINT])
+        .unwrap_or_else(|e| fallar(&format!("[Nexus] No se pudieron vigilar las señales de apagado ({e}).")));
+    std::thread::spawn(move || {
+        if senales.forever().next().is_none() {
+            return;
+        }
+        println!("[Nexus] Apagando: se terminan los pedidos en curso.");
+        let limite = Instant::now() + Duration::from_secs(3);
+        while abiertas.load(Ordering::SeqCst) > 0 && Instant::now() < limite {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // Con el Nexus bloqueado ningún pedido puede estar escribiendo.
+        let _bloqueo = servicio.nexus.lock();
+        println!("[Nexus] Apagado.");
+        std::process::exit(0);
+    });
 }
 
 fn fallar(mensaje: &str) -> ! {

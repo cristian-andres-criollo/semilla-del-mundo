@@ -95,6 +95,8 @@ todas las opciones.
 - **Atiende varios pedidos a la vez** (uno por hilo, hasta 256), con 10 s como máximo cada uno.
 - **Escribe los archivos de forma segura**: primero en uno temporal y luego lo renombra, así un apagón nunca
   deja un personaje a medio escribir.
+- **Se apaga enseguida y en orden** con `docker stop` o Ctrl+C: termina los pedidos en curso (como mucho 3 s) y
+  sale sin dejar nada a medio escribir.
 - Compara la clave del Nexus en tiempo constante y guarda la llave del certificado solo legible por su dueño.
 
 ## Pruebas

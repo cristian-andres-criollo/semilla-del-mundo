@@ -17,6 +17,7 @@ on:
       - ".github/workflows/publicar.yml"
       - ".github/scripts/**"
       - "semilla/nexus/**"
+      - "servidor/**"
 
 jobs:
   ejecutables:
@@ -106,4 +107,13 @@ jobs:
           grep -q "Anunciado en el Nexus (https://nexus:7800)" /tmp/compose.log
           # El latido del mundo llegó al Nexus: quedó registrado en su carpeta de datos.
           docker compose exec -T nexus ls /home/semilla/datos/nexus/mundos | tee /dev/stderr | grep -q "inicio.json"
+          # Los dos se apagan enseguida y en orden con SIGTERM (sin esperar los 10 s de Docker).
+          inicio=$(date +%s)
+          docker compose stop nexus inicio
+          tardo=$(( $(date +%s) - inicio ))
+          echo "docker compose stop tardó ${tardo} s"
+          docker compose logs nexus inicio > /tmp/compose.log
+          grep -q "\[Nexus\] Apagado." /tmp/compose.log
+          grep -q "\[Cardinal\] Apagando" /tmp/compose.log
+          test "$tardo" -lt 8
           docker compose down
