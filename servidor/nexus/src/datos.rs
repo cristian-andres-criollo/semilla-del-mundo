@@ -95,6 +95,14 @@ pub fn fecha_hora() -> String {
 }
 
 /// Año, mes y día de un número de días desde 1970-01-01 (algoritmo de H. Hinnant).
+/// "AAAAMMDD-HHMMSS" (UTC), para nombrar las copias de seguridad.
+pub fn sello_fecha() -> String {
+    let s = ahora_unix() as i64;
+    let (a, m, d) = civil(s.div_euclid(86_400));
+    let r = s.rem_euclid(86_400);
+    format!("{a:04}{m:02}{d:02}-{:02}{:02}{:02}", r / 3600, r % 3600 / 60, r % 60)
+}
+
 pub fn civil(dias: i64) -> (i64, u32, u32) {
     let z = dias + 719_468;
     let era = z.div_euclid(146_097);
@@ -198,6 +206,16 @@ pub fn sanear(mut d: Map<String, Value>) -> Option<Map<String, Value>> {
     d.insert("marcas".into(), Value::Object(marcas));
     d.insert("visitados".into(), Value::Object(visitados));
     d.insert("logros".into(), Value::Object(logros));
+    // Personas bloqueadas (Cardinal autónomo): nombres válidos, sin repetir, hasta 100.
+    let mut bloqueados: Vec<String> = vec![];
+    if let Some(Value::Array(g)) = d.get("bloqueados") {
+        for b in g.iter().filter_map(Value::as_str) {
+            if bloqueados.len() < 100 && nombre_valido(b) && !bloqueados.iter().any(|x| x.eq_ignore_ascii_case(b)) {
+                bloqueados.push(b.to_string());
+            }
+        }
+    }
+    d.insert("bloqueados".into(), json!(bloqueados));
     Some(d)
 }
 
@@ -227,11 +245,87 @@ impl Nexus {
     }
 
     /// El personaje guardado (con su "cuenta", solo para uso interno), o `None`.
+    /// Si el archivo existe pero está dañado (no es un personaje válido), se
+    /// repara solo con la copia de seguridad más reciente que esté bien.
     pub fn cargar_personaje(&self, nombre: &str) -> Option<Map<String, Value>> {
         if !nombre_valido(nombre) {
             return None;
         }
-        sanear(self.leer(&self.ruta_personaje(nombre)))
+        let ruta = self.ruta_personaje(nombre);
+        if let Some(p) = sanear(self.leer(&ruta)) {
+            return Some(p);
+        }
+        if !ruta.exists() {
+            return None;
+        }
+        let reparado = self.reparar_personaje(nombre)?;
+        sanear(reparado)
+    }
+
+    // --- Copias de seguridad y reparación (auto-mantenimiento) ----------------------
+
+    /// Copia los personajes y las cuentas a `copias/AAAAMMDD-HHMMSS/` y deja solo
+    /// las `maximo` más recientes. Devuelve la carpeta creada.
+    pub fn copia_de_seguridad(&self, maximo: usize) -> Option<PathBuf> {
+        let origen = self.raiz.join("personajes");
+        let archivos: Vec<PathBuf> = fs::read_dir(&origen)
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .collect();
+        if archivos.is_empty() {
+            return None;
+        }
+        let nombre = sello_fecha();
+        let destino = self.raiz.join("copias").join(&nombre).join("personajes");
+        if destino.exists() || fs::create_dir_all(&destino).is_err() {
+            return None;
+        }
+        let mut copiados = 0;
+        for a in &archivos {
+            // Solo los que están bien: una copia nunca guarda un archivo dañado.
+            if sanear(self.leer(a)).is_some() && fs::copy(a, destino.join(a.file_name()?)).is_ok() {
+                copiados += 1;
+            }
+        }
+        let mut copias = self.copias();
+        while copias.len() > maximo.max(1) {
+            let _ = fs::remove_dir_all(copias.remove(0));
+        }
+        println!("[Nexus] Copia de seguridad {nombre}: {copiados} personajes.");
+        Some(destino.parent()?.to_path_buf())
+    }
+
+    /// Las copias de seguridad, de la más antigua a la más reciente.
+    pub fn copias(&self) -> Vec<PathBuf> {
+        let mut copias: Vec<PathBuf> = fs::read_dir(self.raiz.join("copias"))
+            .map(|l| l.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
+            .unwrap_or_default();
+        copias.sort();
+        copias
+    }
+
+    /// Recupera un personaje dañado desde la copia más reciente que esté bien.
+    /// El archivo dañado se guarda aparte (`.danado`) para poder revisarlo.
+    fn reparar_personaje(&self, nombre: &str) -> Option<Map<String, Value>> {
+        let ruta = self.ruta_personaje(nombre);
+        for copia in self.copias().iter().rev() {
+            let respaldo = copia.join("personajes").join(ruta.file_name()?);
+            let datos = self.leer(&respaldo);
+            if sanear(datos.clone()).is_some() {
+                let _ = fs::rename(&ruta, ruta.with_extension("json.danado"));
+                if self.escribir(&ruta, &datos) {
+                    println!(
+                        "[Nexus] Reparado el personaje '{nombre}': su archivo estaba dañado y se recuperó de la copia {}.",
+                        copia.file_name()?.to_string_lossy()
+                    );
+                    return Some(datos);
+                }
+            }
+        }
+        eprintln!("ERROR: [Nexus] El personaje '{nombre}' está dañado y no hay ninguna copia de seguridad que sirva.");
+        None
     }
 
     /// Guarda el progreso sin tocar la cuenta. Si `mundo` no está vacío y el
@@ -541,6 +635,38 @@ mod pruebas {
         let mut p = n.cargar_personaje("Kirito").unwrap();
         p.remove("cuenta");
         p
+    }
+
+    #[test]
+    fn copias_y_reparacion() {
+        let raiz = carpeta("copias");
+        let mut n = Nexus::new(&raiz);
+        assert!(n.copia_de_seguridad(3).is_none(), "sin personajes no hay copia");
+        assert_eq!(n.entrar("Ana", "secreta1", false, "inicio")["ok"], json!(true));
+        let mut p = n.cargar_personaje("Ana").unwrap();
+        p.insert("nivel".into(), json!(7));
+        assert!(n.guardar_personaje(&p, "inicio"));
+        let copia = n.copia_de_seguridad(3).unwrap();
+        assert!(copia.join("personajes/ana.json").exists());
+        // El archivo se daña (un corte, un disco que falla...): se repara solo.
+        fs::write(raiz.join("personajes/ana.json"), "{\"formato\": \"semilla-pers").unwrap();
+        let reparado = n.cargar_personaje("Ana").unwrap();
+        assert_eq!(reparado["nivel"], json!(7));
+        assert!(raiz.join("personajes/ana.json.danado").exists());
+        assert_eq!(n.cargar_personaje("Ana").unwrap()["nivel"], json!(7));
+        // La cuenta (la contraseña) también vuelve.
+        assert_eq!(n.entrar("Ana", "secreta1", false, "inicio")["ok"], json!(true));
+        // Solo se guardan las más recientes.
+        for i in 0..4 {
+            let c = raiz.join("copias").join(format!("19990101-00000{i}"));
+            fs::create_dir_all(c.join("personajes")).unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(1100));
+        n.copia_de_seguridad(3).unwrap();
+        let copias = n.copias();
+        assert_eq!(copias.len(), 3);
+        assert!(!copias[0].ends_with("19990101-000000"));
+        let _ = fs::remove_dir_all(&raiz);
     }
 
     #[test]

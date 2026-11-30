@@ -77,6 +77,7 @@ fn main() {
 
     let servicio = Arc::new(Servicio { nexus: Mutex::new(Nexus::new(&raiz)), clave });
     let abiertas = Arc::new(AtomicUsize::new(0));
+    copias_periodicas(servicio.clone(), &valor);
     #[cfg(unix)]
     apagar_con_senales(servicio.clone(), abiertas.clone());
     for entrante in oyente.incoming() {
@@ -91,6 +92,25 @@ fn main() {
             abiertas.fetch_sub(1, Ordering::SeqCst);
         });
     }
+}
+
+/// Auto-mantenimiento: una copia de seguridad de los personajes al arrancar y
+/// luego cada `--copias-cada` minutos (60; 0 = nunca), guardando las `--copias`
+/// más recientes (48). Si un personaje se daña, se repara solo con ellas.
+fn copias_periodicas(servicio: Arc<Servicio>, valor: &dyn Fn(&str) -> Option<String>) {
+    let minutos: u64 = valor("copias-cada").and_then(|v| v.parse().ok()).unwrap_or(60);
+    let maximo: usize = valor("copias").and_then(|v| v.parse().ok()).unwrap_or(48).max(1);
+    if minutos == 0 {
+        println!("[Nexus] Copias de seguridad automáticas apagadas (--copias-cada=0).");
+        return;
+    }
+    println!("[Nexus] Copias de seguridad automáticas cada {minutos} min (se guardan las {maximo} últimas).");
+    std::thread::spawn(move || loop {
+        if let Ok(nexus) = servicio.nexus.lock() {
+            nexus.copia_de_seguridad(maximo);
+        }
+        std::thread::sleep(Duration::from_secs(minutos * 60));
+    });
 }
 
 /// Con SIGTERM (`docker stop`) o SIGINT (Ctrl+C) se apaga enseguida y en orden:

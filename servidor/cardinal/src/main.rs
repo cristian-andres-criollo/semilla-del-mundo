@@ -14,6 +14,7 @@ mod eventos;
 mod formula;
 mod ia;
 mod juego;
+mod moderacion;
 mod mundo;
 mod nexus;
 mod recursos;
@@ -125,6 +126,8 @@ async fn main() {
     );
     let mut juego = Juego::nuevo(mundo, nexus, ia, ip_publica, puerto);
     juego.usar_carpeta_avatares(PathBuf::from(valor("avatares").unwrap_or_else(|| "avatares".into())));
+    juego.usar_carpeta_cardinal(PathBuf::from(valor("cardinal").unwrap_or_else(|| "cardinal".into())));
+    let copias_cada = Duration::from_secs(60 * valor("copias-cada").and_then(|v| v.parse().ok()).unwrap_or(60u64));
 
     let (eventos, mut recibir) = unbounded_channel();
     tokio::spawn(red::escuchar(oyente, tls, eventos));
@@ -155,30 +158,48 @@ async fn main() {
                 return;
             }
         }
-        // Lo que llegó de la red desde el paso anterior, en orden.
-        while let Ok(evento) = recibir.try_recv() {
-            match evento {
-                Evento::Hola { id, nombre, contrasena, envio, pendientes } => {
-                    conexiones.insert(id, (envio, pendientes));
-                    juego.hola(id, &nombre, &contrasena);
+        // Un fallo interno (un error de programación) no debe dejar el mundo roto ni
+        // perder el progreso: se guarda a todos en el Nexus y se sale con error, para
+        // que quien lo vigila (Docker, systemd) lo arranque de nuevo, limpio.
+        let resultado = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // Lo que llegó de la red desde el paso anterior, en orden.
+            while let Ok(evento) = recibir.try_recv() {
+                match evento {
+                    Evento::Hola { id, nombre, contrasena, envio, pendientes } => {
+                        conexiones.insert(id, (envio, pendientes));
+                        juego.hola(id, &nombre, &contrasena);
+                    }
+                    Evento::Mensaje { id, mensaje } => juego.mensaje(id, &mensaje),
+                    Evento::Fin { id } => {
+                        juego.desconectar(id);
+                        conexiones.remove(&id);
+                    }
                 }
-                Evento::Mensaje { id, mensaje } => juego.mensaje(id, &mensaje),
-                Evento::Fin { id } => {
-                    juego.desconectar(id);
-                    conexiones.remove(&id);
-                }
+                repartir(&mut juego, &mut conexiones);
+            }
+            juego.tic(dt);
+            paso += 1;
+            if paso % 2 == 0 {
+                juego.replicar();
+            }
+            if paso % (5 * PASOS_POR_SEGUNDO as u64) == 0 {
+                juego.latido();
+            }
+            // Con el Nexus en una carpeta, el auto-mantenimiento incluye sus copias de seguridad.
+            if !copias_cada.is_zero() && paso % (copias_cada.as_secs() * PASOS_POR_SEGUNDO as u64) == 1 {
+                juego.copia_de_seguridad();
             }
             repartir(&mut juego, &mut conexiones);
+        }));
+        if resultado.is_err() {
+            eprintln!("ERROR: [Cardinal] Fallo interno: se guarda a todos en el Nexus y el servidor se reinicia.");
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                juego.cerrar();
+                repartir(&mut juego, &mut conexiones);
+            }));
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            std::process::exit(70);
         }
-        juego.tic(dt);
-        paso += 1;
-        if paso % 2 == 0 {
-            juego.replicar();
-        }
-        if paso % (5 * PASOS_POR_SEGUNDO as u64) == 0 {
-            juego.latido();
-        }
-        repartir(&mut juego, &mut conexiones);
     }
 }
 

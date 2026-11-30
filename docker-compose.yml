@@ -47,8 +47,13 @@ services:
     build: .
     <<: *certificados
     command: ["semilla-cardinal", "--mundo=mundos/inicio.seed", "--puerto=7777", "--avatares=/home/semilla/datos/avatares", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
+              "--cardinal=/home/semilla/datos/cardinal-inicio",
               "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",
               "--nexus=https://nexus:7800", "--nexus-cert=/home/semilla/certificados/nexus.crt", "--nexus-clave=${NEXUS_CLAVE}"]
+    # El registro del Cardinal autónomo (moderación, reportes, correcciones) y los avatares se conservan.
+    volumes:
+      - certificados:/home/semilla/certificados
+      - datos-mundos:/home/semilla/datos
     ports:
       - "7777:7777/tcp"
     restart: unless-stopped
@@ -57,12 +62,18 @@ services:
     build: .
     <<: *certificados
     command: ["semilla-cardinal", "--mundo=mundos/desierto.seed", "--puerto=7778", "--avatares=/home/semilla/datos/avatares", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
+              "--cardinal=/home/semilla/datos/cardinal-desierto",
               "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",
               "--nexus=https://nexus:7800", "--nexus-cert=/home/semilla/certificados/nexus.crt", "--nexus-clave=${NEXUS_CLAVE}"]
+    # El registro del Cardinal autónomo (moderación, reportes, correcciones) y los avatares se conservan.
+    volumes:
+      - certificados:/home/semilla/certificados
+      - datos-mundos:/home/semilla/datos
     ports:
       - "7778:7778/tcp"
     restart: unless-stopped
 
 volumes:
   datos-nexus:
+  datos-mundos:
   certificados:

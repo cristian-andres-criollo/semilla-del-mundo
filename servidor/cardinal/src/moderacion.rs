@@ -1,0 +1,385 @@
+//! Moderación automática del Cardinal: cuida el mundo sin personal humano.
+//!
+//! - Filtra el lenguaje ofensivo del chat (también escrito con trucos como
+//!   «m13rd4» o «puuuta») y lo tapa con asteriscos.
+//! - Cada falta (lenguaje ofensivo, spam) suma; las sanciones suben solas:
+//!   aviso, aviso, silencio de 2 min, silencio de 10 min y expulsión de 30 min.
+//!   Las faltas se olvidan a los 10 min.
+//! - Los jugadores reportan a otros (`/reportar`); si tres personas distintas
+//!   reportan a la misma en 10 min, queda silenciada 10 min.
+//! - Todo queda escrito para el dueño del mundo en la carpeta del Cardinal:
+//!   `registro.jsonl` (lo que hizo el Cardinal), `reportes.jsonl` (con las
+//!   últimas frases del reportado) y `sanciones.json` (las sanciones en curso,
+//!   que siguen vigentes aunque el servidor se reinicie).
+//! - El dueño puede añadir palabras en `moderacion.json`:
+//!   `{"palabras": ["..."], "sin_lista_por_defecto": false}`.
+
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::io::Write;
+use std::path::PathBuf;
+
+/// Cuánto se recuerdan las faltas y los reportes (segundos).
+pub const VENTANA_S: f64 = 600.0;
+const REPORTES_PARA_SILENCIAR: usize = 3;
+const SILENCIO_POR_REPORTES_S: u64 = 600;
+const FRASES_DE_CONTEXTO: usize = 10;
+const MAX_PALABRAS: usize = 2000;
+
+/// Palabras que se tapan si el dueño no dice lo contrario (se comparan normalizadas).
+const POR_DEFECTO: &[&str] = &[
+    "puta", "puto", "putas", "putos", "mierda", "mierdas", "cabron", "cabrona", "cabrones", "pendejo", "pendeja",
+    "pendejos", "gilipollas", "maricon", "zorra", "hijueputa", "hijoputa", "malparido", "malparida", "gonorrea",
+    "coño", "carajo", "verga", "culero", "culera", "pinche", "chinga", "chingada", "joder", "subnormal", "mamon",
+    "fuck", "fucking", "fucker", "shit", "bitch", "asshole", "cunt", "motherfucker",
+];
+
+/// Lo que el Cardinal decide ante una falta.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Medida {
+    Aviso(String),
+    Silencio(u64),
+    Expulsion(u64),
+}
+
+#[derive(Debug, Clone)]
+struct Sancion {
+    tipo: String, // "silencio" o "expulsion"
+    hasta: f64,
+    motivo: String,
+}
+
+pub struct Moderacion {
+    carpeta: Option<PathBuf>,
+    mundo: String,
+    palabras: Vec<String>,
+    faltas: HashMap<String, Vec<f64>>,
+    sanciones: BTreeMap<String, Sancion>,
+    reportes: HashMap<String, Vec<(String, f64)>>,
+    frases: HashMap<String, VecDeque<String>>,
+}
+
+/// Minúsculas, sin tildes y sin los trucos más comunes (4→a, 3→e, 1→i, 0→o, 5→s, 7→t, @→a, $→s).
+pub fn normalizar(palabra: &str) -> String {
+    palabra
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'á' | 'à' | 'ä' | 'â' | '4' | '@' => 'a',
+            'é' | 'è' | 'ë' | 'ê' | '3' => 'e',
+            'í' | 'ì' | 'ï' | 'î' | '1' => 'i',
+            'ó' | 'ò' | 'ö' | 'ô' | '0' => 'o',
+            'ú' | 'ù' | 'ü' | 'û' => 'u',
+            'ñ' => 'n',
+            '5' | '$' => 's',
+            '7' => 't',
+            c => c,
+        })
+        .collect()
+}
+
+/// Sin letras repetidas seguidas ("puuuta" → "puta").
+fn sin_repetidas(p: &str) -> String {
+    let mut s = String::new();
+    for c in p.chars() {
+        if !s.ends_with(c) {
+            s.push(c);
+        }
+    }
+    s
+}
+
+fn letra_de_palabra(c: char) -> bool {
+    c.is_alphanumeric() || c == '@' || c == '$'
+}
+
+impl Moderacion {
+    /// `carpeta`: dónde escribe el registro y lee la configuración (`None` en las pruebas).
+    pub fn nueva(carpeta: Option<PathBuf>, mundo: &str) -> Moderacion {
+        let mut m = Moderacion {
+            carpeta,
+            mundo: mundo.to_string(),
+            palabras: vec![],
+            faltas: HashMap::new(),
+            sanciones: BTreeMap::new(),
+            reportes: HashMap::new(),
+            frases: HashMap::new(),
+        };
+        let config = m.leer("moderacion.json");
+        if config.get("sin_lista_por_defecto") != Some(&json!(true)) {
+            m.palabras.extend(POR_DEFECTO.iter().map(|p| normalizar(p)));
+        }
+        if let Some(Value::Array(extra)) = config.get("palabras") {
+            m.palabras.extend(extra.iter().filter_map(Value::as_str).map(normalizar).filter(|p| p.chars().count() >= 2));
+        }
+        m.palabras.truncate(MAX_PALABRAS);
+        m.palabras.sort();
+        m.palabras.dedup();
+        for (nombre, s) in m.leer("sanciones.json") {
+            let Value::Object(s) = s else { continue };
+            let tipo = s.get("tipo").and_then(Value::as_str).unwrap_or("").to_string();
+            if tipo == "silencio" || tipo == "expulsion" {
+                let hasta = s.get("hasta").and_then(Value::as_f64).unwrap_or(0.0);
+                let motivo = s.get("motivo").and_then(Value::as_str).unwrap_or("").to_string();
+                m.sanciones.insert(nombre, Sancion { tipo, hasta, motivo });
+            }
+        }
+        m
+    }
+
+    pub fn cantidad_de_palabras(&self) -> usize {
+        self.palabras.len()
+    }
+
+    pub fn sanciones_en_curso(&self, ahora: f64) -> usize {
+        self.sanciones.values().filter(|s| s.hasta > ahora).count()
+    }
+
+    /// El texto con el lenguaje ofensivo tapado, y si había alguno.
+    pub fn filtrar(&self, texto: &str) -> (String, bool) {
+        let mut salida = String::with_capacity(texto.len());
+        let mut palabra = String::new();
+        let mut hubo = false;
+        let cerrar = |palabra: &mut String, salida: &mut String, hubo: &mut bool| {
+            if !palabra.is_empty() {
+                if self.ofensiva(palabra) {
+                    *hubo = true;
+                    salida.extend(std::iter::repeat_n('*', palabra.chars().count()));
+                } else {
+                    salida.push_str(palabra);
+                }
+                palabra.clear();
+            }
+        };
+        for c in texto.chars() {
+            if letra_de_palabra(c) {
+                palabra.push(c);
+            } else {
+                cerrar(&mut palabra, &mut salida, &mut hubo);
+                salida.push(c);
+            }
+        }
+        cerrar(&mut palabra, &mut salida, &mut hubo);
+        (salida, hubo)
+    }
+
+    fn ofensiva(&self, palabra: &str) -> bool {
+        let n = normalizar(palabra);
+        if self.palabras.binary_search(&n).is_ok() {
+            return true;
+        }
+        // Con letras estiradas ("puuuuta"): igual sin repeticiones y al menos igual de larga.
+        let corta = sin_repetidas(&n);
+        corta != n
+            && self.palabras.iter().any(|p| sin_repetidas(p) == corta && n.chars().count() >= p.chars().count())
+    }
+
+    /// Recuerda lo que dijo alguien (para dar contexto a los reportes).
+    pub fn recordar(&mut self, nombre: &str, texto: &str) {
+        let frases = self.frases.entry(nombre.to_lowercase()).or_default();
+        frases.push_back(texto.to_string());
+        while frases.len() > FRASES_DE_CONTEXTO {
+            frases.pop_front();
+        }
+    }
+
+    /// Una falta: la cuenta y decide la medida (las sanciones suben con cada una).
+    pub fn falta(&mut self, nombre: &str, motivo: &str, ahora: f64) -> Medida {
+        let clave = nombre.to_lowercase();
+        let lista = self.faltas.entry(clave.clone()).or_default();
+        lista.retain(|t| ahora - t < VENTANA_S);
+        lista.push(ahora);
+        let n = lista.len();
+        let medida = match n {
+            1 | 2 => Medida::Aviso(format!("Aviso del Cardinal ({n}/5): {motivo}. Si sigues, te silenciaré.")),
+            3 => Medida::Silencio(120),
+            4 => Medida::Silencio(600),
+            _ => Medida::Expulsion(1800),
+        };
+        if matches!(medida, Medida::Expulsion(_)) {
+            self.faltas.remove(&clave);
+        }
+        self.aplicar(nombre, &medida, motivo, ahora);
+        medida
+    }
+
+    fn aplicar(&mut self, nombre: &str, medida: &Medida, motivo: &str, ahora: f64) {
+        let (tipo, segundos) = match medida {
+            Medida::Aviso(_) => ("aviso", 0),
+            Medida::Silencio(s) => ("silencio", *s),
+            Medida::Expulsion(s) => ("expulsion", *s),
+        };
+        if segundos > 0 {
+            let hasta = ahora + segundos as f64;
+            let s = self.sanciones.entry(nombre.to_lowercase()).or_insert(Sancion { tipo: tipo.into(), hasta, motivo: motivo.into() });
+            // Una expulsión manda sobre un silencio; dos del mismo tipo, la más larga.
+            if tipo == "expulsion" || s.tipo == tipo {
+                s.tipo = tipo.into();
+                s.hasta = s.hasta.max(hasta);
+                s.motivo = motivo.into();
+            }
+            self.guardar_sanciones(ahora);
+        }
+        println!("[Moderación] {nombre}: {tipo}{} por {motivo}.",
+            if segundos > 0 { format!(" de {} min", segundos.div_ceil(60)) } else { String::new() });
+        self.registrar(json!({"tipo": tipo, "jugador": nombre, "motivo": motivo, "segundos": segundos}), ahora);
+    }
+
+    fn sancion(&self, nombre: &str, tipo: &str, ahora: f64) -> Option<f64> {
+        self.sanciones.get(&nombre.to_lowercase()).filter(|s| s.tipo == tipo && s.hasta > ahora).map(|s| s.hasta - ahora)
+    }
+
+    /// Segundos de silencio que le quedan, si está silenciado.
+    pub fn silenciado(&self, nombre: &str, ahora: f64) -> Option<f64> {
+        self.sancion(nombre, "silencio", ahora)
+    }
+
+    /// Segundos de expulsión que le quedan (y el motivo), si está expulsado.
+    pub fn expulsado(&self, nombre: &str, ahora: f64) -> Option<(f64, String)> {
+        let quedan = self.sancion(nombre, "expulsion", ahora)?;
+        Some((quedan, self.sanciones[&nombre.to_lowercase()].motivo.clone()))
+    }
+
+    /// Un jugador reporta a otro. Devuelve la medida si los reportes llegan al límite,
+    /// o el motivo por el que no se aceptó.
+    pub fn reportar(&mut self, quien: &str, a: &str, motivo: &str, ahora: f64) -> Result<Option<Medida>, String> {
+        let (q, clave) = (quien.to_lowercase(), a.to_lowercase());
+        if q == clave {
+            return Err("No puedes reportarte a ti mismo.".into());
+        }
+        let lista = self.reportes.entry(clave.clone()).or_default();
+        lista.retain(|(_, t)| ahora - t < VENTANA_S);
+        if lista.iter().any(|(r, _)| *r == q) {
+            return Err(format!("Ya reportaste a {a} hace poco; el Cardinal lo tiene en cuenta."));
+        }
+        lista.push((q, ahora));
+        let distintos = lista.len();
+        let contexto: Vec<String> = self.frases.get(&clave).map(|f| f.iter().cloned().collect()).unwrap_or_default();
+        let motivo: String = motivo.chars().take(200).collect();
+        self.escribir_linea(
+            "reportes.jsonl",
+            json!({"fecha": semilla_nexus::datos::fecha_hora(), "mundo": self.mundo, "de": quien, "a": a,
+                   "motivo": motivo, "ultimas_frases": contexto}),
+        );
+        println!("[Moderación] {quien} reportó a {a}: {motivo}");
+        if distintos >= REPORTES_PARA_SILENCIAR {
+            self.reportes.remove(&clave);
+            let medida = Medida::Silencio(SILENCIO_POR_REPORTES_S);
+            self.aplicar(a, &medida, &format!("{distintos} jugadores lo reportaron"), ahora);
+            return Ok(Some(medida));
+        }
+        Ok(None)
+    }
+
+    /// Anota algo en el registro del Cardinal (lo que hizo y por qué).
+    pub fn registrar(&self, mut datos: Value, _ahora: f64) {
+        if let Some(m) = datos.as_object_mut() {
+            m.insert("fecha".into(), json!(semilla_nexus::datos::fecha_hora()));
+            m.insert("mundo".into(), json!(self.mundo));
+        }
+        self.escribir_linea("registro.jsonl", datos);
+    }
+
+    fn guardar_sanciones(&mut self, ahora: f64) {
+        self.sanciones.retain(|_, s| s.hasta > ahora);
+        let Some(carpeta) = &self.carpeta else { return };
+        let datos: Map<String, Value> = self
+            .sanciones
+            .iter()
+            .map(|(k, s)| (k.clone(), json!({"tipo": s.tipo, "hasta": s.hasta, "motivo": s.motivo})))
+            .collect();
+        let ruta = carpeta.join("sanciones.json");
+        let temporal = ruta.with_extension("json.tmp");
+        if std::fs::create_dir_all(carpeta).is_ok()
+            && std::fs::write(&temporal, serde_json::to_string_pretty(&datos).unwrap_or_default()).is_ok()
+        {
+            let _ = std::fs::rename(&temporal, &ruta);
+        }
+    }
+
+    fn escribir_linea(&self, archivo: &str, datos: Value) {
+        let Some(carpeta) = &self.carpeta else { return };
+        let _ = std::fs::create_dir_all(carpeta);
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(carpeta.join(archivo)) {
+            let _ = writeln!(f, "{datos}");
+        }
+    }
+
+    fn leer(&self, archivo: &str) -> Map<String, Value> {
+        let Some(carpeta) = &self.carpeta else { return Map::new() };
+        match std::fs::read_to_string(carpeta.join(archivo)).ok().and_then(|t| serde_json::from_str(&t).ok()) {
+            Some(Value::Object(m)) => m,
+            _ => Map::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn tapa_el_lenguaje_ofensivo_tambien_disfrazado() {
+        let m = Moderacion::nueva(None, "prueba");
+        assert_eq!(m.filtrar("hola, ¿qué tal?"), ("hola, ¿qué tal?".to_string(), false));
+        assert_eq!(m.filtrar("eres un CABRÓN!"), ("eres un ******!".to_string(), true));
+        assert_eq!(m.filtrar("m13rd4 de juego").0, "****** de juego");
+        assert_eq!(m.filtrar("puuuuta vida").0, "******* vida");
+        // Palabras normales que se parecen no se tapan.
+        assert_eq!(m.filtrar("una pera y un pendejo").0, "una pera y un *******");
+        assert_eq!(m.filtrar("computadora disputa").0, "computadora disputa");
+    }
+
+    #[test]
+    fn las_sanciones_suben_y_se_olvidan() {
+        let mut m = Moderacion::nueva(None, "prueba");
+        assert!(matches!(m.falta("Beto", "lenguaje ofensivo", 0.0), Medida::Aviso(_)));
+        assert!(matches!(m.falta("beto", "lenguaje ofensivo", 1.0), Medida::Aviso(_)));
+        assert_eq!(m.falta("Beto", "spam", 2.0), Medida::Silencio(120));
+        assert!(m.silenciado("BETO", 3.0).is_some());
+        assert!(m.silenciado("Beto", 123.0).is_none());
+        assert_eq!(m.falta("Beto", "spam", 130.0), Medida::Silencio(600));
+        assert_eq!(m.falta("Beto", "spam", 131.0), Medida::Expulsion(1800));
+        assert!(m.expulsado("beto", 500.0).is_some());
+        assert!(m.expulsado("beto", 2000.0).is_none());
+        // Pasados 10 min, se empieza de nuevo.
+        assert!(matches!(m.falta("Caro", "spam", 0.0), Medida::Aviso(_)));
+        assert!(matches!(m.falta("Caro", "spam", 1.0), Medida::Aviso(_)));
+        assert!(matches!(m.falta("Caro", "spam", 700.0), Medida::Aviso(_)));
+    }
+
+    #[test]
+    fn tres_reportes_distintos_silencian() {
+        let mut m = Moderacion::nueva(None, "prueba");
+        m.recordar("Dani", "algo feo");
+        assert!(m.reportar("Dani", "dani", "x", 0.0).is_err());
+        assert_eq!(m.reportar("Ana", "Dani", "me insulta", 0.0), Ok(None));
+        assert!(m.reportar("ana", "Dani", "otra vez", 1.0).is_err(), "el mismo no cuenta dos veces");
+        assert_eq!(m.reportar("Beto", "Dani", "acoso", 2.0), Ok(None));
+        assert_eq!(m.reportar("Caro", "Dani", "acoso", 3.0), Ok(Some(Medida::Silencio(600))));
+        assert!(m.silenciado("Dani", 10.0).is_some());
+    }
+
+    #[test]
+    fn las_sanciones_sobreviven_al_reinicio_y_se_configuran() {
+        let carpeta = std::env::temp_dir().join(format!("cardinal_moderacion_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&carpeta);
+        std::fs::create_dir_all(&carpeta).unwrap();
+        std::fs::write(carpeta.join("moderacion.json"), r#"{"palabras": ["Tonto"], "sin_lista_por_defecto": true}"#).unwrap();
+        let ahora = semilla_nexus::datos::ahora_unix();
+        let mut m = Moderacion::nueva(Some(carpeta.clone()), "prueba");
+        assert_eq!(m.cantidad_de_palabras(), 1);
+        assert_eq!(m.filtrar("tonto y mierda").0, "***** y mierda");
+        for _ in 0..5 {
+            m.falta("Beto", "spam", ahora);
+        }
+        m.reportar("Ana", "Caro", "acoso", ahora).unwrap();
+        let otra = Moderacion::nueva(Some(carpeta.clone()), "prueba");
+        assert!(otra.expulsado("Beto", ahora + 10.0).is_some());
+        let reportes = std::fs::read_to_string(carpeta.join("reportes.jsonl")).unwrap();
+        assert!(reportes.contains("\"a\":\"Caro\""));
+        let registro = std::fs::read_to_string(carpeta.join("registro.jsonl")).unwrap();
+        assert_eq!(registro.lines().count(), 5);
+        let _ = std::fs::remove_dir_all(&carpeta);
+    }
+}

@@ -68,11 +68,28 @@ inventario y su pasaporte. Las pruebas lo comprueban.
 - El protocolo completo de conexión: WebSocket + TLS, `bienvenida`/`hola`, entidades (`aparecer`, `estado` 30 veces
   por segundo, `cambio`), efectos, avisos y latido.
 
+### El Cardinal autónomo
+
+Como el Cardinal de la novela, cuida el mundo **sin personal humano** ([cardinal.md](../especificacion/cardinal.md)):
+
+- **Moderación automática**: tapa el lenguaje ofensivo (también disfrazado, como «m13rd4»), y las faltas suben solas
+  de aviso a silencio y a expulsión; los jugadores pueden `/reportar` (con las últimas frases del reportado) y
+  `/bloquear` a quien los moleste, en todos los mundos.
+- **Vigilancia (el segundo núcleo)**: cada segundo revisa que todo cumpla las reglas y corrige lo imposible
+  (posiciones, vida, inventario, enemigos perdidos).
+- **Auto-mantenimiento**: el Nexus hace copias de seguridad cada hora y repara solo un personaje dañado; ante un fallo
+  interno, el Cardinal guarda a todos y se reinicia.
+- Todo queda escrito para el dueño en `--cardinal=CARPETA` (`registro.jsonl`, `reportes.jsonl`, `sanciones.json`);
+  las palabras propias van en `moderacion.json`.
+
 ### Lo que queda
 
 Ya hace todo lo que hace el Cardinal de Godot, y son estos servidores los que se publican en Docker
 (`docker compose up -d --build` en la raíz). El juego (el cliente) usa el motor propio «Semilla»
 ([Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla)), no el Godot oficial.
+
+Lo siguiente del Cardinal autónomo: que **equilibre** solo el botín y la dificultad según cómo se juega, y que
+**genere misiones** nuevas con la IA (siempre revisadas por las reglas del mundo).
 
 ## El Nexus
 
@@ -105,8 +122,12 @@ todas las opciones.
 cd servidor && cargo test && cargo build --release
 cd ../semilla
 CARDINAL=../servidor/target/release/semilla-cardinal bash pruebas/prueba_cardinal_rust.sh
+bash pruebas/prueba_cardinal_autonomo.sh
 NEXUS_RUST=../servidor/target/release/semilla-nexus bash pruebas/prueba_red.sh
 ```
+
+`prueba_cardinal_autonomo.sh` (sin Godot: el servidor de Rust y dos jugadores en Python) comprueba la moderación,
+los bloqueos, los reportes, el registro, las copias de seguridad y la reparación de un personaje dañado.
 
 `prueba_cardinal_rust.sh` arranca mundos servidos por Cardinal en Rust y les conecta jugadores de Godot (combate,
 objetos, niveles, chat y grupos, NPC y misiones, eventos, pasaporte, contenido propio, avatares, NPC con IA, viajes, el Nexus en red, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en

@@ -116,6 +116,16 @@ static func sanear(d: Dictionary) -> Dictionary:
 			if logros.size() < 500 and str(clave).length() <= 72 and str(clave).contains("/") and l is Dictionary:
 				logros[str(clave)] = {"nombre": str(l.get("nombre", "")).left(60), "fecha": str(l.get("fecha", "")).left(25)}
 	d["logros"] = logros
+	# Personas bloqueadas (Cardinal autónomo): nombres válidos, sin repetir, hasta 100.
+	var bloqueados: Array = []
+	var guardados_b: Variant = d.get("bloqueados", [])
+	if guardados_b is Array:
+		var regex := RegEx.create_from_string("^[A-Za-z0-9_]{3,16}$")
+		for b in guardados_b:
+			if bloqueados.size() < 100 and b is String and regex.search(b) != null \
+					and not bloqueados.any(func(x: String) -> bool: return x.to_lower() == b.to_lower()):
+				bloqueados.append(b)
+	d["bloqueados"] = bloqueados
 	return d
 
 

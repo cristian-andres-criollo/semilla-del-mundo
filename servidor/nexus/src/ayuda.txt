@@ -8,6 +8,8 @@ Nexus de la Semilla (sin Godot). Guarda los personajes y sabe qué mundos están
   --nexus-cert=RUTA.crt   certificado propio (si no, crea uno en CARPETA/tls/nexus.crt)
   --nexus-llave=RUTA.key  su llave
   --nexus-sin-tls         HTTP sin cifrar: solo en una red de confianza
+  --copias-cada=MINUTOS   copia de seguridad de los personajes cada tanto (60; 0 = nunca)
+  --copias=N              cuántas copias se guardan (48); un personaje dañado se repara solo con ellas
 
 Los mundos se conectan con --nexus=https://IP:PUERTO --nexus-cert=nexus.crt --nexus-clave=CLAVE.
 Especificación: especificacion/nexus.md

@@ -104,6 +104,8 @@ jobs:
           grep -q "Servicio en el puerto 7800 (HTTPS" /tmp/compose.log
           grep -q "Servidor escuchando en el puerto 7777 (protocolo Semilla 1 sobre WebSocket, cifrado TLS" /tmp/compose.log
           grep -q "Cardinal sin Godot, Rust" /tmp/compose.log
+          grep -q "Autónomo: moderación con [0-9]* palabras vigiladas" /tmp/compose.log
+          grep -q "Copias de seguridad automáticas cada 60 min" /tmp/compose.log
           grep -q "Anunciado en el Nexus (https://nexus:7800)" /tmp/compose.log
           # El latido del mundo llegó al Nexus: quedó registrado en su carpeta de datos.
           docker compose exec -T nexus ls /home/semilla/datos/nexus/mundos | tee /dev/stderr | grep -q "inicio.json"
