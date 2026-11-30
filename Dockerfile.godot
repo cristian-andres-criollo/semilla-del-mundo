@@ -8,7 +8,13 @@ FROM ubuntu:24.04
 
 # El motor propio «Semilla» (Godot-semilla, basado en Godot 4.7.2), de su versión publicada.
 ARG SEMILLA_VERSION=v4.7.2-semilla.1
-RUN apt-get update \
+# Espejo de Ubuntu opcional (p. ej. --build-arg UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu)
+# por si archive.ubuntu.com no responde.
+ARG UBUNTU_MIRROR=
+RUN if [ -n "$UBUNTU_MIRROR" ]; then \
+      sed -i -E "s#https?://(archive|security)\.ubuntu\.com/ubuntu/?#${UBUNTU_MIRROR}#g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi \
+ && apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl unzip libfontconfig1 \
  && rm -rf /var/lib/apt/lists/* \
  && curl -fsSL -o /tmp/motor.zip "https://github.com/cristian-andres-criollo/Godot-semilla/releases/download/${SEMILLA_VERSION}/semilla-linuxbsd-editor.zip" \

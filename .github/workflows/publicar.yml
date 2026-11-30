@@ -88,8 +88,10 @@ jobs:
           docker build -t semilla .
           docker images semilla --format "Tamaño de la imagen: {{.Size}}"
 
-      - name: Construir la imagen con Godot (Dockerfile.godot)
-        run: docker build -f Dockerfile.godot -t semilla-godot .
+      # Con el espejo de Ubuntu de Azure (el de los equipos de GitHub): archive.ubuntu.com
+      # a veces no responde desde ellos.
+      - name: Construir la imagen con el motor Semilla (Dockerfile.godot)
+        run: docker build -f Dockerfile.godot --build-arg UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu -t semilla-godot .
 
       - name: Levantar el Nexus y un mundo con docker compose
         env:
