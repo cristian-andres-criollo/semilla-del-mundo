@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Prueba del Cardinal autónomo, sin Godot: el servidor de Rust y dos jugadores
-# en Python (pruebas/prueba_cardinal_autonomo.py).
+# Prueba del Cardinal autónomo, sin Godot: el servidor de Rust, dos jugadores
+# en Python (pruebas/prueba_cardinal_autonomo.py) y un Ollama falso
+# (pruebas/ollama_falso.py).
 #   - Moderación: lenguaje ofensivo tapado, avisos, bloqueos y reportes, y que
 #     todo quede en el registro del Cardinal.
+#   - Encargos: misiones nuevas que crea el Cardinal (la IA les da la voz del
+#     NPC) y equilibrio automático.
 #   - Auto-mantenimiento: copias de seguridad del Nexus y reparación de un
 #     personaje dañado.
 # Uso (desde la carpeta semilla):
@@ -50,6 +53,22 @@ comprobar "$TMP/cardinal/reportes.jsonl" '"de":"Ana".*"a":"Beto".*"ultimas_frase
 	"el reporte guarda las últimas frases del reportado"
 comprobar "$TMP/nexus/personajes/ana.json" '"bloqueados"' "el bloqueo se guarda con el personaje (viaja entre mundos)"
 comprobar "$TMP/cardinal.log" "Apagando: se guardan todos" "se apaga en orden"
+
+echo "Encargos y equilibrio (un mundo con NPC y una IA falsa):"
+timeout 20 "$PYTHON" -I pruebas/ollama_falso.py --puerto=7986 >"$TMP/ollama.log" 2>&1 &
+sleep 1
+timeout 14 "$CARDINAL" --mundo=mundos/inicio.seed --puerto=7987 --nexus="$TMP/nexus_encargos" --cardinal="$TMP/cardinal_encargos" \
+	--ia=http://127.0.0.1:7986 --cert="$TMP/mundo.crt" --llave="$TMP/mundo.key" >"$TMP/encargos.log" 2>&1
+comprobar "$TMP/encargos.log" "Equilibrio automático: revisa la dificultad y el botín cada 5 min" "el equilibrio automático está activo"
+comprobar "$TMP/encargos.log" "Nuevo encargo de Anciana Kaede: '.+' \((derrotar|recolectar) [0-9]+ × [a-z_]+, [0-9]+ EXP\)" \
+	"el Cardinal crea encargos con lo que hay en el mundo"
+comprobar "$TMP/encargos.log" "Nuevo encargo de Herrero Bran" "cada NPC recibe los suyos"
+comprobar "$TMP/encargos.log" "\[IA\] Anciana Kaede escribió su encargo: 'Limos en mi huerto'" "la IA le da la voz del NPC"
+comprobar "$TMP/cardinal_encargos/encargos.json" '"nombre": "Limos en mi huerto"' "los encargos se guardan para el próximo arranque"
+comprobar "$TMP/cardinal_encargos/registro.jsonl" '"tipo":"encargo"' "y quedan en el registro"
+timeout 8 "$CARDINAL" --mundo=mundos/inicio.seed --puerto=7987 --nexus="$TMP/nexus_encargos" --cardinal="$TMP/cardinal_encargos" \
+	--cert="$TMP/mundo.crt" --llave="$TMP/mundo.key" >"$TMP/encargos_2.log" 2>&1
+comprobar "$TMP/encargos_2.log" "4 encargos recuperados de la última vez" "al reiniciar recupera sus encargos (y no crea más)"
 
 echo "Auto-mantenimiento del Nexus:"
 CLAVE="clave-de-prueba-autonomo"

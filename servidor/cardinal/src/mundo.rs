@@ -217,7 +217,7 @@ fn es_v3(v: Option<&Value>) -> bool {
 }
 
 /// "misiones" y "npcs" (como `semilla/cardinal/misiones.gd`).
-fn validar_misiones(d: &Map<String, Value>, catalogo: &Map<String, Value>) -> Result<(), String> {
+pub fn validar_misiones(d: &Map<String, Value>, catalogo: &Map<String, Value>) -> Result<(), String> {
     let vacio = Map::new();
     let misiones = match d.get("misiones") {
         None => &vacio,

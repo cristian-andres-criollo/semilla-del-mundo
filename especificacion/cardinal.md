@@ -4,8 +4,8 @@ Lo que hace un servidor de mundo (Cardinal) **por sí mismo, sin personal humano
 aunque su dueño no esté mirando. Las reglas del juego están en [mundo.md](mundo.md) y la conexión en
 [protocolo.md](protocolo.md); esto es lo que el Cardinal añade encima.
 
-**Implementación de referencia:** el Cardinal en Rust (`servidor/cardinal/src/moderacion.rs` y la vigilancia de
-`juego.rs`) y el Nexus en Rust (copias de seguridad y reparación). El Cardinal de Godot todavía no lo hace.
+**Implementación de referencia:** el Cardinal en Rust (`servidor/cardinal/src/moderacion.rs`, `equilibrio.rs`,
+`encargos.rs` y la vigilancia de `juego.rs`) y el Nexus en Rust (copias de seguridad y reparación). El Cardinal de Godot todavía no lo hace.
 
 ## 1. Moderación automática
 
@@ -55,7 +55,40 @@ Una vez por segundo, el Cardinal revisa que el estado del mundo cumpla las regla
 
 Cada corrección se escribe en la consola («Corrección: …») y en el registro.
 
-## 3. Auto-mantenimiento
+## 3. Equilibrio automático
+
+Cada 5 minutos (`--equilibrio-cada`) el Cardinal mira qué pasó con cada tipo de enemigo y lo ajusta. Solo cambia
+los enemigos que aparecen después (los que ya están no se tocan):
+
+| Lo que observa (con al menos 5 encuentros) | Lo que hace |
+|---|---|
+| Derrota a los jugadores más de una vez por cada dos que cae | **Dificultad** −5 % (vida y ataque) |
+| Casi nunca derrota a nadie (< 1 de cada 20) y cae en menos de 3 s de combate | Dificultad +5 % |
+| Se caza sin parar: más de 60 por hora de juego de cada jugador («farmeo») | **Botín** −10 % (la probabilidad de cada objeto) |
+| Se caza con calma (menos de 20 por hora) y el botín estaba rebajado | Botín +5 % |
+
+Siempre dentro de los límites que fija el dueño en `equilibrio.json`:
+`{"activo": true, "dificultad": [0.7, 1.3], "botin": [0.5, 1.0]}` (estos son los de por defecto; `"activo": false`
+lo apaga). Los multiplicadores se guardan en `equilibrio_estado.json` y siguen al reiniciar.
+
+## 4. Encargos: misiones que crea el Cardinal
+
+Para que los NPC siempre tengan algo que pedir, cada 10 minutos (`--encargos-cada`; `--sin-encargos` lo apaga) el
+Cardinal da a cada NPC hasta **2 encargos**:
+
+- **Las reglas las pone el Cardinal**, con lo que ya hay en el mundo: derrotar entre 2 y 8 enemigos de un tipo que
+  vive en el mundo, o traer 1 a 3 objetos que sueltan esos enemigos. La recompensa sale de sus datos (la experiencia
+  del enemigo y la probabilidad del botín; como mucho 5000 EXP) y, a veces, un consumible del mundo.
+- Cada encargo pasa **la misma revisión que las misiones del creador** ([mundo.md](mundo.md)) antes de existir: nunca
+  rompe el mundo.
+- **El texto lo escribe la IA** (si está activa): el NPC redacta el nombre y la descripción con su personalidad, en
+  JSON. La IA nunca decide qué se pide ni cuánto se paga; su texto se revisa (largo, formato) y pasa por el filtro de
+  la moderación. Sin IA, o si su texto no sirve, queda el de la plantilla.
+- El NPC los ofrece **después de sus propias misiones**: al terminarlas, se despide y propone un encargo.
+- Cada jugador hace cada encargo una vez. Un encargo que nadie está haciendo se retira a las **2 horas** y llega otro.
+- Se guardan en `encargos.json` (con quién los hizo) y siguen al reiniciar. Su id es `encargo_<npc>_<n>`.
+
+## 5. Auto-mantenimiento
 
 - **Copias de seguridad** de los personajes en el Nexus: al arrancar y cada hora (`--copias-cada`), guardando las 48
   más recientes (`--copias`). Solo se copian los archivos que están bien.
@@ -66,13 +99,14 @@ Cada corrección se escribe en la consola («Corrección: …») y en el registr
 - **Apagado ordenado**: con SIGTERM (`docker stop`) o Ctrl+C, el Cardinal guarda a todos y el Nexus termina los pedidos
   en curso antes de salir.
 
-## 4. El registro para el dueño
+## 6. El registro para el dueño
 
-En la carpeta del Cardinal (`--cardinal=CARPETA`, `./cardinal` si no se indica), una línea JSON por suceso:
+En la carpeta del Cardinal (`--cardinal=CARPETA`, `./cardinal-datos` si no se indica), una línea JSON por suceso:
 
 | Archivo | Qué guarda |
 |---|---|
-| `registro.jsonl` | Lo que hizo el Cardinal: `{"tipo": "aviso" \| "silencio" \| "expulsion" \| "correccion", "jugador"/"quien", "motivo"/"detalle", "segundos", "fecha", "mundo"}` |
+| `registro.jsonl` | Lo que hizo el Cardinal: `{"tipo": "aviso" \| "silencio" \| "expulsion" \| "correccion" \| "equilibrio" \| "encargo", …, "fecha", "mundo"}` |
 | `reportes.jsonl` | Los reportes: `{"de", "a", "motivo", "ultimas_frases", "fecha", "mundo"}` |
 | `sanciones.json` | Las sanciones en curso: `{"<nombre en minúsculas>": {"tipo", "hasta" (segundos Unix), "motivo"}}` |
-| `moderacion.json` | La configuración que escribe el dueño (palabras propias). |
+| `moderacion.json`, `equilibrio.json` | La configuración que escribe el dueño (palabras propias, límites del equilibrio). |
+| `equilibrio_estado.json`, `encargos.json` | Los ajustes de cada enemigo y los encargos en curso. |

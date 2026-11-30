@@ -37,6 +37,12 @@ pub struct Contestacion {
     pub respuesta: String,
 }
 
+/// Un texto que el Cardinal encargó a la IA (por ejemplo, un encargo de un NPC).
+pub struct Redaccion {
+    pub etiqueta: String,
+    pub texto: String,
+}
+
 pub struct Ia {
     pub activa: bool,
     url: String,
@@ -48,6 +54,8 @@ pub struct Ia {
     en_curso: Arc<AtomicUsize>,
     enviar: Sender<Contestacion>,
     recibir: Receiver<Contestacion>,
+    enviar_redaccion: Sender<Redaccion>,
+    recibir_redaccion: Receiver<Redaccion>,
 }
 
 /// Quita saltos de línea y caracteres de control, y recorta la longitud.
@@ -84,6 +92,7 @@ impl Ia {
             url = URL_POR_DEFECTO.into();
         }
         let (enviar, recibir) = channel();
+        let (enviar_redaccion, recibir_redaccion) = channel();
         let ia = Ia {
             activa,
             url,
@@ -95,6 +104,8 @@ impl Ia {
             en_curso: Arc::new(AtomicUsize::new(0)),
             enviar,
             recibir,
+            enviar_redaccion,
+            recibir_redaccion,
         };
         if ia.activa {
             println!("[IA] NPC con IA: modelo '{}' en {} (espera máxima {:.0} s).", ia.modelo, ia.url, ia.espera);
@@ -169,6 +180,36 @@ impl Ia {
             pendiente.lock().unwrap().retain(|p| *p != id);
             let _ = enviar.send(Contestacion { id, npc, texto, respuesta });
         });
+    }
+
+    /// Pide un texto en JSON (sin historial ni jugador esperando). Si la IA está
+    /// apagada u ocupada no hace nada: quien lo pide ya tiene un texto propio.
+    pub fn redactar(&mut self, etiqueta: &str, sistema: String, pedido: String) {
+        if !self.activa || self.en_curso.load(Ordering::SeqCst) >= MAX_SIMULTANEAS {
+            return;
+        }
+        let cuerpo = json!({
+            "model": self.modelo,
+            "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": pedido}],
+            "stream": false,
+            "format": "json",
+            "keep_alive": "15m",
+            "options": {"num_predict": 200, "temperature": 0.8},
+        });
+        self.en_curso.fetch_add(1, Ordering::SeqCst);
+        let (url, espera, enviar, en_curso) = (self.url.clone(), (self.espera * 3.0).max(30.0), self.enviar_redaccion.clone(), self.en_curso.clone());
+        let etiqueta = etiqueta.to_string();
+        std::thread::spawn(move || {
+            let texto = pedir(&url, "/api/chat", &cuerpo, espera)
+                .and_then(|d| d.get("message").and_then(|m| m.get("content")).and_then(Value::as_str).map(String::from))
+                .unwrap_or_default();
+            en_curso.fetch_sub(1, Ordering::SeqCst);
+            let _ = enviar.send(Redaccion { etiqueta, texto });
+        });
+    }
+
+    pub fn redacciones(&mut self) -> Vec<Redaccion> {
+        self.recibir_redaccion.try_iter().collect()
     }
 
     pub fn respuestas(&mut self) -> Vec<Contestacion> {
