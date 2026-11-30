@@ -92,7 +92,15 @@ Ya hace todo lo que hace el Cardinal de Godot, y son estos servidores los que se
 (`docker compose up -d --build` en la raíz). El juego (el cliente) usa el motor propio «Semilla»
 ([Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla)), no el Godot oficial.
 
-Lo siguiente: el Nexus federado (que se conecten los Nexus de dueños distintos) y un directorio público de mundos.
+### La federación: Semillas de dueños distintos conectadas
+
+Con un `federacion.json` en su carpeta, el Nexus conecta su Semilla con las de otros dueños
+([federacion.md](../especificacion/federacion.md)): un portal con destino `mundo@semilla` lleva a un mundo de otra
+Semilla, donde el jugador entra como **visitante** con un pase de viaje (sin contraseña) y el certificado del mundo
+de destino; al volver trae su pasaporte (o todo, si las dos Semillas se dan confianza completa). `GET /directorio`
+publica los mundos en línea para que cualquiera los encuentre.
+
+Lo siguiente: que el juego muestre el directorio de mundos para entrar con un clic.
 
 ## El Nexus
 
@@ -132,6 +140,9 @@ NEXUS_RUST=../servidor/target/release/semilla-nexus bash pruebas/prueba_red.sh
 `prueba_cardinal_autonomo.sh` (sin Godot: el servidor de Rust, dos jugadores en Python y un Ollama falso) comprueba
 la moderación, los bloqueos, los reportes, los encargos (con la voz que les da la IA), el equilibrio, el registro, las
 copias de seguridad y la reparación de un personaje dañado.
+
+`prueba_federacion.sh` conecta dos Semillas (dos Nexus con sus certificados y su clave del par) y un jugador de
+Godot viaja de una a otra como visitante y vuelve con su pasaporte.
 
 `prueba_cardinal_rust.sh` arranca mundos servidos por Cardinal en Rust y les conecta jugadores de Godot (combate,
 objetos, niveles, chat y grupos, NPC y misiones, eventos, pasaporte, contenido propio, avatares, NPC con IA, viajes, el Nexus en red, guardar y volver, contraseñas, un personaje en un solo mundo), el cliente en

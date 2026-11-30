@@ -69,6 +69,12 @@ jobs:
           CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" \
           NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_cardinal_autonomo.sh
 
+      - name: Prueba de la federación (dos Semillas conectadas, viaje de ida y vuelta)
+        working-directory: semilla
+        run: |
+          CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" \
+          NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_federacion.sh
+
       - name: Prueba de Cardinal en Rust (clientes de Godot y Python, viaje mixto Godot ↔ Rust)
         working-directory: semilla
         run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_cardinal_rust.sh

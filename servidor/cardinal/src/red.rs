@@ -38,7 +38,7 @@ pub enum Envio {
 
 /// Lo que llega de las conexiones al juego.
 pub enum Evento {
-    Hola { id: u32, nombre: String, contrasena: String, envio: UnboundedSender<Envio>, pendientes: Arc<AtomicUsize> },
+    Hola { id: u32, nombre: String, contrasena: String, pase: String, envio: UnboundedSender<Envio>, pendientes: Arc<AtomicUsize> },
     Mensaje { id: u32, mensaje: serde_json::Map<String, Value> },
     Fin { id: u32 },
 }
@@ -139,6 +139,7 @@ async fn conversar<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(flujo: S,
         id,
         nombre: texto("nombre"),
         contrasena: texto("contrasena"),
+        pase: texto("pase"),
         envio: envio.clone(),
         pendientes: pendientes.clone(),
     });

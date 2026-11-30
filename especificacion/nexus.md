@@ -14,10 +14,12 @@ Sin ella o con otra, el Nexus responde `401`. Cuerpo máximo: 256 KB. Una conexi
 | Ruta | Pide | Responde |
 |---|---|---|
 | `GET /salud` | — | `{ok: true, servicio: "nexus"}` |
-| `POST /entrar` | `{nombre, contrasena, confiar, mundo}` | `{ok, personaje, nuevo}` o `{ok: false, motivo}` |
+| `POST /entrar` | `{nombre, contrasena, pase, confiar, mundo}` | `{ok, personaje, nuevo}` o `{ok: false, motivo}` |
 | `POST /guardar` | `{personaje, mundo}` | `{ok}` (`false` si el personaje juega en otro mundo) |
-| `POST /salir` | `{personaje, mundo, hacia}` | `{ok}`: guarda y libera la sesión, o la pasa a `hacia` si viaja |
-| `POST /latido` | `{id, nombre, ip, puerto, jugadores: [nombres]}` | `{ok, mundos: {id: {id, nombre, ip, puerto, latido}}}` |
+| `POST /salir` | `{personaje, mundo, hacia}` | `{ok, pase}`: guarda y libera la sesión, o la pasa a `hacia` si viaja (con un **pase de viaje**). Con `hacia` = `mundo@semilla` (otra Semilla): `{ok, viaje: {ip, puerto, nombre, cert, pase}}` o `{ok: false, motivo}` ([federacion.md](federacion.md)) |
+| `POST /latido` | `{id, nombre, ip, puerto, jugadores: [nombres], cert}` | `{ok, mundos: {id: {id, nombre, ip, puerto, latido, jugadores, cert}}}` (`cert`: el certificado público del mundo, PEM) |
+| `GET /directorio` | — (sin clave) | El directorio público de la Semilla, si está federada y es pública ([federacion.md](federacion.md)) |
+| `POST /federacion/llegada`, `POST /federacion/devolver` | — | Solo entre Semillas federadas, con su propia clave ([federacion.md](federacion.md)) |
 | `POST /quitar` | `{id}` | `{ok}` |
 
 - **Cuentas**: nombre de 3 a 16 caracteres `[A-Za-z0-9_]` (sin distinguir mayúsculas). Contraseña de 6 a 64. Se
@@ -28,6 +30,9 @@ Sin ella o con otra, el Nexus responde `401`. Cuerpo máximo: 256 KB. Una conexi
   vigente en otro mundo; la contraseña se comprueba antes. `guardar` y `salir` desde otro mundo no hacen nada.
   Una sesión caduca a los **20 s** sin renovarse; los mundos la renuevan en cada `latido` (cada 5 s).
 - **Mundos en línea**: un mundo sin latido en **15 s** se considera apagado.
+- **Pases de viaje**: al salir hacia otro mundo, el Nexus da un pase (16 bytes al azar, en hexadecimal) y guarda solo
+  su huella SHA-256 en la sesión. El mundo de destino lo manda en `entrar` (`pase`) en lugar de la contraseña: vale
+  **una vez**, durante **60 s** y solo para ese mundo. Un pase inválido sin contraseña se rechaza.
 
 ## Personaje
 
@@ -48,7 +53,8 @@ Sin ella o con otra, el Nexus responde `401`. Cuerpo máximo: 256 KB. Una conexi
 Al guardar, el Nexus **sanea**: nivel ≥ 1, experiencia ≥ 0; cantidades enteras de 1 a 99; equipo solo con
 objetos del inventario y ranuras `[a-z_][a-z0-9_]{0,19}` (hasta 8); marcas solo numéricas (hasta 500, claves de
 hasta 72 caracteres); visitados con ids de mundo válidos (hasta 200); logros con clave `"mundo/id"` y nombre de
-hasta 60 caracteres (hasta 500); bloqueados con nombres válidos sin repetir (hasta 100: las personas cuyos
+hasta 60 caracteres (hasta 500); `origen` y `de_viaje` (ids de Semilla, [federacion.md](federacion.md)) válidos o
+nada; bloqueados con nombres válidos sin repetir (hasta 100: las personas cuyos
 mensajes e invitaciones no quiere recibir, en ningún mundo). Un mundo no puede cambiar la cuenta (contraseña) al
 guardar.
 

@@ -370,7 +370,7 @@ impl Juego {
 
     /// Una conexión se presentó (mensaje `hola`): recibe el mundo y lo que hay en él,
     /// y el Nexus decide si entra.
-    pub fn hola(&mut self, id: u32, nombre: &str, contrasena: &str) {
+    pub fn hola(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str) {
         if self.conexiones.contains_key(&id) {
             return;
         }
@@ -392,10 +392,10 @@ impl Juego {
         for (bloque, visible, pos) in self.estado_bloques.clone() {
             self.enviar(Destino::Uno(id), json!({"t": "bloque", "id": bloque, "visible": visible, "pos": vec_json(pos), "duracion": 0.0}));
         }
-        self.presentar(id, nombre, contrasena);
+        self.presentar(id, nombre, contrasena, pase);
     }
 
-    fn presentar(&mut self, id: u32, nombre: &str, contrasena: &str) {
+    fn presentar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str) {
         let nombre: String = nombre.trim().chars().take(32).collect();
         if !semilla_nexus::datos::nombre_valido(&nombre) {
             return self.rechazar(id, "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes).");
@@ -410,7 +410,8 @@ impl Juego {
         }
         self.presentando.insert(id, nombre.clone());
         let mundo = self.mundo.id.clone();
-        self.nexus.entrar(id, &nombre, &contrasena, &mundo);
+        let pase: String = pase.chars().take(64).collect();
+        self.nexus.entrar(id, &nombre, &contrasena, &pase, &mundo);
     }
 
     /// El Nexus contestó a un pedido anterior (entrar o viajar).
@@ -423,7 +424,7 @@ impl Juego {
                         self.entrada_resuelta(id, &nombre, valor);
                     }
                 }
-                Respuesta::Salida { id, destino, ok } => self.viaje_resuelto(id, &destino, ok),
+                Respuesta::Salida { id, destino, ok, viaje, motivo } => self.viaje_resuelto(id, &destino, ok, viaje, &motivo),
             }
         }
     }
@@ -1381,7 +1382,10 @@ impl Juego {
     }
 
     fn usar_portal(&mut self, id: u32, destino: &str, ahora: Instant) {
-        let Some(servidor) = self.nexus.buscar_mundo(destino) else {
+        // Destino de otra Semilla ("mundo@semilla"): lo resuelve el Nexus con la federación.
+        let federado = destino.contains('@');
+        let servidor = if federado { Some(Map::new()) } else { self.nexus.buscar_mundo(destino) };
+        let Some(servidor) = servidor else {
             let c = self.conexiones.get_mut(&id).unwrap();
             if c.aviso_portal.is_none_or(|t| ahora.duration_since(t) > Duration::from_secs(4)) {
                 c.aviso_portal = Some(ahora);
@@ -1404,18 +1408,25 @@ impl Juego {
         self.nexus.salir(&personaje, &mundo, destino, Some(id));
     }
 
-    fn viaje_resuelto(&mut self, id: u32, destino: &str, ok: bool) {
+    fn viaje_resuelto(&mut self, id: u32, destino: &str, ok: bool, viaje: Map<String, Value>, motivo: &str) {
         let Some(j) = self.jugadores.get_mut(&id) else { return };
-        let servidor = j.viaje.take().unwrap_or_default();
+        let mut servidor = j.viaje.take().unwrap_or_default();
         if !ok {
             j.viajando = false;
-            self.aviso(id, "El Nexus no responde: no se puede viajar ahora.");
+            let nombre = j.nombre.clone();
+            let texto = if motivo.is_empty() { "El Nexus no responde: no se puede viajar ahora." } else { motivo };
+            println!("[Cardinal] {nombre} no pudo viajar a '{destino}': {texto}");
+            self.aviso(id, texto);
             return;
         }
+        // De otra Semilla, la dirección y el certificado del mundo los da el Nexus.
+        servidor.extend(viaje.clone());
         let (ip, puerto) = (servidor.get("ip").and_then(Value::as_str).unwrap_or("").to_string(), i(&servidor, "puerto"));
         let nombre = servidor.get("nombre").and_then(Value::as_str).unwrap_or(destino).to_string();
+        let pase = viaje.get("pase").and_then(Value::as_str).unwrap_or("");
+        let cert = viaje.get("cert").and_then(Value::as_str).unwrap_or("");
         println!("[Cardinal] {} viaja a '{destino}' ({ip}:{puerto}).", j.nombre);
-        self.enviar(Destino::Uno(id), json!({"t": "viajar", "ip": ip, "puerto": puerto, "nombre": nombre}));
+        self.enviar(Destino::Uno(id), json!({"t": "viajar", "ip": ip, "puerto": puerto, "nombre": nombre, "pase": pase, "cert": cert}));
     }
 
     // --- Lo que pide el jugador --------------------------------------------------
@@ -2909,7 +2920,7 @@ mod pruebas {
     fn entra_combate_sube_de_nivel_y_equipa() {
         let mut juego = arena();
         juego.tomar_salida();
-        juego.hola(2, "Kirito", "secreto1");
+        juego.hola(2, "Kirito", "secreto1", "");
         juego.tic(1.0 / 60.0); // la respuesta del Nexus llega en el siguiente paso
         let t = tipos(&juego.tomar_salida());
         assert_eq!(t[0], "mundo");
@@ -2930,7 +2941,7 @@ mod pruebas {
         let t = tipos(&juego.tomar_salida());
         assert!(t.contains(&"estado".to_string()) && t.contains(&"cambio".to_string()) && t.contains(&"efecto".to_string()));
         // Contraseña equivocada: rechazo y cierre.
-        juego.hola(3, "Kirito", "otra_clave");
+        juego.hola(3, "Kirito", "otra_clave", "");
         juego.tic(1.0 / 60.0);
         let s = juego.tomar_salida();
         assert!(tipos(&s).contains(&"aviso".to_string()));
@@ -2940,7 +2951,7 @@ mod pruebas {
     #[test]
     fn chat_y_antispam() {
         let mut juego = arena();
-        juego.hola(2, "Asuna", "secreto1");
+        juego.hola(2, "Asuna", "secreto1", "");
         juego.tic(1.0 / 60.0);
         juego.tomar_salida();
         juego.mensaje(2, json!({"t": "chat", "texto": "hola\u{7} a todos"}).as_object().unwrap());
@@ -2966,8 +2977,8 @@ mod pruebas {
     #[test]
     fn moderacion_automatica() {
         let mut juego = arena();
-        juego.hola(2, "Ana", "secreto1");
-        juego.hola(3, "Beto", "secreto1");
+        juego.hola(2, "Ana", "secreto1", "");
+        juego.hola(3, "Beto", "secreto1", "");
         juego.tic(1.0 / 60.0);
         juego.tomar_salida();
         // Lenguaje ofensivo: se tapa para todos y el que lo dijo recibe un aviso.
@@ -2985,8 +2996,8 @@ mod pruebas {
         decir(&mut juego, 3, "/pasaporte");
         assert!(textos(&mut juego).contains("\"sistema\""));
         // Tres reportes de personas distintas también silencian (y se registran).
-        juego.hola(4, "Caro", "secreto1");
-        juego.hola(5, "Dani", "secreto1");
+        juego.hola(4, "Caro", "secreto1", "");
+        juego.hola(5, "Dani", "secreto1", "");
         juego.tic(1.0 / 60.0);
         for quien in [2, 4, 5] {
             decir(&mut juego, quien, "/reportar Beto me insulta");
@@ -3010,7 +3021,7 @@ mod pruebas {
         }
         assert!(salida.iter().any(|s| matches!(s, Salida::Cerrar(4))), "se cierra la conexión de Caro");
         juego.desconectar(4);
-        juego.hola(6, "Caro", "secreto1");
+        juego.hola(6, "Caro", "secreto1", "");
         juego.tic(1.0 / 60.0);
         let t = textos(&mut juego);
         assert!(t.contains("te expulsó de este mundo") && !juego.jugadores.contains_key(&6), "{t}");
@@ -3019,8 +3030,8 @@ mod pruebas {
     #[test]
     fn bloquear_a_alguien() {
         let mut juego = arena();
-        juego.hola(2, "Ana", "secreto1");
-        juego.hola(3, "Beto", "secreto1");
+        juego.hola(2, "Ana", "secreto1", "");
+        juego.hola(3, "Beto", "secreto1", "");
         juego.tic(1.0 / 60.0);
         decir(&mut juego, 2, "/bloquear beto");
         assert!(textos(&mut juego).contains("Bloqueaste a Beto"));
@@ -3043,7 +3054,7 @@ mod pruebas {
     #[test]
     fn el_cardinal_corrige_lo_imposible() {
         let mut juego = arena();
-        juego.hola(2, "Ana", "secreto1");
+        juego.hola(2, "Ana", "secreto1", "");
         juego.tic(1.0 / 60.0);
         {
             let j = juego.jugadores.get_mut(&2).unwrap();
@@ -3085,7 +3096,7 @@ mod pruebas {
     #[test]
     fn el_cardinal_da_encargos_a_los_npc() {
         let mut juego = con_npc();
-        juego.hola(2, "Ana", "secreto1");
+        juego.hola(2, "Ana", "secreto1", "");
         for _ in 0..(6 * 60) {
             juego.tic(1.0 / 60.0);
         }
@@ -3133,7 +3144,7 @@ mod pruebas {
     #[test]
     fn el_equilibrio_ajusta_a_los_enemigos_nuevos() {
         let mut juego = con_npc();
-        juego.hola(2, "Ana", "secreto1");
+        juego.hola(2, "Ana", "secreto1", "");
         juego.tic(1.0 / 60.0);
         juego.equilibrio_cada = Duration::from_secs(60);
         juego.proximo_equilibrio = juego.reloj + Duration::from_secs(60);

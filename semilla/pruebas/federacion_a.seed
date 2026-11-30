@@ -1,0 +1,35 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Pradera federada",
+	"descripcion": "Mundo pequeño y predecible para las pruebas automáticas.",
+	"aparicion": { "centro": [0, 1, 0], "radio": 0 },
+	"limite_caida": -20,
+	"jugador": { "vida": 100, "ataque": 10, "defensa": 2 },
+	"tipos_enemigo": {
+		"blanco": {
+			"nombre": "Blanco", "color": "#e0e040", "tamano": 1.0,
+			"vida": 12, "ataque": 3, "defensa": 0,
+			"velocidad": 2.0, "vision": 12, "experiencia": 25, "reaparicion": 3,
+			"botin": [
+				{ "objeto": "pocion", "probabilidad": 1.0 },
+				{ "objeto": "espada_madera", "probabilidad": 1.0 }
+			]
+		}
+	},
+	"npcs": [
+		{ "id": "guia", "nombre": "Guía", "pos": [-3, 0, -2], "dialogo": [ "Hola, soy el guía de pruebas." ],
+		  "personalidad": "Eres un guia de pruebas muy amable.",
+		  "misiones": [ "primer_encargo", "traer_espada" ], "despedida": "¡Pruebas superadas!" }
+	],
+	"misiones": {
+		"primer_encargo": { "nombre": "Primer encargo", "tipo": "derrotar", "objetivo": "blanco", "cantidad": 1,
+			"descripcion": "Derrota un blanco.", "recompensa": { "experiencia": 10, "objetos": { "pocion_grande": 1 } } },
+		"traer_espada": { "nombre": "Traer una espada", "tipo": "recolectar", "objetivo": "espada_madera", "cantidad": 1,
+			"descripcion": "Trae una espada de madera.", "recompensa": { "objetos": { "armadura_hierro": 1 } } }
+	},
+	"objetos_en_suelo": [ { "objeto": "armadura_cuero", "pos": [0, 0, -4], "reaparicion": 5 } ],
+	"enemigos": [ { "tipo": "blanco", "pos": [2.5, 1, 0] } ],
+	"portales": [ { "pos": [0, 0, -9], "destino": "federacion_b@montana", "nombre": "La Montaña" } ],
+	"bloques": [ { "pos": [0, -0.5, 0], "tam": [24, 1, 24], "color": "#808890" } ]
+}
