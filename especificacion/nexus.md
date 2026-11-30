@@ -18,7 +18,7 @@ Sin ella o con otra, el Nexus responde `401`. Cuerpo máximo: 256 KB. Una conexi
 | `POST /guardar` | `{personaje, mundo}` | `{ok}` (`false` si el personaje juega en otro mundo) |
 | `POST /salir` | `{personaje, mundo, hacia}` | `{ok, pase}`: guarda y libera la sesión, o la pasa a `hacia` si viaja (con un **pase de viaje**). Con `hacia` = `mundo@semilla` (otra Semilla): `{ok, viaje: {ip, puerto, nombre, cert, pase}}` o `{ok: false, motivo}` ([federacion.md](federacion.md)) |
 | `POST /latido` | `{id, nombre, ip, puerto, jugadores: [nombres], cert}` | `{ok, mundos: {id: {id, nombre, ip, puerto, latido, jugadores, cert}}}` (`cert`: el certificado público del mundo, PEM) |
-| `GET /directorio` | — (sin clave) | El directorio público de la Semilla, si está federada y es pública ([federacion.md](federacion.md)) |
+| `GET /directorio` | — (sin clave) | El directorio público de la Semilla (y de sus amigas), si está federada y es pública ([federacion.md](federacion.md)) |
 | `POST /federacion/llegada`, `POST /federacion/devolver` | — | Solo entre Semillas federadas, con su propia clave ([federacion.md](federacion.md)) |
 | `POST /quitar` | `{id}` | `{ok}` |
 

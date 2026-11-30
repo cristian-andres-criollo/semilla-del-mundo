@@ -100,7 +100,8 @@ Semilla, donde el jugador entra como **visitante** con un pase de viaje (sin con
 de destino; al volver trae su pasaporte (o todo, si las dos Semillas se dan confianza completa). `GET /directorio`
 publica los mundos en línea para que cualquiera los encuentre.
 
-Lo siguiente: que el juego muestre el directorio de mundos para entrar con un clic.
+El juego lo muestra en «Explorar mundos»: un jugador que confía en un Nexus ve los mundos de esa Semilla y de sus
+amigas (cada uno con su certificado) y entra con un clic.
 
 ## El Nexus
 

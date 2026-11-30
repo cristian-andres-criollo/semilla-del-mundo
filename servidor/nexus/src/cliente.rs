@@ -65,6 +65,11 @@ impl ClienteHttp {
         Ok(ClienteHttp { host, puerto, cabeceras, tls })
     }
 
+    /// GET `ruta`; si falla, `{ok: false, motivo}`.
+    pub fn obtener(&self, ruta: &str) -> Value {
+        self.intentar_metodo("GET", ruta, None).unwrap_or_else(|m| json!({"ok": false, "motivo": m}))
+    }
+
     /// POST `ruta` con `cuerpo`; si falla, `{ok: false, motivo}`.
     pub fn pedir(&self, ruta: &str, cuerpo: &Value) -> Value {
         match self.intentar(ruta, cuerpo) {
@@ -80,6 +85,10 @@ impl ClienteHttp {
     }
 
     fn intentar(&self, ruta: &str, cuerpo: &Value) -> Result<Value, String> {
+        self.intentar_metodo("POST", ruta, Some(cuerpo))
+    }
+
+    fn intentar_metodo(&self, metodo: &str, ruta: &str, cuerpo: Option<&Value>) -> Result<Value, String> {
         let direccion = (self.host.as_str(), self.puerto)
             .to_socket_addrs()
             .map_err(|e| e.to_string())?
@@ -88,9 +97,9 @@ impl ClienteHttp {
         let tcp = TcpStream::connect_timeout(&direccion, ESPERA).map_err(|e| e.to_string())?;
         tcp.set_read_timeout(Some(ESPERA)).ok();
         tcp.set_write_timeout(Some(ESPERA)).ok();
-        let texto = cuerpo.to_string();
+        let texto = cuerpo.map(Value::to_string).unwrap_or_default();
         let pedido = format!(
-            "POST {ruta} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{texto}",
+            "{metodo} {ruta} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{texto}",
             self.host, self.puerto, self.cabeceras.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect::<String>(), texto.len()
         );
         let mut respuesta = Vec::new();

@@ -48,6 +48,7 @@ const VR = preload("res://cliente/vr.gd")
 const Reglas = preload("res://core/reglas.gd")
 const Protocolo = preload("res://red/protocolo.gd")
 const Aparecedor = preload("res://red/aparecedor.gd")
+const Directorio = preload("res://cliente/directorio.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -67,6 +68,9 @@ var _selector_mundo: OptionButton
 var _estado: Label
 var _aviso: Label
 var _puerto := Red.PUERTO_POR_DEFECTO
+var _directorio: Node
+var _campo_directorio: LineEdit
+var _lista_mundos: VBoxContainer
 
 
 ## La red de esta escena habla el protocolo propio de la Semilla (red/protocolo.gd).
@@ -94,6 +98,11 @@ func _ready() -> void:
 	recursos.name = "RecursosMundo"
 	add_child(recursos)
 	_construir_camara_general()
+	_directorio = Directorio.new()
+	_directorio.name = "Directorio"
+	add_child(_directorio)
+	_directorio.listo.connect(_al_recibir_directorio)
+	_directorio.fallo.connect(_poner_estado)
 	multiplayer.connected_to_server.connect(_on_conectado)
 	multiplayer.connection_failed.connect(_on_fallo_conexion)
 	multiplayer.server_disconnected.connect(_on_servidor_perdido)
@@ -160,6 +169,9 @@ func _ready() -> void:
 	Red.arranque_hecho = true
 	if opciones.has("editor") or opciones.has("editor-servidor") or opciones.has("editor-unirse"):
 		_abrir_editor(opciones["editor"] if opciones.get("editor") is String else "")
+	elif opciones.get("explorar") is String:
+		# --explorar=https://IP:7800 [--explorar-entrar=mundo@semilla] [--directorio-cert=nexus.crt]
+		_directorio.pedir(opciones["explorar"], str(opciones.get("directorio-cert", "")) if opciones.get("directorio-cert") is String else "")
 	elif opciones.has("join"):
 		_unirse(str(opciones["join"]))
 	elif opciones.has("host"):
@@ -595,10 +607,66 @@ func _construir_menu(mundo_inicial: String) -> void:
 	boton_unirse.pressed.connect(func() -> void: _unirse(_campo_ip.text))
 	caja.add_child(boton_unirse)
 
+	# Explorar mundos: el directorio público de una Semilla (y de sus Semillas amigas).
+	_campo_directorio = LineEdit.new()
+	_campo_directorio.placeholder_text = "Directorio: https://IP:7800 (el Nexus de una Semilla)"
+	_campo_directorio.text = Directorio.recordado()
+	caja.add_child(_campo_directorio)
+	var boton_explorar := Button.new()
+	boton_explorar.text = "Explorar mundos"
+	boton_explorar.pressed.connect(func() -> void:
+		_poner_estado("Buscando mundos...")
+		_directorio.pedir(_campo_directorio.text))
+	caja.add_child(boton_explorar)
+	var desplazar := ScrollContainer.new()
+	desplazar.custom_minimum_size = Vector2(280, 0)
+	desplazar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	caja.add_child(desplazar)
+	_lista_mundos = VBoxContainer.new()
+	_lista_mundos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desplazar.add_child(_lista_mundos)
+
 	_estado = Label.new()
 	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_estado.custom_minimum_size.x = 280
 	caja.add_child(_estado)
+
+
+## Llegó el directorio: un botón por mundo (o, con --explorar-entrar, entra en ese).
+func _al_recibir_directorio(mundos: Array) -> void:
+	var elegido := str(Red.opciones.get("explorar-entrar", "")) if Red.opciones.get("explorar-entrar") is String else ""
+	if elegido != "":
+		for m in mundos:
+			if m["destino"] == elegido:
+				_entrar_desde_directorio(m)
+				return
+		_poner_estado("El mundo '%s' no está en el directorio." % elegido)
+		return
+	if _lista_mundos == null:
+		return
+	for hijo in _lista_mundos.get_children():
+		hijo.queue_free()
+	if mundos.is_empty():
+		_poner_estado("No hay mundos en línea en esa Semilla ni en sus amigas.")
+		return
+	_lista_mundos.get_parent().custom_minimum_size.y = mini(220, 36 * mundos.size())
+	for m in mundos:
+		var boton := Button.new()
+		boton.text = "%s — %s (%d %s)" % [m["nombre"], m["nombre_semilla"], m["jugadores"], "jugador" if m["jugadores"] == 1 else "jugadores"]
+		boton.tooltip_text = "%s · %s:%d" % [m["destino"], m["ip"], m["puerto"]]
+		boton.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		boton.clip_text = true
+		boton.pressed.connect(_entrar_desde_directorio.bind(m))
+		_lista_mundos.add_child(boton)
+	_poner_estado("%d mundos en línea. Elige uno para entrar (con tu nombre y contraseña de esa Semilla)." % mundos.size())
+
+
+## Entra en un mundo del directorio, confiando en el certificado que dio su Nexus.
+func _entrar_desde_directorio(m: Dictionary) -> void:
+	print("[Directorio] Entrando en '%s' (%s)." % [m["nombre"], m["destino"]])
+	Red.cert_viaje = m["cert"]
+	_puerto = int(m["puerto"])
+	_unirse(m["ip"])
 
 
 func _construir_aviso() -> void:
