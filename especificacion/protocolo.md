@@ -40,7 +40,7 @@ cliente                                         servidor
 | Mensaje | Dirección | Campos |
 |---|---|---|
 | `bienvenida` | S→C | `protocolo` (1), `motor` ("semilla"), `id`: tu número en este servidor. Tu jugador será la entidad con ese `id` |
-| `hola` | C→S | `protocolo`, `nombre` (3-16 `[A-Za-z0-9_]`), `contrasena` (6-64) |
+| `hola` | C→S | `protocolo`, `nombre` (3-16 `[A-Za-z0-9_]`), `contrasena` (6-64), `pase` (opcional: el del último `viajar`; con él no hace falta la contraseña) |
 | `mundo` | S→C | `datos`: el mundo (`.seed`, ver `mundo.md`) con `_recursos` = `{nombre: {tipo, extension, huella, tamano}}` |
 
 - El cliente debe enviar `hola` en **10 s**; si no, se cierra la conexión.
@@ -92,7 +92,7 @@ posiciones, daño ni inventario: solo muestra lo que dice el servidor.
 | `chat` | `canal` (`general`, `grupo`, `privado_de`, `privado_a`, `sistema`, `npc`), `autor`, `texto` | |
 | `grupo` | `miembros` (nombres), `lider` | Panel del grupo (vacío al salir) |
 | `dialogo` | `npc` (su nombre), `lineas`, `texto` (estado de la misión) | Ventana de diálogo de un NPC |
-| `viajar` | `ip`, `puerto`, `nombre` | Conectarse a otro mundo (portal). El personaje ya está guardado y su sesión pasó al destino |
+| `viajar` | `ip`, `puerto`, `nombre`, `pase`, `cert` | Conectarse a otro mundo (portal). El personaje ya está guardado y su sesión pasó al destino. `pase` (opcional): se manda en el `hola` del destino en lugar de la contraseña (una vez, 60 s). `cert` (opcional, PEM): el certificado del mundo de destino cuando es de otra Semilla ([federacion.md](federacion.md)); el cliente confía en él para ese viaje |
 | `bloque` | `id`, `visible`, `pos`, `duracion` | Un evento mostró, ocultó o movió un bloque |
 | `sonido` | `recurso` | Un evento hace sonar un sonido del mundo |
 

@@ -141,6 +141,8 @@ func _ready() -> void:
 	if not Red.viaje_pendiente.is_empty():
 		var viaje: Dictionary = Red.viaje_pendiente
 		Red.viaje_pendiente = {}
+		Red.pase_viaje = str(viaje.get("pase", ""))
+		Red.cert_viaje = str(viaje.get("cert", ""))
 		_puerto = int(viaje["puerto"])
 		_unirse(str(viaje["ip"]))
 		_poner_estado("Viajando a %s ..." % viaje["nombre"])
@@ -290,7 +292,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_conectado() -> void:
 	print("[Cliente] Conectado como '%s' (id %d)." % [Red.nombre_jugador, multiplayer.get_unique_id()])
-	presentarse.rpc_id(1, Red.nombre_jugador, Red.contrasena)
+	presentarse.rpc_id(1, Red.nombre_jugador, Red.contrasena, Red.pase_viaje)
+	Red.pase_viaje = ""  # se usa una sola vez
 	$Avatares.ofrecer_mio(Red.avatar)
 	_ocultar_menu()
 
@@ -311,9 +314,10 @@ func _on_servidor_perdido() -> void:
 
 # --- Mensajes entre cliente y servidor ---------------------------------------
 
-## Cliente → servidor: "soy este personaje" (con su contraseña).
+## Cliente → servidor: "soy este personaje" (con su contraseña, o el pase de un viaje).
+## El servidor de referencia (Godot) no usa el pase: lo usan los servidores de Rust.
 @rpc("any_peer", "call_remote", "reliable")
-func presentarse(nombre: String, contrasena: String) -> void:
+func presentarse(nombre: String, contrasena: String, _pase := "") -> void:
 	if multiplayer.is_server() and _cardinal:
 		_cardinal.presentar_jugador(multiplayer.get_remote_sender_id(), nombre.left(32), contrasena.left(128))
 
@@ -340,10 +344,13 @@ func mostrar_estallido(posicion: Vector3, color: Color) -> void:
 
 
 ## Servidor → cliente: "ve a este otro servidor" (portal entre mundos).
+## Con `pase` entra en el destino sin la contraseña; con `cert`, confía en ese
+## certificado (un mundo de otra Semilla).
 @rpc("authority", "call_remote", "reliable")
-func viajar(ip: String, puerto: int, nombre_destino: String) -> void:
-	print("[Cliente] Viajando a '%s' (%s:%d)..." % [nombre_destino, ip, puerto])
-	Red.viaje_pendiente = {"ip": ip, "puerto": puerto, "nombre": nombre_destino}
+func viajar(ip: String, puerto: int, nombre_destino: String, pase := "", cert := "") -> void:
+	print("[Cliente] Viajando a '%s' (%s:%d)%s..." % [nombre_destino, ip, puerto,
+		" con certificado de otra Semilla" if cert.contains("BEGIN CERTIFICATE") else ""])
+	Red.viaje_pendiente = {"ip": ip, "puerto": puerto, "nombre": nombre_destino, "pase": pase, "cert": cert}
 	_cambiar_de_servidor.call_deferred()
 
 

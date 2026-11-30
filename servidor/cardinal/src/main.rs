@@ -86,6 +86,7 @@ async fn main() {
     // Cifrado TLS: el certificado del mundo (lo crea si no se da uno).
     let mut detalle = "SIN CIFRAR (--sin-cifrado)".to_string();
     let mut tls = None;
+    let mut ruta_cert: Option<PathBuf> = None;
     if !opciones.contains_key("sin-cifrado") {
         let propios = valor("cert").is_some() || valor("llave").is_some();
         let cert = valor("cert").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("tls/mundo.crt"));
@@ -93,6 +94,7 @@ async fn main() {
         let (config, creado) = semilla_nexus::tls::cargar_o_crear(&cert, &llave, !propios)
             .unwrap_or_else(|e| fallar(&format!("[TLS] {e}")));
         tls = Some(tokio_rustls::TlsAcceptor::from(config));
+        ruta_cert = Some(cert.clone());
         let ruta = cert.canonicalize().unwrap_or(cert.clone());
         detalle = format!("cifrado TLS, certificado {}{}, huella {}", ruta.display(),
             if creado { " (recién creado)" } else { "" }, semilla_nexus::tls::huella(&cert));
@@ -126,6 +128,12 @@ async fn main() {
         &valor("ia-modelo").unwrap_or_else(|| ia::MODELO_POR_DEFECTO.into()),
         valor("ia-espera").and_then(|e| e.parse().ok()).unwrap_or(8.0),
     );
+    let mut nexus = nexus;
+    // El certificado público del mundo va en el latido: así los viajeros de otras
+    // Semillas pueden verificar este mundo (la llave nunca sale de aquí).
+    if let Some(ruta) = &ruta_cert {
+        nexus.usar_cert(std::fs::read_to_string(ruta).unwrap_or_default());
+    }
     let mut juego = Juego::nuevo(mundo, nexus, ia, ip_publica, puerto);
     juego.usar_carpeta_avatares(PathBuf::from(valor("avatares").unwrap_or_else(|| "avatares".into())));
     let minutos = |k: &str, defecto: u64| Duration::from_secs(60 * valor(k).and_then(|v| v.parse().ok()).unwrap_or(defecto).max(1));
@@ -171,9 +179,9 @@ async fn main() {
             // Lo que llegó de la red desde el paso anterior, en orden.
             while let Ok(evento) = recibir.try_recv() {
                 match evento {
-                    Evento::Hola { id, nombre, contrasena, envio, pendientes } => {
+                    Evento::Hola { id, nombre, contrasena, pase, envio, pendientes } => {
                         conexiones.insert(id, (envio, pendientes));
-                        juego.hola(id, &nombre, &contrasena);
+                        juego.hola(id, &nombre, &contrasena, &pase);
                     }
                     Evento::Mensaje { id, mensaje } => juego.mensaje(id, &mensaje),
                     Evento::Fin { id } => {

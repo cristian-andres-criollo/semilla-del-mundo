@@ -11,6 +11,7 @@ escribir un servidor, un cliente o una herramienta compatible, en cualquier leng
 | [nexus.md](nexus.md) | El servicio que guarda los personajes (cuentas, sesiones, pasaporte) |
 | [protocolo.md](protocolo.md) | Cómo hablan el jugador y el servidor de un mundo (versión 1: WebSocket + TLS + JSON) |
 | [cardinal.md](cardinal.md) | Lo que el servidor de un mundo hace solo, sin personal humano: moderación, vigilancia y auto-mantenimiento |
+| [federacion.md](federacion.md) | Semillas de dueños distintos conectadas: viajar entre ellas y el directorio público de mundos |
 | [editor.md](editor.md) | Cómo varios creadores editan el mismo mundo en vivo (el mismo transporte, con sus propios mensajes) |
 
 ## Principios

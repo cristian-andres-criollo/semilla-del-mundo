@@ -41,6 +41,8 @@ const CATALOGO_ENEMIGOS := {
 }
 
 static var _regex_id := RegEx.create_from_string("^[a-z0-9_]{1,32}$")
+## Destino de un portal: un mundo de esta Semilla, o «mundo@semilla» de otra (federación).
+static var _regex_destino := RegEx.create_from_string("^[a-z0-9_]{1,32}(@[a-z0-9_-]{3,32})?$")
 
 ## Mundo que se edita (es el mismo diccionario que `datos` del editor).
 var datos: Dictionary = {}
@@ -241,8 +243,8 @@ static func sanear(op: Variant) -> Dictionary:
 					limpio = {"tipo": tipo, "pos": pos}
 				"portales":
 					var destino := str(e.get("destino", "")).strip_edges().to_lower()
-					if _regex_id.search(destino) == null:
-						return {"error": "el destino del portal debe ser un nombre de archivo (letras minúsculas, números o _)"}
+					if _regex_destino.search(destino) == null:
+						return {"error": "el destino del portal debe ser un mundo (letras minúsculas, números o _), o «mundo@semilla» si es de otra Semilla"}
 					var nombre := str(e.get("nombre", "")).strip_edges().left(MAX_TEXTO)
 					limpio = {"pos": pos, "destino": destino, "nombre": nombre if nombre != "" else destino}
 			return {"op": {"op": "agregar", "lista": lista, "elemento": limpio}}

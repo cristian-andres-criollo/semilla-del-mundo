@@ -34,6 +34,11 @@ pub fn nombre_valido(nombre: &str) -> bool {
 }
 
 /// `^[A-Za-z0-9_-]{1,40}$`
+/// Id de una Semilla (un Nexus) en la federación: 3 a 32 de `[a-z0-9_-]`.
+pub fn semilla_valida(id: &str) -> bool {
+    (3..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+}
+
 pub fn mundo_valido(id: &str) -> bool {
     (1..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
@@ -95,6 +100,18 @@ pub fn fecha_hora() -> String {
 }
 
 /// Año, mes y día de un número de días desde 1970-01-01 (algoritmo de H. Hinnant).
+/// Cuánto vale un pase de viaje (segundos).
+pub const VIDA_PASE_S: f64 = 60.0;
+
+fn huella_pase(pase: &str) -> String {
+    hex(&Sha256::digest(format!("semilla-pase:{pase}").as_bytes()))
+}
+
+/// Compara dos textos sin delatar cuántos caracteres coinciden (tiempo constante).
+pub fn iguales(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
 /// "AAAAMMDD-HHMMSS" (UTC), para nombrar las copias de seguridad.
 pub fn sello_fecha() -> String {
     let s = ahora_unix() as i64;
@@ -216,6 +233,13 @@ pub fn sanear(mut d: Map<String, Value>) -> Option<Map<String, Value>> {
         }
     }
     d.insert("bloqueados".into(), json!(bloqueados));
+    // Federación: de qué Semilla viene un visitante, y a cuál viajó uno propio.
+    for k in ["origen", "de_viaje"] {
+        let v = texto(d.get(k), "");
+        if !v.is_empty() && !semilla_valida(&v) {
+            d.remove(k);
+        }
+    }
     Some(d)
 }
 
@@ -372,22 +396,57 @@ impl Nexus {
 
     /// Guarda y libera la sesión (o la pasa a `hacia` si viaja).
     pub fn salir(&self, personaje: &Map<String, Value>, mundo: &str, hacia: &str) -> bool {
+        self.salir_viaje(personaje, mundo, hacia).0
+    }
+
+    /// Como `salir`; si viaja a otro mundo, devuelve también un **pase de viaje**:
+    /// el mundo de destino lo acepta en lugar de la contraseña (una sola vez y
+    /// durante 60 s). Así viajan también los visitantes de otras Semillas.
+    pub fn salir_viaje(&self, personaje: &Map<String, Value>, mundo: &str, hacia: &str) -> (bool, Option<String>) {
         let nombre = texto(personaje.get("nombre"), "");
         if !self.guardar_personaje(personaje, mundo) {
-            return false;
+            return (false, None);
         }
         let libre = match self.sesion(&nombre) {
             None => true,
             Some((actual, _)) => actual == mundo,
         };
+        let mut pase = None;
         if libre {
             if !hacia.is_empty() {
-                self.escribir_sesion(&nombre, hacia);
+                pase = Some(self.sesion_con_pase(&nombre, hacia));
             } else {
                 let _ = fs::remove_file(self.ruta_sesion(&nombre));
             }
         }
-        true
+        (true, pase)
+    }
+
+    /// Pasa la sesión a `mundo` con un pase nuevo (se guarda solo su huella).
+    pub fn sesion_con_pase(&self, nombre: &str, mundo: &str) -> String {
+        let pase = hex(&aleatorio(16));
+        let d = json!({"mundo": mundo, "latido": ahora_unix(), "pase": huella_pase(&pase), "pase_hasta": ahora_unix() + VIDA_PASE_S});
+        self.escribir(&self.ruta_sesion(nombre), d.as_object().unwrap());
+        pase
+    }
+
+    /// ¿Es válido este pase para entrar en `mundo`? Si lo es, se gasta.
+    fn usar_pase(&self, nombre: &str, mundo: &str, pase: &str) -> bool {
+        let ruta = self.ruta_sesion(nombre);
+        let d = self.leer(&ruta);
+        let valido = !pase.is_empty()
+            && texto(d.get("mundo"), "") == mundo
+            && iguales(&texto(d.get("pase"), ""), &huella_pase(pase))
+            && ahora_unix() <= decimal(d.get("pase_hasta"), 0.0);
+        if valido {
+            self.escribir_sesion(nombre, mundo);
+        }
+        valido
+    }
+
+    /// Libera la sesión de un personaje (por ejemplo, cuando viaja a otra Semilla).
+    pub fn liberar_sesion(&self, nombre: &str) {
+        let _ = fs::remove_file(self.ruta_sesion(nombre));
     }
 
     pub fn renovar_sesiones(&self, mundo: &str, nombres: &[Value]) {
@@ -410,8 +469,28 @@ impl Nexus {
 
     // --- Cuentas -------------------------------------------------------------------
 
+    /// ¿Es esta la contraseña del personaje? (Sin efectos: no cuenta fallos ni toca sesiones.)
+    pub fn contrasena_valida(&self, nombre: &str, contrasena: &str) -> bool {
+        let Some(p) = self.cargar_personaje(nombre) else { return false };
+        match p.get("cuenta") {
+            Some(Value::Object(c)) => iguales(&hash(&texto(c.get("sal"), ""), contrasena), &texto(c.get("hash"), "")),
+            _ => false,
+        }
+    }
+
     /// Un jugador quiere entrar. Devuelve `{ok, personaje, nuevo}` o `{ok: false, motivo}`.
     pub fn entrar(&mut self, nombre: &str, contrasena: &str, confiar: bool, mundo: &str) -> Value {
+        self.entrar_con_pase(nombre, contrasena, "", confiar, mundo)
+    }
+
+    /// Como `entrar`, pero también con un pase de viaje (en lugar de la contraseña).
+    pub fn entrar_con_pase(&mut self, nombre: &str, contrasena: &str, pase: &str, confiar: bool, mundo: &str) -> Value {
+        let nombre = nombre.trim();
+        let con_pase = !pase.is_empty() && nombre_valido(nombre) && !mundo.is_empty() && self.usar_pase(nombre, mundo, pase);
+        if !pase.is_empty() && !con_pase && contrasena.is_empty() {
+            return json!({"ok": false, "motivo": "El pase de viaje caducó o no es válido. Vuelve a entrar con tu contraseña."});
+        }
+        let confiar = confiar || con_pase;
         let nombre = nombre.trim();
         if !nombre_valido(nombre) {
             return json!({"ok": false, "motivo": "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes)."});
@@ -425,6 +504,12 @@ impl Nexus {
         let nuevo = guardado.is_none();
         let mut escribir = nuevo;
         let mut personaje = guardado.unwrap_or_else(|| Self::crear_personaje(nombre));
+        // Un visitante de otra Semilla no tiene contraseña aquí: solo entra por un portal.
+        let origen = texto(personaje.get("origen"), "");
+        if !confiar && !origen.is_empty() && !matches!(personaje.get("cuenta"), Some(Value::Object(_))) {
+            return json!({"ok": false, "motivo": format!(
+                "'{nombre}' es un visitante de la Semilla «{origen}»: entra por un portal desde allí.")});
+        }
         if !confiar {
             let largo = contrasena.chars().count();
             if !(MIN_CONTRASENA..=MAX_CONTRASENA).contains(&largo) {
@@ -466,11 +551,15 @@ impl Nexus {
 
     // --- Mundos en línea ------------------------------------------------------------
 
-    pub fn registrar_mundo(&self, id: &str, nombre: &str, ip: &str, puerto: i64) {
+    /// `jugadores`: cuántos hay; `cert`: el certificado público del mundo (PEM), para
+    /// que los viajeros de otras Semillas puedan verificarlo.
+    pub fn registrar_mundo(&self, id: &str, nombre: &str, ip: &str, puerto: i64, jugadores: usize, cert: &str) {
         if !mundo_valido(id) {
             return;
         }
-        let d = json!({"id": id, "nombre": nombre, "ip": ip, "puerto": puerto, "latido": ahora_unix()});
+        let cert = if cert.len() <= 8192 && cert.contains("BEGIN CERTIFICATE") { cert } else { "" };
+        let d = json!({"id": id, "nombre": nombre, "ip": ip, "puerto": puerto, "latido": ahora_unix(),
+                       "jugadores": jugadores, "cert": cert});
         self.escribir(&self.ruta_mundo(id), d.as_object().unwrap());
     }
 
@@ -623,8 +712,8 @@ mod pruebas {
         // El anfitrión entra sin contraseña.
         assert_eq!(n.entrar("Anfitrion", "", true, "")["ok"], json!(true));
         // Mundos en línea.
-        n.registrar_mundo("valle", "El valle", "127.0.0.1", 7000);
-        n.registrar_mundo("../malo", "x", "x", 1);
+        n.registrar_mundo("valle", "El valle", "127.0.0.1", 7000, 0, "");
+        n.registrar_mundo("../malo", "x", "x", 1, 0, "");
         assert_eq!(n.mundos_en_linea().keys().collect::<Vec<_>>(), vec!["valle"]);
         n.quitar_mundo("valle");
         assert!(n.mundos_en_linea().is_empty());

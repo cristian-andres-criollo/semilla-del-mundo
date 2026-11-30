@@ -29,8 +29,14 @@ var nexus_cert := ""
 ## Dirección que los servidores anuncian en el Nexus para que otros lleguen.
 var ip_publica := "127.0.0.1"
 var puerto_actual := PUERTO_POR_DEFECTO
-## Si no está vacío, al recargar la escena se conecta a {ip, puerto, nombre}.
+## Si no está vacío, al recargar la escena se conecta a {ip, puerto, nombre, pase, cert}.
 var viaje_pendiente := {}
+## Pase de viaje que dio el mundo de origen: el de destino lo acepta en lugar de la
+## contraseña (una vez). Así entran también los visitantes de otras Semillas.
+var pase_viaje := ""
+## Certificado del mundo de destino que dio el mundo de origen (viajes a otra
+## Semilla, cuyo certificado este jugador no tiene): se confía en él para ese viaje.
+var cert_viaje := ""
 ## Último aviso recibido (se muestra en el menú si nos desconectan).
 var ultimo_aviso := ""
 ## La red de la escena actual (red/protocolo.gd); la crea cliente/main.gd.
@@ -218,6 +224,8 @@ func _opciones_cliente() -> TLSOptions:
 	var rutas: Array[String] = [Certificados.CONFIANZA, Certificados.BASE_MUNDO + ".crt"]
 	if cert_servidor != "":
 		rutas = [cert_servidor]
+	if cert_viaje.contains("BEGIN CERTIFICATE"):
+		pem += cert_viaje.strip_edges() + "\n"
 	for ruta in rutas:
 		if FileAccess.file_exists(ruta):
 			pem += FileAccess.get_file_as_string(ruta).strip_edges() + "\n"

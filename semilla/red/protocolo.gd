@@ -61,7 +61,7 @@ const J := "j"  # objeto JSON tal cual (los números quedan como decimales)
 const S_C := {
 	"mostrar_mensaje": {"t": "aviso", "destino": "main", "campos": [["texto", T]]},
 	"mostrar_estallido": {"t": "efecto", "tipo": "estallido", "destino": "main", "campos": [["pos", V3], ["color", C]]},
-	"viajar": {"t": "viajar", "destino": "main", "campos": [["ip", T], ["puerto", I], ["nombre", T]]},
+	"viajar": {"t": "viajar", "destino": "main", "campos": [["ip", T], ["puerto", I], ["nombre", T], ["pase", T], ["cert", T]]},
 	"reproducir_sonido": {"t": "sonido", "destino": "main", "campos": [["recurso", T]]},
 	"cambiar_bloque": {"t": "bloque", "destino": "main", "campos": [["id", T], ["visible", B], ["pos", V3], ["duracion", F]]},
 	"mostrar_texto": {"t": "efecto", "tipo": "texto", "destino": "entidad", "campos": [["texto", T], ["color", C]]},
@@ -82,7 +82,7 @@ const S_C := {
 
 ## Cliente → servidor.
 const C_S := {
-	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["contrasena", T]]},
+	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["contrasena", T], ["pase", T]]},
 	"recibir_entrada": {"t": "entrada", "destino": "propio", "campos": [["dir", V2], ["salto", B]]},
 	"pedir_ataque": {"t": "atacar", "destino": "propio", "campos": []},
 	"usar_habilidad": {"t": "habilidad", "destino": "propio", "campos": [["id", T]]},

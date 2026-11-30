@@ -7,7 +7,9 @@
 //! archivos y las mismas respuestas que el servicio de referencia
 //! (`semilla/nexus/servicio.gd`): los mundos de Godot se conectan a él igual.
 
-use semilla_nexus::datos::{Nexus, entero, izquierda, mundo_valido, nombre_valido, sanear, texto};
+use semilla_nexus::cliente::ClienteHttp;
+use semilla_nexus::datos::{Nexus, entero, iguales, izquierda, mundo_valido, nombre_valido, sanear, texto};
+use semilla_nexus::federacion::{Federacion, destino_federado, mezclar};
 use semilla_nexus::tls;
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{Map, Value, json};
@@ -27,6 +29,8 @@ const MAX_CONEXIONES: usize = 256;
 struct Servicio {
     nexus: Mutex<Nexus>,
     clave: String,
+    /// Semillas amigas (federacion.json); `None` si esta Semilla no está federada.
+    federacion: Option<Federacion>,
 }
 
 fn main() {
@@ -75,7 +79,13 @@ fn main() {
         .unwrap_or_else(|e| fallar(&format!("[Nexus] No se pudo abrir el puerto {puerto} ({e}).")));
     println!("[Nexus] Servicio en el puerto {puerto} ({cifrado}). Datos en {} (Nexus sin Godot, Rust)", raiz.display());
 
-    let servicio = Arc::new(Servicio { nexus: Mutex::new(Nexus::new(&raiz)), clave });
+    let federacion = Federacion::cargar(&raiz).unwrap_or_else(|e| fallar(&format!("[Federación] {e}")));
+    if let Some(f) = &federacion {
+        let amigas: Vec<String> = f.pares.iter().map(|p| format!("{} ({})", p.id, if p.confianza == semilla_nexus::federacion::Confianza::Completa { "completa" } else { "pasaporte" })).collect();
+        println!("[Federación] Esta Semilla es «{}» ({}). Semillas amigas: {}. Directorio {}.", f.nombre, f.id,
+            if amigas.is_empty() { "ninguna".to_string() } else { amigas.join(", ") }, if f.publico { "público en GET /directorio" } else { "privado" });
+    }
+    let servicio = Arc::new(Servicio { nexus: Mutex::new(Nexus::new(&raiz)), clave, federacion });
     let abiertas = Arc::new(AtomicUsize::new(0));
     copias_periodicas(servicio.clone(), &valor);
     #[cfg(unix)]
@@ -251,6 +261,12 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
     if p.metodo == "GET" && p.ruta == "/salud" {
         return (200, json!({"ok": true, "servicio": "nexus"}));
     }
+    if p.metodo == "GET" && p.ruta == "/directorio" {
+        return directorio(servicio);
+    }
+    if p.metodo == "POST" && p.ruta.starts_with("/federacion/") {
+        return federacion(p, servicio);
+    }
     if p.metodo != "POST" {
         return (405, json!({"ok": false, "motivo": "Usa POST."}));
     }
@@ -261,12 +277,22 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
     let Ok(Value::Object(d)) = serde_json::from_str::<Value>(&p.cuerpo) else {
         return (400, json!({"ok": false, "motivo": "Se esperaba un objeto JSON."}));
     };
+    // Viajes a otra Semilla y regresos: hablan con el otro Nexus sin bloquear este.
+    if p.ruta == "/salir" && destino_federado(&texto(d.get("hacia"), "")).is_some() {
+        return salir_federado(&d, servicio);
+    }
+    if p.ruta == "/entrar" && texto(d.get("pase"), "").is_empty() {
+        if let Some(motivo) = traer_de_viaje(&texto(d.get("nombre"), ""), &texto(d.get("contrasena"), ""), servicio) {
+            return (200, json!({"ok": false, "motivo": motivo}));
+        }
+    }
     let mut nexus = servicio.nexus.lock().unwrap_or_else(|e| e.into_inner());
     match p.ruta.as_str() {
         "/entrar" => {
             let nombre = texto(d.get("nombre"), "");
             let confiar = matches!(d.get("confiar"), Some(Value::Bool(true)));
-            let r = nexus.entrar(&nombre, &texto(d.get("contrasena"), ""), confiar, &mundo_pedido(&d));
+            let pase = izquierda(&texto(d.get("pase"), ""), 64);
+            let r = nexus.entrar_con_pase(&nombre, &texto(d.get("contrasena"), ""), &pase, confiar, &mundo_pedido(&d));
             let estado = if r["ok"] == json!(true) { "aceptada".to_string() } else { texto(r.get("motivo"), "") };
             println!("[Nexus] Entrada de '{nombre}': {estado}");
             (200, r)
@@ -285,7 +311,8 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
                 if mundo.is_empty() || (!hacia.is_empty() && !mundo_valido(&hacia)) {
                     return (400, json!({"ok": false, "motivo": "Mundo inválido."}));
                 }
-                return (200, json!({"ok": nexus.salir(&limpio, &mundo, &hacia)}));
+                let (ok, pase) = nexus.salir_viaje(&limpio, &mundo, &hacia);
+                return (200, json!({"ok": ok, "pase": pase}));
             }
             (200, json!({"ok": nexus.guardar_personaje(&limpio, &mundo)}))
         }
@@ -294,8 +321,9 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
             if !mundo_valido(&id) {
                 return (400, json!({"ok": false, "motivo": "Id de mundo inválido."}));
             }
+            let jugadores = d.get("jugadores").and_then(Value::as_array).map_or(0, Vec::len);
             nexus.registrar_mundo(&id, &izquierda(&texto(d.get("nombre"), &id), 80),
-                &izquierda(&texto(d.get("ip"), ""), 64), entero(d.get("puerto"), 0));
+                &izquierda(&texto(d.get("ip"), ""), 64), entero(d.get("puerto"), 0), jugadores, &texto(d.get("cert"), ""));
             if let Some(Value::Array(j)) = d.get("jugadores") {
                 if j.len() <= 256 {
                     nexus.renovar_sesiones(&id, j);
@@ -311,15 +339,153 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
     }
 }
 
+// --- Federación (semilla_nexus::federacion) ---------------------------------------
+
+/// `GET /directorio`: la Semilla, sus mundos en línea y sus Semillas amigas (sin clave: es público).
+fn directorio(servicio: &Servicio) -> (u16, Value) {
+    let Some(f) = servicio.federacion.as_ref().filter(|f| f.publico) else {
+        return (404, json!({"ok": false, "motivo": "Esta Semilla no tiene directorio público."}));
+    };
+    let nexus = servicio.nexus.lock().unwrap_or_else(|e| e.into_inner());
+    let mundos: Vec<Value> = nexus
+        .mundos_en_linea()
+        .values()
+        .map(|m| json!({"id": m.get("id"), "nombre": m.get("nombre"), "ip": m.get("ip"), "puerto": m.get("puerto"),
+                        "jugadores": m.get("jugadores").cloned().unwrap_or(json!(0)), "destino": format!("{}@{}", texto(m.get("id"), ""), f.id)}))
+        .collect();
+    let amigas: Vec<&str> = f.pares.iter().map(|p| p.id.as_str()).collect();
+    (200, json!({"ok": true, "formato": "semilla-directorio", "version": 1, "id": f.id, "nombre": f.nombre, "mundos": mundos, "semillas": amigas}))
+}
+
+/// Pedidos de otra Semilla: `/federacion/llegada` y `/federacion/devolver`.
+fn federacion(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
+    let Some(f) = &servicio.federacion else {
+        return (404, json!({"ok": false, "motivo": "Esta Semilla no está federada."}));
+    };
+    let origen = p.cabeceras.get("x-federacion-origen").map_or("", |s| s.as_str());
+    let Some(par) = f.autenticar(origen, p.cabeceras.get("x-clave-federacion").map_or("", |s| s.as_str())) else {
+        println!("[Federación] Pedido rechazado a {}: «{origen}» no es una Semilla amiga o su clave no es la acordada.", p.ruta);
+        return (401, json!({"ok": false, "motivo": "Esta Semilla no reconoce a la tuya (id o clave de la federación)."}));
+    };
+    let Ok(Value::Object(d)) = serde_json::from_str::<Value>(&p.cuerpo) else {
+        return (400, json!({"ok": false, "motivo": "Se esperaba un objeto JSON."}));
+    };
+    let nexus = servicio.nexus.lock().unwrap_or_else(|e| e.into_inner());
+    match p.ruta.as_str() {
+        "/federacion/llegada" => {
+            let personaje = d.get("personaje").and_then(Value::as_object).cloned().unwrap_or_default();
+            let r = f.llegada(&nexus, par, personaje, &texto(d.get("mundo"), ""));
+            if r["ok"] != json!(true) {
+                println!("[Federación] Llegada desde «{}» rechazada: {}", par.id, texto(r.get("motivo"), ""));
+            }
+            (200, r)
+        }
+        "/federacion/devolver" => (200, f.devolver(&nexus, par, &texto(d.get("nombre"), ""))),
+        _ => (404, json!({"ok": false, "motivo": "Ruta desconocida."})),
+    }
+}
+
+fn cliente_de(f: &Federacion, par: &semilla_nexus::federacion::Par) -> Result<ClienteHttp, String> {
+    ClienteHttp::nuevo(&par.url, par.cert.as_deref(), f.cabeceras(par))
+}
+
+/// Un mundo de esta Semilla manda a un jugador por un portal a `mundo@semilla`:
+/// se guarda aquí, se manda a la otra Semilla y esta da el pase y la dirección.
+fn salir_federado(d: &Map<String, Value>, servicio: &Servicio) -> (u16, Value) {
+    let hacia = texto(d.get("hacia"), "");
+    let (destino, semilla) = destino_federado(&hacia).unwrap_or_default();
+    let mundo = mundo_pedido(d);
+    let Some(f) = &servicio.federacion else {
+        return (200, json!({"ok": false, "motivo": "Esta Semilla no está federada con ninguna otra."}));
+    };
+    let Some(par) = f.par(&semilla) else {
+        return (200, json!({"ok": false, "motivo": format!("Esta Semilla no está conectada con «{semilla}».")}));
+    };
+    let Some(mut personaje) = d.get("personaje").and_then(Value::as_object).cloned().and_then(sanear) else {
+        return (400, json!({"ok": false, "motivo": "Personaje inválido."}));
+    };
+    let nombre = texto(personaje.get("nombre"), "");
+    {
+        let nexus = servicio.nexus.lock().unwrap_or_else(|e| e.into_inner());
+        let origen = texto(personaje.get("origen"), "");
+        if !origen.is_empty() && origen != semilla {
+            return (200, json!({"ok": false, "motivo": format!("Eres visitante de «{origen}»: desde aquí solo puedes volver a tu Semilla.")}));
+        }
+        if !nexus.guardar_personaje(&personaje, &mundo) {
+            return (200, json!({"ok": false, "motivo": "No se pudo guardar tu progreso."}));
+        }
+    }
+    // Lo que viaja: el personaje sin su cuenta ni sus datos de esta Semilla.
+    for k in ["cuenta", "origen", "de_viaje"] {
+        personaje.remove(k);
+    }
+    personaje.insert("viene_de".into(), json!(format!("{mundo}@{}", f.id)));
+    let r = match cliente_de(f, par) {
+        Ok(c) => c.pedir("/federacion/llegada", &json!({"personaje": personaje, "mundo": destino})),
+        Err(e) => json!({"ok": false, "motivo": e}),
+    };
+    if r["ok"] != json!(true) {
+        let motivo = texto(r.get("motivo"), "La otra Semilla no responde.");
+        println!("[Federación] '{nombre}' no pudo viajar a {hacia}: {motivo}");
+        return (200, json!({"ok": false, "motivo": motivo}));
+    }
+    let nexus = servicio.nexus.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(mut guardado) = nexus.cargar_personaje(&nombre) {
+        // Uno propio queda «de viaje» (para traer su progreso al volver); un visitante vuelve a su casa.
+        if texto(guardado.get("origen"), "").is_empty() {
+            guardado.insert("de_viaje".into(), json!(semilla));
+            nexus.guardar_personaje(&guardado, "");
+        }
+    }
+    nexus.liberar_sesion(&nombre);
+    println!("[Federación] '{nombre}' viaja de '{mundo}' a '{destino}' en «{semilla}».");
+    let servidor = r.get("servidor").and_then(Value::as_object).cloned().unwrap_or_default();
+    let mut viaje = servidor;
+    viaje.insert("pase".into(), r.get("pase").cloned().unwrap_or(json!("")));
+    (200, json!({"ok": true, "viaje": viaje}))
+}
+
+/// Alguien entra con su contraseña y su personaje se había ido de viaje a otra
+/// Semilla: se trae lo ganado allí. Si está jugando allí ahora mismo, no puede
+/// entrar también aquí (devuelve el motivo).
+fn traer_de_viaje(nombre: &str, contrasena: &str, servicio: &Servicio) -> Option<String> {
+    let f = servicio.federacion.as_ref()?;
+    if !nombre_valido(nombre) {
+        return None;
+    }
+    let semilla = {
+        let nexus = servicio.nexus.lock().unwrap_or_else(|e| e.into_inner());
+        // Solo con la contraseña correcta: así nadie averigua dónde está otro.
+        if !nexus.contrasena_valida(nombre, contrasena) {
+            return None;
+        }
+        nexus.cargar_personaje(nombre).map(|p| texto(p.get("de_viaje"), "")).unwrap_or_default()
+    };
+    let par = f.par(&semilla)?;
+    let r = match cliente_de(f, par) {
+        Ok(c) => c.pedir("/federacion/devolver", &json!({"nombre": nombre})),
+        Err(_) => json!({"ok": false}),
+    };
+    if r.get("jugando") == Some(&json!(true)) {
+        return Some(format!("'{nombre}' está de viaje en «{semilla}» ahora mismo. Vuelve por un portal o sal de allí primero."));
+    }
+    let nexus = servicio.nexus.lock().unwrap_or_else(|e| e.into_inner());
+    let mut propio = nexus.cargar_personaje(nombre)?;
+    if let Some(Value::Object(de_alla)) = r.get("personaje") {
+        propio = mezclar(propio, de_alla, par.confianza);
+        println!("[Federación] '{nombre}' trae de «{}» lo que ganó allí.", par.id);
+    } else {
+        println!("[Federación] «{}» no devolvió a '{nombre}' (no responde o no estaba): entra con lo que tenía aquí.", par.id);
+    }
+    propio.remove("de_viaje");
+    nexus.guardar_personaje(&propio, "");
+    None
+}
+
 /// El mundo que hace el pedido ("" si no lo dice o no es válido).
 fn mundo_pedido(d: &Map<String, Value>) -> String {
     let mundo = texto(d.get("mundo"), "");
     if mundo_valido(&mundo) { mundo } else { String::new() }
-}
-
-/// Compara la clave sin delatar cuántos caracteres acertó (tiempo constante).
-fn iguales(a: &str, b: &str) -> bool {
-    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 fn responder(flujo: &mut dyn Flujo, codigo: u16, datos: Value) {
