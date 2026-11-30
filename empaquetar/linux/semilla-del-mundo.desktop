@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Semilla del Mundo
+GenericName=Mundos multijugador
+Comment=Crea tus propios mundos multijugador, juega y publícalos
+Exec=semilla-del-mundo %U
+Icon=semilla-del-mundo
+Categories=Game;
+Terminal=false
+StartupWMClass=Semilla del Mundo

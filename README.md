@@ -48,11 +48,19 @@ referencia está hecha sobre **Godot 4** (GDScript):
 | `feature/documentos` | Documentos de planificación y cronograma (.docx) |
 
 ## Probarlo
-**Jugar y publicar tu mundo:** descarga el paquete de tu sistema (`semilla-windows.zip` o `semilla-linux.tar.gz`, en las
-versiones publicadas de este repositorio o en la pestaña Actions). Trae el juego (`Semilla.exe`), el editor de mundos y
-los servidores (`semilla-cardinal`, `semilla-nexus`). Ábrelo, elige un mundo y pulsa **«Publicar mi mundo»**: el juego
-arranca el servidor, entras a jugar y se abre la carpeta con el certificado `mundo.crt`, que es lo que tus amigos
-necesitan (junto con tu IP) para unirse. Para que entren desde fuera de tu casa, abre ese puerto (7777) en tu router.
+**Instalar la app** (de las versiones publicadas de este repositorio, o de la pestaña Actions):
+
+| Sistema | Descarga | Cómo se instala |
+|---|---|---|
+| Windows | `SemillaDelMundo-Windows-Instalador.exe` | Ábrelo y sigue los pasos: queda en el menú Inicio y en el escritorio, y se quita desde «Agregar o quitar programas». Como la app aún no está firmada, Windows puede avisar: «Más información» → «Ejecutar de todas formas». También hay una versión portátil (`.zip`). |
+| macOS (Apple Silicon e Intel) | `SemillaDelMundo-macOS.dmg` | Ábrelo y arrastra «Semilla del Mundo» a Aplicaciones. La primera vez: clic derecho en la app → «Abrir» (no está firmada con una cuenta de Apple). |
+| Linux (Ubuntu, Debian, Mint…) | `semilla-del-mundo_X.Y.Z_amd64.deb` | Doble clic, o `sudo apt install ./semilla-del-mundo_*.deb`. Queda en el menú de aplicaciones. |
+| Linux (cualquiera) | `semilla-del-mundo-linux.tar.gz` | Descomprímelo y ejecuta `./instalar.sh` (sin permisos de administrador; `./desinstalar.sh` la quita). |
+
+La app trae el juego, el editor de mundos y los servidores. Ábrela, elige un mundo y pulsa **«Publicar mi mundo»**: el
+juego arranca el servidor, entras a jugar y se abre la carpeta con el certificado `mundo.crt`, que es lo que tus
+amigos necesitan (junto con tu IP) para unirse. Para que entren desde fuera de tu casa, abre ese puerto (7777) en tu
+router. Tus mundos y personajes se guardan aparte y no se borran al desinstalar.
 
 **Desarrollar:** descarga el motor propio **«Semilla»** de sus [versiones publicadas](https://github.com/cristian-andres-criollo/Godot-semilla/releases)
 (`semilla-linuxbsd-editor.zip` o `semilla-windows-editor.zip`; también funciona [Godot 4.7](https://godotengine.org/), del

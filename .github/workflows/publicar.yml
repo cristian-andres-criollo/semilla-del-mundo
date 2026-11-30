@@ -1,4 +1,5 @@
-# Construye los ejecutables (Windows y Linux) y comprueba la imagen Docker.
+# Construye las apps de escritorio (Windows: instalador; Linux: .deb y .tar.gz;
+# macOS: .dmg) con el juego y sus servidores, y comprueba la imagen Docker.
 # Se ejecuta al crear una etiqueta v* (p. ej. v0.3.0), a mano desde la pestaña
 # Actions, y en los Pull Request que cambian algo de la publicación.
 name: Publicar
@@ -19,6 +20,9 @@ on:
       - "semilla/nexus/**"
       - "servidor/**"
       - "semilla/cliente/**"
+      - "semilla/project.godot"
+      - "semilla/icono.svg"
+      - "empaquetar/**"
 
 jobs:
   ejecutables:
@@ -38,15 +42,17 @@ jobs:
         working-directory: semilla
         run: timeout 180 "$GODOT" --headless --path . --import
 
-      - name: Exportar
+      - name: Exportar (Windows, Linux y macOS)
         working-directory: semilla
         run: |
-          mkdir -p ../build/windows ../build/linux
+          mkdir -p ../build/windows ../build/linux ../build/macos
           "$GODOT" --headless --path . --export-release "Windows" ../build/windows/Semilla.exe
           "$GODOT" --headless --path . --export-release "Linux" ../build/linux/semilla.x86_64
-          ls -la ../build/windows ../build/linux
+          "$GODOT" --headless --path . --export-release "macOS" "../build/macos/Semilla del Mundo.zip"
+          ls -la ../build/windows ../build/linux ../build/macos
           test -s ../build/windows/Semilla.exe
           test -s ../build/linux/semilla.x86_64
+          test -s "../build/macos/Semilla del Mundo.zip"
 
       # El paquete único: el juego lleva al lado los servidores de Rust (Cardinal y
       # Nexus), que usa «Publicar mi mundo». Para Windows se compilan desde Linux.
@@ -75,29 +81,95 @@ jobs:
           grep -q "Tu mundo 'inicio' está publicado" /tmp/publicar.log
           grep -q "Bienvenido a la Semilla, Prueba" /tmp/publicar.log
 
-      - name: Empaquetar
+      - name: Empaquetar las apps de Windows y Linux
+        env:
+          VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.0.0' }}
         run: |
-          cd build
-          cp ../README.md windows/ ; cp ../README.md linux/
-          zip -qr ../semilla-windows.zip windows
-          tar -czf ../semilla-linux.tar.gz linux
+          sudo apt-get install -y -qq nsis
+          VERSION="${VERSION#v}"
+          cp README.md build/windows/ ; cp README.md build/linux/
+          mkdir -p paquetes
+          # Windows: instalador (menú Inicio, escritorio, desinstalador) y versión portátil.
+          (cd empaquetar && makensis -V2 -DORIGEN=../build/windows -DVERSION="$VERSION" -DSALIDA=../paquetes/SemillaDelMundo-Windows-Instalador.exe instalador.nsi)
+          (cd build && zip -qr ../paquetes/SemillaDelMundo-Windows-portable.zip windows)
+          # Linux: paquete .deb y .tar.gz con instalar.sh.
+          bash empaquetar/linux/empaquetar.sh build/linux "$VERSION" paquetes
+          ls -la paquetes
+          dpkg-deb --contents paquetes/*.deb | grep -q opt/semilla-del-mundo/semilla-cardinal
 
       # En los Pull Request basta con comprobar que se crean: guardarlos gasta el
       # almacenamiento de la cuenta (con etiqueta van a la versión publicada).
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
-          name: semilla-ejecutables
+          name: semilla-apps-windows-linux
           retention-days: 7
-          path: |
-            semilla-windows.zip
-            semilla-linux.tar.gz
+          path: paquetes/*
 
-      - name: Adjuntar a la versión (solo con etiqueta v*)
+      # La app de macOS se termina en un Mac (servidores universales y firma).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semilla-macos-exportado
+          retention-days: 1
+          path: build/macos/Semilla del Mundo.zip
+
+      - name: Crear la versión (solo con etiqueta v*)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" semilla-windows.zip semilla-linux.tar.gz --generate-notes --repo "$GITHUB_REPOSITORY"
+        run: gh release create "$GITHUB_REF_NAME" paquetes/* --generate-notes --repo "$GITHUB_REPOSITORY"
+
+  macos:
+    needs: ejecutables
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: semilla-macos-exportado
+          path: exportado
+
+      - name: Servidores de Rust universales (Apple Silicon e Intel)
+        working-directory: servidor
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+          mkdir -p ../universal
+          for f in semilla-cardinal semilla-nexus; do
+            lipo -create target/aarch64-apple-darwin/release/$f target/x86_64-apple-darwin/release/$f -output ../universal/$f
+          done
+
+      - name: Empaquetar la app de macOS (.dmg)
+        run: bash empaquetar/macos/empaquetar.sh "exportado/Semilla del Mundo.zip" universal paquetes
+
+      - name: La app de macOS publica un mundo con sus servidores
+        run: |
+          APP="$(cat paquetes/ruta-app.txt)"
+          EJECUTABLE="$(find "$APP/Contents/MacOS" -maxdepth 1 -type f -perm -u+x ! -name 'semilla-*' | head -1)"
+          echo "Ejecutable: $EJECUTABLE"
+          ( "$EJECUTABLE" --headless -- --publicar=inicio --puerto=7952 --nombre=Mac --contrasena=clave123 --salir-tras=14 > /tmp/publicar.log 2>&1 ) &
+          sleep 25
+          grep -E "Publicar|Servidor\] \[Red\]|Aviso" /tmp/publicar.log | head -10
+          grep -q "Tu mundo 'inicio' está publicado" /tmp/publicar.log
+          grep -q "Bienvenido a la Semilla, Mac" /tmp/publicar.log
+          rm paquetes/ruta-app.txt
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: semilla-app-macos
+          retention-days: 7
+          path: paquetes/SemillaDelMundo-macOS.dmg
+
+      - name: Añadir a la versión (solo con etiqueta v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" paquetes/SemillaDelMundo-macOS.dmg paquetes/SemillaDelMundo-macOS.zip --repo "$GITHUB_REPOSITORY"
 
   docker:
     runs-on: ubuntu-latest
