@@ -71,7 +71,8 @@ inventario y su pasaporte. Las pruebas lo comprueban.
 ### Lo que queda
 
 Ya hace todo lo que hace el Cardinal de Godot, y son estos servidores los que se publican en Docker
-(`docker compose up -d --build` en la raíz). Lo siguiente: que el juego (el cliente) use el motor propio «Semilla».
+(`docker compose up -d --build` en la raíz). El juego (el cliente) usa el motor propio «Semilla»
+([Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla)), no el Godot oficial.
 
 ## El Nexus
 
