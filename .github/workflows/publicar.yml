@@ -60,9 +60,13 @@ jobs:
           zip -qr ../semilla-windows.zip windows
           tar -czf ../semilla-linux.tar.gz linux
 
+      # En los Pull Request basta con comprobar que se crean: guardarlos gasta el
+      # almacenamiento de la cuenta (con etiqueta van a la versión publicada).
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: semilla-ejecutables
+          retention-days: 7
           path: |
             semilla-windows.zip
             semilla-linux.tar.gz
