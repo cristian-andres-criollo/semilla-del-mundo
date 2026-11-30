@@ -15,6 +15,7 @@ on:
       - ".dockerignore"
       - "docker-compose.yml"
       - ".github/workflows/publicar.yml"
+      - ".github/scripts/**"
       - "semilla/nexus/**"
 
 jobs:
@@ -24,19 +25,12 @@ jobs:
     permissions:
       contents: write   # para adjuntar los ejecutables a la versión
     env:
-      GODOT_VERSION: "4.7.2"
+      SEMILLA_VERSION: "v4.7.2-semilla.1"
     steps:
       - uses: actions/checkout@v4
 
-      - name: Descargar Godot y las plantillas de exportación
-        run: |
-          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          echo "GODOT=/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
-          curl -fsSL -o /tmp/plantillas.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
-          mkdir -p "$HOME/.local/share/godot/export_templates"
-          unzip -q /tmp/plantillas.tpz -d /tmp/plantillas
-          mv /tmp/plantillas/templates "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+      - name: Descargar el motor propio «Semilla» y sus plantillas de exportación
+        run: bash .github/scripts/descargar_motor.sh plantillas
 
       - name: Importar el proyecto
         working-directory: semilla
@@ -66,9 +60,13 @@ jobs:
           zip -qr ../semilla-windows.zip windows
           tar -czf ../semilla-linux.tar.gz linux
 
+      # En los Pull Request basta con comprobar que se crean: guardarlos gasta el
+      # almacenamiento de la cuenta (con etiqueta van a la versión publicada).
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: semilla-ejecutables
+          retention-days: 7
           path: |
             semilla-windows.zip
             semilla-linux.tar.gz
@@ -90,8 +88,10 @@ jobs:
           docker build -t semilla .
           docker images semilla --format "Tamaño de la imagen: {{.Size}}"
 
-      - name: Construir la imagen con Godot (Dockerfile.godot)
-        run: docker build -f Dockerfile.godot -t semilla-godot .
+      # Con el espejo de Ubuntu de Azure (el de los equipos de GitHub): archive.ubuntu.com
+      # a veces no responde desde ellos.
+      - name: Construir la imagen con el motor Semilla (Dockerfile.godot)
+        run: docker build -f Dockerfile.godot --build-arg UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu -t semilla-godot .
 
       - name: Levantar el Nexus y un mundo con docker compose
         env:
