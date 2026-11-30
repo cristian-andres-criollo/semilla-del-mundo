@@ -6,7 +6,7 @@
 #   bash .github/scripts/descargar_motor.sh plantillas editor-windows   # y el editor de Windows ($EDITOR_WINDOWS)
 set -euo pipefail
 
-VERSION="${SEMILLA_VERSION:-v4.7.2-semilla.2}"
+VERSION="${SEMILLA_VERSION:-v4.7.2-semilla.3}"
 BASE="https://github.com/cristian-andres-criollo/Godot-semilla/releases/download/$VERSION"
 DESTINO="${RUNNER_TEMP:-/tmp}/motor-semilla"
 

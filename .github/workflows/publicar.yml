@@ -31,7 +31,7 @@ jobs:
     permissions:
       contents: write   # para adjuntar los ejecutables a la versión
     env:
-      SEMILLA_VERSION: "v4.7.2-semilla.2"
+      SEMILLA_VERSION: "v4.7.2-semilla.3"
     steps:
       - uses: actions/checkout@v4
 
