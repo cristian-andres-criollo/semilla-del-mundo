@@ -69,6 +69,10 @@ jobs:
           CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" \
           NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_cardinal_autonomo.sh
 
+      - name: Prueba de «Publicar mi mundo» (el juego arranca el servidor de Rust)
+        working-directory: semilla
+        run: SERVIDORES="$GITHUB_WORKSPACE/servidor/target/release" bash pruebas/prueba_publicar.sh
+
       - name: Prueba de la federación (dos Semillas conectadas, viaje de ida y vuelta)
         working-directory: semilla
         run: |

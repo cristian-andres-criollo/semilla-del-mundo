@@ -191,6 +191,12 @@ godot --path . -- --join=127.0.0.1 --nombre=Kirito --contrasena=TuClave
 Camina hasta el anillo brillante («→ Desierto Carmesí»). Cardinal guarda tu personaje en el Nexus
 y te envía al servidor del desierto.
 
+**Publicar mi mundo.** En el menú, elige un mundo y pulsa «Publicar mi mundo»: el juego arranca el servidor de Rust
+que viene a su lado en el paquete (el Cardinal autónomo, con su Nexus en una carpeta), crea su certificado la primera
+vez, entras a jugar y se abre la carpeta del certificado `mundo.crt` para compartirlo. Lo que escribe el servidor sale
+en la consola del juego («[Servidor] ...»), y al cerrar el juego se detiene en orden. Los datos quedan en
+`user://publicar/<mundo>/`. Sin ventana: `--publicar=MUNDO [--puerto=N] [--servidores=CARPETA]`.
+
 **Explorar mundos.** En el menú, escribe la dirección del Nexus de una Semilla (`https://IP:7800`) y pulsa
 «Explorar mundos»: aparecen sus mundos en línea y los de sus Semillas amigas, con cuántos juegan. Elige uno y entras
 (con tu nombre y contraseña de esa Semilla). Solo necesitas el certificado de ese Nexus (en `tls/confianza.crt` o con
