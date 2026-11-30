@@ -9,6 +9,7 @@
 use crate::eventos::Accion;
 use crate::ia::Ia;
 use crate::fisica::{Cuerpo, GRAVEDAD, V3};
+use crate::moderacion::{Medida, Moderacion};
 use crate::mundo::{Mundo, num, v3};
 use crate::nexus::{Respuesta, ServicioNexus};
 use crate::reglas::Variables;
@@ -25,7 +26,10 @@ const MAX_POR_OBJETO: i64 = 99;
 const MAX_CHAT: usize = 140;
 const MAX_FICHAS: f64 = 4.0;
 const RECARGA_FICHA_MS: f64 = 800.0;
-const AYUDA: &str = "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros)";
+const AYUDA: &str = "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /reportar Nombre motivo · /bloquear Nombre · /desbloquear Nombre · /bloqueados";
+const MAX_BLOQUEADOS: usize = 100;
+/// Más lejos que esto del centro, una posición no tiene sentido (el Cardinal la corrige).
+const LIMITE_MUNDO: f64 = 100_000.0;
 const MAX_GRUPO: usize = 4;
 const RADIO_EXP_GRUPO: f64 = 25.0;
 const EXTRA_POR_MIEMBRO: f64 = 0.2;
@@ -49,6 +53,8 @@ struct Conexion {
     fichas: f64,
     recarga: Instant,
     aviso_portal: Option<Instant>,
+    /// La última vez que el spam contó como falta (como mucho una cada 10 s).
+    falta_spam: Option<Instant>,
 }
 
 struct Jugador {
@@ -174,6 +180,13 @@ pub struct Juego {
     envios_avatar: BTreeMap<(u32, String), (std::sync::Arc<Vec<u8>>, usize, usize, Instant)>,
     pendientes: Vec<(Instant, Pendiente)>,
     salida: Vec<Salida>,
+    /// Moderación automática y registro del Cardinal (moderacion.rs).
+    moderacion: Moderacion,
+    /// Hora real (segundos Unix) al empezar: las sanciones se guardan con ella.
+    unix_inicio: f64,
+    proxima_revision: Duration,
+    /// Correcciones que hizo el Cardinal al revisar el mundo.
+    pub correcciones: u64,
     inicio: Instant,
     /// Reloj de la simulación: avanza con cada paso (así todo cuenta igual de rápido
     /// aunque un paso se retrase, y las pruebas no esperan de verdad).
@@ -237,9 +250,14 @@ impl Juego {
             envios_avatar: BTreeMap::new(),
             pendientes: vec![],
             salida: vec![],
+            moderacion: Moderacion::nueva(None, ""),
+            unix_inicio: semilla_nexus::datos::ahora_unix(),
+            proxima_revision: Duration::from_secs(1),
+            correcciones: 0,
             inicio: Instant::now(),
             reloj: Duration::ZERO,
         };
+        juego.moderacion = Moderacion::nueva(None, &juego.mundo.id);
         for e in juego.mundo.lista("enemigos") {
             let tipo = e.get("tipo").and_then(Value::as_str).unwrap_or("").to_string();
             juego.crear_enemigo(&tipo, v3(e.get("pos"), V3::ZERO));
@@ -259,6 +277,27 @@ impl Juego {
 
     fn ahora(&self) -> Instant {
         self.inicio + self.reloj
+    }
+
+    /// Copia de seguridad del Nexus (solo si es una carpeta; el servicio en red hace las suyas).
+    pub fn copia_de_seguridad(&mut self) {
+        self.nexus.copia_de_seguridad();
+    }
+
+    /// La hora real en segundos Unix (avanza con el reloj de la simulación).
+    fn unix(&self) -> f64 {
+        self.unix_inicio + self.reloj.as_secs_f64()
+    }
+
+    /// Carpeta del Cardinal autónomo: configuración de la moderación, sanciones,
+    /// reportes y registro (`--cardinal=CARPETA`).
+    pub fn usar_carpeta_cardinal(&mut self, carpeta: std::path::PathBuf) {
+        self.moderacion = Moderacion::nueva(Some(carpeta.clone()), &self.mundo.id);
+        let ruta = carpeta.canonicalize().unwrap_or(carpeta);
+        println!(
+            "[Cardinal] Autónomo: moderación con {} palabras vigiladas y {} sanciones en curso; registro en {}.",
+            self.moderacion.cantidad_de_palabras(), self.moderacion.sanciones_en_curso(self.unix()), ruta.display()
+        );
     }
 
     pub fn tomar_salida(&mut self) -> Vec<Salida> {
@@ -298,7 +337,7 @@ impl Juego {
         if self.conexiones.contains_key(&id) {
             return;
         }
-        self.conexiones.insert(id, Conexion { fichas: MAX_FICHAS, recarga: self.ahora(), aviso_portal: None });
+        self.conexiones.insert(id, Conexion { fichas: MAX_FICHAS, recarga: self.ahora(), aviso_portal: None, falta_spam: None });
         println!("[Cardinal] Conexión {id}: esperando su nombre...");
         let mut datos = self.mundo.datos.clone();
         datos.insert("_recursos".into(), crate::recursos::anuncio(&self.mundo.recursos));
@@ -327,6 +366,10 @@ impl Juego {
         let contrasena: String = contrasena.chars().take(128).collect();
         if self.presentando.contains_key(&id) {
             return;
+        }
+        if let Some((quedan, motivo)) = self.moderacion.expulsado(&nombre, self.unix()) {
+            let minutos = (quedan / 60.0).ceil() as u64;
+            return self.rechazar(id, &format!("El Cardinal te expulsó de este mundo por {motivo}. Podrás volver en {minutos} min."));
         }
         self.presentando.insert(id, nombre.clone());
         let mundo = self.mundo.id.clone();
@@ -731,9 +774,97 @@ impl Juego {
             self.revisar_portales(id, ahora);
         }
         self.revisar_botines(ahora);
+        if self.reloj >= self.proxima_revision {
+            self.proxima_revision = self.reloj + Duration::from_secs(1);
+            self.revisar_integridad();
+        }
         self.tic_eventos(ahora);
         self.enviar_recursos(ahora);
         self.enviar_avatares(ahora);
+    }
+
+    // --- Vigilancia: el segundo núcleo del Cardinal -------------------------------
+
+    /// Una vez por segundo revisa que el estado del mundo cumpla las reglas y
+    /// corrige lo que no (posiciones imposibles, valores fuera de rango, objetos
+    /// imposibles, enemigos perdidos). Cada corrección queda en el registro.
+    fn revisar_integridad(&mut self) {
+        let fuera = |p: V3| {
+            !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
+                || p.x.abs() > LIMITE_MUNDO || p.y.abs() > LIMITE_MUNDO || p.z.abs() > LIMITE_MUNDO
+        };
+        let quieto = |v: V3| !(v.x.is_finite() && v.y.is_finite() && v.z.is_finite());
+        let mut arreglos: Vec<(String, String)> = vec![];
+        let ids: Vec<u32> = self.jugadores.keys().copied().collect();
+        for id in ids {
+            let mut revivir = false;
+            let j = self.jugadores.get_mut(&id).unwrap();
+            if j.viajando {
+                continue;
+            }
+            let mut anotar = |texto: &str| arreglos.push((j.nombre.clone(), texto.to_string()));
+            if fuera(j.cuerpo.pos) {
+                revivir = true;
+                anotar("estaba en una posición imposible y volvió al punto de aparición");
+            } else if quieto(j.cuerpo.vel) {
+                j.cuerpo.vel = V3::ZERO;
+                anotar("tenía una velocidad imposible");
+            }
+            if j.vida > j.vida_max {
+                j.vida = j.vida_max;
+                anotar("tenía más vida que su máximo");
+            }
+            if j.nivel < 1 || j.experiencia < 0 {
+                j.nivel = j.nivel.max(1);
+                j.experiencia = j.experiencia.max(0);
+                anotar("tenía un nivel o una experiencia negativos");
+            }
+            for (recurso, v) in j.recursos.clone() {
+                let (actual, maximo) = (v.as_f64().unwrap_or(-1.0), i(&j.stats, &recurso));
+                if !actual.is_finite() || actual < 0.0 || actual as i64 > maximo {
+                    j.recursos.insert(recurso.clone(), json!((actual.max(0.0) as i64).min(maximo)));
+                    anotar(&format!("tenía {recurso} fuera de rango"));
+                }
+            }
+            for (objeto, v) in j.inventario.clone() {
+                let cantidad = v.as_f64().unwrap_or(0.0);
+                if !cantidad.is_finite() || cantidad < 1.0 || cantidad.fract() != 0.0 {
+                    j.inventario.remove(&objeto);
+                    anotar(&format!("tenía una cantidad imposible de '{objeto}'"));
+                } else if cantidad > MAX_POR_OBJETO as f64 {
+                    j.inventario.insert(objeto.clone(), json!(MAX_POR_OBJETO));
+                    anotar(&format!("tenía más de {MAX_POR_OBJETO} '{objeto}'"));
+                }
+            }
+            for (ranura, objeto) in j.equipo.clone() {
+                if !objeto.as_str().is_some_and(|o| j.inventario.contains_key(o)) {
+                    j.equipo.remove(&ranura);
+                    anotar(&format!("llevaba equipado en '{ranura}' algo que no tiene"));
+                }
+            }
+            if revivir {
+                self.revivir(id);
+            }
+        }
+        let caida = self.mundo.limite_caida();
+        for e in self.enemigos.values_mut() {
+            let perdido = fuera(e.cuerpo.pos) || quieto(e.cuerpo.vel) || e.cuerpo.pos.y < caida
+                || e.cuerpo.pos.distancia(&e.casa) > (e.vision * 6.0).max(60.0);
+            if perdido {
+                e.cuerpo.pos = e.casa;
+                e.cuerpo.vel = V3::ZERO;
+                arreglos.push((e.nombre_visible.clone(), "se perdió fuera de su zona y volvió a su sitio".into()));
+            }
+            if e.vida > e.vida_max {
+                e.vida = e.vida_max;
+                arreglos.push((e.nombre_visible.clone(), "tenía más vida que su máximo".into()));
+            }
+        }
+        for (quien, texto) in arreglos {
+            self.correcciones += 1;
+            println!("[Cardinal] Corrección: {quien} {texto}.");
+            self.moderacion.registrar(json!({"tipo": "correccion", "quien": quien, "detalle": texto}), self.unix());
+        }
     }
 
     fn cumplir_pendientes(&mut self, ahora: Instant) {
@@ -1293,21 +1424,51 @@ impl Juego {
         let c = self.conexiones.get_mut(&id).unwrap();
         c.fichas = (c.fichas + ahora.duration_since(c.recarga).as_millis() as f64 / RECARGA_FICHA_MS).min(MAX_FICHAS);
         c.recarga = ahora;
-        if c.fichas < 1.0 {
-            self.chat(id, "sistema", "", "Vas demasiado rápido. Espera un momento.");
-            return;
-        }
-        c.fichas -= 1.0;
         let nombre = self.jugadores[&id].nombre.clone();
-        if !limpio.starts_with('/') {
-            println!("[Chat] General {nombre}: {limpio}");
-            let ids: Vec<u32> = self.jugadores.keys().copied().collect();
-            for otro in ids {
-                self.chat(otro, "general", &nombre, &limpio);
+        if c.fichas < 1.0 {
+            // El spam cuenta como falta (como mucho una cada 10 s).
+            let cuenta = c.falta_spam.is_none_or(|t| ahora.duration_since(t) >= Duration::from_secs(10));
+            if cuenta {
+                c.falta_spam = Some(ahora);
+                let medida = self.moderacion.falta(&nombre, "enviar mensajes sin parar (spam)", self.unix());
+                self.aplicar_medida(id, medida);
+            } else {
+                self.chat(id, "sistema", "", "Vas demasiado rápido. Espera un momento.");
             }
             return;
         }
-        let comando = limpio.split(' ').next().unwrap_or("").to_lowercase();
+        c.fichas -= 1.0;
+        let comando = if limpio.starts_with('/') { limpio.split(' ').next().unwrap_or("").to_lowercase() } else { String::new() };
+        // Hablar (general, privado, grupo, a un NPC): con silencio no se puede, y el
+        // lenguaje ofensivo se tapa y cuenta como falta.
+        let habla = matches!(comando.as_str(), "" | "/p" | "/privado" | "/susurrar" | "/g" | "/grupo" | "/decir" | "/d");
+        let mut limpio = limpio;
+        if habla {
+            if let Some(quedan) = self.moderacion.silenciado(&nombre, self.unix()) {
+                let minutos = (quedan / 60.0).ceil() as u64;
+                return self.sistema(id, &format!("El Cardinal te silenció: podrás hablar en {minutos} min. Mientras tanto puedes jugar y usar los demás comandos."));
+            }
+            let (tapado, ofensivo) = self.moderacion.filtrar(&limpio);
+            if ofensivo {
+                limpio = tapado;
+                let medida = self.moderacion.falta(&nombre, "lenguaje ofensivo", self.unix());
+                self.aplicar_medida(id, medida);
+                if !self.jugadores.contains_key(&id) || self.moderacion.expulsado(&nombre, self.unix()).is_some() {
+                    return;
+                }
+            }
+            self.moderacion.recordar(&nombre, &limpio);
+        }
+        if comando.is_empty() {
+            println!("[Chat] General {nombre}: {limpio}");
+            let ids: Vec<u32> = self.jugadores.keys().copied().collect();
+            for otro in ids {
+                if !self.bloquea(otro, &nombre) {
+                    self.chat(otro, "general", &nombre, &limpio);
+                }
+            }
+            return;
+        }
         let partes: Vec<&str> = limpio.splitn(3, ' ').filter(|p| !p.is_empty()).collect();
         match comando.as_str() {
             "/p" | "/privado" | "/susurrar" => {
@@ -1318,6 +1479,9 @@ impl Juego {
                     return self.sistema(id, &format!("'{}' no está en este mundo.", partes[1]));
                 };
                 let onombre = self.jugadores[&otro].nombre.clone();
+                if self.bloquea(otro, &nombre) {
+                    return self.sistema(id, &format!("{onombre} no acepta tus mensajes."));
+                }
                 println!("[Chat] Privado {nombre} → {onombre}: {}", partes[2]);
                 self.chat(otro, "privado_de", &nombre, partes[2]);
                 self.chat(id, "privado_a", &onombre, partes[2]);
@@ -1332,7 +1496,9 @@ impl Juego {
                 }
                 println!("[Chat] Grupo {nombre}: {resto}");
                 for m in self.miembros(id) {
-                    self.chat(m, "grupo", &nombre, &resto);
+                    if !self.bloquea(m, &nombre) {
+                        self.chat(m, "grupo", &nombre, &resto);
+                    }
                 }
             }
             "/invitar" => {
@@ -1367,6 +1533,38 @@ impl Juego {
                 let t = self.texto_pasaporte(id);
                 self.sistema(id, &t);
             }
+            "/reportar" => {
+                if partes.len() < 2 {
+                    return self.sistema(id, "Uso: /reportar Nombre motivo (el dueño del mundo lo verá con sus últimas frases)");
+                }
+                let reportado = self.buscar(partes[1]).map(|o| self.jugadores[&o].nombre.clone()).unwrap_or(partes[1].to_string());
+                if !semilla_nexus::datos::nombre_valido(&reportado) {
+                    return self.sistema(id, "Ese nombre no es válido.");
+                }
+                let motivo = partes.get(2).copied().unwrap_or("sin motivo").to_string();
+                match self.moderacion.reportar(&nombre, &reportado, &motivo, self.unix()) {
+                    Err(e) => self.sistema(id, &e),
+                    Ok(medida) => {
+                        self.sistema(id, &format!("Gracias. Tu reporte sobre {reportado} quedó registrado. Si te molesta, usa /bloquear {reportado}."));
+                        if let (Some(m), Some(otro)) = (medida, self.buscar(&reportado)) {
+                            self.aplicar_medida(otro, m);
+                        }
+                    }
+                }
+            }
+            "/bloquear" | "/desbloquear" => {
+                if partes.len() < 2 {
+                    return self.sistema(id, &format!("Uso: {comando} Nombre"));
+                }
+                let otro = self.buscar(partes[1]).map(|o| self.jugadores[&o].nombre.clone()).unwrap_or(partes[1].to_string());
+                let t = self.cambiar_bloqueo(id, &otro, comando == "/bloquear");
+                self.sistema(id, &t);
+            }
+            "/bloqueados" => {
+                let lista = self.bloqueados(id);
+                let t = if lista.is_empty() { "No has bloqueado a nadie.".to_string() } else { format!("Bloqueados: {}", lista.join(", ")) };
+                self.sistema(id, &t);
+            }
             "/ayuda" | "/?" => self.sistema(id, AYUDA),
             _ => self.sistema(id, &format!("Comando desconocido. {AYUDA}")),
         }
@@ -1374,6 +1572,72 @@ impl Juego {
 
     fn sistema(&mut self, id: u32, texto: &str) {
         self.chat(id, "sistema", "", texto);
+    }
+
+    /// Lo que decidió la moderación, aplicado al jugador conectado.
+    fn aplicar_medida(&mut self, id: u32, medida: Medida) {
+        match medida {
+            Medida::Aviso(t) => self.sistema(id, &t),
+            Medida::Silencio(s) => {
+                let t = format!("El Cardinal te silenció {} min. Puedes seguir jugando, pero no hablar.", s.div_ceil(60));
+                self.sistema(id, &t);
+                self.aviso(id, &t);
+            }
+            Medida::Expulsion(s) => {
+                let t = format!("El Cardinal te expulsó de este mundo {} min por tu comportamiento.", s.div_ceil(60));
+                if let Some(j) = self.jugadores.get(&id) {
+                    println!("[Cardinal] {} fue expulsado {} min.", j.nombre, s.div_ceil(60));
+                }
+                self.aviso(id, &t);
+                self.pendientes.push((self.ahora() + Duration::from_millis(500), Pendiente::Cerrar(id)));
+            }
+        }
+    }
+
+    /// Los nombres que este jugador bloqueó (se guardan con su personaje y viajan con él).
+    fn bloqueados(&self, id: u32) -> Vec<String> {
+        self.jugadores
+            .get(&id)
+            .and_then(|j| j.personaje.get("bloqueados"))
+            .and_then(Value::as_array)
+            .map(|l| l.iter().filter_map(Value::as_str).map(String::from).collect())
+            .unwrap_or_default()
+    }
+
+    /// ¿`id` bloqueó a `nombre`? Entonces no recibe sus mensajes ni sus invitaciones.
+    fn bloquea(&self, id: u32, nombre: &str) -> bool {
+        self.bloqueados(id).iter().any(|b| b.eq_ignore_ascii_case(nombre))
+    }
+
+    fn cambiar_bloqueo(&mut self, id: u32, otro: &str, bloquear: bool) -> String {
+        if !semilla_nexus::datos::nombre_valido(otro) {
+            return "Ese nombre no es válido.".into();
+        }
+        let mut lista = self.bloqueados(id);
+        let estaba = lista.iter().any(|b| b.eq_ignore_ascii_case(otro));
+        let nombre = self.jugadores[&id].nombre.clone();
+        if otro.eq_ignore_ascii_case(&nombre) {
+            return "No puedes bloquearte a ti mismo.".into();
+        }
+        let texto = match (bloquear, estaba) {
+            (true, true) => return format!("{otro} ya estaba bloqueado."),
+            (false, false) => return format!("{otro} no estaba bloqueado."),
+            (true, false) if lista.len() >= MAX_BLOQUEADOS => return format!("Puedes bloquear a {MAX_BLOQUEADOS} personas como máximo."),
+            (true, false) => {
+                lista.push(otro.to_string());
+                format!("Bloqueaste a {otro}: no verás sus mensajes ni recibirás sus invitaciones (en ningún mundo).")
+            }
+            (false, true) => {
+                lista.retain(|b| !b.eq_ignore_ascii_case(otro));
+                format!("Desbloqueaste a {otro}.")
+            }
+        };
+        println!("[Cardinal] {nombre} {} a {otro}.", if bloquear { "bloqueó" } else { "desbloqueó" });
+        if let Some(j) = self.jugadores.get_mut(&id) {
+            j.personaje.insert("bloqueados".into(), json!(lista));
+        }
+        self.guardar(id);
+        texto
     }
 
     fn buscar(&self, nombre: &str) -> Option<u32> {
@@ -1403,6 +1667,10 @@ impl Juego {
             }
         }
         let dnombre = self.jugadores[&destino].nombre.clone();
+        let nombre = self.jugadores[&id].nombre.clone();
+        if self.bloquea(destino, &nombre) {
+            return self.sistema(id, &format!("{dnombre} no acepta tus invitaciones."));
+        }
         if self.grupo_de.contains_key(&destino) {
             return self.sistema(id, &format!("{dnombre} ya está en un grupo."));
         }
@@ -1410,7 +1678,6 @@ impl Juego {
             return self.sistema(id, &format!("El grupo está lleno (máximo {MAX_GRUPO})."));
         }
         self.invitaciones.insert(destino, id);
-        let nombre = self.jugadores[&id].nombre.clone();
         println!("[Cardinal] {nombre} invitó a {dnombre} a su grupo.");
         self.sistema(id, &format!("Invitaste a {dnombre}."));
         self.sistema(destino, &format!("{nombre} te invita a su grupo. Escribe /aceptar o /rechazar."));
@@ -2432,5 +2699,117 @@ mod pruebas {
         }
         let todo: String = juego.tomar_salida().iter().filter_map(|s| match s { Salida::Texto { texto, .. } => Some(texto.clone()), _ => None }).collect();
         assert!(todo.contains("Vas demasiado rápido"));
+    }
+
+    fn textos(juego: &mut Juego) -> String {
+        juego.tomar_salida().iter().filter_map(|s| match s { Salida::Texto { texto, .. } => Some(texto.clone() + "\n"), _ => None }).collect()
+    }
+
+    fn decir(juego: &mut Juego, id: u32, texto: &str) {
+        juego.mensaje(id, json!({"t": "chat", "texto": texto}).as_object().unwrap());
+        juego.tic(1.0); // un segundo: recupera fichas del anti-spam
+    }
+
+    #[test]
+    fn moderacion_automatica() {
+        let mut juego = arena();
+        juego.hola(2, "Ana", "secreto1");
+        juego.hola(3, "Beto", "secreto1");
+        juego.tic(1.0 / 60.0);
+        juego.tomar_salida();
+        // Lenguaje ofensivo: se tapa para todos y el que lo dijo recibe un aviso.
+        decir(&mut juego, 3, "eres una m13rd4");
+        let t = textos(&mut juego);
+        assert!(t.contains("eres una ******") && !t.contains("m13rd4"), "{t}");
+        assert!(t.contains("Aviso del Cardinal (1/5)"), "{t}");
+        decir(&mut juego, 3, "mierda");
+        decir(&mut juego, 3, "mierda");
+        assert!(textos(&mut juego).contains("te silenció 2 min"));
+        // Silenciado: no habla, pero sí juega y usa los demás comandos.
+        decir(&mut juego, 3, "hola");
+        let t = textos(&mut juego);
+        assert!(t.contains("podrás hablar en 2 min") && !t.contains("\"general\""), "{t}");
+        decir(&mut juego, 3, "/pasaporte");
+        assert!(textos(&mut juego).contains("\"sistema\""));
+        // Tres reportes de personas distintas también silencian (y se registran).
+        juego.hola(4, "Caro", "secreto1");
+        juego.hola(5, "Dani", "secreto1");
+        juego.tic(1.0 / 60.0);
+        for quien in [2, 4, 5] {
+            decir(&mut juego, quien, "/reportar Beto me insulta");
+        }
+        assert!(textos(&mut juego).contains("Tu reporte sobre Beto quedó registrado"));
+        // Expulsión a la quinta falta: se cierra la conexión y no puede volver.
+        juego.reloj += Duration::from_secs(700);
+        // Tres insultos: silencio. Silenciada ya no puede insultar, pero si sigue
+        // inundando el chat (spam) las faltas siguen sumando hasta la expulsión.
+        for _ in 0..3 {
+            decir(&mut juego, 4, "joder");
+        }
+        assert!(textos(&mut juego).contains("te silenció 2 min"));
+        let mut salida = vec![];
+        for _ in 0..2 {
+            for _ in 0..6 {
+                juego.mensaje(4, json!({"t": "chat", "texto": "otra vez"}).as_object().unwrap());
+            }
+            juego.tic(11.0);
+            salida.extend(juego.tomar_salida());
+        }
+        assert!(salida.iter().any(|s| matches!(s, Salida::Cerrar(4))), "se cierra la conexión de Caro");
+        juego.desconectar(4);
+        juego.hola(6, "Caro", "secreto1");
+        juego.tic(1.0 / 60.0);
+        let t = textos(&mut juego);
+        assert!(t.contains("te expulsó de este mundo") && !juego.jugadores.contains_key(&6), "{t}");
+    }
+
+    #[test]
+    fn bloquear_a_alguien() {
+        let mut juego = arena();
+        juego.hola(2, "Ana", "secreto1");
+        juego.hola(3, "Beto", "secreto1");
+        juego.tic(1.0 / 60.0);
+        decir(&mut juego, 2, "/bloquear beto");
+        assert!(textos(&mut juego).contains("Bloqueaste a Beto"));
+        assert_eq!(juego.jugadores[&2].personaje["bloqueados"], json!(["Beto"]));
+        decir(&mut juego, 3, "hola Ana");
+        let general: Vec<String> = juego.tomar_salida().iter().filter_map(|s| match s {
+            Salida::Texto { a: Destino::Uno(d), texto, .. } if texto.contains("\"general\"") => Some(format!("{d}")),
+            _ => None,
+        }).collect();
+        assert_eq!(general, vec!["3"], "Ana no ve los mensajes de Beto");
+        decir(&mut juego, 3, "/p Ana hola");
+        assert!(textos(&mut juego).contains("Ana no acepta tus mensajes"));
+        decir(&mut juego, 3, "/invitar Ana");
+        assert!(textos(&mut juego).contains("Ana no acepta tus invitaciones"));
+        decir(&mut juego, 2, "/desbloquear Beto");
+        decir(&mut juego, 3, "/p Ana hola");
+        assert!(textos(&mut juego).contains("privado_de"));
+    }
+
+    #[test]
+    fn el_cardinal_corrige_lo_imposible() {
+        let mut juego = arena();
+        juego.hola(2, "Ana", "secreto1");
+        juego.tic(1.0 / 60.0);
+        {
+            let j = juego.jugadores.get_mut(&2).unwrap();
+            j.cuerpo.pos = V3::new(f64::NAN, 1.0, 0.0);
+            j.vida = j.vida_max + 50;
+            j.inventario.insert("pocion".into(), json!(-3));
+            j.inventario.insert("flecha".into(), json!(500));
+            j.equipo.insert("arma".into(), json!("espada_fantasma"));
+        }
+        let enemigo = *juego.enemigos.keys().next().unwrap();
+        juego.enemigos.get_mut(&enemigo).unwrap().cuerpo.pos = V3::new(0.0, -500.0, 0.0);
+        for _ in 0..70 {
+            juego.tic(1.0 / 60.0);
+        }
+        let j = &juego.jugadores[&2];
+        assert!(j.cuerpo.pos.x.is_finite() && j.vida <= j.vida_max);
+        assert!(!j.inventario.contains_key("pocion") && j.inventario["flecha"] == json!(99));
+        assert!(j.equipo.is_empty());
+        assert!(juego.enemigos[&enemigo].cuerpo.pos.y > -10.0, "el enemigo vuelve a su sitio");
+        assert!(juego.correcciones >= 6, "{}", juego.correcciones);
     }
 }

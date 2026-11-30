@@ -15,10 +15,13 @@ extends Node
 ##   - Solo el anfitrión guarda; después avisa la huella (MD5) del archivo y cada
 ##     invitado comprueba que su copia es idéntica.
 ##
-## Este nodo vive dentro del editor con el nombre "Colaboracion" (la misma ruta en
-## todas las PCs, necesaria para los RPC).
+## Habla el protocolo propio de la Semilla con el perfil del editor
+## (red/protocolo.gd, especificacion/editor.md): cada RPC de este nodo es un
+## mensaje JSON por WebSocket + TLS, así que cualquier programa que cumpla la
+## especificación puede ser anfitrión o invitado.
 
 const Operaciones = preload("res://editor/operaciones.gd")
+const Protocolo = preload("res://red/protocolo.gd")
 const Mundo = preload("res://core/mundo.gd")
 
 const MAX_CREADORES := 8
@@ -50,10 +53,17 @@ var _cursores_vistos := {}  # id -> true (para anunciarlo una sola vez en el reg
 var _ultimo_cursor := Vector3.INF
 var _reloj_cursor := 0.0
 var _regex_nombre := RegEx.create_from_string("^[A-Za-z0-9_]{3,16}$")
+var _api: MultiplayerAPIExtension  # la red de la sesión (red/protocolo.gd, perfil "editor")
 
 
-func _ready() -> void:
+func _init() -> void:
 	name = "Colaboracion"
+
+
+## La red de la sesión se instala en este nodo (y solo en él) antes de usarse.
+func _enter_tree() -> void:
+	_api = Protocolo.new(self, "editor")
+	get_tree().set_multiplayer(_api, get_path())
 
 
 ## Autoload "Red" (se busca así porque las pruebas con -s no lo conocen al compilar).
@@ -62,8 +72,10 @@ func _red() -> Node:
 
 
 func _exit_tree() -> void:
-	if es_anfitrion or activa or _conectando:
-		_red().cerrar()
+	if _api:
+		_api.cerrar()
+		get_tree().set_multiplayer(null, get_path())
+		_api = null
 
 
 # =============================================================================
@@ -77,7 +89,7 @@ func abrir(puerto: int, nombre_creador: String, clave: String) -> String:
 		return "Ya estás en una sesión de edición."
 	if _regex_nombre.search(nombre_creador) == null:
 		return "Tu nombre debe tener de 3 a 16 letras, números o _."
-	if _red().iniciar_servidor_editor(puerto) != OK:
+	if _red().iniciar_servidor_editor(_api, puerto) != OK:
 		return "No se pudo abrir la sesión (¿puerto %d ocupado?)." % puerto
 	_conectar_senales()
 	nombre = nombre_creador
@@ -98,7 +110,7 @@ func unirse(ip: String, puerto: int, nombre_creador: String, clave: String) -> S
 	if _regex_nombre.search(nombre_creador) == null:
 		return "Tu nombre debe tener de 3 a 16 letras, números o _."
 	ip = ip.strip_edges()
-	if _red().unirse_editor(ip if ip != "" else "127.0.0.1", puerto) != OK:
+	if _red().unirse_editor(_api, ip if ip != "" else "127.0.0.1", puerto) != OK:
 		return "No se pudo iniciar la conexión."
 	_conectar_senales()
 	nombre = nombre_creador
@@ -110,7 +122,8 @@ func unirse(ip: String, puerto: int, nombre_creador: String, clave: String) -> S
 
 func cerrar(motivo := "") -> void:
 	var estaba := activa or _conectando
-	_red().cerrar()
+	if _api:
+		_api.cerrar()
 	activa = false
 	_conectando = false
 	es_anfitrion = false

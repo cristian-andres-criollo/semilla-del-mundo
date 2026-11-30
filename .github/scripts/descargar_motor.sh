@@ -5,7 +5,7 @@
 #   bash .github/scripts/descargar_motor.sh plantillas   # y sus plantillas de exportación
 set -euo pipefail
 
-VERSION="${SEMILLA_VERSION:-v4.7.2-semilla.1}"
+VERSION="${SEMILLA_VERSION:-v4.7.2-semilla.2}"
 BASE="https://github.com/cristian-andres-criollo/Godot-semilla/releases/download/$VERSION"
 DESTINO="${RUNNER_TEMP:-/tmp}/motor-semilla"
 

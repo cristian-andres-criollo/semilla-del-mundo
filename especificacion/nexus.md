@@ -40,6 +40,7 @@ Sin ella o con otra, el Nexus responde `401`. Cuerpo máximo: 256 KB. Una conexi
   "marcas": { "valle/llave_antigua": 1 },
   "visitados": { "valle": { "primera": "2026-11-17T22:31:05", "veces": 2 } },
   "logros": { "valle/explorador": { "nombre": "Explorador del valle", "fecha": "2026-11-17T22:31:06" } },
+  "bloqueados": ["Molesto"],
   "mundo": "valle", "creado": "2026-11-17 22:30:00"
 }
 ```
@@ -47,4 +48,10 @@ Sin ella o con otra, el Nexus responde `401`. Cuerpo máximo: 256 KB. Una conexi
 Al guardar, el Nexus **sanea**: nivel ≥ 1, experiencia ≥ 0; cantidades enteras de 1 a 99; equipo solo con
 objetos del inventario y ranuras `[a-z_][a-z0-9_]{0,19}` (hasta 8); marcas solo numéricas (hasta 500, claves de
 hasta 72 caracteres); visitados con ids de mundo válidos (hasta 200); logros con clave `"mundo/id"` y nombre de
-hasta 60 caracteres (hasta 500). Un mundo no puede cambiar la cuenta (contraseña) al guardar.
+hasta 60 caracteres (hasta 500); bloqueados con nombres válidos sin repetir (hasta 100: las personas cuyos
+mensajes e invitaciones no quiere recibir, en ningún mundo). Un mundo no puede cambiar la cuenta (contraseña) al
+guardar.
+
+**Auto-mantenimiento** (recomendado): el Nexus hace copias de seguridad de los personajes (`copias/AAAAMMDD-HHMMSS/`,
+solo de los archivos que están bien) y, si al leer un personaje su archivo está dañado, lo recupera de la copia más
+reciente que sirva y guarda el dañado aparte (`.danado`).

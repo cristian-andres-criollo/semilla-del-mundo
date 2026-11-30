@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      SEMILLA_VERSION: "v4.7.2-semilla.1"
+      SEMILLA_VERSION: "v4.7.2-semilla.2"
     steps:
       - uses: actions/checkout@v4
 
@@ -63,6 +63,12 @@ jobs:
         working-directory: semilla
         run: NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_red.sh
 
+      - name: Prueba del Cardinal autónomo (moderación y auto-mantenimiento, sin Godot)
+        working-directory: semilla
+        run: |
+          CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" \
+          NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_cardinal_autonomo.sh
+
       - name: Prueba de Cardinal en Rust (clientes de Godot y Python, viaje mixto Godot ↔ Rust)
         working-directory: semilla
         run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_cardinal_rust.sh
@@ -71,7 +77,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SEMILLA_VERSION: "v4.7.2-semilla.1"
+      SEMILLA_VERSION: "v4.7.2-semilla.2"
     defaults:
       run:
         working-directory: semilla

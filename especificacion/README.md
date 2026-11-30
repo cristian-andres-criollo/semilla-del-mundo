@@ -10,6 +10,8 @@ escribir un servidor, un cliente o una herramienta compatible, en cualquier leng
 | [formulas.md](formulas.md) | El lenguaje de las fórmulas que escriben los creadores |
 | [nexus.md](nexus.md) | El servicio que guarda los personajes (cuentas, sesiones, pasaporte) |
 | [protocolo.md](protocolo.md) | Cómo hablan el jugador y el servidor de un mundo (versión 1: WebSocket + TLS + JSON) |
+| [cardinal.md](cardinal.md) | Lo que el servidor de un mundo hace solo, sin personal humano: moderación, vigilancia y auto-mantenimiento |
+| [editor.md](editor.md) | Cómo varios creadores editan el mismo mundo en vivo (el mismo transporte, con sus propios mensajes) |
 
 ## Principios
 

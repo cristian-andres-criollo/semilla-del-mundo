@@ -17,6 +17,7 @@ on:
       - ".github/workflows/publicar.yml"
       - ".github/scripts/**"
       - "semilla/nexus/**"
+      - "servidor/**"
 
 jobs:
   ejecutables:
@@ -25,7 +26,7 @@ jobs:
     permissions:
       contents: write   # para adjuntar los ejecutables a la versión
     env:
-      SEMILLA_VERSION: "v4.7.2-semilla.1"
+      SEMILLA_VERSION: "v4.7.2-semilla.2"
     steps:
       - uses: actions/checkout@v4
 
@@ -103,7 +104,18 @@ jobs:
           grep -q "Servicio en el puerto 7800 (HTTPS" /tmp/compose.log
           grep -q "Servidor escuchando en el puerto 7777 (protocolo Semilla 1 sobre WebSocket, cifrado TLS" /tmp/compose.log
           grep -q "Cardinal sin Godot, Rust" /tmp/compose.log
+          grep -q "Autónomo: moderación con [0-9]* palabras vigiladas" /tmp/compose.log
+          grep -q "Copias de seguridad automáticas cada 60 min" /tmp/compose.log
           grep -q "Anunciado en el Nexus (https://nexus:7800)" /tmp/compose.log
           # El latido del mundo llegó al Nexus: quedó registrado en su carpeta de datos.
           docker compose exec -T nexus ls /home/semilla/datos/nexus/mundos | tee /dev/stderr | grep -q "inicio.json"
+          # Los dos se apagan enseguida y en orden con SIGTERM (sin esperar los 10 s de Docker).
+          inicio=$(date +%s)
+          docker compose stop nexus inicio
+          tardo=$(( $(date +%s) - inicio ))
+          echo "docker compose stop tardó ${tardo} s"
+          docker compose logs nexus inicio > /tmp/compose.log
+          grep -q "\[Nexus\] Apagado." /tmp/compose.log
+          grep -q "\[Cardinal\] Apagando" /tmp/compose.log
+          test "$tardo" -lt 8
           docker compose down

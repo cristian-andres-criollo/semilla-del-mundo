@@ -43,6 +43,8 @@ pub trait ServicioNexus: Send {
     /// `{id, nombre, ip, puerto}` del mundo, si está en línea.
     fn buscar_mundo(&mut self, id: &str) -> Option<Map<String, Value>>;
     fn respuestas(&mut self) -> Vec<Respuesta>;
+    /// Auto-mantenimiento: copia de seguridad de los personajes (solo la carpeta local).
+    fn copia_de_seguridad(&mut self) {}
 }
 
 // --- Local -------------------------------------------------------------------------
@@ -64,6 +66,10 @@ impl NexusLocal {
 impl ServicioNexus for NexusLocal {
     fn descripcion(&self) -> String {
         self.carpeta.clone()
+    }
+
+    fn copia_de_seguridad(&mut self) {
+        self.nexus.copia_de_seguridad(48);
     }
 
     fn entrar(&mut self, id: u32, nombre: &str, contrasena: &str, mundo: &str) {

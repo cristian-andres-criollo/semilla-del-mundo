@@ -134,7 +134,7 @@ Límites: un avatar ≤ 32 MB (VRM 0.x o 1.0, ver `semilla/core/avatar.gd`); has
 
 ## 8. Lo que no cubre esta versión
 
-- La **edición colaborativa** de mundos (el editor en red) tiene su propio intercambio de operaciones
-  (`semilla/editor/operaciones.gd`) y todavía usa la red interna de Godot; se especificará aparte.
+- La **edición colaborativa** de mundos (el editor en red) usa el mismo transporte con sus propios mensajes y el
+  subprotocolo `semilla-editor.1`: está en [editor.md](editor.md).
 - Mensajes binarios (más compactos que JSON + Base64) y compresión: posibles en una versión 2, negociados en
   `bienvenida` / `hola`.
