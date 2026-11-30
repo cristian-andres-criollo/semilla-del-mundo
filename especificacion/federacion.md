@@ -83,14 +83,17 @@ nadie averigua dónde está otro.
 
 ## 5. El directorio público
 
-`GET /directorio` (sin clave), si la Semilla está federada y es pública:
+`GET /directorio` (sin clave), si la Semilla está federada y es pública. Trae sus mundos en línea **con el
+certificado de cada uno** y los directorios de sus Semillas amigas que también son públicas (el Nexus los pide por el
+canal ya verificado entre Nexus, como mucho cada 30 s). Así un jugador solo necesita confiar en un Nexus para
+encontrar y verificar los mundos de todas sus amigas. `GET /directorio?solo=propios` da solo los suyos.
 
 ```json
 {"ok": true, "formato": "semilla-directorio", "version": 1, "id": "pradera", "nombre": "La Semilla de la Pradera",
  "mundos": [{"id": "plaza", "nombre": "La plaza", "ip": "203.0.113.5", "puerto": 7777, "jugadores": 3,
-             "destino": "plaza@pradera"}],
- "semillas": ["montana"]}
+             "destino": "plaza@pradera", "cert": "-----BEGIN CERTIFICATE-----..."}],
+ "semillas": [{"id": "montana", "nombre": "La Montaña", "mundos": [ ... ]}]}
 ```
 
-Con él, cualquier programa puede listar los mundos en línea de una Semilla y, siguiendo `semillas`, los de sus
-amigas. `destino` es lo que se escribe en un portal para llegar a ese mundo desde otra Semilla.
+`destino` es lo que se escribe en un portal para llegar a ese mundo desde otra Semilla. El juego lo muestra en
+«Explorar mundos» (`semilla/cliente/directorio.gd`): el jugador elige un mundo y entra confiando en su certificado.

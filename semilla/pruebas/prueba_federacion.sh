@@ -58,7 +58,7 @@ cat >"$TMP/pradera/federacion.json" <<EOF
   {"id": "montana", "url": "https://127.0.0.1:7831", "cert": "$TMP/nexus_b.crt", "clave": "$CLAVE_PAR", "confianza": "pasaporte"}]}
 EOF
 cat >"$TMP/montana/federacion.json" <<EOF
-{"id": "montana", "nombre": "La Montaña", "publico": false, "semillas": [
+{"id": "montana", "nombre": "La Montaña", "semillas": [
   {"id": "pradera", "url": "https://127.0.0.1:7830", "cert": "$TMP/nexus_a.crt", "clave": "$CLAVE_PAR", "confianza": "pasaporte"}]}
 EOF
 nexus() {  # nexus <log> <puerto> <carpeta> <base del certificado>
@@ -72,6 +72,7 @@ mundo() {  # mundo <log> <mundo> <puerto> <puerto del Nexus> <Nexus> <certificad
 }
 nexus "$TMP/nexus_pradera.log" 7830 "$TMP/pradera" nexus_a
 nexus "$TMP/nexus_montana.log" 7831 "$TMP/montana" nexus_b
+nexus "$TMP/nexus_sola.log" 7834 "$TMP/sola" nexus_a  # una Semilla sin federación
 sleep 1
 mundo "$TMP/pradera.log" federacion_a 7832 7830 nexus_a mundo_a
 mundo "$TMP/montana.log" federacion_b 7833 7831 nexus_b mundo_b
@@ -79,9 +80,14 @@ sleep 4
 # La viajera solo confía en el certificado de SU mundo: el de la Montaña se lo da el viaje.
 timeout "$DURACION" "$GODOT" --headless --path . -- --join=127.0.0.1 --puerto=7832 --nombre=Viajera --bot=portal --diagnostico \
 	--cert-servidor="$(ruta "$TMP/mundo_a.crt")" --contrasena=clave123 --avatares="$(ruta "$TMP/av")" >"$TMP/viajera.log" 2>&1 &
+# La exploradora solo confía en el Nexus de la Pradera: encuentra la Montaña en su
+# directorio y entra directamente (crea allí su cuenta), con el certificado que da el directorio.
+timeout "$DURACION" "$GODOT" --headless --path . -- --explorar=https://127.0.0.1:7830 --directorio-cert="$(ruta "$TMP/nexus_a.crt")" \
+	--explorar-entrar=federacion_b@montana --nombre=Exploradora --contrasena=clave123 --diagnostico \
+	--avatares="$(ruta "$TMP/av2")" >"$TMP/exploradora.log" 2>&1 &
 sleep 6
 pedir "$TMP/nexus_a.crt" https://127.0.0.1:7830/directorio >"$TMP/directorio.txt"
-pedir "$TMP/nexus_b.crt" https://127.0.0.1:7831/directorio >"$TMP/directorio_privado.txt"
+pedir "$TMP/nexus_a.crt" https://127.0.0.1:7834/directorio >"$TMP/directorio_privado.txt"
 pedir "$TMP/nexus_a.crt" https://127.0.0.1:7830/federacion/llegada '{"personaje": {"formato": "semilla-personaje", "nombre": "Intrusa"}, "mundo": "federacion_a"}' \
 	'{"X-Federacion-Origen": "montana", "X-Clave-Federacion": "una-clave-que-no-es-la-del-par"}' >"$TMP/intrusa.txt"
 sleep $((DURACION - 6))
@@ -92,8 +98,16 @@ wait
 echo "Dos Semillas conectadas:"
 comprobar "$TMP/nexus_pradera.log" "Esta Semilla es «La Pradera» \(pradera\)\. Semillas amigas: montana \(pasaporte\)" "cada Nexus conoce a su Semilla amiga"
 comprobar "$TMP/directorio.txt" '^200 .*"formato":"semilla-directorio".*"destino":"federacion_a@pradera"' "el directorio público muestra sus mundos en línea"
-comprobar "$TMP/directorio_privado.txt" '^404' "una Semilla puede no publicar su directorio"
+comprobar "$TMP/directorio.txt" '"semillas":\[\{"id":"montana".*"destino":"federacion_b@montana"' "y los de sus Semillas amigas"
+comprobar "$TMP/directorio.txt" '"cert":"-----BEGIN CERTIFICATE' "cada mundo con su certificado"
+comprobar "$TMP/directorio_privado.txt" '^404' "una Semilla sin federación no publica nada"
 comprobar "$TMP/intrusa.txt" '^401' "sin la clave del par no entra nadie"
+
+echo "Explorar mundos desde el juego:"
+comprobar "$TMP/exploradora.log" "\[Directorio\] 2 mundos en línea en 2 Semillas" "el juego lee el directorio (con las Semillas amigas)"
+comprobar "$TMP/exploradora.log" "\[Directorio\]   Montaña federada \(federacion_b@montana\) en «La Montaña»" "y muestra los mundos de la otra Semilla"
+comprobar "$TMP/exploradora.log" "Entrando en 'Montaña federada'" "elige un mundo de la lista"
+comprobar "$TMP/montana.log" "Bienvenido a la Semilla, Exploradora" "y entra en él (verificado con el certificado del directorio)"
 
 echo "El viaje de ida (visitante):"
 comprobar "$TMP/pradera.log" "Viajera viaja a 'federacion_b@montana'" "el portal lleva a un mundo de otra Semilla"

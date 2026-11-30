@@ -31,6 +31,8 @@ struct Servicio {
     clave: String,
     /// Semillas amigas (federacion.json); `None` si esta Semilla no está federada.
     federacion: Option<Federacion>,
+    /// Los directorios de las Semillas amigas (se piden como mucho cada 30 s).
+    directorios_amigos: Mutex<Option<(Instant, Vec<Value>)>>,
 }
 
 fn main() {
@@ -85,7 +87,9 @@ fn main() {
         println!("[Federación] Esta Semilla es «{}» ({}). Semillas amigas: {}. Directorio {}.", f.nombre, f.id,
             if amigas.is_empty() { "ninguna".to_string() } else { amigas.join(", ") }, if f.publico { "público en GET /directorio" } else { "privado" });
     }
-    let servicio = Arc::new(Servicio { nexus: Mutex::new(Nexus::new(&raiz)), clave, federacion });
+    let servicio = Arc::new(Servicio {
+        nexus: Mutex::new(Nexus::new(&raiz)), clave, federacion, directorios_amigos: Mutex::new(None),
+    });
     let abiertas = Arc::new(AtomicUsize::new(0));
     copias_periodicas(servicio.clone(), &valor);
     #[cfg(unix)]
@@ -261,8 +265,8 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
     if p.metodo == "GET" && p.ruta == "/salud" {
         return (200, json!({"ok": true, "servicio": "nexus"}));
     }
-    if p.metodo == "GET" && p.ruta == "/directorio" {
-        return directorio(servicio);
+    if p.metodo == "GET" && (p.ruta == "/directorio" || p.ruta == "/directorio?solo=propios") {
+        return directorio(servicio, p.ruta == "/directorio");
     }
     if p.metodo == "POST" && p.ruta.starts_with("/federacion/") {
         return federacion(p, servicio);
@@ -341,20 +345,55 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
 
 // --- Federación (semilla_nexus::federacion) ---------------------------------------
 
-/// `GET /directorio`: la Semilla, sus mundos en línea y sus Semillas amigas (sin clave: es público).
-fn directorio(servicio: &Servicio) -> (u16, Value) {
+/// `GET /directorio`: la Semilla, sus mundos en línea (con el certificado de cada uno)
+/// y los directorios de sus Semillas amigas que también son públicos. Sin clave:
+/// es público. Así un jugador que confía en este Nexus encuentra y verifica los
+/// mundos de todas sus Semillas amigas. `?solo=propios`: sin las amigas.
+fn directorio(servicio: &Servicio, con_amigas: bool) -> (u16, Value) {
     let Some(f) = servicio.federacion.as_ref().filter(|f| f.publico) else {
         return (404, json!({"ok": false, "motivo": "Esta Semilla no tiene directorio público."}));
     };
-    let nexus = servicio.nexus.lock().unwrap_or_else(|e| e.into_inner());
-    let mundos: Vec<Value> = nexus
-        .mundos_en_linea()
-        .values()
-        .map(|m| json!({"id": m.get("id"), "nombre": m.get("nombre"), "ip": m.get("ip"), "puerto": m.get("puerto"),
-                        "jugadores": m.get("jugadores").cloned().unwrap_or(json!(0)), "destino": format!("{}@{}", texto(m.get("id"), ""), f.id)}))
+    let mundos: Vec<Value> = {
+        let nexus = servicio.nexus.lock().unwrap_or_else(|e| e.into_inner());
+        nexus
+            .mundos_en_linea()
+            .values()
+            .map(|m| json!({"id": m.get("id"), "nombre": m.get("nombre"), "ip": m.get("ip"), "puerto": m.get("puerto"),
+                            "jugadores": m.get("jugadores").cloned().unwrap_or(json!(0)), "cert": m.get("cert").cloned().unwrap_or(json!("")),
+                            "destino": format!("{}@{}", texto(m.get("id"), ""), f.id)}))
+            .collect()
+    };
+    let mut r = json!({"ok": true, "formato": "semilla-directorio", "version": 1, "id": f.id, "nombre": f.nombre, "mundos": mundos});
+    if con_amigas {
+        r["semillas"] = json!(directorios_amigos(f, servicio));
+    }
+    (200, r)
+}
+
+/// Los directorios públicos de las Semillas amigas (por el canal verificado entre Nexus).
+fn directorios_amigos(f: &Federacion, servicio: &Servicio) -> Vec<Value> {
+    if let Some((cuando, lista)) = servicio.directorios_amigos.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if cuando.elapsed() < Duration::from_secs(30) {
+            return lista.clone();
+        }
+    }
+    let hilos: Vec<_> = f
+        .pares
+        .iter()
+        .map(|par| {
+            let cliente = cliente_de(f, par);
+            let id = par.id.clone();
+            std::thread::spawn(move || {
+                let d = cliente.map(|c| c.obtener("/directorio?solo=propios")).unwrap_or(json!({"ok": false}));
+                (d.get("formato") == Some(&json!("semilla-directorio")) && texto(d.get("id"), "") == id).then(|| {
+                    json!({"id": id, "nombre": d.get("nombre"), "mundos": d.get("mundos").cloned().unwrap_or(json!([]))})
+                })
+            })
+        })
         .collect();
-    let amigas: Vec<&str> = f.pares.iter().map(|p| p.id.as_str()).collect();
-    (200, json!({"ok": true, "formato": "semilla-directorio", "version": 1, "id": f.id, "nombre": f.nombre, "mundos": mundos, "semillas": amigas}))
+    let lista: Vec<Value> = hilos.into_iter().filter_map(|h| h.join().ok().flatten()).collect();
+    *servicio.directorios_amigos.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), lista.clone()));
+    lista
 }
 
 /// Pedidos de otra Semilla: `/federacion/llegada` y `/federacion/devolver`.

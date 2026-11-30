@@ -189,7 +189,13 @@ godot --path . -- --join=127.0.0.1 --nombre=Kirito --contrasena=TuClave
 ```
 
 Camina hasta el anillo brillante («→ Desierto Carmesí»). Cardinal guarda tu personaje en el Nexus
-y te envía al servidor del desierto. Tu nivel se conserva, pero tus estadísticas cambian:
+y te envía al servidor del desierto.
+
+**Explorar mundos.** En el menú, escribe la dirección del Nexus de una Semilla (`https://IP:7800`) y pulsa
+«Explorar mundos»: aparecen sus mundos en línea y los de sus Semillas amigas, con cuántos juegan. Elige uno y entras
+(con tu nombre y contraseña de esa Semilla). Solo necesitas el certificado de ese Nexus (en `tls/confianza.crt` o con
+`--directorio-cert=nexus.crt`); el de cada mundo lo da el directorio. Sin ventana:
+`--explorar=https://IP:7800 --explorar-entrar=mundo@semilla`. Ver [federacion.md](../especificacion/federacion.md). Tu nivel se conserva, pero tus estadísticas cambian:
 
 | Nivel 5 | Vida | Ataque | Defensa |
 |---|---|---|---|
