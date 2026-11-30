@@ -1,13 +1,19 @@
 # Construye las apps de escritorio (Windows: instalador; Linux: .deb y .tar.gz;
 # macOS: .dmg) con el juego y sus servidores, y comprueba la imagen Docker.
 # Se ejecuta al crear una etiqueta v* (p. ej. v0.3.0), a mano desde la pestaña
-# Actions, y en los Pull Request que cambian algo de la publicación.
+# Actions (con un nombre de versión, la publica y crea su etiqueta), y en los
+# Pull Request que cambian algo de la publicación.
 name: Publicar
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Para publicar una versión: su nombre (por ejemplo v0.1.0). Vacío = solo construir."
+        required: false
+        default: ""
   pull_request:
     branches: [main]
     paths:
@@ -83,7 +89,7 @@ jobs:
 
       - name: Empaquetar las apps de Windows y Linux
         env:
-          VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.0.0' }}
+          VERSION: ${{ inputs.version || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '0.0.0' }}
         run: |
           sudo apt-get install -y -qq nsis
           VERSION="${VERSION#v}"
@@ -122,11 +128,13 @@ jobs:
           path: build/macos
           key: macos-exportado-${{ github.run_id }}
 
-      - name: Crear la versión (solo con etiqueta v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Con una etiqueta v* o lanzado a mano con un nombre de versión (que crea la etiqueta).
+      - name: Crear la versión
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" paquetes/* --generate-notes --repo "$GITHUB_REPOSITORY"
+          NOMBRE: ${{ inputs.version || github.ref_name }}
+        run: gh release create "$NOMBRE" paquetes/* --target "$GITHUB_SHA" --title "Semilla del Mundo $NOMBRE" --generate-notes --repo "$GITHUB_REPOSITORY"
 
   macos:
     needs: ejecutables
@@ -176,11 +184,12 @@ jobs:
           retention-days: 7
           path: paquetes/SemillaDelMundo-macOS.dmg
 
-      - name: Añadir a la versión (solo con etiqueta v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Añadir a la versión
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" paquetes/SemillaDelMundo-macOS.dmg paquetes/SemillaDelMundo-macOS.zip --repo "$GITHUB_REPOSITORY"
+          NOMBRE: ${{ inputs.version || github.ref_name }}
+        run: gh release upload "$NOMBRE" paquetes/SemillaDelMundo-macOS.dmg paquetes/SemillaDelMundo-macOS.zip --repo "$GITHUB_REPOSITORY"
 
   docker:
     runs-on: ubuntu-latest
