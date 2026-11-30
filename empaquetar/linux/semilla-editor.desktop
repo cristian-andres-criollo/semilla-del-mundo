@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Editor de la Semilla
+GenericName=Editor del motor (desarrolladores)
+Comment=Modifica cómo funciona la Semilla por dentro: el editor del motor con el proyecto del juego
+Exec=semilla-editor
+Icon=semilla-del-mundo
+Categories=Development;Game;
+Terminal=false

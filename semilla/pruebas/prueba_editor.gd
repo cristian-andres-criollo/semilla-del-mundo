@@ -59,6 +59,8 @@ func _probar() -> void:
 	_comprobar(editor.datos["enemigos"].size() == 1, "queda un enemigo")
 	_comprobar(editor.borrar_en(Vector3(50, 0, 50), null) == "", "borrar en un lugar vacío no hace nada")
 
+	await _probar_panel_juego(editor)
+
 	editor.id_mundo = "Nombre Malo"
 	_comprobar(editor.guardar(false) != "", "rechaza un nombre de archivo con espacios")
 	editor.id_mundo = ID
@@ -77,6 +79,11 @@ func _probar() -> void:
 		"conserva bloques, enemigos y portales")
 	_comprobar(Mundo.listar().has(ID), "aparece en la lista de mundos del menú")
 	_comprobar(not texto.contains("_id"), "los identificadores de edición no se guardan en el .seed")
+	_comprobar(cargado.get("misiones", {}).get("mision_1", {}).get("nombre") == "Cazar lobos"
+		and cargado.get("npcs", []).size() == 1 and cargado["npcs"][0].get("misiones") == ["mision_1"]
+		and cargado.get("reglas", {}).get("movimiento", {}).get("velocidad") == 8
+		and cargado.get("eventos", []).size() == 1 and cargado.get("objetos", {}).has("objeto_1"),
+		"guarda lo hecho en el panel (NPC, misión, objeto, reglas y evento)")
 
 	_probar_operaciones()
 
@@ -85,6 +92,57 @@ func _probar() -> void:
 
 
 ## El motor de operaciones que usa el anfitrión de una sesión de edición.
+## Panel «Juego del mundo»: lo que hace de un mundo un juego, con el ratón.
+func _campo(panel: Node, clave: String, id: String) -> Control:
+	for c in panel._secciones[clave]["campos"]:
+		if c["id"] == id:
+			return c["control"]
+	return null
+
+
+func _probar_panel_juego(editor: Node) -> void:
+	var panel: Node = editor.panel_juego
+	_comprobar(panel != null, "el editor tiene el panel «Juego del mundo»")
+	_comprobar(editor.colocar_npc(Vector3(2, 0, 2)) and editor.datos["npcs"].size() == 1, "colocar un NPC con la herramienta")
+	_comprobar(panel.nueva_entrada("misiones") and editor.datos["misiones"].has("mision_1"), "crear una misión nueva")
+	_campo(panel, "misiones", "nombre").text = "Cazar lobos"
+	_campo(panel, "misiones", "cantidad").value = 5
+	_comprobar(panel.guardar_entrada("misiones"), "guardar la misión editada")
+	var m: Dictionary = editor.datos["misiones"]["mision_1"]
+	_comprobar(m["nombre"] == "Cazar lobos" and int(m["cantidad"]) == 5 and m["tipo"] == "derrotar"
+		and editor.datos["tipos_enemigo"].has(m["objetivo"]), "la misión pide derrotar a un enemigo del mundo")
+	panel.refrescar()
+	(panel._secciones["npcs"]["lista"] as ItemList).select(0)
+	panel._mostrar("npcs")
+	_campo(panel, "npcs", "nombre").text = "Anciana Kaede"
+	_campo(panel, "npcs", "dialogo").text = "¡Hola!\nLos lobos rondan el bosque."
+	for caja in _campo(panel, "npcs", "misiones").get_children():
+		if caja is CheckBox and caja.text == "mision_1":
+			caja.button_pressed = true
+	_comprobar(panel.guardar_entrada("npcs"), "guardar el NPC")
+	var npc: Dictionary = editor.datos["npcs"][0]
+	_comprobar(npc["nombre"] == "Anciana Kaede" and npc["dialogo"].size() == 2 and npc["misiones"] == ["mision_1"]
+		and npc.has("pos"), "el NPC da la misión y conserva su sitio")
+	_comprobar(panel.nueva_entrada("objetos") and editor.datos["objetos"].has("objeto_1"), "crear un objeto propio")
+	panel._reglas["movimiento.velocidad"].value = 8
+	_comprobar(panel.guardar_reglas() and editor.datos["reglas"]["movimiento"]["velocidad"] == 8
+		and int(editor.datos["version"]) == 2, "cambiar las reglas (el mundo pasa a la versión 2)")
+	panel._reglas["formulas.danio"].text = "atacante.ataque +"
+	_comprobar(not panel.guardar_reglas() and editor.ultimo_error != "", "una fórmula mal escrita se rechaza y se dice por qué")
+	panel._reglas["formulas.danio"].text = "max(1, atacante.ataque - objetivo.defensa)"
+	_comprobar(panel.nuevo_evento() and editor.datos["eventos"].size() == 1, "crear un evento")
+	_comprobar(panel.accion_de("dar_objeto", "pocion", "2") == {"dar_objeto": "pocion", "cantidad": 2}
+		and panel.accion_de("teletransportar", "1, 2, 3", "") == {"teletransportar": [1.0, 2.0, 3.0]},
+		"las acciones del evento se arman desde sus casillas")
+	editor.datos["misiones"]["mision_1"]["objetivo"] = "lobo"
+	_comprobar(editor.poner_seccion("misiones", {"rota": {"tipo": "derrotar", "objetivo": "dragon"}}) == false,
+		"una misión imposible no se aplica (revisión del mundo)")
+	var antes: int = editor.datos["eventos"].size()
+	editor.poner_seccion("eventos", null)
+	_comprobar(not editor.datos.has("eventos") and editor.deshacer() and editor.datos["eventos"].size() == antes,
+		"Ctrl+Z deshace un cambio del panel")
+
+
 func _probar_operaciones() -> void:
 	print("Operaciones de edición colaborativa:")
 	var inicial := Mundo.cargar("res://pruebas/arena_a.seed")

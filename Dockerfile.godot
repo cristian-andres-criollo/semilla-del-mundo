@@ -7,7 +7,7 @@
 FROM ubuntu:24.04
 
 # El motor propio «Semilla» (Godot-semilla, basado en Godot 4.7.2), de su versión publicada.
-ARG SEMILLA_VERSION=v4.7.2-semilla.2
+ARG SEMILLA_VERSION=v4.7.2-semilla.3
 # Espejo de Ubuntu opcional (p. ej. --build-arg UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu)
 # por si archive.ubuntu.com no responde.
 ARG UBUNTU_MIRROR=

@@ -1,0 +1,937 @@
+extends Window
+## «Juego del mundo»: edita con el ratón lo que hace de un mundo un juego, sin
+## escribir el .seed a mano: NPC, misiones, objetos, tipos de enemigo, reglas,
+## eventos, zonas y variables.
+##
+## Cada pestaña muestra una lista y un formulario. «Guardar» manda la sección
+## entera como una operación del editor ("seccion", editor/operaciones.gd), así
+## que se revisa con las mismas reglas que el juego (Mundo.validar) y funciona
+## igual editando a solas o entre varios. Si algo no es válido, no se aplica y se
+## dice por qué.
+
+const Operaciones = preload("res://editor/operaciones.gd")
+const Mundo = preload("res://core/mundo.gd")
+
+const CUANDO := ["entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "entrar_mundo", "morir", "inicio", "cada"]
+const TIPOS_ACCION := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar",
+	"variable", "marca", "logro", "ocultar_bloque", "mostrar_bloque", "mover_bloque", "aparecer_enemigo", "sonido", "esperar"]
+## Qué se escribe en cada casilla de una acción (vacío = no se usa).
+const AYUDA_ACCION := {
+	"mensaje": ["Texto ({jugador} = su nombre)", "a: jugador o todos"],
+	"dar_objeto": ["Objeto (id)", "Cantidad"], "quitar_objeto": ["Objeto (id)", "Cantidad"],
+	"dar_experiencia": ["Cantidad o fórmula", ""], "danio": ["Daño o fórmula", ""],
+	"restaurar": ["Vida a recuperar (o fórmula)", ""], "teletransportar": ["x, y, z", ""],
+	"variable": ["Variable", "Valor o fórmula"], "marca": ["Marca", "Valor o fórmula"],
+	"logro": ["Logro (id)", "Nombre del logro"], "ocultar_bloque": ["Id del bloque", ""], "mostrar_bloque": ["Id del bloque", ""],
+	"mover_bloque": ["Id del bloque", "a: x, y, z"], "aparecer_enemigo": ["Tipo de enemigo", "x, y, z"],
+	"sonido": ["Sonido (recurso)", ""], "esperar": ["Segundos", ""],
+}
+const REGLAS_BASE := {
+	"estadisticas": {"vida": {"base": 100, "por_nivel": 10}, "ataque": {"base": 10, "por_nivel": 2}, "defensa": {"base": 2, "por_nivel": 1}},
+	"formulas": {"danio": "max(1, atacante.ataque - objetivo.defensa + aleatorio(-1, 2))", "experiencia_para_subir": "20 * nivel"},
+	"ataque_basico": {"alcance": 2.2, "espera": 0.5},
+	"movimiento": {"velocidad": 6, "salto": 5},
+	"ranuras": ["arma", "armadura"],
+	"habilidades": {},
+}
+
+## El editor (editor/editor.gd): sus datos y poner_seccion().
+var editor: Node
+var _pestanas: TabContainer
+var _estado: Label
+## Por sección: {lista: ItemList, campos: [{id, control, ...}], claves: [ids en la lista], formulario}
+var _secciones := {}
+var _reglas := {}
+var _acciones: VBoxContainer
+
+
+func _init() -> void:
+	title = "Juego del mundo: NPC, misiones, objetos, enemigos, reglas y eventos"
+	size = Vector2i(760, 640)
+	min_size = Vector2i(620, 480)
+	wrap_controls = false
+	visible = false
+	close_requested.connect(hide)
+
+
+func _ready() -> void:
+	var fondo := PanelContainer.new()
+	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(fondo)
+	var caja := VBoxContainer.new()
+	fondo.add_child(caja)
+	_pestanas = TabContainer.new()
+	_pestanas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	caja.add_child(_pestanas)
+	_estado = Label.new()
+	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	caja.add_child(_estado)
+
+	_crear_coleccion("npcs", "NPC", true, [
+		_campo("nombre", "Nombre", "texto"),
+		_campo("color", "Color", "color"),
+		_campo("dialogo", "Lo que dice (una frase por línea)", "lineas"),
+		_campo("personalidad", "Personalidad (para la IA: cómo es y cómo habla)", "largo"),
+		_campo("misiones", "Misiones que da", "varias", _ids_misiones),
+		_campo("despedida", "Despedida (cuando ya no tiene misiones)", "texto"),
+	], "Para colocar un NPC nuevo, elige la herramienta «NPC» y haz clic en el mundo.")
+	_crear_coleccion("misiones", "Misiones", false, [
+		_campo("nombre", "Nombre", "texto"),
+		_campo("descripcion", "Descripción", "largo"),
+		_campo("tipo", "Tipo", "opcion", func() -> Array: return ["derrotar", "recolectar"]),
+		_campo("objetivo", "Objetivo (enemigo a derrotar u objeto a traer)", "opcion", _objetivos_mision),
+		_campo("cantidad", "Cantidad", "entero", Callable(), 1, 999),
+		_campo("experiencia", "Recompensa: experiencia", "entero", Callable(), 0, 100000,
+			func(e: Dictionary) -> Variant: return e.get("recompensa", {}).get("experiencia", 0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_recompensa(e, "experiencia", v)),
+		_campo("premio", "Recompensa: objeto", "opcion", _ids_objetos_o_nada, 0, 0,
+			func(e: Dictionary) -> Variant: return _primer_objeto(e)[0],
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_premio(e, v, -1)),
+		_campo("premio_cantidad", "Recompensa: cuántos", "entero", Callable(), 1, 99,
+			func(e: Dictionary) -> Variant: return _primer_objeto(e)[1],
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_premio(e, "", int(v))),
+		_campo("repetible", "Se puede repetir", "si"),
+	])
+	_crear_coleccion("objetos", "Objetos", false, [
+		_campo("nombre", "Nombre", "texto"),
+		_campo("tipo", "Tipo", "opcion", _tipos_objeto),
+		_campo("color", "Color", "color"),
+		_campo("cura", "Consumible: vida que cura", "entero", Callable(), 0, 100000),
+		_campo("bono_ataque", "Equipo: +ataque", "entero", Callable(), -1000, 1000,
+			func(e: Dictionary) -> Variant: return e.get("bonos", {}).get("ataque", 0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_bono(e, "ataque", v)),
+		_campo("bono_defensa", "Equipo: +defensa", "entero", Callable(), -1000, 1000,
+			func(e: Dictionary) -> Variant: return e.get("bonos", {}).get("defensa", 0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_bono(e, "defensa", v)),
+		_campo("bono_vida", "Equipo: +vida", "entero", Callable(), -1000, 100000,
+			func(e: Dictionary) -> Variant: return e.get("bonos", {}).get("vida", 0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_bono(e, "vida", v)),
+	], "Además de estos, todo mundo tiene el catálogo base: pocion, pocion_grande, espada_madera, espada_hierro, armadura_cuero y armadura_hierro.")
+	_crear_coleccion("tipos_enemigo", "Enemigos", false, [
+		_campo("nombre", "Nombre", "texto"),
+		_campo("color", "Color", "color"),
+		_campo("tamano", "Tamaño", "decimal", Callable(), 0.3, 5.0),
+		_campo("vida", "Vida", "entero", Callable(), 1, 1000000),
+		_campo("ataque", "Ataque", "entero", Callable(), 0, 100000),
+		_campo("defensa", "Defensa", "entero", Callable(), 0, 100000),
+		_campo("velocidad", "Velocidad", "decimal", Callable(), 0.0, 30.0),
+		_campo("vision", "Distancia a la que te ve", "decimal", Callable(), 0.0, 100.0),
+		_campo("experiencia", "Experiencia que da", "entero", Callable(), 0, 100000),
+		_campo("reaparicion", "Reaparece a los (segundos)", "decimal", Callable(), 0.0, 3600.0),
+		_campo("botin", "Botín: objeto", "opcion", _ids_objetos_o_nada, 0, 0,
+			func(e: Dictionary) -> Variant: return _primer_botin(e)[0],
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_botin(e, v, -1.0)),
+		_campo("probabilidad", "Botín: probabilidad (0 a 1)", "decimal", Callable(), 0.0, 1.0,
+			func(e: Dictionary) -> Variant: return _primer_botin(e)[1],
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_botin(e, "", float(v))),
+	], "Los enemigos se colocan con la herramienta «Enemigo».")
+	_crear_reglas()
+	_crear_eventos()
+	_crear_coleccion("zonas", "Zonas", false, [
+		_campo("centro", "Centro (x, y, z)", "texto", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return _v3_texto(e.get("centro", [0, 0, 0])),
+			func(e: Dictionary, v: Variant) -> Dictionary: e["centro"] = _texto_v3(v); return e),
+		_campo("radio", "Radio", "decimal", Callable(), 0.1, 500.0),
+		_campo("alto", "Alto", "decimal", Callable(), 0.0, 500.0),
+	], "Zonas para los eventos «entrar_zona» y «salir_zona». Mira la posición del cursor abajo a la izquierda del editor.")
+	_crear_coleccion("variables", "Variables", false, [
+		_campo("valor", "Valor inicial", "decimal", Callable(), -1.0e9, 1.0e9,
+			func(e: Variant) -> Variant: return float(e) if (e is float or e is int) else 0.0,
+			func(_e: Variant, v: Variant) -> Variant: return float(v)),
+	], "Variables del mundo para los eventos (por ejemplo, cuántas puertas se abrieron).")
+	refrescar()
+
+
+# =============================================================================
+# Colecciones genéricas (una lista y un formulario)
+# =============================================================================
+
+func _campo(id: String, etiqueta: String, tipo: String, opciones := Callable(), minimo := 0.0, maximo := 0.0,
+		leer := Callable(), escribir := Callable()) -> Dictionary:
+	return {"id": id, "etiqueta": etiqueta, "tipo": tipo, "opciones": opciones, "min": minimo, "max": maximo,
+		"leer": leer, "escribir": escribir}
+
+
+func _crear_coleccion(clave: String, titulo: String, es_lista: bool, campos: Array, ayuda := "") -> void:
+	var fila := HSplitContainer.new()
+	fila.name = titulo
+	_pestanas.add_child(fila)
+	var izquierda := VBoxContainer.new()
+	izquierda.custom_minimum_size.x = 200
+	fila.add_child(izquierda)
+	var lista := ItemList.new()
+	lista.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	izquierda.add_child(lista)
+	var botones := HBoxContainer.new()
+	izquierda.add_child(botones)
+	var nuevo := Button.new()
+	nuevo.text = "Nuevo"
+	nuevo.visible = clave != "npcs"
+	botones.add_child(nuevo)
+	var borrar := Button.new()
+	borrar.text = "Borrar"
+	botones.add_child(borrar)
+
+	var desplazar := ScrollContainer.new()
+	desplazar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desplazar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	fila.add_child(desplazar)
+	var formulario := VBoxContainer.new()
+	formulario.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desplazar.add_child(formulario)
+	if ayuda != "":
+		var texto_ayuda := Label.new()
+		texto_ayuda.text = ayuda
+		texto_ayuda.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		texto_ayuda.modulate = Color(1, 1, 1, 0.7)
+		formulario.add_child(texto_ayuda)
+	for c in campos:
+		var etiqueta := Label.new()
+		etiqueta.text = c["etiqueta"]
+		formulario.add_child(etiqueta)
+		c["control"] = _crear_control(c)
+		formulario.add_child(c["control"])
+	var guardar := Button.new()
+	guardar.text = "Guardar cambios"
+	formulario.add_child(guardar)
+
+	var s := {"lista": lista, "campos": campos, "claves": [], "es_lista": es_lista, "formulario": formulario}
+	_secciones[clave] = s
+	if clave == "misiones":
+		# Al cambiar el tipo, los objetivos posibles cambian al momento (enemigos u objetos).
+		var tipo: OptionButton = campos[2]["control"]
+		var objetivo: Dictionary = campos[3]
+		tipo.item_selected.connect(func(i: int) -> void:
+			_poner_valor({"tipo": "opcion", "control": objetivo["control"],
+				"opciones": func() -> Array: return _objetivos(tipo.get_item_text(i))}, ""))
+	lista.item_selected.connect(func(_i: int) -> void: _mostrar(clave))
+	guardar.pressed.connect(func() -> void: guardar_entrada(clave))
+	borrar.pressed.connect(func() -> void: borrar_entrada(clave))
+	nuevo.pressed.connect(func() -> void: nueva_entrada(clave))
+
+
+func _crear_control(c: Dictionary) -> Control:
+	match c["tipo"]:
+		"texto":
+			return LineEdit.new()
+		"largo", "lineas":
+			var t := TextEdit.new()
+			t.custom_minimum_size.y = 70
+			t.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+			return t
+		"entero", "decimal":
+			var n := SpinBox.new()
+			n.min_value = c["min"]
+			n.max_value = c["max"]
+			n.step = 1.0 if c["tipo"] == "entero" else 0.05
+			n.allow_greater = false
+			return n
+		"opcion":
+			return OptionButton.new()
+		"color":
+			var b := ColorPickerButton.new()
+			b.edit_alpha = false
+			b.custom_minimum_size = Vector2(60, 26)
+			return b
+		"si":
+			return CheckBox.new()
+		"varias":
+			return VBoxContainer.new()
+	return Label.new()
+
+
+## Vuelve a leer el mundo (tras abrir uno, o cuando otro creador cambia algo).
+func refrescar() -> void:
+	if editor == null or _pestanas == null:
+		return
+	for clave in _secciones:
+		var s: Dictionary = _secciones[clave]
+		var lista: ItemList = s["lista"]
+		var antes: Variant = _seleccion(clave)
+		lista.clear()
+		s["claves"] = []
+		var valor: Variant = editor.datos.get(clave, [] if s["es_lista"] else {})
+		if s["es_lista"]:
+			for i in (valor as Array).size():
+				var e: Variant = valor[i]
+				s["claves"].append(i)
+				lista.add_item(str(e.get("nombre", e.get("id", "?"))) if e is Dictionary else "?")
+		else:
+			for id in (valor as Dictionary):
+				s["claves"].append(id)
+				var e: Variant = valor[id]
+				var nombre := str(e.get("nombre", id)) if e is Dictionary else "%s = %s" % [id, e]
+				lista.add_item(nombre if nombre == id else "%s (%s)" % [nombre, id])
+		var i: int = s["claves"].find(antes)
+		if i >= 0:
+			lista.select(i)
+		_mostrar(clave)
+	_mostrar_reglas()
+	_refrescar_eventos()
+
+
+func _seleccion(clave: String) -> Variant:
+	var s: Dictionary = _secciones[clave]
+	var elegidos: PackedInt32Array = (s["lista"] as ItemList).get_selected_items()
+	return s["claves"][elegidos[0]] if not elegidos.is_empty() and elegidos[0] < s["claves"].size() else null
+
+
+func _entrada(clave: String) -> Variant:
+	var id: Variant = _seleccion(clave)
+	if id == null:
+		return null
+	var valor: Variant = editor.datos.get(clave)
+	if valor is Array:
+		return valor[id] if id < valor.size() else null
+	return valor.get(id) if valor is Dictionary else null
+
+
+func _mostrar(clave: String) -> void:
+	var s: Dictionary = _secciones[clave]
+	var e: Variant = _entrada(clave)
+	s["formulario"].modulate.a = 1.0 if e != null else 0.5
+	for c in s["campos"]:
+		var v: Variant = null
+		if e != null:
+			v = c["leer"].call(e) if c["leer"].is_valid() else (e.get(c["id"]) if e is Dictionary else null)
+		_poner_valor(c, v)
+
+
+func _poner_valor(c: Dictionary, v: Variant) -> void:
+	var control: Control = c["control"]
+	match c["tipo"]:
+		"texto":
+			(control as LineEdit).text = str(v) if v != null else ""
+		"largo":
+			(control as TextEdit).text = str(v) if v != null else ""
+		"lineas":
+			(control as TextEdit).text = "\n".join(PackedStringArray(v)) if v is Array else ""
+		"entero", "decimal":
+			(control as SpinBox).value = float(v) if (v is float or v is int) else 0.0
+		"color":
+			(control as ColorPickerButton).color = Color.from_string(str(v), Color.WHITE) if v is String else Color.WHITE
+		"si":
+			(control as CheckBox).button_pressed = v == true
+		"opcion":
+			var boton := control as OptionButton
+			boton.clear()
+			var opciones: Array = c["opciones"].call() if c["opciones"].is_valid() else []
+			for o in opciones:
+				boton.add_item(str(o))
+			var i := opciones.find(str(v) if v != null else "")
+			if i < 0 and v != null and str(v) != "":
+				boton.add_item(str(v))  # un valor que ya no está en la lista: se conserva
+				i = boton.item_count - 1
+			boton.select(maxi(i, 0) if boton.item_count > 0 else -1)
+		"varias":
+			for hijo in control.get_children():
+				hijo.queue_free()
+			var marcadas: Array = v if v is Array else []
+			for o in (c["opciones"].call() if c["opciones"].is_valid() else []):
+				var caja := CheckBox.new()
+				caja.text = str(o)
+				caja.button_pressed = marcadas.has(o)
+				control.add_child(caja)
+
+
+func _leer_valor(c: Dictionary) -> Variant:
+	var control: Control = c["control"]
+	match c["tipo"]:
+		"texto":
+			return (control as LineEdit).text.strip_edges()
+		"largo":
+			return (control as TextEdit).text.strip_edges()
+		"lineas":
+			var lineas := []
+			for l in (control as TextEdit).text.split("\n"):
+				if l.strip_edges() != "":
+					lineas.append(l.strip_edges())
+			return lineas
+		"entero":
+			return int((control as SpinBox).value)
+		"decimal":
+			return snappedf((control as SpinBox).value, 0.001)
+		"color":
+			return "#" + (control as ColorPickerButton).color.to_html(false)
+		"si":
+			return (control as CheckBox).button_pressed
+		"opcion":
+			var boton := control as OptionButton
+			return boton.get_item_text(boton.selected) if boton.selected >= 0 else ""
+		"varias":
+			var marcadas := []
+			for caja in control.get_children():
+				if caja is CheckBox and caja.button_pressed and not caja.is_queued_for_deletion():
+					marcadas.append(caja.text)
+			return marcadas
+	return null
+
+
+## Guarda lo que hay en el formulario en la entrada elegida.
+func guardar_entrada(clave: String) -> bool:
+	var s: Dictionary = _secciones[clave]
+	var id: Variant = _seleccion(clave)
+	var e: Variant = _entrada(clave)
+	if e == null:
+		return _aviso("Elige primero un elemento de la lista (o crea uno con «Nuevo»).")
+	e = e.duplicate(true) if e is Dictionary else e
+	for c in s["campos"]:
+		var v: Variant = _leer_valor(c)
+		if c["escribir"].is_valid():
+			e = c["escribir"].call(e, v)
+		elif e is Dictionary:
+			if (v is String and v == "") or (v is Array and v.is_empty() and c["tipo"] != "varias"):
+				e.erase(c["id"])
+			elif c["tipo"] == "si" and v == false:
+				e.erase(c["id"])
+			else:
+				e[c["id"]] = v
+	var valor: Variant = editor.datos.get(clave, [] if s["es_lista"] else {})
+	valor = valor.duplicate(true)
+	valor[id] = e
+	return _poner(clave, valor, "Guardado.")
+
+
+func borrar_entrada(clave: String) -> bool:
+	var s: Dictionary = _secciones[clave]
+	var id: Variant = _seleccion(clave)
+	if id == null:
+		return _aviso("Elige primero qué borrar.")
+	var valor: Variant = editor.datos.get(clave).duplicate(true)
+	if s["es_lista"]:
+		valor.remove_at(id)
+	else:
+		valor.erase(id)
+	return _poner(clave, valor if not valor.is_empty() else null, "Borrado.")
+
+
+## Crea una entrada nueva con valores de partida (para editarla después).
+func nueva_entrada(clave: String) -> bool:
+	var valor: Dictionary = editor.datos.get(clave, {}).duplicate(true)
+	var base := {"misiones": "mision", "objetos": "objeto", "tipos_enemigo": "enemigo", "zonas": "zona", "variables": "variable"}
+	var id := _id_libre(valor, str(base.get(clave, "nuevo")))
+	match clave:
+		"misiones":
+			var objetivos := _objetivos("derrotar")
+			valor[id] = {"nombre": "Nueva misión", "tipo": "derrotar" if not objetivos.is_empty() else "recolectar",
+				"objetivo": objetivos[0] if not objetivos.is_empty() else "pocion", "cantidad": 3,
+				"descripcion": "", "recompensa": {"experiencia": 30}}
+		"objetos":
+			valor[id] = {"nombre": "Nuevo objeto", "tipo": "consumible", "cura": 30, "color": "#ffcc55"}
+		"tipos_enemigo":
+			valor[id] = {"nombre": "Nuevo enemigo", "color": "#cc4d4d", "tamano": 1.0, "vida": 30, "ataque": 5, "defensa": 0,
+				"velocidad": 2.5, "vision": 9, "experiencia": 10, "reaparicion": 10}
+		"zonas":
+			var c: Variant = editor.posicion_cursor()
+			valor[id] = {"centro": [snappedf(c.x, 0.5), snappedf(c.y, 0.5), snappedf(c.z, 0.5)] if c is Vector3 else [0, 0, 0], "radio": 3}
+		"variables":
+			valor[id] = 0
+	if not _poner(clave, valor, "Creado «%s»: edítalo y pulsa «Guardar cambios»." % id):
+		return false
+	var s: Dictionary = _secciones[clave]
+	var i: int = s["claves"].find(id)
+	if i >= 0:
+		(s["lista"] as ItemList).select(i)
+		_mostrar(clave)
+	return true
+
+
+func _id_libre(existentes: Dictionary, base: String) -> String:
+	var n := 1
+	while existentes.has("%s_%d" % [base, n]):
+		n += 1
+	return "%s_%d" % [base, n]
+
+
+func _poner(clave: String, valor: Variant, bien: String) -> bool:
+	if editor.poner_seccion(clave, valor):
+		refrescar()
+		return _aviso(bien, true)
+	return _aviso("No se aplicó: " + str(editor.ultimo_error))
+
+
+func _aviso(texto: String, ok := false) -> bool:
+	if _estado:
+		_estado.text = texto
+		_estado.modulate = Color("#9fffa0") if ok else Color("#ffb3a0")
+	return ok
+
+
+# =============================================================================
+# Ayudas de las colecciones
+# =============================================================================
+
+func _catalogo() -> Array:
+	var ids := ["pocion", "pocion_grande", "espada_madera", "espada_hierro", "armadura_cuero", "armadura_hierro"]
+	for id in editor.datos.get("objetos", {}):
+		if not ids.has(id):
+			ids.append(id)
+	return ids
+
+
+func _ids_objetos_o_nada() -> Array:
+	return ["(ninguno)"] + _catalogo()
+
+
+func _objetivos(tipo: String) -> Array:
+	return editor.datos.get("tipos_enemigo", {}).keys() if tipo == "derrotar" else _catalogo()
+
+
+func _objetivos_mision() -> Array:
+	var e: Variant = _entrada("misiones")
+	return _objetivos(str(e.get("tipo", "derrotar")) if e is Dictionary else "derrotar")
+
+
+func _ids_misiones() -> Array:
+	return editor.datos.get("misiones", {}).keys()
+
+
+func _tipos_objeto() -> Array:
+	var ranuras: Array = editor.datos.get("reglas", {}).get("ranuras", ["arma", "armadura"])
+	return ["consumible"] + ranuras
+
+
+func _poner_recompensa(e: Dictionary, k: String, v: Variant) -> Dictionary:
+	var r: Dictionary = e.get("recompensa", {})
+	if int(v) > 0:
+		r[k] = int(v)
+	else:
+		r.erase(k)
+	e["recompensa"] = r
+	return e
+
+
+func _primer_objeto(e: Dictionary) -> Array:
+	var objetos: Dictionary = e.get("recompensa", {}).get("objetos", {})
+	for o in objetos:
+		return [o, objetos[o]]
+	return ["(ninguno)", 1]
+
+
+## Objeto de premio: `objeto` (o "" para no tocarlo) y `cantidad` (o -1).
+func _poner_premio(e: Dictionary, objeto: Variant, cantidad: int) -> Dictionary:
+	var actual := _primer_objeto(e)
+	var o := str(objeto) if str(objeto) != "" else str(actual[0])
+	var c := cantidad if cantidad > 0 else int(actual[1])
+	var r: Dictionary = e.get("recompensa", {})
+	if o == "(ninguno)":
+		r.erase("objetos")
+	else:
+		r["objetos"] = {o: c}
+	e["recompensa"] = r
+	return e
+
+
+func _poner_bono(e: Dictionary, k: String, v: Variant) -> Dictionary:
+	var b: Dictionary = e.get("bonos", {})
+	if int(v) != 0:
+		b[k] = int(v)
+	else:
+		b.erase(k)
+	if b.is_empty():
+		e.erase("bonos")
+	else:
+		e["bonos"] = b
+	if e.get("tipo") != "consumible":
+		e.erase("cura")
+	return e
+
+
+func _primer_botin(e: Dictionary) -> Array:
+	var b: Array = e.get("botin", [])
+	if not b.is_empty() and b[0] is Dictionary:
+		return [str(b[0].get("objeto", "(ninguno)")), float(b[0].get("probabilidad", 1.0))]
+	return ["(ninguno)", 0.3]
+
+
+func _poner_botin(e: Dictionary, objeto: Variant, probabilidad: float) -> Dictionary:
+	var actual := _primer_botin(e)
+	var o := str(objeto) if str(objeto) != "" else str(actual[0])
+	var p := probabilidad if probabilidad >= 0.0 else float(actual[1])
+	if o == "(ninguno)":
+		e.erase("botin")
+	else:
+		var resto: Array = e.get("botin", []).slice(1)
+		e["botin"] = [{"objeto": o, "probabilidad": p}] + resto
+	return e
+
+
+static func _v3_texto(v: Variant) -> String:
+	return "%s, %s, %s" % [v[0], v[1], v[2]] if v is Array and v.size() == 3 else "0, 0, 0"
+
+
+static func _texto_v3(t: Variant) -> Array:
+	var partes := str(t).replace(";", ",").split(",")
+	if partes.size() != 3:
+		return [0, 0, 0]
+	return [float(partes[0]), float(partes[1]), float(partes[2])]
+
+
+# =============================================================================
+# Reglas
+# =============================================================================
+
+func _crear_reglas() -> void:
+	var desplazar := ScrollContainer.new()
+	desplazar.name = "Reglas"
+	desplazar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_pestanas.add_child(desplazar)
+	var caja := VBoxContainer.new()
+	caja.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desplazar.add_child(caja)
+	var ayuda := Label.new()
+	ayuda.text = "Las reglas del juego en este mundo. Las estadísticas crecen con el nivel: base + (nivel − 1) × por nivel."
+	ayuda.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ayuda.modulate = Color(1, 1, 1, 0.7)
+	caja.add_child(ayuda)
+	var rejilla := GridContainer.new()
+	rejilla.columns = 3
+	caja.add_child(rejilla)
+	for t in ["", "Base", "Por nivel"]:
+		var l := Label.new()
+		l.text = t
+		rejilla.add_child(l)
+	for est in ["vida", "ataque", "defensa"]:
+		var l := Label.new()
+		l.text = est.capitalize()
+		rejilla.add_child(l)
+		for parte in ["base", "por_nivel"]:
+			var n := SpinBox.new()
+			n.min_value = 0
+			n.max_value = 1000000
+			rejilla.add_child(n)
+			_reglas["%s.%s" % [est, parte]] = n
+	for par in [["movimiento.velocidad", "Velocidad al caminar", 0.5, 50.0], ["movimiento.salto", "Fuerza del salto", 0.0, 50.0],
+			["ataque_basico.alcance", "Alcance del ataque", 0.5, 20.0], ["ataque_basico.espera", "Espera entre ataques (s)", 0.1, 10.0]]:
+		var l := Label.new()
+		l.text = par[1]
+		caja.add_child(l)
+		var n := SpinBox.new()
+		n.min_value = par[2]
+		n.max_value = par[3]
+		n.step = 0.1
+		caja.add_child(n)
+		_reglas[par[0]] = n
+	for par in [["formulas.danio", "Fórmula del daño (atacante.ataque, objetivo.defensa, aleatorio(a, b)...)"],
+			["formulas.experiencia_para_subir", "Experiencia para subir de nivel (con «nivel»)"]]:
+		var l := Label.new()
+		l.text = par[1]
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		caja.add_child(l)
+		var t := LineEdit.new()
+		caja.add_child(t)
+		_reglas[par[0]] = t
+	var guardar := Button.new()
+	guardar.text = "Guardar reglas"
+	guardar.pressed.connect(guardar_reglas)
+	caja.add_child(guardar)
+
+
+func _reglas_actuales() -> Dictionary:
+	var r: Dictionary = REGLAS_BASE.duplicate(true)
+	var propias: Variant = editor.datos.get("reglas")
+	if propias is Dictionary:
+		for k in propias:
+			if k in ["formulas", "ataque_basico", "movimiento"] and propias[k] is Dictionary:
+				r[k].merge(propias[k], true)
+			else:
+				r[k] = propias[k]
+	return r
+
+
+func _mostrar_reglas() -> void:
+	if _reglas.is_empty():
+		return
+	var r := _reglas_actuales()
+	for ruta in _reglas:
+		var partes: PackedStringArray = ruta.split(".")
+		var v: Variant = r
+		for p in partes:
+			v = v.get(p) if v is Dictionary else null
+		if _reglas[ruta] is SpinBox:
+			_reglas[ruta].value = float(v) if (v is float or v is int) else 0.0
+		else:
+			_reglas[ruta].text = str(v) if v != null else ""
+
+
+func guardar_reglas() -> bool:
+	var r := _reglas_actuales()
+	for ruta in _reglas:
+		var partes: PackedStringArray = ruta.split(".")
+		var control: Control = _reglas[ruta]
+		var v: Variant = control.value if control is SpinBox else (control as LineEdit).text.strip_edges()
+		if partes.size() == 2 and partes[0] in ["vida", "ataque", "defensa"]:
+			var est: Dictionary = r["estadisticas"].get(partes[0], {})
+			est.erase("formula")
+			est[partes[1]] = v
+			r["estadisticas"][partes[0]] = est
+		else:
+			r[partes[0]][partes[1]] = v
+	return _poner("reglas", r, "Reglas guardadas.")
+
+
+# =============================================================================
+# Eventos
+# =============================================================================
+
+var _eventos_lista: ItemList
+var _evento_campos := {}
+
+
+func _crear_eventos() -> void:
+	var fila := HSplitContainer.new()
+	fila.name = "Eventos"
+	_pestanas.add_child(fila)
+	var izquierda := VBoxContainer.new()
+	izquierda.custom_minimum_size.x = 200
+	fila.add_child(izquierda)
+	_eventos_lista = ItemList.new()
+	_eventos_lista.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_eventos_lista.item_selected.connect(func(_i: int) -> void: _mostrar_evento())
+	izquierda.add_child(_eventos_lista)
+	var botones := HBoxContainer.new()
+	izquierda.add_child(botones)
+	for par in [["Nuevo", nuevo_evento], ["Borrar", borrar_evento]]:
+		var b := Button.new()
+		b.text = par[0]
+		b.pressed.connect(par[1])
+		botones.add_child(b)
+
+	var desplazar := ScrollContainer.new()
+	desplazar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desplazar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	fila.add_child(desplazar)
+	var caja := VBoxContainer.new()
+	caja.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desplazar.add_child(caja)
+	var ayuda := Label.new()
+	ayuda.text = "Cuando pasa algo, el mundo hace cosas (sin programar). Rellena solo lo que use el «cuándo» elegido."
+	ayuda.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ayuda.modulate = Color(1, 1, 1, 0.7)
+	caja.add_child(ayuda)
+	for par in [["cuando", "Cuándo", "opcion"], ["zona", "Zona (entrar/salir de una zona)", "opcion"],
+			["enemigo", "Enemigo (al derrotarlo)", "opcion"], ["objeto", "Objeto (al recogerlo)", "opcion"],
+			["npc", "NPC (al hablarle)", "opcion"], ["segundos", "Cada cuántos segundos («cada»)", "decimal"],
+			["si", "Solo si (fórmula, opcional; p. ej. jugador.nivel >= 3)", "texto"],
+			["una_vez", "Solo una vez en todo el mundo", "si"], ["una_vez_por_jugador", "Una vez por jugador", "si"],
+			["espera", "Espera para repetir (s)", "decimal"]]:
+		var l := Label.new()
+		l.text = par[1]
+		caja.add_child(l)
+		var c := _crear_control({"tipo": par[2], "min": 0.0, "max": 3600.0})
+		caja.add_child(c)
+		_evento_campos[par[0]] = c
+	var titulo := Label.new()
+	titulo.text = "Qué hace (en orden):"
+	caja.add_child(titulo)
+	_acciones = VBoxContainer.new()
+	caja.add_child(_acciones)
+	var mas := Button.new()
+	mas.text = "+ Acción"
+	mas.pressed.connect(func() -> void: _agregar_fila_accion({"mensaje": ""}))
+	caja.add_child(mas)
+	var guardar := Button.new()
+	guardar.text = "Guardar evento"
+	guardar.pressed.connect(guardar_evento)
+	caja.add_child(guardar)
+
+
+func _opciones_evento(campo: String) -> Array:
+	match campo:
+		"cuando":
+			return CUANDO
+		"zona":
+			return [""] + editor.datos.get("zonas", {}).keys()
+		"enemigo":
+			return [""] + editor.datos.get("tipos_enemigo", {}).keys()
+		"objeto":
+			return [""] + _catalogo()
+		"npc":
+			var ids := [""]
+			for n in editor.datos.get("npcs", []):
+				if n is Dictionary:
+					ids.append(str(n.get("id", "")))
+			return ids
+	return []
+
+
+func _refrescar_eventos() -> void:
+	if _eventos_lista == null:
+		return
+	var antes := _eventos_lista.get_selected_items()
+	_eventos_lista.clear()
+	for e in editor.datos.get("eventos", []):
+		if e is Dictionary:
+			var filtro := str(e.get("zona", e.get("enemigo", e.get("objeto", e.get("npc", "")))))
+			_eventos_lista.add_item("%s%s → %d acciones" % [e.get("cuando", "?"), " " + filtro if filtro != "" else "", e.get("hacer", []).size()])
+	if not antes.is_empty() and antes[0] < _eventos_lista.item_count:
+		_eventos_lista.select(antes[0])
+	_mostrar_evento()
+
+
+func _evento_elegido() -> int:
+	var s := _eventos_lista.get_selected_items()
+	return s[0] if not s.is_empty() else -1
+
+
+func _mostrar_evento() -> void:
+	var i := _evento_elegido()
+	var lista: Array = editor.datos.get("eventos", [])
+	var e: Dictionary = lista[i] if i >= 0 and i < lista.size() and lista[i] is Dictionary else {}
+	for campo in _evento_campos:
+		var c: Control = _evento_campos[campo]
+		var v: Variant = e.get(campo)
+		if c is OptionButton:
+			_poner_valor({"tipo": "opcion", "control": c, "opciones": _opciones_evento.bind(campo)}, v)
+		elif c is SpinBox:
+			c.value = float(v) if (v is float or v is int) else 0.0
+		elif c is CheckBox:
+			c.button_pressed = v == true
+		else:
+			c.text = str(v) if v != null else ""
+	for hijo in _acciones.get_children():
+		hijo.queue_free()
+	for a in e.get("hacer", []):
+		if a is Dictionary:
+			_agregar_fila_accion(a)
+
+
+func _agregar_fila_accion(a: Dictionary) -> void:
+	var fila := HBoxContainer.new()
+	_acciones.add_child(fila)
+	var tipo := OptionButton.new()
+	for t in TIPOS_ACCION:
+		tipo.add_item(t)
+	var actual := ""
+	for t in TIPOS_ACCION:
+		if a.has(t):
+			actual = t
+	tipo.select(maxi(TIPOS_ACCION.find(actual), 0))
+	fila.add_child(tipo)
+	var v1 := LineEdit.new()
+	v1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(v1)
+	var v2 := LineEdit.new()
+	v2.custom_minimum_size.x = 110
+	fila.add_child(v2)
+	var quitar := Button.new()
+	quitar.text = "✕"
+	quitar.pressed.connect(fila.queue_free)
+	fila.add_child(quitar)
+	var valores := _valores_accion(a, actual if actual != "" else "mensaje")
+	v1.text = valores[0]
+	v2.text = valores[1]
+	var ayudar := func(i: int) -> void:
+		var ayuda: Array = AYUDA_ACCION[TIPOS_ACCION[i]]
+		v1.placeholder_text = ayuda[0]
+		v2.placeholder_text = ayuda[1]
+		v2.visible = ayuda[1] != ""
+	tipo.item_selected.connect(ayudar)
+	ayudar.call(tipo.selected)
+
+
+## Las dos casillas de una acción.
+static func _valores_accion(a: Dictionary, tipo: String) -> Array:
+	match tipo:
+		"mensaje":
+			return [str(a.get("mensaje", "")), str(a.get("a", ""))]
+		"dar_objeto", "quitar_objeto":
+			return [str(a.get(tipo, "")), str(a.get("cantidad", ""))]
+		"restaurar":
+			return [str(a.get("restaurar", {}).get("vida", "")) if a.get("restaurar") is Dictionary else "", ""]
+		"teletransportar":
+			return [_v3_texto(a.get("teletransportar")), ""]
+		"variable", "marca":
+			return [str(a.get(tipo, "")), str(a.get("valor", ""))]
+		"logro":
+			return [str(a.get("logro", "")), str(a.get("nombre", ""))]
+		"mover_bloque":
+			return [str(a.get("mover_bloque", "")), _v3_texto(a.get("a"))]
+		"aparecer_enemigo":
+			return [str(a.get("aparecer_enemigo", "")), _v3_texto(a.get("pos"))]
+		"sonido":
+			return [str(a.get("sonido", "")), ""]
+	return [str(a.get(tipo, "")), ""]
+
+
+## Una acción a partir de sus dos casillas.
+static func accion_de(tipo: String, v1: String, v2: String) -> Dictionary:
+	v1 = v1.strip_edges()
+	v2 = v2.strip_edges()
+	var numero := func(t: String) -> Variant: return float(t) if t.is_valid_float() else t
+	match tipo:
+		"mensaje":
+			return {"mensaje": v1, "a": "todos"} if v2 == "todos" else {"mensaje": v1}
+		"dar_objeto", "quitar_objeto":
+			return {tipo: v1, "cantidad": clampi(int(v2) if v2.is_valid_int() else 1, 1, 99)}
+		"dar_experiencia", "danio":
+			return {tipo: numero.call(v1)}
+		"restaurar":
+			return {"restaurar": {"vida": numero.call(v1)}}
+		"teletransportar":
+			return {"teletransportar": _texto_v3(v1)}
+		"variable", "marca":
+			return {tipo: v1, "valor": numero.call(v2 if v2 != "" else "1")}
+		"logro":
+			return {"logro": v1, "nombre": v2 if v2 != "" else v1}
+		"mover_bloque":
+			return {"mover_bloque": v1, "a": _texto_v3(v2), "duracion": 1.0}
+		"aparecer_enemigo":
+			return {"aparecer_enemigo": v1, "pos": _texto_v3(v2)}
+		"esperar":
+			return {"esperar": float(v1) if v1.is_valid_float() else 1.0}
+	return {tipo: v1}
+
+
+func nuevo_evento() -> bool:
+	var lista: Array = editor.datos.get("eventos", []).duplicate(true)
+	lista.append({"cuando": "entrar_mundo", "hacer": [{"mensaje": "¡Bienvenido, {jugador}!"}]})
+	if not _poner("eventos", lista, "Evento creado: edítalo y pulsa «Guardar evento»."):
+		return false
+	_eventos_lista.select(lista.size() - 1)
+	_mostrar_evento()
+	return true
+
+
+func borrar_evento() -> bool:
+	var i := _evento_elegido()
+	var lista: Array = editor.datos.get("eventos", []).duplicate(true)
+	if i < 0 or i >= lista.size():
+		return _aviso("Elige primero qué evento borrar.")
+	lista.remove_at(i)
+	return _poner("eventos", lista if not lista.is_empty() else null, "Evento borrado.")
+
+
+func guardar_evento() -> bool:
+	var i := _evento_elegido()
+	var lista: Array = editor.datos.get("eventos", []).duplicate(true)
+	if i < 0 or i >= lista.size():
+		return _aviso("Elige primero un evento (o crea uno con «Nuevo»).")
+	var e := {}
+	for campo in _evento_campos:
+		var c: Control = _evento_campos[campo]
+		if c is OptionButton:
+			var t: String = c.get_item_text(c.selected) if c.selected >= 0 else ""
+			if t != "":
+				e[campo] = t
+		elif c is SpinBox:
+			if c.value > 0:
+				e[campo] = c.value
+		elif c is CheckBox:
+			if c.button_pressed:
+				e[campo] = true
+		elif c.text.strip_edges() != "":
+			e[campo] = c.text.strip_edges()
+	if e.get("cuando") != "cada":
+		e.erase("segundos")
+	var hacer := []
+	for fila in _acciones.get_children():
+		if fila.is_queued_for_deletion() or fila.get_child_count() < 3:
+			continue
+		var tipo: OptionButton = fila.get_child(0)
+		hacer.append(accion_de(TIPOS_ACCION[tipo.selected], fila.get_child(1).text, fila.get_child(2).text))
+	if hacer.is_empty():
+		return _aviso("Un evento necesita al menos una acción.")
+	e["hacer"] = hacer
+	lista[i] = e
+	return _poner("eventos", lista, "Evento guardado.")

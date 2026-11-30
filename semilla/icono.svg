@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="cielo" cx="50%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#2f6f8f"/>
+      <stop offset="1" stop-color="#0f2436"/>
+    </radialGradient>
+    <radialGradient id="semilla" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#ffe9a8"/>
+      <stop offset="0.55" stop-color="#e0a53a"/>
+      <stop offset="1" stop-color="#8a5a16"/>
+    </radialGradient>
+    <linearGradient id="hoja" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9df27a"/>
+      <stop offset="1" stop-color="#2f9e4f"/>
+    </linearGradient>
+    <radialGradient id="brillo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff6c8" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#fff6c8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#cielo)"/>
+  <circle cx="128" cy="170" r="70" fill="url(#brillo)"/>
+  <!-- Tallo -->
+  <path d="M128 170 C126 140 128 112 132 86" fill="none" stroke="#3fae5c" stroke-width="10" stroke-linecap="round"/>
+  <!-- Hojas -->
+  <path d="M131 104 C150 70 196 62 214 74 C200 108 160 120 131 104 Z" fill="url(#hoja)"/>
+  <path d="M129 122 C108 92 64 86 46 100 C62 132 104 140 129 122 Z" fill="url(#hoja)"/>
+  <path d="M133 103 C158 92 182 82 205 77" fill="none" stroke="#1f6e36" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+  <path d="M127 121 C104 112 80 104 56 101" fill="none" stroke="#1f6e36" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+  <!-- Semilla -->
+  <ellipse cx="128" cy="184" rx="44" ry="32" fill="url(#semilla)"/>
+  <path d="M96 182 C112 172 144 172 160 182" fill="none" stroke="#fff3c4" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+</svg>
