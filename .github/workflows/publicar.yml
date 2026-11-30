@@ -18,6 +18,7 @@ on:
       - ".github/scripts/**"
       - "semilla/nexus/**"
       - "servidor/**"
+      - "semilla/cliente/**"
 
 jobs:
   ejecutables:
@@ -47,12 +48,32 @@ jobs:
           test -s ../build/windows/Semilla.exe
           test -s ../build/linux/semilla.x86_64
 
+      # El paquete único: el juego lleva al lado los servidores de Rust (Cardinal y
+      # Nexus), que usa «Publicar mi mundo». Para Windows se compilan desde Linux.
+      - name: Compilar los servidores de Rust (Linux y Windows)
+        working-directory: servidor
+        run: |
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+          rustup target add x86_64-pc-windows-gnu
+          cargo build --release --locked
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --locked --target x86_64-pc-windows-gnu
+          cp target/release/semilla-cardinal target/release/semilla-nexus ../build/linux/
+          cp target/x86_64-pc-windows-gnu/release/semilla-cardinal.exe target/x86_64-pc-windows-gnu/release/semilla-nexus.exe ../build/windows/
+          ls -la ../build/windows ../build/linux
+
       - name: El ejecutable de Linux arranca un mundo y carga sus .seed
         run: |
           chmod +x build/linux/semilla.x86_64
           timeout 15 build/linux/semilla.x86_64 --headless -- --server --mundo=inicio --puerto=7950 --nexus=/tmp/nexus-prueba > /tmp/exportado.log 2>&1 || true
           cat /tmp/exportado.log | grep -v "Unreferenced\|RID\|Paged" | head -20
           grep -q "en línea con" /tmp/exportado.log
+
+      - name: «Publicar mi mundo» con el paquete (el juego arranca el servidor que va a su lado)
+        run: |
+          timeout 25 build/linux/semilla.x86_64 --headless -- --publicar=inicio --puerto=7951 --nombre=Prueba --contrasena=clave123 --salir-tras=12 > /tmp/publicar.log 2>&1 || true
+          grep -E "Publicar|Servidor\] \[Red\]|Aviso" /tmp/publicar.log | head -10
+          grep -q "Tu mundo 'inicio' está publicado" /tmp/publicar.log
+          grep -q "Bienvenido a la Semilla, Prueba" /tmp/publicar.log
 
       - name: Empaquetar
         run: |

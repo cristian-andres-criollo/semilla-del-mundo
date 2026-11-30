@@ -54,6 +54,9 @@ var cert_servidor := ""
 var vr_activo := false
 ## Huella del avatar VRM de este jugador ("" = cápsula). Ver red/avatares.gd.
 var avatar := ""
+## «Publicar mi mundo» (cliente/publicar.gd): el servidor que arrancó el juego.
+## Vive aquí para sobrevivir a los cambios de escena; se detiene al cerrar el juego.
+var publicador: Node
 ## Mundo que el editor debe abrir ("" = mundo nuevo).
 var editar_mundo := ""
 ## Si no está vacío, la escena principal arranca como anfitrión de este mundo
@@ -62,6 +65,9 @@ var mundo_en_prueba := ""
 
 
 func _ready() -> void:
+	publicador = load("res://cliente/publicar.gd").new()
+	publicador.name = "Publicador"
+	add_child(publicador)
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--"):
 			continue

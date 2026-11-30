@@ -18,7 +18,10 @@ referencia está hecha sobre **Godot 4** (GDScript):
 - **Vida en el mundo:** objetos e inventario que viajan entre mundos, NPCs con misiones, chat y grupos.
 - **Nexus en red y cuentas:** mundos en varias PCs compartiendo personajes con contraseña; Docker y ejecutables.
 - **Cada mundo, su juego:** reglas propias (estadísticas, fórmulas, habilidades), eventos sin código, modelos, texturas y sonidos propios, kit del creador y un pasaporte universal entre mundos.
-- **Sin depender de Godot (en camino):** jugadores y mundos hablan un **protocolo abierto** propio ([WebSocket + TLS + JSON](especificacion/protocolo.md)) que cualquier lenguaje puede usar; el Nexus y el servidor de los mundos (Cardinal) ya existen completos escritos en Rust ([`servidor/`](servidor/README.md)) y un jugador puede viajar de un mundo servido por Godot a uno servido por Rust; y el motor gráfico propio, **«Semilla»**, parte de Godot con licencia MIT ([Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla)).
+- **Sin depender de Godot:** jugadores, mundos y el editor colaborativo hablan un **protocolo abierto** propio ([WebSocket + TLS + JSON](especificacion/protocolo.md)) que cualquier lenguaje puede usar; el Nexus y el servidor de los mundos (Cardinal) están escritos en Rust ([`servidor/`](servidor/README.md)); y el juego usa el motor gráfico propio **«Semilla»**, que parte de Godot con licencia MIT ([Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla)).
+- **Cardinal autónomo:** cuida el mundo sin personal humano: moderación automática, vigilancia, equilibrio de la dificultad y el botín, encargos que inventa para los NPC (con la voz que les da la IA), copias de seguridad y reparación ([cardinal.md](especificacion/cardinal.md)).
+- **Seed Nexus:** Semillas de dueños distintos conectadas: un portal lleva a un mundo de otra Semilla y el directorio público permite **explorar mundos** desde el juego ([federacion.md](especificacion/federacion.md)).
+- **Paquete único:** el juego trae el editor y los servidores; **«Publicar mi mundo»** arranca el servidor de tu mundo sin tocar comandos.
 
 ## Hoja de ruta
 | Hito | Descripción | Estado |
@@ -34,7 +37,8 @@ referencia está hecha sobre **Godot 4** (GDScript):
 | Fase D | Cardinal con IA, avatares VRM, realidad virtual, edición colaborativa | ✅ |
 | Fase E | Seguridad: cifrado (TLS y HTTPS) y un personaje en un solo mundo | ✅ |
 | Fase F | La Semilla como motor: reglas, eventos y contenido de cada mundo, kit del creador, pasaporte | ✅ |
-| Fase G | Independencia: especificación propia, protocolo abierto, servidor sin Godot y motor propio «Semilla» | 🚧 |
+| Fase G | Independencia: especificación propia, protocolo abierto, servidor sin Godot y motor propio «Semilla» | ✅ |
+| Fase H | La Semilla de SAO: Cardinal autónomo, Semillas federadas, directorio de mundos y paquete único | ✅ |
 
 ## Ramas del repositorio
 | Rama | Contenido |
@@ -44,7 +48,13 @@ referencia está hecha sobre **Godot 4** (GDScript):
 | `feature/documentos` | Documentos de planificación y cronograma (.docx) |
 
 ## Probarlo
-Descarga el motor propio **«Semilla»** de sus [versiones publicadas](https://github.com/cristian-andres-criollo/Godot-semilla/releases)
+**Jugar y publicar tu mundo:** descarga el paquete de tu sistema (`semilla-windows.zip` o `semilla-linux.tar.gz`, en las
+versiones publicadas de este repositorio o en la pestaña Actions). Trae el juego (`Semilla.exe`), el editor de mundos y
+los servidores (`semilla-cardinal`, `semilla-nexus`). Ábrelo, elige un mundo y pulsa **«Publicar mi mundo»**: el juego
+arranca el servidor, entras a jugar y se abre la carpeta con el certificado `mundo.crt`, que es lo que tus amigos
+necesitan (junto con tu IP) para unirse. Para que entren desde fuera de tu casa, abre ese puerto (7777) en tu router.
+
+**Desarrollar:** descarga el motor propio **«Semilla»** de sus [versiones publicadas](https://github.com/cristian-andres-criollo/Godot-semilla/releases)
 (`semilla-linuxbsd-editor.zip` o `semilla-windows-editor.zip`; también funciona [Godot 4.7](https://godotengine.org/), del
 que parte) y sigue el README de la carpeta [`semilla/`](semilla/README.md): donde ponga `godot`, usa el programa del
 motor Semilla. Las pruebas automáticas y los ejecutables publicados ya usan el motor Semilla.

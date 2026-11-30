@@ -169,6 +169,8 @@ func _ready() -> void:
 	Red.arranque_hecho = true
 	if opciones.has("editor") or opciones.has("editor-servidor") or opciones.has("editor-unirse"):
 		_abrir_editor(opciones["editor"] if opciones.get("editor") is String else "")
+	elif opciones.get("publicar") is String:
+		_publicar(opciones["publicar"])
 	elif opciones.get("explorar") is String:
 		# --explorar=https://IP:7800 [--explorar-entrar=mundo@semilla] [--directorio-cert=nexus.crt]
 		_directorio.pedir(opciones["explorar"], str(opciones.get("directorio-cert", "")) if opciones.get("directorio-cert") is String else "")
@@ -592,6 +594,13 @@ func _construir_menu(mundo_inicial: String) -> void:
 		_abrir_editor(_selector_mundo.get_item_text(_selector_mundo.selected)))
 	caja.add_child(boton_editor)
 
+	var boton_publicar := Button.new()
+	boton_publicar.text = "Publicar mi mundo (el elegido)"
+	boton_publicar.tooltip_text = "Arranca el servidor del mundo (Cardinal autónomo) y entras a jugar; tus amigos se unen con tu IP."
+	boton_publicar.pressed.connect(func() -> void:
+		_publicar(_selector_mundo.get_item_text(_selector_mundo.selected)))
+	caja.add_child(boton_publicar)
+
 	var boton_host := Button.new()
 	boton_host.text = "Crear mundo (servidor + jugar)"
 	boton_host.pressed.connect(func() -> void:
@@ -630,6 +639,35 @@ func _construir_menu(mundo_inicial: String) -> void:
 	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_estado.custom_minimum_size.x = 280
 	caja.add_child(_estado)
+
+
+## «Publicar mi mundo»: arranca el servidor de Rust que viene con el juego y entra.
+func _publicar(nombre_mundo: String) -> void:
+	if _campo_nombre and _campo_nombre.text.strip_edges() != "":
+		Red.nombre_jugador = _campo_nombre.text.strip_edges()
+	if _campo_contrasena and _campo_contrasena.text != "":
+		Red.contrasena = _campo_contrasena.text
+	var publicador: Node = Red.publicador
+	if not publicador.estado.is_connected(_poner_estado):
+		publicador.estado.connect(_poner_estado)
+	var error: String = publicador.publicar(nombre_mundo, _puerto, Red.opciones)
+	if error != "":
+		_poner_estado(error)
+		return
+	publicador.listo.connect(_al_publicar, CONNECT_ONE_SHOT)
+
+
+func _al_publicar(info: Dictionary) -> void:
+	Red.cert_servidor = info["cert"]
+	_puerto = int(info["puerto"])
+	_unirse("127.0.0.1")
+	var texto := "Tu mundo está publicado. Tus amigos se unen a %s:%d con el certificado mundo.crt (se abre su carpeta)." % [info["ip"], info["puerto"]]
+	_poner_estado(texto)
+	if DisplayServer.get_name() != "headless":
+		OS.shell_open(info["carpeta"])
+	await get_tree().create_timer(5.0).timeout
+	if is_instance_valid(self):
+		mostrar_mensaje(texto)
 
 
 ## Llegó el directorio: un botón por mundo (o, con --explorar-entrar, entra en ese).
