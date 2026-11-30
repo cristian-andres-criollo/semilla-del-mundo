@@ -16,6 +16,7 @@ import ssl
 import sys
 import time
 
+sys.dont_write_bytecode = True  # sin carpeta __pycache__ en el proyecto
 _ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cliente_protocolo.py")
 _spec = importlib.util.spec_from_file_location("cliente_protocolo", _ruta)
 cliente = importlib.util.module_from_spec(_spec)

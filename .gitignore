@@ -12,3 +12,5 @@ Thumbs.db
 
 # Compilaciones de Rust (servidor/)
 servidor/target/
+__pycache__/
+*.pyc
