@@ -16,12 +16,19 @@ extends MultiplayerAPIExtension
 ##
 ## Solo se aceptan los mensajes de cada sentido (lo que un cliente puede pedir y
 ## lo que un servidor puede mandar), con sus campos convertidos al tipo esperado.
+##
+## La misma capa sirve a la edición colaborativa (editor/colaboracion.gd) con el
+## perfil "editor": la misma conexión, el mismo saludo y el mismo latido, pero
+## con sus propios mensajes (especificacion/editor.md) y el subprotocolo
+## semilla-editor.1, así un cliente del juego nunca entra en una sesión de
+## edición ni al revés.
 
 const Clases = preload("res://red/clases.gd")
 
 const VERSION := 1
 const MOTOR := "semilla"
 const SUBPROTOCOLO := "semilla.1"
+const SUBPROTOCOLO_EDITOR := "semilla-editor.1"
 const MAX_MENSAJE := 64 * 1024
 const MAX_MUNDO := 8 * 1024 * 1024
 const MAX_CONEXIONES := 64
@@ -46,6 +53,7 @@ const LS := "ls"
 const BYTES := "bytes"
 const D := "d"
 const DI := "di"
+const J := "j"  # objeto JSON tal cual (los números quedan como decimales)
 
 ## Servidor → cliente. método → {t, tipo?, destino, campos [[nombre, tipo]...]}
 ## destino: "main" (escena principal), "entidad" (lleva "id"), "propio" (el
@@ -89,14 +97,40 @@ const C_S := {
 	"confirmar": {"t": "recurso_recibido", "destino": "recursos", "campos": [["huella", T], ["i", I]]},
 }
 
-## Nodo donde está instalada esta capa (la escena principal).
+## Edición colaborativa (especificacion/editor.md). Anfitrión → invitado.
+const EDITOR_S_C := {
+	"bienvenida": {"t": "sesion", "destino": "main", "campos": [["mundo", J], ["id_mundo", T], ["creadores", DI], ["n", I]]},
+	"rechazo": {"t": "rechazo", "destino": "main", "campos": [["motivo", T]]},
+	"operacion": {"t": "operacion", "destino": "main", "campos": [["op", J], ["autor", I], ["n", I]]},
+	"operacion_rechazada": {"t": "rechazada", "destino": "main", "campos": [["motivo", T]]},
+	"creadores_cambiaron": {"t": "creadores", "destino": "main", "campos": [["lista", DI], ["aviso", T]]},
+	"cursor_de": {"t": "cursor", "destino": "main", "campos": [["id", I], ["pos", V3]]},
+	"mundo_guardado": {"t": "guardado", "destino": "main", "campos": [["id_mundo", T], ["huella", T]]},
+}
+
+## Invitado → anfitrión.
+const EDITOR_C_S := {
+	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["clave", T]]},
+	"pedir_operacion": {"t": "operacion", "destino": "main", "campos": [["op", J]]},
+	"pedir_deshacer": {"t": "deshacer", "destino": "main", "campos": []},
+	"pedir_mundo": {"t": "pedir_sesion", "destino": "main", "campos": []},
+	"mover_cursor": {"t": "cursor", "destino": "main", "campos": [["pos", V3]]},
+}
+
+## Nodo donde está instalada esta capa (la escena principal, o el nodo de la
+## edición colaborativa).
 var raiz: Node
+## "juego" o "editor".
+var perfil := "juego"
 
 var _modo := ""  # "", "servidor" o "cliente"
 var _mi_id := 1
 var _remitente := 0
 var _peer: MultiplayerPeer
-var _recibir_sc := {}  # "t" o "t/tipo" -> método (índices de S_C y C_S)
+var _sc := S_C         # los mensajes de cada sentido según el perfil
+var _cs := C_S
+var _subprotocolo := SUBPROTOCOLO
+var _recibir_sc := {}  # "t" o "t/tipo" -> método (índices de _sc y _cs)
 var _recibir_cs := {}
 var _configs := {}     # script -> configuración de @rpc
 
@@ -122,12 +156,17 @@ var _siguiente_entidad := 1000
 var _ultimo_envio_ms := 0
 
 
-func _init(nodo_raiz: Node) -> void:
+func _init(nodo_raiz: Node, perfil_red := "juego") -> void:
 	raiz = nodo_raiz
-	for metodo in S_C:
-		_recibir_sc[_clave(S_C[metodo])] = metodo
-	for metodo in C_S:
-		_recibir_cs[_clave(C_S[metodo])] = metodo
+	perfil = perfil_red
+	if perfil == "editor":
+		_sc = EDITOR_S_C
+		_cs = EDITOR_C_S
+		_subprotocolo = SUBPROTOCOLO_EDITOR
+	for metodo in _sc:
+		_recibir_sc[_clave(_sc[metodo])] = metodo
+	for metodo in _cs:
+		_recibir_cs[_clave(_cs[metodo])] = metodo
 
 
 static func _clave(def: Dictionary) -> String:
@@ -155,7 +194,7 @@ func servidor(puerto: int, tls: TLSOptions) -> Error:
 func cliente(url: String, tls: TLSOptions) -> Error:
 	cerrar()
 	_ws = WebSocketPeer.new()
-	_ws.supported_protocols = PackedStringArray([SUBPROTOCOLO])
+	_ws.supported_protocols = PackedStringArray([_subprotocolo])
 	_ws.inbound_buffer_size = MAX_MUNDO + MAX_MENSAJE
 	_ws.outbound_buffer_size = 4 * MAX_MENSAJE * 2
 	_ws.max_queued_packets = 8192
@@ -272,24 +311,24 @@ func _rpc(peer: int, objeto: Object, metodo: StringName, args: Array) -> Error:
 		return OK
 	var m := str(metodo)
 	if _modo == "servidor":
-		if m == "recibir_mundo":
+		if m == "recibir_mundo" and perfil == "juego":
 			_enviar_mundo(peer, str(args[0]))
 			return OK
-		var def: Dictionary = S_C.get(m, {})
+		var def: Dictionary = _sc.get(m, {})
 		if def.is_empty():
 			push_error("[Protocolo] '%s' no es un mensaje del servidor." % m)
 			return ERR_INVALID_PARAMETER
-		var texto := JSON.stringify(_codificar(def, nodo, args))
+		var texto := _json(_codificar(def, nodo, args))
 		for destino in _destinos(peer):
 			_enviar_texto(destino, texto)
 	else:
-		var def: Dictionary = C_S.get(m, {})
+		var def: Dictionary = _cs.get(m, {})
 		if def.is_empty():
 			push_error("[Protocolo] '%s' no es un mensaje del cliente." % m)
 			return ERR_INVALID_PARAMETER
 		if m == "recibir_entrada" and not _entrada_cambio(args):
 			return OK
-		_enviar_texto(1, JSON.stringify(_codificar(def, nodo, args)))
+		_enviar_texto(1, _json(_codificar(def, nodo, args)))
 	return OK
 
 
@@ -348,6 +387,12 @@ func _codificar(def: Dictionary, nodo: Node, args: Array) -> Dictionary:
 	if def["t"] == "hola":
 		msg["protocolo"] = VERSION
 	return msg
+
+
+## Texto JSON de un mensaje, con las claves en su orden (sin ordenarlas): así
+## un mundo llega exactamente como se escribió.
+static func _json(v: Variant) -> String:
+	return JSON.stringify(v, "", false)
 
 
 ## Convierte un valor de Godot a algo que JSON entiende.
@@ -412,6 +457,8 @@ static func desde_json(v: Variant, tipo: String) -> Variant:
 			return Marshalls.base64_to_raw(v) if v is String else PackedByteArray()
 		D:
 			return normalizar(v) if v is Dictionary else {}
+		J:
+			return v if v is Dictionary else {}
 		DI:
 			var d := {}
 			if v is Dictionary:
@@ -535,7 +582,7 @@ func _poll_servidor() -> void:
 			continue
 		if c["fase"] == "ws" and listo == WebSocketPeer.STATE_OPEN:
 			c["fase"] = "hola"
-			_enviar_texto(id, JSON.stringify({"t": "bienvenida", "protocolo": VERSION, "motor": MOTOR, "id": id}))
+			_enviar_texto(id, _json({"t": "bienvenida", "protocolo": VERSION, "motor": MOTOR, "id": id}))
 		while ws.get_available_packet_count() > 0 and _conexiones.has(id):
 			var paquete := ws.get_packet()
 			c["rx"] = ahora
@@ -554,7 +601,7 @@ func _poll_servidor() -> void:
 
 func _abrir_ws(c: Dictionary, flujo: StreamPeer) -> void:
 	var ws := WebSocketPeer.new()
-	ws.supported_protocols = PackedStringArray([SUBPROTOCOLO])
+	ws.supported_protocols = PackedStringArray([_subprotocolo])
 	ws.inbound_buffer_size = MAX_MENSAJE + 1024
 	ws.outbound_buffer_size = MAX_MUNDO + MAX_MENSAJE
 	ws.max_queued_packets = 8192
@@ -597,7 +644,7 @@ func _recibir_en_servidor(id: int, paquete: PackedByteArray) -> void:
 			_invalido(id)
 			return
 		if int(desde_json(msg.get("protocolo"), I)) != VERSION:
-			_enviar_texto(id, JSON.stringify({"t": "aviso", "texto": "Este mundo habla la versión %d del protocolo de la Semilla: actualiza tu programa." % VERSION}))
+			_enviar_texto(id, _json({"t": "aviso", "texto": "Este mundo habla la versión %d del protocolo de la Semilla: actualiza tu programa." % VERSION}))
 			desconectar(id)
 			return
 		c["fase"] = "listo"
@@ -606,7 +653,7 @@ func _recibir_en_servidor(id: int, paquete: PackedByteArray) -> void:
 	if metodo == "":
 		_invalido(id)
 		return
-	var def: Dictionary = C_S[metodo]
+	var def: Dictionary = _cs[metodo]
 	_llamar(_destino(def, msg, id), metodo, _args(def, msg), id)
 
 
@@ -643,7 +690,7 @@ func _enviar_mundo(peer: int, texto_mundo: String) -> void:
 		for id in _entidades:
 			var nodo: Node = _entidades[id]
 			if is_instance_valid(nodo) and not nodo.is_queued_for_deletion():
-				_enviar_texto(destino, JSON.stringify(_aparecer(id, nodo)))
+				_enviar_texto(destino, _json(_aparecer(id, nodo)))
 
 
 # --- Cliente --------------------------------------------------------------------
@@ -703,7 +750,7 @@ func _recibir_en_cliente(paquete: PackedByteArray) -> void:
 			connected_to_server.emit()
 		"mundo":
 			if msg.get("datos") is Dictionary:
-				_llamar(raiz, "recibir_mundo", [JSON.stringify(msg["datos"])], 1)
+				_llamar(raiz, "recibir_mundo", [_json(msg["datos"])], 1)
 		"aparecer":
 			_aparecer_en_cliente(msg)
 		"desaparecer":
@@ -727,7 +774,7 @@ func _recibir_en_cliente(paquete: PackedByteArray) -> void:
 		_:
 			var metodo: String = _recibir_sc.get(t + ("/" + str(msg["tipo"]) if msg.get("tipo") is String else ""), _recibir_sc.get(t, ""))
 			if metodo != "":
-				var def: Dictionary = S_C[metodo]
+				var def: Dictionary = _sc[metodo]
 				_llamar(_destino(def, msg, 1), metodo, _args(def, msg), 1)
 
 
@@ -762,7 +809,7 @@ func registrar_entidad(nodo: Node, clase: String, datos: Dictionary) -> void:
 	_enviado[id] = _foto(nodo)
 	nodo.tree_exiting.connect(_quitar_entidad.bind(id, nodo), CONNECT_ONE_SHOT)
 	if _modo == "servidor":
-		var texto := JSON.stringify(_aparecer(id, nodo))
+		var texto := _json(_aparecer(id, nodo))
 		for destino in _destinos(0):
 			_enviar_texto(destino, texto)
 
@@ -773,7 +820,7 @@ func _quitar_entidad(id: int, nodo: Node) -> void:
 	_entidades.erase(id)
 	_enviado.erase(id)
 	if _modo == "servidor":
-		var texto := JSON.stringify({"t": "desaparecer", "id": id})
+		var texto := _json({"t": "desaparecer", "id": id})
 		for destino in _destinos(0):
 			_enviar_texto(destino, texto)
 
@@ -858,10 +905,10 @@ func _replicar() -> void:
 		if not cambio.is_empty():
 			cambio["t"] = "cambio"
 			cambio["id"] = id
-			cambios.append(JSON.stringify(cambio))
+			cambios.append(_json(cambio))
 	if destinos.is_empty():
 		return
-	var estado := JSON.stringify({"t": "estado", "tic": ahora, "e": filas}) if not filas.is_empty() else ""
+	var estado := _json({"t": "estado", "tic": ahora, "e": filas}) if not filas.is_empty() else ""
 	for destino in destinos:
 		var ws: WebSocketPeer = _conexiones[destino]["ws"]
 		# Un cliente lento no recibe posiciones hasta ponerse al día (le llegan

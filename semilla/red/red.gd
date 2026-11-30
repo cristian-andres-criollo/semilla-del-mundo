@@ -167,50 +167,43 @@ func cerrar() -> void:
 
 
 # --- Edición colaborativa (editor/colaboracion.gd) ---------------------------
-# El editor en red tiene su propio intercambio de operaciones, que todavía no es
-# parte del protocolo propio (especificacion/protocolo.md, «Lo que no cubre»):
-# sigue usando ENet cifrado con DTLS, con los mismos certificados.
+# La sesión de edición habla el mismo protocolo propio que el juego (WebSocket +
+# TLS + JSON) con sus propios mensajes: especificacion/editor.md. Usa los mismos
+# certificados que los mundos.
 
-func iniciar_servidor_editor(puerto: int) -> Error:
-	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(puerto, 32)
-	if err != OK:
-		push_error("[Red] No se pudo abrir el puerto %d (error %d)" % [puerto, err])
-		return err
+## Anfitrión: abre la sesión en el puerto con la capa de red del editor.
+func iniciar_servidor_editor(api: MultiplayerAPIExtension, puerto: int) -> Error:
+	var tls: TLSOptions = null
 	if cifrado:
 		var propios := opciones.get("cert") is String or opciones.get("llave") is String
 		var par := Certificados.cargar_o_crear(ruta_cert, ruta_llave, not propios)
 		if par.is_empty():
-			peer.close()
 			return ERR_FILE_CANT_OPEN
-		err = peer.host.dtls_server_setup(TLSOptions.server(par["llave"], par["cert"]))
-		if err != OK:
-			push_error("[Red] No se pudo activar el cifrado DTLS (error %d)." % err)
-			peer.close()
-			return err
-	multiplayer.multiplayer_peer = peer
-	print("[Red] Sesión de edición en el puerto %d (%s)" % [puerto, "cifrado DTLS" if cifrado else "SIN CIFRAR"])
+		tls = TLSOptions.server(par["llave"], par["cert"])
+	var err: Error = api.servidor(puerto, tls)
+	if err != OK:
+		push_error("[Red] No se pudo abrir el puerto %d (error %d)" % [puerto, err])
+		return err
+	print("[Red] Sesión de edición en el puerto %d (protocolo Semilla %d para el editor sobre WebSocket, %s)" % [
+		puerto, api.VERSION, "cifrado TLS" if cifrado else "SIN CIFRAR"])
 	return OK
 
 
-func unirse_editor(ip: String, puerto: int) -> Error:
-	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_client(ip, puerto)
+## Invitado: se conecta a la sesión de edición de otro creador.
+func unirse_editor(api: MultiplayerAPIExtension, ip: String, puerto: int) -> Error:
+	var tls: TLSOptions = null
+	if cifrado:
+		tls = _opciones_cliente()
+		if tls == null:
+			return ERR_FILE_CANT_OPEN
+	var anfitrion := "[%s]" % ip if ip.contains(":") else ip
+	var url := "%s://%s:%d/semilla-editor" % ["wss" if cifrado else "ws", anfitrion, puerto]
+	var err: Error = api.cliente(url, tls)
 	if err != OK:
 		push_error("[Red] No se pudo crear el cliente hacia %s:%d (error %d)" % [ip, puerto, err])
 		return err
-	if cifrado:
-		var tls := _opciones_cliente()
-		if tls == null:
-			peer.close()
-			return ERR_FILE_CANT_OPEN
-		err = peer.host.dtls_client_setup(ip, tls)
-		if err != OK:
-			push_error("[Red] No se pudo activar el cifrado DTLS (error %d)." % err)
-			peer.close()
-			return err
-	multiplayer.multiplayer_peer = peer
-	print("[Red] Uniéndose a la sesión de edición de %s:%d ..." % [ip, puerto])
+	print("[Red] Uniéndose a la sesión de edición de %s:%d (%s) ..." % [ip, puerto,
+		"cifrado TLS, verificando el certificado del anfitrión" if cifrado else "sin cifrar"])
 	return OK
 
 

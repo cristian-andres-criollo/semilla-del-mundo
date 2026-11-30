@@ -44,6 +44,8 @@ wait
 
 echo "Entrar y salir:"
 comprobar "$TMP/ana.log"     "Sesión de edición abierta en el puerto $PUERTO" "la anfitriona abre la sesión"
+comprobar "$TMP/ana.log"     "Sesión de edición en el puerto $PUERTO \(protocolo Semilla 1 para el editor sobre WebSocket, cifrado TLS\)" "la sesión habla el protocolo propio (WebSocket + TLS)"
+comprobar "$TMP/beto.log"    "cifrado TLS, verificando el certificado del anfitrión" "el invitado verifica el certificado del anfitrión"
 comprobar "$TMP/beto.log"    "Editando 'Arena de pruebas A' con " "el invitado recibe el mundo completo al unirse"
 comprobar "$TMP/ana.log"     "\[Editor\] Beto entró a editar" "aviso cuando alguien entra"
 comprobar "$TMP/caro.log"    "\[Editor\] Dani entró a editar" "los demás invitados también reciben el aviso"

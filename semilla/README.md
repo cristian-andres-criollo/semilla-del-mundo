@@ -300,7 +300,8 @@ y en la consola muestra su ruta y su **huella** (SHA-256).
 - Si el jugador no tiene el certificado, el juego lo avisa y dice dónde copiarlo. Si tiene uno equivocado verá «No se pudo conectar».
 - `--sin-cifrado` (en el servidor y en sus jugadores) desactiva el cifrado. Solo para pruebas.
 - El cliente siempre comprueba el certificado (no hay modo «cifrar sin comprobar»), por eso el jugador lo necesita.
-- La edición colaborativa (editor en red) todavía usa la red interna de Godot (ENet), cifrada con DTLS y los mismos certificados.
+- La edición colaborativa (editor en red) habla también el protocolo propio, con sus propios mensajes
+  ([especificacion/editor.md](../especificacion/editor.md)): WebSocket + TLS, con los mismos certificados.
 
 **Cifrado entre mundos y Nexus (HTTPS).** El servicio del Nexus crea su certificado en su carpeta
 (`tls/nexus.crt`) o usa uno propio con `--nexus-cert=RUTA --nexus-llave=RUTA`. Cada mundo se conecta con
@@ -419,7 +420,7 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | Prueba | Qué comprueba |
 |---|---|
 | `prueba_editor.gd` | 45 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
-| `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, y que las cuatro copias y el archivo guardado sean idénticos (26 comprobaciones) |
+| `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, que la sesión hable el protocolo propio (WebSocket + TLS) y que las cuatro copias y el archivo guardado sean idénticos (28 comprobaciones) |
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad), certificados y el pasaporte (mundos visitados, logros y marcas saneados) (41 casos) |
 | `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar) y elegir o quitar el avatar propio (25 casos) |
 | `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
