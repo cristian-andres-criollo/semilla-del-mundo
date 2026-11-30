@@ -6,6 +6,7 @@
 //! `core/enemigo.gd`) con los mismos mensajes en la consola. Todavía no: NPC y
 //! misiones, eventos, grupos, IA, avatares ni contenido propio (ver README).
 
+use crate::equilibrio::Equilibrio;
 use crate::eventos::Accion;
 use crate::ia::Ia;
 use crate::fisica::{Cuerpo, GRAVEDAD, V3};
@@ -105,6 +106,8 @@ struct Enemigo {
     ultimo_ataque: Option<Instant>,
     /// Lo creó un evento: no reaparece solo.
     de_evento: bool,
+    /// Cuándo recibió el primer golpe (para medir cuánto dura el combate).
+    primer_golpe: Option<Instant>,
 }
 
 struct Botin {
@@ -187,6 +190,19 @@ pub struct Juego {
     proxima_revision: Duration,
     /// Correcciones que hizo el Cardinal al revisar el mundo.
     pub correcciones: u64,
+    /// Equilibrio automático de la dificultad y el botín (equilibrio.rs).
+    equilibrio: Equilibrio,
+    pub equilibrio_cada: Duration,
+    proximo_equilibrio: Duration,
+    /// Encargos que creó el Cardinal: id de misión -> (NPC, cuándo se creó en segundos Unix).
+    encargos: BTreeMap<String, (String, f64)>,
+    /// Quién completó cada encargo (no se repite): (jugador en minúsculas, id).
+    encargos_hechos: HashSet<(String, String)>,
+    siguiente_encargo: u64,
+    pub encargos_activos: bool,
+    pub encargos_cada: Duration,
+    proximo_encargo: Duration,
+    carpeta_cardinal: Option<std::path::PathBuf>,
     inicio: Instant,
     /// Reloj de la simulación: avanza con cada paso (así todo cuenta igual de rápido
     /// aunque un paso se retrase, y las pruebas no esperan de verdad).
@@ -254,6 +270,16 @@ impl Juego {
             unix_inicio: semilla_nexus::datos::ahora_unix(),
             proxima_revision: Duration::from_secs(1),
             correcciones: 0,
+            equilibrio: Equilibrio::nuevo(None),
+            equilibrio_cada: Duration::from_secs(300),
+            proximo_equilibrio: Duration::from_secs(300),
+            encargos: BTreeMap::new(),
+            encargos_hechos: HashSet::new(),
+            siguiente_encargo: 1,
+            encargos_activos: true,
+            encargos_cada: Duration::from_secs(600),
+            proximo_encargo: Duration::from_secs(5),
+            carpeta_cardinal: None,
             inicio: Instant::now(),
             reloj: Duration::ZERO,
         };
@@ -293,6 +319,17 @@ impl Juego {
     /// reportes y registro (`--cardinal=CARPETA`).
     pub fn usar_carpeta_cardinal(&mut self, carpeta: std::path::PathBuf) {
         self.moderacion = Moderacion::nueva(Some(carpeta.clone()), &self.mundo.id);
+        self.equilibrio = Equilibrio::nuevo(Some(carpeta.clone()));
+        self.carpeta_cardinal = Some(carpeta.clone());
+        self.cargar_encargos();
+        if self.equilibrio.activo {
+            println!(
+                "[Cardinal] Equilibrio automático: revisa la dificultad y el botín cada {} min ({} tipos ya ajustados).",
+                self.equilibrio_cada.as_secs().div_ceil(60), self.equilibrio.tipos_ajustados()
+            );
+        } else {
+            println!("[Cardinal] Equilibrio automático apagado (equilibrio.json).");
+        }
         let ruta = carpeta.canonicalize().unwrap_or(carpeta);
         println!(
             "[Cardinal] Autónomo: moderación con {} palabras vigiladas y {} sanciones en curso; registro en {}.",
@@ -579,6 +616,15 @@ impl Juego {
             let v = def.get(&e.id).and_then(Value::as_f64).map(|x| x as i64).unwrap_or(if e.id == "vida" { 30 } else { 0 });
             stats.insert(e.id.clone(), json!(v));
         }
+        // Equilibrio automático: la vida y el ataque de este tipo, ajustados según cómo se juega.
+        let ajuste = self.equilibrio.ajuste(tipo);
+        if ajuste.dificultad != 1.0 {
+            for k in ["vida", "ataque"] {
+                if let Some(v) = stats.get(k).and_then(Value::as_f64) {
+                    stats.insert(k.into(), json!(((v * ajuste.dificultad).round() as i64).max(if k == "vida" { 1 } else { 0 })));
+                }
+            }
+        }
         let vida_max = i(&stats, "vida").max(1);
         let tamano = num(def.get("tamano"), 1.0).clamp(0.3, 5.0);
         let id = self.siguiente_entidad;
@@ -603,6 +649,7 @@ impl Juego {
             orientacion: 0.0,
             ultimo_ataque: None,
             de_evento: false,
+            primer_golpe: None,
         });
         self.anunciar(id);
         id
@@ -774,6 +821,16 @@ impl Juego {
             self.revisar_portales(id, ahora);
         }
         self.revisar_botines(ahora);
+        self.equilibrio.tiempo(dt, self.jugadores.len());
+        if self.reloj >= self.proximo_equilibrio {
+            self.proximo_equilibrio = self.reloj + self.equilibrio_cada;
+            self.revisar_equilibrio();
+        }
+        self.atender_redacciones();
+        if self.encargos_activos && self.reloj >= self.proximo_encargo {
+            self.proximo_encargo = self.reloj + self.encargos_cada;
+            self.revisar_encargos();
+        }
         if self.reloj >= self.proxima_revision {
             self.proxima_revision = self.reloj + Duration::from_secs(1);
             self.revisar_integridad();
@@ -864,6 +921,176 @@ impl Juego {
             self.correcciones += 1;
             println!("[Cardinal] Corrección: {quien} {texto}.");
             self.moderacion.registrar(json!({"tipo": "correccion", "quien": quien, "detalle": texto}), self.unix());
+        }
+    }
+
+    // --- Encargos: misiones que crea el Cardinal (encargos.rs) ------------------------
+
+    /// Cada cierto tiempo: retira los encargos viejos que nadie está haciendo y da a
+    /// cada NPC hasta dos encargos nuevos.
+    fn revisar_encargos(&mut self) {
+        let ahora = self.unix();
+        let viejos: Vec<String> = self
+            .encargos
+            .iter()
+            .filter(|(_, (_, creado))| ahora - creado > crate::encargos::VIDA_S)
+            .map(|(k, _)| k.clone())
+            .filter(|mid| {
+                let clave = format!("{}/{mid}", self.mundo.id);
+                !self.jugadores.values().any(|j| j.misiones.get(&clave).is_some_and(|e| e.get("estado") == Some(&json!("activa"))))
+            })
+            .collect();
+        for mid in &viejos {
+            self.quitar_encargo(mid);
+        }
+        let mut nuevos = 0;
+        for npc in self.mundo.lista("npcs").into_iter().filter_map(|n| n.as_object().cloned()) {
+            let npc_id = npc.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+            while self.encargos.values().filter(|(n, _)| *n == npc_id).count() < crate::encargos::MAX_POR_NPC {
+                let creado = crate::encargos::crear(&self.mundo.datos, &self.mundo.catalogo, &npc, self.siguiente_encargo, &mut rand::thread_rng());
+                self.siguiente_encargo += 1;
+                let Some((mid, def)) = creado else { break };
+                if !self.poner_encargo(&npc_id, &mid, def.clone(), ahora) {
+                    break;
+                }
+                nuevos += 1;
+                let nombre_npc = npc.get("nombre").and_then(Value::as_str).unwrap_or(&npc_id).to_string();
+                println!(
+                    "[Cardinal] Nuevo encargo de {nombre_npc}: '{}' ({} {} × {}, {} EXP).",
+                    def["nombre"].as_str().unwrap_or(""), def["tipo"].as_str().unwrap_or(""), def["cantidad"],
+                    def["objetivo"].as_str().unwrap_or(""), def["recompensa"]["experiencia"]
+                );
+                self.moderacion.registrar(json!({"tipo": "encargo", "npc": npc_id, "mision": mid, "definicion": def}), ahora);
+                let (sistema, pedido) = crate::encargos::pedido_ia(&npc, &def);
+                self.ia.redactar(&mid, sistema, pedido);
+            }
+        }
+        if nuevos > 0 || !viejos.is_empty() {
+            self.guardar_encargos();
+        }
+    }
+
+    /// Añade un encargo a las misiones del mundo y del NPC, si pasa la revisión de las misiones.
+    fn poner_encargo(&mut self, npc_id: &str, mid: &str, def: Map<String, Value>, creado: f64) -> bool {
+        let mut prueba = self.mundo.datos.clone();
+        let misiones = prueba.entry("misiones").or_insert(json!({}));
+        let Some(m) = misiones.as_object_mut() else { return false };
+        m.insert(mid.to_string(), Value::Object(def));
+        let Some(npcs) = prueba.get_mut("npcs").and_then(Value::as_array_mut) else { return false };
+        let Some(npc) = npcs.iter_mut().find(|n| n.get("id").and_then(Value::as_str) == Some(npc_id)) else { return false };
+        let Some(npc) = npc.as_object_mut() else { return false };
+        let ofrece = npc.entry("misiones").or_insert(json!([]));
+        let Some(ofrece) = ofrece.as_array_mut() else { return false };
+        ofrece.push(json!(mid));
+        if let Err(e) = crate::mundo::validar_misiones(&prueba, &self.mundo.catalogo) {
+            println!("[Cardinal] Encargo descartado ({e}).");
+            return false;
+        }
+        self.mundo.datos = prueba;
+        self.encargos.insert(mid.to_string(), (npc_id.to_string(), creado));
+        true
+    }
+
+    fn quitar_encargo(&mut self, mid: &str) {
+        self.encargos.remove(mid);
+        self.encargos_hechos.retain(|(_, m)| m != mid);
+        if let Some(m) = self.mundo.datos.get_mut("misiones").and_then(Value::as_object_mut) {
+            m.remove(mid);
+        }
+        for npc in self.mundo.datos.get_mut("npcs").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(ofrece) = npc.get_mut("misiones").and_then(Value::as_array_mut) {
+                ofrece.retain(|m| m.as_str() != Some(mid));
+            }
+        }
+    }
+
+    /// El texto que escribió la IA para un encargo (si es válido y limpio) reemplaza al de la plantilla.
+    fn atender_redacciones(&mut self) {
+        for r in self.ia.redacciones() {
+            let Some((npc, _)) = self.encargos.get(&r.etiqueta).cloned() else { continue };
+            let Some((nombre, descripcion)) = crate::encargos::leer_texto_ia(&r.texto) else {
+                println!("[IA] El texto del encargo '{}' no sirve; se queda el de la plantilla.", r.etiqueta);
+                continue;
+            };
+            let (n, ofensivo_n) = self.moderacion.filtrar(&nombre);
+            let (d, ofensivo_d) = self.moderacion.filtrar(&descripcion);
+            if ofensivo_n || ofensivo_d {
+                println!("[IA] El texto del encargo '{}' tenía lenguaje ofensivo: se descarta.", r.etiqueta);
+                continue;
+            }
+            if let Some(def) = self.mundo.datos.get_mut("misiones").and_then(|m| m.get_mut(&r.etiqueta)).and_then(Value::as_object_mut) {
+                def.insert("nombre".into(), json!(n));
+                def.insert("descripcion".into(), json!(d));
+            }
+            let nombre_npc = self.mundo.npc(&npc).and_then(|x| x.get("nombre").and_then(Value::as_str).map(String::from)).unwrap_or(npc);
+            println!("[IA] {nombre_npc} escribió su encargo: '{n}' — {d}");
+            self.guardar_encargos();
+        }
+    }
+
+    fn guardar_encargos(&self) {
+        let Some(carpeta) = &self.carpeta_cardinal else { return };
+        let misiones = self.mundo.misiones();
+        let encargos: Map<String, Value> = self
+            .encargos
+            .iter()
+            .map(|(mid, (npc, creado))| (mid.clone(), json!({"npc": npc, "creado": creado, "definicion": misiones.get(mid)})))
+            .collect();
+        let mut hechos: Map<String, Value> = Map::new();
+        for (quien, mid) in &self.encargos_hechos {
+            if let Some(l) = hechos.entry(mid.clone()).or_insert(json!([])).as_array_mut() {
+                l.push(json!(quien));
+            }
+        }
+        let datos = json!({"siguiente": self.siguiente_encargo, "encargos": encargos, "hechos": hechos});
+        let ruta = carpeta.join("encargos.json");
+        let temporal = ruta.with_extension("json.tmp");
+        if std::fs::create_dir_all(carpeta).is_ok()
+            && std::fs::write(&temporal, serde_json::to_string_pretty(&datos).unwrap_or_default()).is_ok()
+        {
+            let _ = std::fs::rename(&temporal, &ruta);
+        }
+    }
+
+    /// Los encargos que había antes de reiniciar (solo los que siguen siendo válidos).
+    fn cargar_encargos(&mut self) {
+        let Some(carpeta) = &self.carpeta_cardinal else { return };
+        let Some(datos) = std::fs::read_to_string(carpeta.join("encargos.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else {
+            return;
+        };
+        self.siguiente_encargo = datos["siguiente"].as_u64().unwrap_or(1).max(1);
+        for (mid, e) in datos["encargos"].as_object().cloned().unwrap_or_default() {
+            let (Some(npc), Some(def)) = (e["npc"].as_str(), e["definicion"].as_object()) else { continue };
+            if mid.starts_with("encargo_") && self.mundo.npc(npc).is_some() {
+                self.poner_encargo(npc, &mid, def.clone(), e["creado"].as_f64().unwrap_or(0.0));
+            }
+        }
+        for (mid, quienes) in datos["hechos"].as_object().cloned().unwrap_or_default() {
+            for q in quienes.as_array().into_iter().flatten().filter_map(Value::as_str) {
+                if self.encargos.contains_key(&mid) {
+                    self.encargos_hechos.insert((q.to_string(), mid.clone()));
+                }
+            }
+        }
+        if !self.encargos.is_empty() {
+            println!("[Cardinal] {} encargos recuperados de la última vez.", self.encargos.len());
+        }
+    }
+
+    /// Equilibrio automático: ajusta cada tipo de enemigo según lo que pasó.
+    fn revisar_equilibrio(&mut self) {
+        for c in self.equilibrio.revisar() {
+            let nombre = self.mundo.tipos_enemigo().get(&c.tipo).and_then(|t| t.get("nombre")).and_then(Value::as_str)
+                .unwrap_or(&c.tipo).to_string();
+            println!(
+                "[Cardinal] Equilibrio: {nombre} — dificultad ×{} → ×{}, botín ×{} → ×{} ({}).",
+                c.antes.dificultad, c.despues.dificultad, c.antes.botin, c.despues.botin, c.motivo
+            );
+            self.moderacion.registrar(
+                json!({"tipo": "equilibrio", "enemigo": c.tipo, "dificultad": c.despues.dificultad, "botin": c.despues.botin,
+                       "antes": {"dificultad": c.antes.dificultad, "botin": c.antes.botin}, "motivo": c.motivo}),
+                self.unix(),
+            );
         }
     }
 
@@ -981,15 +1208,19 @@ impl Juego {
                 let e = &self.enemigos[&id];
                 self.mundo.reglas.danio(&variables_enemigo(e, &self.mundo), &variables_jugador(&self.jugadores[&jid]), None)
             };
-            self.danio_a_jugador(jid, danio);
+            if self.danio_a_jugador(jid, danio) {
+                let tipo = self.enemigos[&id].tipo.clone();
+                self.equilibrio.muerte(&tipo);
+            }
         }
     }
 
-    fn danio_a_jugador(&mut self, id: u32, cantidad: i64) {
+    /// Devuelve si el jugador cayó.
+    fn danio_a_jugador(&mut self, id: u32, cantidad: i64) -> bool {
         let ahora = self.ahora();
-        let Some(j) = self.jugadores.get_mut(&id) else { return };
+        let Some(j) = self.jugadores.get_mut(&id) else { return false };
         if j.vida <= 0 || ahora < j.invulnerable_hasta {
-            return;
+            return false;
         }
         j.vida = (j.vida - cantidad).max(0);
         let muerto = j.vida == 0;
@@ -1000,6 +1231,7 @@ impl Juego {
             self.revivir(id);
             self.disparar("morir", Some(id), "");
         }
+        muerto
     }
 
     fn revivir(&mut self, id: u32) {
@@ -1014,10 +1246,12 @@ impl Juego {
     }
 
     fn danio_a_enemigo(&mut self, id: u32, cantidad: i64, atacante: u32) {
+        let ahora = self.ahora();
         let Some(e) = self.enemigos.get_mut(&id) else { return };
         if e.vida <= 0 {
             return;
         }
+        e.primer_golpe.get_or_insert(ahora);
         e.vida = (e.vida - cantidad).max(0);
         let muerto = e.vida == 0;
         self.efecto(Destino::Todos, "golpe", id, json!({"cantidad": cantidad}));
@@ -1041,13 +1275,16 @@ impl Juego {
                 self.registrar_derrota(r, &e.tipo);
             }
             self.disparar("derrotar", Some(atacante), &e.tipo);
+            let combate = e.primer_golpe.map(|t| self.ahora().duration_since(t).as_secs_f64()).unwrap_or(0.0);
+            self.equilibrio.derrota(&e.tipo, combate);
         }
         self.enviar(Destino::Todos, json!({"t": "efecto", "tipo": "estallido", "pos": vec_json(e.cuerpo.pos), "color": e.color}));
         let tipos = self.mundo.tipos_enemigo();
         let botin = tipos.get(&e.tipo).and_then(|t| t.get("botin")).and_then(Value::as_array).cloned().unwrap_or_default();
         let mut r = rand::thread_rng();
+        let botin_ajustado = self.equilibrio.ajuste(&e.tipo).botin;
         for b in botin {
-            if r.r#gen::<f64>() < num(b.get("probabilidad"), 1.0) {
+            if r.r#gen::<f64>() < num(b.get("probabilidad"), 1.0) * botin_ajustado {
                 let desvio = V3::new(r.gen_range(-0.3..=0.3), 0.0, r.gen_range(-0.3..=0.3));
                 let objeto = b.get("objeto").and_then(Value::as_str).unwrap_or("").to_string();
                 self.crear_botin(&objeto, e.cuerpo.pos + desvio, -1.0);
@@ -1968,6 +2205,17 @@ impl Juego {
             let nombre = def.get("nombre").and_then(Value::as_str).unwrap_or(&mid).to_string();
             let descripcion = def.get("descripcion").and_then(Value::as_str).unwrap_or("").to_string();
             let cantidad = num(def.get("cantidad"), 1.0) as i64;
+            let es_encargo = self.encargos.contains_key(&mid);
+            if es_encargo && self.encargos_hechos.contains(&(self.jugadores[&id].nombre.to_lowercase(), mid.clone())) {
+                continue;
+            }
+            if estado.is_empty() && es_encargo {
+                // Las misiones propias del NPC ya están hechas: se despide y ofrece un encargo del Cardinal.
+                self.poner_mision(id, &clave, json!({"estado": "activa", "progreso": 0}));
+                println!("[Cardinal] {} aceptó el encargo '{nombre}'.", self.jugadores[&id].nombre);
+                let despedida = npc.get("despedida").and_then(Value::as_str).unwrap_or("Gracias por todo, viajero.");
+                return format!("{despedida}\nNuevo encargo: {nombre}\n{descripcion}");
+            }
             if estado.is_empty() {
                 self.poner_mision(id, &clave, json!({"estado": "activa", "progreso": 0}));
                 println!("[Cardinal] {} aceptó la misión '{nombre}'.", self.jugadores[&id].nombre);
@@ -2009,6 +2257,11 @@ impl Juego {
             self.poner_mision(id, clave, json!({"estado": "completada"}));
         }
         println!("[Cardinal] {} completó la misión '{nombre}'.", self.jugadores[&id].nombre);
+        let mid = clave.split_once('/').map(|(_, m)| m.to_string()).unwrap_or_default();
+        if self.encargos.contains_key(&mid) {
+            self.encargos_hechos.insert((self.jugadores[&id].nombre.to_lowercase(), mid));
+            self.guardar_encargos();
+        }
         format!(
             "¡Misión completada: {nombre}!\nRecompensa: {}",
             if partes.is_empty() { "la gratitud del pueblo".to_string() } else { partes.join(", ") }
@@ -2811,5 +3064,88 @@ mod pruebas {
         assert!(j.equipo.is_empty());
         assert!(juego.enemigos[&enemigo].cuerpo.pos.y > -10.0, "el enemigo vuelve a su sitio");
         assert!(juego.correcciones >= 6, "{}", juego.correcciones);
+    }
+
+    fn con_npc() -> Juego {
+        let datos = json!({
+            "formato": "semilla-mundo", "version": 1, "nombre": "Aldea",
+            "aparicion": {"centro": [0, 1, 0], "radio": 0},
+            "tipos_enemigo": {"limo": {"nombre": "Limo", "vida": 12, "ataque": 3, "defensa": 0, "velocidad": 0,
+                "vision": 1, "experiencia": 10, "reaparicion": 3}},
+            "enemigos": [{"tipo": "limo", "pos": [20, 1, 20]}, {"tipo": "limo", "pos": [-20, 1, 20]}],
+            "npcs": [{"id": "kaede", "nombre": "Kaede", "pos": [1, 0, 0], "despedida": "Gracias, viajero."}],
+            "bloques": [{"pos": [0, -0.5, 0], "tam": [60, 1, 60]}]
+        });
+        let mundo = Mundo::desde_datos("aldea".into(), datos.as_object().unwrap().clone()).unwrap();
+        let carpeta = std::env::temp_dir().join(format!("cardinal_prueba_{}_{}", std::process::id(), rand::random::<u32>()));
+        let ia = crate::ia::Ia::nueva(false, "", crate::ia::MODELO_POR_DEFECTO, 8.0);
+        Juego::nuevo(mundo, Box::new(NexusLocal::nuevo(&carpeta)), ia, "127.0.0.1".into(), 7777)
+    }
+
+    #[test]
+    fn el_cardinal_da_encargos_a_los_npc() {
+        let mut juego = con_npc();
+        juego.hola(2, "Ana", "secreto1");
+        for _ in 0..(6 * 60) {
+            juego.tic(1.0 / 60.0);
+        }
+        assert_eq!(juego.encargos.len(), crate::encargos::MAX_POR_NPC);
+        let ofrece = juego.mundo.npc("kaede").unwrap()["misiones"].as_array().unwrap().len();
+        assert_eq!(ofrece, crate::encargos::MAX_POR_NPC);
+        juego.tomar_salida();
+        // Kaede no tiene misiones propias: se despide y ofrece un encargo.
+        juego.mensaje(2, json!({"t": "hablar", "npc": "kaede"}).as_object().unwrap());
+        let t = textos(&mut juego);
+        assert!(t.contains("Gracias, viajero.") && t.contains("Nuevo encargo"), "{t}");
+        // Se cumple (se fuerza el progreso), se entrega y no se vuelve a ofrecer.
+        let (mid, def) = {
+            let j = &juego.jugadores[&2];
+            let clave = j.misiones.as_object().unwrap().keys().next().unwrap().clone();
+            let mid = clave.split_once('/').unwrap().1.to_string();
+            (mid.clone(), juego.mundo.misiones()[&mid].as_object().unwrap().clone())
+        };
+        let cantidad = def["cantidad"].as_i64().unwrap();
+        if def["tipo"] == json!("derrotar") {
+            for _ in 0..cantidad {
+                juego.registrar_derrota(2, "limo");
+            }
+        } else {
+            juego.dar_objeto(2, def["objetivo"].as_str().unwrap(), cantidad);
+        }
+        let antes = juego.jugadores[&2].experiencia + juego.jugadores[&2].nivel * 100_000;
+        juego.reloj += Duration::from_secs(3);
+        juego.mensaje(2, json!({"t": "hablar", "npc": "kaede"}).as_object().unwrap());
+        assert!(textos(&mut juego).contains("Misión completada"));
+        assert!(juego.jugadores[&2].experiencia + juego.jugadores[&2].nivel * 100_000 > antes, "recibe la experiencia");
+        assert!(juego.encargos_hechos.contains(&("ana".to_string(), mid.clone())));
+        juego.reloj += Duration::from_secs(3);
+        juego.mensaje(2, json!({"t": "hablar", "npc": "kaede"}).as_object().unwrap());
+        let t = textos(&mut juego);
+        assert!(!t.contains(&def["nombre"].as_str().unwrap().to_string()) || t.contains("Nuevo encargo"), "{t}");
+        // Los encargos viejos que nadie hace se retiran y llegan otros.
+        juego.unix_inicio += 3.0 * 3600.0; // pasan 3 horas
+        juego.jugadores.get_mut(&2).unwrap().misiones = json!({});
+        juego.revisar_encargos();
+        assert!(!juego.encargos.contains_key(&mid));
+        assert_eq!(juego.encargos.len(), crate::encargos::MAX_POR_NPC);
+    }
+
+    #[test]
+    fn el_equilibrio_ajusta_a_los_enemigos_nuevos() {
+        let mut juego = con_npc();
+        juego.hola(2, "Ana", "secreto1");
+        juego.tic(1.0 / 60.0);
+        juego.equilibrio_cada = Duration::from_secs(60);
+        juego.proximo_equilibrio = juego.reloj + Duration::from_secs(60);
+        for _ in 0..8 {
+            juego.equilibrio.muerte("limo");
+        }
+        juego.equilibrio.derrota("limo", 30.0);
+        for _ in 0..(61 * 10) {
+            juego.tic(0.1);
+        }
+        assert_eq!(juego.equilibrio.ajuste("limo").dificultad, 0.95);
+        let nuevo = juego.crear_enemigo("limo", V3::new(5.0, 1.0, 5.0));
+        assert_eq!(juego.enemigos[&nuevo].vida_max, 11, "12 de vida × 0,95");
     }
 }

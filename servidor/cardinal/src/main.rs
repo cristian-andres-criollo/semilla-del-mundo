@@ -9,7 +9,9 @@
 //! mundo de Godot. Comparte el Nexus (una carpeta o el servicio en red) con los
 //! demás mundos.
 
+mod encargos;
 mod fisica;
+mod equilibrio;
 mod eventos;
 mod formula;
 mod ia;
@@ -126,7 +128,11 @@ async fn main() {
     );
     let mut juego = Juego::nuevo(mundo, nexus, ia, ip_publica, puerto);
     juego.usar_carpeta_avatares(PathBuf::from(valor("avatares").unwrap_or_else(|| "avatares".into())));
-    juego.usar_carpeta_cardinal(PathBuf::from(valor("cardinal").unwrap_or_else(|| "cardinal".into())));
+    let minutos = |k: &str, defecto: u64| Duration::from_secs(60 * valor(k).and_then(|v| v.parse().ok()).unwrap_or(defecto).max(1));
+    juego.equilibrio_cada = minutos("equilibrio-cada", 5);
+    juego.encargos_cada = minutos("encargos-cada", 10);
+    juego.encargos_activos = !opciones.contains_key("sin-encargos");
+    juego.usar_carpeta_cardinal(PathBuf::from(valor("cardinal").unwrap_or_else(|| "cardinal-datos".into())));
     let copias_cada = Duration::from_secs(60 * valor("copias-cada").and_then(|v| v.parse().ok()).unwrap_or(60u64));
 
     let (eventos, mut recibir) = unbounded_channel();

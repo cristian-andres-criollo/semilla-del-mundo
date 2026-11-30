@@ -15,8 +15,10 @@ Cardinal de la Semilla (sin Godot): el servidor de un mundo.
   --ia[=URL]              NPC con IA: Ollama en URL (por defecto http://127.0.0.1:11434)
   --ia-modelo=NOMBRE      modelo de Ollama (llama3.1:8b)
   --ia-espera=SEGUNDOS    cuánto se espera una respuesta antes de usar el diálogo fijo (8)
-  --cardinal=CARPETA      Cardinal autónomo (./cardinal): moderacion.json (palabras), sanciones,
+  --cardinal=CARPETA      Cardinal autónomo (./cardinal-datos): moderacion.json (palabras), sanciones,
                           reportes de los jugadores y registro de lo que hizo y corrigió
+  --equilibrio-cada=MIN   cada cuánto ajusta solo la dificultad y el botín (5; límites en equilibrio.json)
+  --encargos-cada=MIN     cada cuánto da encargos nuevos a los NPC (10); --sin-encargos los apaga
   --copias-cada=MINUTOS   con el Nexus en una carpeta: copia de seguridad de los personajes (60; 0 = nunca)
   --crear-certificado[=BASE]  crea BASE.crt y BASE.key (tls/mundo si no se indica) y sale
   --sin-cifrado           sin TLS: solo en una red de confianza
