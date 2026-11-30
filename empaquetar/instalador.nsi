@@ -1,5 +1,7 @@
 ; Instalador de Windows de «Semilla del Mundo» (NSIS, se crea desde Linux):
 ;   makensis -DORIGEN=../build/windows -DVERSION=0.1.0 -DSALIDA=../SemillaDelMundo-Instalador.exe instalador.nsi
+;   (con -DCON_DESARROLLO, y ORIGEN\desarrollo\{SemillaEditor.exe, proyecto\}, incluye
+;   las herramientas para desarrolladores como parte opcional)
 ; Instala para el usuario (sin permisos de administrador) en
 ; %LOCALAPPDATA%\Programs\Semilla del Mundo, con accesos directos en el menú
 ; Inicio y en el escritorio, y se desinstala desde «Agregar o quitar programas».
@@ -34,6 +36,9 @@ BrandingText "${NOMBRE} ${VERSION}"
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir ${NOMBRE}"
 
 !insertmacro MUI_PAGE_WELCOME
+!ifdef CON_DESARROLLO
+  !insertmacro MUI_PAGE_COMPONENTS
+!endif
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -75,6 +80,30 @@ Section "Semilla del Mundo" SeccionPrincipal
   WriteRegDWORD HKCU "${CLAVE}" "NoRepair" 1
 SectionEnd
 
+;-- Herramientas para desarrolladores: el editor del motor «Semilla» y el proyecto
+;   del juego (en Documentos\Semilla\Proyecto, para modificarlo; no se borra al
+;   desinstalar ni se pisa si ya existe).
+!ifdef CON_DESARROLLO
+Section "Herramientas para desarrolladores" SeccionDesarrollo
+  SetOutPath "$INSTDIR\Desarrollo"
+  File "${ORIGEN}\desarrollo\SemillaEditor.exe"
+  File /nonfatal "${ORIGEN}\desarrollo\SemillaEditor.console.exe"
+  SetOverwrite off
+  SetOutPath "$DOCUMENTS\Semilla\Proyecto"
+  File /r "${ORIGEN}\desarrollo\proyecto\*.*"
+  SetOverwrite on
+  CreateDirectory "$SMPROGRAMS\${NOMBRE}"
+  CreateShortcut "$SMPROGRAMS\${NOMBRE}\Editor de la Semilla (desarrolladores).lnk" "$INSTDIR\Desarrollo\SemillaEditor.exe" '--path "$DOCUMENTS\Semilla\Proyecto" --editor' "$INSTDIR\icono.ico"
+SectionEnd
+
+LangString DESC_PRINCIPAL ${LANG_SPANISH} "El juego, el editor de mundos y los servidores (para publicar tu mundo)."
+LangString DESC_DESARROLLO ${LANG_SPANISH} "El editor del motor «Semilla» y el proyecto del juego en Documentos\Semilla\Proyecto, para modificar cómo funciona por dentro."
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SeccionPrincipal} $(DESC_PRINCIPAL)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SeccionDesarrollo} $(DESC_DESARROLLO)
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+!endif
+
 ; Los mundos, personajes y certificados del jugador (en %APPDATA%) no se borran.
 Section "Uninstall"
   Delete "$INSTDIR\Semilla.exe"
@@ -84,7 +113,11 @@ Section "Uninstall"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\icono.ico"
   Delete "$INSTDIR\Desinstalar.exe"
+  Delete "$INSTDIR\Desarrollo\SemillaEditor.exe"
+  Delete "$INSTDIR\Desarrollo\SemillaEditor.console.exe"
+  RMDir "$INSTDIR\Desarrollo"
   RMDir "$INSTDIR"
+  Delete "$SMPROGRAMS\${NOMBRE}\Editor de la Semilla (desarrolladores).lnk"
   Delete "$SMPROGRAMS\${NOMBRE}\${NOMBRE}.lnk"
   Delete "$SMPROGRAMS\${NOMBRE}\Desinstalar.lnk"
   RMDir "$SMPROGRAMS\${NOMBRE}"

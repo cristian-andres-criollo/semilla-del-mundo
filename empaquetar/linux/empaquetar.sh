@@ -6,6 +6,8 @@
 #   - semilla-del-mundo-linux.tar.gz: cualquier Linux; dentro, «./instalar.sh» la
 #     añade al menú sin permisos de administrador.
 # Uso: bash empaquetar/linux/empaquetar.sh <carpeta con semilla.x86_64 y los servidores> <versión> <salida>
+# Con EDITOR=<editor del motor> y PROYECTO=<proyecto del juego> incluye las herramientas
+# para desarrolladores («Editor de la Semilla» en el menú).
 set -euo pipefail
 
 ORIGEN="$(readlink -f "$1")"
@@ -19,6 +21,16 @@ for f in semilla.x86_64 semilla-cardinal semilla-nexus; do
 	test -x "$ORIGEN/$f" || { echo "Falta $ORIGEN/$f"; exit 1; }
 done
 
+# Herramientas para desarrolladores: el editor del motor, el proyecto y su lanzador.
+desarrollo() {  # desarrollo <carpeta destino>
+	[ -n "${EDITOR:-}" ] && [ -n "${PROYECTO:-}" ] || return 0
+	mkdir -p "$1/proyecto"
+	cp "$EDITOR" "$1/semilla-editor.x86_64"
+	cp -R "$PROYECTO/." "$1/proyecto/"
+	cp "$AQUI/semilla-editor" "$1/"
+	chmod 755 "$1/semilla-editor.x86_64" "$1/semilla-editor"
+}
+
 # --- .deb ---------------------------------------------------------------------------
 raiz="$TMP/deb"
 mkdir -p "$raiz/DEBIAN" "$raiz/opt/semilla-del-mundo" "$raiz/usr/bin" "$raiz/usr/share/applications" \
@@ -27,6 +39,11 @@ cp "$ORIGEN/semilla.x86_64" "$ORIGEN/semilla-cardinal" "$ORIGEN/semilla-nexus" "
 cp "$ORIGEN/README.md" "$raiz/opt/semilla-del-mundo/" 2>/dev/null || true
 ln -s /opt/semilla-del-mundo/semilla.x86_64 "$raiz/usr/bin/semilla-del-mundo"
 cp "$AQUI/semilla-del-mundo.desktop" "$raiz/usr/share/applications/"
+if [ -n "${EDITOR:-}" ]; then
+	desarrollo "$raiz/opt/semilla-del-mundo/desarrollo"
+	ln -s /opt/semilla-del-mundo/desarrollo/semilla-editor "$raiz/usr/bin/semilla-editor"
+	cp "$AQUI/semilla-editor.desktop" "$raiz/usr/share/applications/"
+fi
 cp "$ICONO" "$raiz/usr/share/icons/hicolor/256x256/apps/semilla-del-mundo.png"
 tamano=$(du -sk "$raiz/opt" | cut -f1)
 cat >"$raiz/DEBIAN/control" <<EOF
@@ -56,6 +73,10 @@ cp "$ORIGEN/README.md" "$dir/" 2>/dev/null || true
 cp "$ICONO" "$dir/icono.png"
 cp "$AQUI/semilla-del-mundo.desktop" "$dir/"
 cp "$AQUI/instalar.sh" "$AQUI/desinstalar.sh" "$dir/"
+if [ -n "${EDITOR:-}" ]; then
+	desarrollo "$dir/desarrollo"
+	cp "$AQUI/semilla-editor.desktop" "$dir/"
+fi
 chmod 755 "$dir/"semilla* "$dir/instalar.sh" "$dir/desinstalar.sh"
 tar -C "$TMP" -czf "$SALIDA/semilla-del-mundo-linux.tar.gz" semilla-del-mundo
 echo "Paquete .tar.gz: $SALIDA/semilla-del-mundo-linux.tar.gz"

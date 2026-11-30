@@ -1,0 +1,12 @@
+#!/bin/sh
+# Editor de la Semilla (herramientas para desarrolladores): abre el editor del motor
+# con el proyecto del juego. La primera vez copia el proyecto a ~/Semilla/Proyecto,
+# donde puedes modificarlo (otra carpeta: SEMILLA_PROYECTO=...).
+AQUI="$(dirname "$(readlink -f "$0")")"
+PROYECTO="${SEMILLA_PROYECTO:-$HOME/Semilla/Proyecto}"
+if [ ! -f "$PROYECTO/project.godot" ]; then
+	mkdir -p "$PROYECTO"
+	cp -R "$AQUI/proyecto/." "$PROYECTO/"
+	echo "Proyecto de la Semilla copiado a $PROYECTO"
+fi
+exec "$AQUI/semilla-editor.x86_64" --path "$PROYECTO" --editor "$@"

@@ -57,7 +57,11 @@ referencia está hecha sobre **Godot 4** (GDScript):
 | Linux (Ubuntu, Debian, Mint…) | `semilla-del-mundo_X.Y.Z_amd64.deb` | Doble clic, o `sudo apt install ./semilla-del-mundo_*.deb`. Queda en el menú de aplicaciones. |
 | Linux (cualquiera) | `semilla-del-mundo-linux.tar.gz` | Descomprímelo y ejecuta `./instalar.sh` (sin permisos de administrador; `./desinstalar.sh` la quita). |
 
-La app trae el juego, el editor de mundos y los servidores. Ábrela, elige un mundo y pulsa **«Publicar mi mundo»**: el
+La app trae el juego, el editor de mundos y los servidores. En Windows y Linux trae además las **herramientas para
+desarrolladores** (en Windows, una parte opcional del instalador): el **«Editor de la Semilla»**, el editor del motor
+con el proyecto del juego, para cambiar cómo funciona por dentro. El proyecto se copia a tu carpeta
+(`Documentos\Semilla\Proyecto` en Windows, `~/Semilla/Proyecto` en Linux), donde puedes modificarlo, y no se borra al
+desinstalar. (En macOS llegará cuando el motor tenga su editor para Mac.) Ábrela, elige un mundo y pulsa **«Publicar mi mundo»**: el
 juego arranca el servidor, entras a jugar y se abre la carpeta con el certificado `mundo.crt`, que es lo que tus
 amigos necesitan (junto con tu IP) para unirse. Para que entren desde fuera de tu casa, abre ese puerto (7777) en tu
 router. Tus mundos y personajes se guardan aparte y no se borran al desinstalar.

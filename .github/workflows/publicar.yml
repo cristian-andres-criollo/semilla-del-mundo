@@ -35,8 +35,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Descargar el motor propio «Semilla» y sus plantillas de exportación
-        run: bash .github/scripts/descargar_motor.sh plantillas
+      - name: Descargar el motor propio «Semilla», sus plantillas y su editor para Windows
+        run: bash .github/scripts/descargar_motor.sh plantillas editor-windows
 
       - name: Importar el proyecto
         working-directory: semilla
@@ -89,11 +89,18 @@ jobs:
           VERSION="${VERSION#v}"
           cp README.md build/windows/ ; cp README.md build/linux/
           mkdir -p paquetes
-          # Windows: instalador (menú Inicio, escritorio, desinstalador) y versión portátil.
-          (cd empaquetar && makensis -V2 -DORIGEN=../build/windows -DVERSION="$VERSION" -DSALIDA=../paquetes/SemillaDelMundo-Windows-Instalador.exe instalador.nsi)
-          (cd build && zip -qr ../paquetes/SemillaDelMundo-Windows-portable.zip windows)
-          # Linux: paquete .deb y .tar.gz con instalar.sh.
-          bash empaquetar/linux/empaquetar.sh build/linux "$VERSION" paquetes
+          # Herramientas para desarrolladores: el editor del motor y el proyecto del juego.
+          mkdir -p build/proyecto build/windows/desarrollo/proyecto
+          git archive HEAD:semilla | tar -x -C build/proyecto
+          cp -R build/proyecto/. build/windows/desarrollo/proyecto/
+          cp "$EDITOR_WINDOWS" build/windows/desarrollo/SemillaEditor.exe
+          cp "${EDITOR_WINDOWS%.exe}.console.exe" build/windows/desarrollo/SemillaEditor.console.exe 2>/dev/null || true
+          # Windows: instalador (menú Inicio, escritorio, desinstalador; las herramientas
+          # para desarrolladores como parte opcional) y versión portátil (solo el juego).
+          (cd empaquetar && makensis -V2 -DCON_DESARROLLO -DORIGEN=../build/windows -DVERSION="$VERSION" -DSALIDA=../paquetes/SemillaDelMundo-Windows-Instalador.exe instalador.nsi)
+          (cd build && zip -qr ../paquetes/SemillaDelMundo-Windows-portable.zip windows -x 'windows/desarrollo/*')
+          # Linux: paquete .deb y .tar.gz con instalar.sh (con el «Editor de la Semilla»).
+          EDITOR="$GODOT" PROYECTO=build/proyecto bash empaquetar/linux/empaquetar.sh build/linux "$VERSION" paquetes
           ls -la paquetes
           dpkg-deb --contents paquetes/*.deb | grep -q opt/semilla-del-mundo/semilla-cardinal
 

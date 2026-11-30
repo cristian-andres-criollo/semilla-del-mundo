@@ -17,6 +17,15 @@ cp "$AQUI/icono.png" "$DATOS/icons/hicolor/256x256/apps/semilla-del-mundo.png"
 ln -sf "$DESTINO/semilla.x86_64" "$HOME/.local/bin/semilla-del-mundo"
 sed "s|^Exec=.*|Exec=\"$DESTINO/semilla.x86_64\" %U|" "$AQUI/semilla-del-mundo.desktop" \
 	>"$DATOS/applications/semilla-del-mundo.desktop"
+# Herramientas para desarrolladores (si vienen en el paquete).
+if [ -d "$AQUI/desarrollo" ]; then
+	rm -rf "$DESTINO/desarrollo"
+	cp -R "$AQUI/desarrollo" "$DESTINO/"
+	ln -sf "$DESTINO/desarrollo/semilla-editor" "$HOME/.local/bin/semilla-editor"
+	sed "s|^Exec=.*|Exec=\"$DESTINO/desarrollo/semilla-editor\"|" "$AQUI/semilla-editor.desktop" \
+		>"$DATOS/applications/semilla-editor.desktop"
+	echo "Incluye el «Editor de la Semilla» (desarrolladores): el proyecto se copia a ~/Semilla/Proyecto al abrirlo."
+fi
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATOS/applications" >/dev/null 2>&1 || true
 echo "Semilla del Mundo instalada en $DESTINO."
 echo "Ábrela desde el menú de aplicaciones (o con: semilla-del-mundo)."
