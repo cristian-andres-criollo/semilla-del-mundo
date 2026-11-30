@@ -102,23 +102,25 @@ jobs:
           # Linux: paquete .deb y .tar.gz con instalar.sh (con el «Editor de la Semilla»).
           EDITOR="$GODOT" PROYECTO=build/proyecto bash empaquetar/linux/empaquetar.sh build/linux "$VERSION" paquetes
           ls -la paquetes
-          dpkg-deb --contents paquetes/*.deb | grep -q opt/semilla-del-mundo/semilla-cardinal
+          dpkg-deb --contents paquetes/*.deb > /tmp/deb.txt
+          grep -q opt/semilla-del-mundo/semilla-cardinal /tmp/deb.txt
 
       # En los Pull Request basta con comprobar que se crean: guardarlos gasta el
       # almacenamiento de la cuenta (con etiqueta van a la versión publicada).
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
+        continue-on-error: true   # si el almacenamiento de la cuenta está lleno, no es un fallo
         with:
           name: semilla-apps-windows-linux
           retention-days: 7
           path: paquetes/*
 
-      # La app de macOS se termina en un Mac (servidores universales y firma).
-      - uses: actions/upload-artifact@v4
+      # La app de macOS se termina en un Mac (servidores universales y firma). Pasa por
+      # la caché (no gasta el almacenamiento de artefactos de la cuenta).
+      - uses: actions/cache/save@v4
         with:
-          name: semilla-macos-exportado
-          retention-days: 1
-          path: build/macos/Semilla del Mundo.zip
+          path: build/macos
+          key: macos-exportado-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Crear la versión (solo con etiqueta v*)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -134,10 +136,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/cache/restore@v4
         with:
-          name: semilla-macos-exportado
-          path: exportado
+          path: build/macos
+          key: macos-exportado-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
 
       - name: Servidores de Rust universales (Apple Silicon e Intel)
         working-directory: servidor
@@ -151,7 +154,7 @@ jobs:
           done
 
       - name: Empaquetar la app de macOS (.dmg)
-        run: bash empaquetar/macos/empaquetar.sh "exportado/Semilla del Mundo.zip" universal paquetes
+        run: bash empaquetar/macos/empaquetar.sh "build/macos/Semilla del Mundo.zip" universal paquetes
 
       - name: La app de macOS publica un mundo con sus servidores
         run: |
@@ -167,6 +170,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
+        continue-on-error: true
         with:
           name: semilla-app-macos
           retention-days: 7
