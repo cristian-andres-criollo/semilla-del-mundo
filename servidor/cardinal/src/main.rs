@@ -22,6 +22,7 @@ mod nexus;
 mod recursos;
 mod red;
 mod reglas;
+mod supervisor;
 
 use juego::{Destino, Juego, Salida};
 use red::{Envio, Evento};
@@ -138,6 +139,10 @@ async fn main() {
     juego.equilibrio_cada = minutos("equilibrio-cada", 5);
     juego.encargos_cada = minutos("encargos-cada", 10);
     juego.encargos_activos = !opciones.contains_key("sin-encargos");
+    // Un pánico atrapado (por el supervisor o por el ciclo principal) deja una sola línea.
+    std::panic::set_hook(Box::new(|info| eprintln!("ERROR: [Pánico] {info}")));
+    juego.supervisor = supervisor::Supervisor::nuevo(!opciones.contains_key("sin-supervisor"), &valor("inyectar-fallo").unwrap_or_default());
+    juego.estado_supervisor = valor("estado-supervisor").map(PathBuf::from);
     juego.usar_carpeta_cardinal(PathBuf::from(valor("cardinal").unwrap_or_else(|| "cardinal-datos".into())));
     let copias_cada = Duration::from_secs(60 * valor("copias-cada").and_then(|v| v.parse().ok()).unwrap_or(60u64));
 

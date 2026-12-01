@@ -82,8 +82,13 @@ Como el Cardinal de la novela, cuida el mundo **sin personal humano** ([cardinal
   (si mata demasiado, si cae enseguida, si se «farmea»), dentro de los límites del dueño (`equilibrio.json`).
 - **Encargos**: da a cada NPC misiones nuevas hechas con lo que hay en el mundo (las reglas las pone el Cardinal y
   se revisan como las del creador); con la IA activa, el NPC las escribe con su personalidad.
-- **Auto-mantenimiento**: el Nexus hace copias de seguridad cada hora y repara solo un personaje dañado; ante un fallo
-  interno, el Cardinal guarda a todos y se reinicia.
+- **Auto-mantenimiento**: el Nexus hace copias de seguridad cada hora y repara solo un personaje dañado.
+- **Aislamiento de fallos** (`supervisor.rs`): la IA, los eventos, los encargos, el equilibrio, la vigilancia, el
+  reparto de archivos y cada mensaje de un jugador corren supervisados. Si uno falla, solo ese se detiene y se vuelve
+  a intentar (1, 2, 4… hasta 30 s); con 5 fallos en un minuto se apaga y el mundo sigue sin él. Un mensaje que falla
+  se descarta sin afectar a los demás. Solo si falla el núcleo (mover, combate, portales), el Cardinal guarda a todos
+  y se reinicia. Para investigar: `--inyectar-fallo=ia:5` (provoca fallos), `--sin-supervisor` (comportamiento
+  anterior) y `--estado-supervisor=RUTA.json` (estado de cada subsistema, cada segundo).
 - Todo queda escrito para el dueño en `--cardinal=CARPETA` (`registro.jsonl`, `reportes.jsonl`, `sanciones.json`);
   las palabras propias van en `moderacion.json`.
 

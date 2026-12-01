@@ -151,7 +151,8 @@ impl Cuerpo {
         Cuerpo { pos, vel: V3::ZERO, radio, alto, en_suelo: false }
     }
 
-    /// Un paso de simulación de `dt` segundos con la velocidad actual.
+    /// Un paso de simulación de `dt` segundos con la velocidad actual (sin terreno).
+    #[cfg(test)]
     pub fn mover(&mut self, dt: f64, bloques: &[Bloque]) {
         self.mover_en(dt, bloques, None);
     }

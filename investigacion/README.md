@@ -15,7 +15,7 @@ marco sobre código real y para implementar y medir, dentro de ella, las decisio
 |---|---|---|
 | 1. Acoplamiento dinámico frente al estático (Event Bus, Singleton, Service Locator) | ✅ Primera versión | `acoplamiento.py`, `semilla/herramientas/sonda_acoplamiento.gd`, `medir.sh` |
 | 2. Disposición en memoria (ECS por tipo frente a polimórfico) | Pendiente | — |
-| 3. Aislamiento de fallos (supervisor de subsistemas) | Pendiente | — |
+| 3. Aislamiento de fallos (supervisor de subsistemas) | ✅ Primera versión | `servidor/cardinal/src/supervisor.rs`, `fallos.sh`, `analizar_fallos.py` |
 | 4. Comparación de rendimiento controlada | Pendiente | — |
 
 ## Línea 1: cómo se mide
@@ -43,7 +43,7 @@ python3 investigacion/probar_acoplamiento.py   # pruebas del medidor
 Cada informe lleva la fecha y el commit medido: repetir la medición en cada versión permite seguir la **evolución de
 la deuda técnica** a lo largo de los años del proyecto, un dato que casi ningún motor publica.
 
-## Límites (se repiten en cada informe)
+## Límites de la línea 1 (se repiten en cada informe)
 
 - GDScript no tiene interfaces: A se mide con `@abstract`, que la Semilla no usa, así que A = 0 y D = 1 − I. Los
   puntos de extensión de la Semilla son **datos** (el `.seed`), no clases abstractas; la métrica A no los ve. Esta
@@ -52,3 +52,20 @@ la deuda técnica** a lo largo de los años del proyecto, un dato que casi ning�
   aristas estáticas; las segundas se ven en la vista dinámica solo si pasan por una señal.
 - El motor (Godot) y las bibliotecas de Rust no se miden: solo el código propio.
 - La vista dinámica depende del escenario ejecutado; por eso `medir.sh` lo fija.
+
+## Línea 3: cómo se mide (los límites están en cada informe de fallos)
+
+El tratado concluye que la resiliencia del MVJM es **asimétrica**: favorece la evolución y casi no documenta
+tolerancia a fallos en tiempo de ejecución (IV.5). La Semilla tenía la misma asimetría: ante cualquier fallo, el
+servidor guardaba a todos y se reiniciaba entero. `servidor/cardinal/src/supervisor.rs` aísla cada subsistema (IA,
+eventos, encargos, equilibrio, vigilancia, reparto de archivos y mensajes de los jugadores) con reintentos de espera
+creciente y un cortacircuitos.
+
+`fallos.sh` provoca un fallo en cada subsistema cada 4 s mientras un jugador bot juega 30 s, **con supervisor** y
+**sin supervisor** (`--sin-supervisor`, el comportamiento anterior), y `analizar_fallos.py` escribe el informe
+(`informes/fallos-FECHA-COMMIT.md`): si el servidor siguió en línea, si el jugador se desconectó, cuántos fallos y
+reinicios hubo y cuánto tiempo estuvo detenido cada subsistema.
+
+```bash
+bash investigacion/fallos.sh
+```
