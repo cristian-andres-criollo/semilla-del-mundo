@@ -526,10 +526,11 @@ func _imprimir_diagnostico() -> void:
 	var quien := "Servidor" if multiplayer.is_server() else "Cliente %s" % Red.nombre_jugador
 	var partes: PackedStringArray = []
 	for jugador in _jugadores.get_children():
-		partes.append("%s Nv%d HP%d/%d ATK%d DEF%d EXP%d INV%s EQ%s ST%s REC%s" % [jugador.nombre, jugador.nivel,
+		partes.append("%s Nv%d HP%d/%d ATK%d DEF%d EXP%d INV%s EQ%s ST%s REC%s POS(%.2f,%.2f,%.2f)" % [jugador.nombre, jugador.nivel,
 			jugador.vida, jugador.vida_max, int(jugador.stats.get("ataque", 0)), int(jugador.stats.get("defensa", 0)),
 			jugador.experiencia, JSON.stringify(jugador.inventario), JSON.stringify(jugador.equipo),
-			JSON.stringify(jugador.stats), JSON.stringify(jugador.recursos)])
+			JSON.stringify(jugador.stats), JSON.stringify(jugador.recursos),
+			jugador.position.x, jugador.position.y, jugador.position.z])
 	var vivos := 0
 	for enemigo in _enemigos.get_children():
 		if enemigo.esta_vivo():

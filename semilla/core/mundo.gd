@@ -8,6 +8,7 @@ const Misiones = preload("res://cardinal/misiones.gd")
 const Reglas = preload("res://core/reglas.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
 const Recursos = preload("res://core/recursos.gd")
+const Terreno = preload("res://core/terreno.gd")
 
 const FORMATO := "semilla-mundo"
 ## v2 (Fase F): el mundo puede traer sus propias "reglas" (ver core/reglas.gd).
@@ -108,6 +109,10 @@ static func validar(d: Dictionary) -> String:
 
 	if d.has("jugador") and not d["jugador"] is Dictionary:
 		return "'jugador' debe ser un objeto { }"
+	if d.has("terreno"):
+		var error_terreno := Terreno.validar(d["terreno"])
+		if error_terreno != "":
+			return error_terreno
 	var error_recursos := _validar_recursos(d)
 	if error_recursos != "":
 		return error_recursos
@@ -332,6 +337,16 @@ func aplicar_recursos(recursos: Node) -> void:
 			nombre(), colocados, texturas, ", música sonando" if _musica else ""])
 
 
+## Vuelve a construir solo el terreno (el editor, mientras se esculpe).
+func reconstruir_terreno() -> void:
+	for hijo in get_children():
+		if hijo.has_meta("terreno"):
+			remove_child(hijo)
+			hijo.queue_free()
+	if datos.get("terreno") is Dictionary:
+		add_child(Terreno.construir(datos["terreno"]))
+
+
 ## Pone su modelo a un enemigo (si su tipo tiene "modelo" y ya llegó).
 func vestir_enemigo(enemigo: Node) -> void:
 	if _recursos == null or str(enemigo.modelo) == "":
@@ -491,6 +506,8 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	add_to_group("mundo_actual")
 	_construir_cielo(d.get("cielo", {}))
 	_construir_sol(d.get("sol", {}))
+	if d.get("terreno") is Dictionary:
+		add_child(Terreno.construir(d["terreno"]))
 	var bloques: Array = d["bloques"]
 	for i in bloques.size():
 		_construir_bloque(bloques[i], i)

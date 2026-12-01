@@ -94,6 +94,21 @@ con el personaje.
   acciones por segundo, 50 enemigos creados por eventos vivos a la vez (no reaparecen solos).
 - `inicio` se dispara al arrancar el mundo; `cada`, cada `segundos` (≥ 1) desde el arranque.
 
+## Terreno
+
+`terreno` (opcional) es un suelo esculpido: una rejilla de alturas.
+
+| Campo | Qué es |
+|---|---|
+| `celdas` | Cuadros por lado, entero de 2 a 128 |
+| `paso` | Metros por cuadro, de 0,25 a 8 (por defecto 1) |
+| `centro` | Centro del terreno, `[x, y, z]` (por defecto `[0, 0, 0]`) |
+| `alturas` | `(celdas+1)²` números entre -100 y 200, fila por fila (z, luego x). Sin ella, el terreno es plano |
+| `color`, `color_alto` | Color de lo bajo y de lo alto (se mezclan según la altura) |
+
+Cada cuadro son dos triángulos, `((i,j),(i+1,j),(i,j+1))` y `((i+1,j),(i+1,j+1),(i,j+1))`: la malla, el choque de
+Godot y el servidor en Rust calculan así la misma altura en cualquier punto.
+
 ## Recursos
 
 Los archivos de un mundo `X.seed` están en la carpeta `X/`, a su lado. Límites: 64 recursos, 64 MB en total,

@@ -1119,7 +1119,7 @@ impl Juego {
         }
         j.cuerpo.vel.x = j.entrada.0 * velocidad;
         j.cuerpo.vel.z = j.entrada.1 * velocidad;
-        j.cuerpo.mover(dt, &self.mundo.bloques);
+        j.cuerpo.mover_en(dt, &self.mundo.bloques, self.mundo.terreno.as_ref());
         let (x, z) = j.entrada;
         if (x * x + z * z).sqrt() > 0.1 {
             j.orientacion = (-x).atan2(-z);
@@ -1202,7 +1202,7 @@ impl Juego {
         if !e.cuerpo.en_suelo {
             e.cuerpo.vel.y -= GRAVEDAD * dt;
         }
-        e.cuerpo.mover(dt, &self.mundo.bloques);
+        e.cuerpo.mover_en(dt, &self.mundo.bloques, self.mundo.terreno.as_ref());
         if let Some(jid) = atacar {
             self.efecto(Destino::Todos, "ataque", id, json!({}));
             let danio = {

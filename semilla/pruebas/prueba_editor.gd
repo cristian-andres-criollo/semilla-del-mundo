@@ -12,6 +12,7 @@ const Operaciones = preload("res://editor/operaciones.gd")
 
 const ID := "prueba_editor"
 
+const TerrenoMundo = preload("res://core/terreno.gd")
 var _fallos := 0
 
 
@@ -91,6 +92,7 @@ func _probar() -> void:
 	await _probar_rehacer_y_lotes()
 	await _probar_gizmo()
 	await _probar_varios()
+	await _probar_terreno()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -365,6 +367,43 @@ func _probar_varios() -> void:
 	_comprobar(editor.deshacer() and editor.datos["bloques"].size() == 6, "y se recuperan con un Ctrl+Z")
 	editor.seleccionar_varios([{"lista": "bloques", "id": b1}, {"lista": "aparicion", "id": ""}])
 	_comprobar(editor.seleccionados() == [{"lista": "bloques", "id": b1}], "la aparición no entra en una selección de varios")
+	editor.queue_free()
+
+
+## Terreno: crearlo, esculpirlo con los pinceles (un trazo = un Ctrl+Z) y quitarlo.
+func _probar_terreno() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_terreno")
+	_comprobar(not editor.pintar_trazo(Vector3.ZERO, 0.5), "sin terreno no se puede esculpir")
+	_comprobar(editor.crear_terreno(32, 1.0) and editor.datos["terreno"]["celdas"] == 32, "crear un terreno plano de 32 × 32 m")
+	var t: Dictionary = editor.datos["terreno"]
+	var altura := func(x: float, z: float) -> float: return TerrenoMundo.altura_en(t, TerrenoMundo.alturas_de(t), x, z)
+	editor.pincel = "subir"
+	editor.radio_pincel = 4.0
+	editor.fuerza_pincel = 4.0
+	_comprobar(editor.pintar_trazo(Vector3(2, 0, 2), 1.0), "un trazo de «Subir»")
+	_comprobar(altura.call(2, 2) > 3.5 and altura.call(2, 2) <= 4.01 and altura.call(5, 2) > 0.0 and altura.call(5, 2) < altura.call(2, 2)
+		and altura.call(10, 10) == 0.0, "sube más en el centro que en el borde, y nada fuera del radio")
+	_comprobar(editor.deshacer() and altura.call(2, 2) == 0.0, "un Ctrl+Z deshace el trazo entero")
+	_comprobar(editor.rehacer() and altura.call(2, 2) > 3.5, "y Ctrl+Y lo rehace")
+	editor.pincel = "suavizar"
+	var antes: float = altura.call(2, 2)
+	editor.pintar_trazo(Vector3(2, 0, 2), 1.0)
+	_comprobar(altura.call(2, 2) < antes, "«Suavizar» baja los picos")
+	editor.pincel = "aplanar"
+	editor.radio_pincel = 2.0
+	editor.pintar_trazo(Vector3(-8, 0, -8), 2.0)
+	_comprobar(absf(altura.call(-8, -8)) < 0.01, "«Aplanar» deja la altura de donde empezó el trazo")
+	editor.pincel = "bajar"
+	editor.pintar_trazo(Vector3(-10, 0, 8), 0.5)
+	_comprobar(altura.call(-10, 8) < 0.0, "«Bajar» hace un pozo")
+	_comprobar(Mundo.validar(editor.datos) == "", "el mundo con terreno es válido")
+	_comprobar(not editor._enviar({"op": "alturas", "cambios": [[99999, 1.0]]}), "rechaza un punto fuera del terreno")
+	_comprobar(not editor._enviar({"op": "alturas", "cambios": [[0, 500.0]]}), "rechaza una altura imposible")
+	_comprobar(editor.quitar_terreno() and not editor.datos.has("terreno"), "quitar el terreno")
+	_comprobar(editor.deshacer() and editor.datos.get("terreno", {}).get("alturas", []).size() == 33 * 33, "y Ctrl+Z lo devuelve esculpido")
 	editor.queue_free()
 
 

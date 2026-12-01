@@ -395,6 +395,7 @@ cuyo archivo no tiene el otro mundo no se pega).
 | **5 Personaje** | Pone un personaje (NPC) y lo selecciona para que le pongas nombre y diálogo |
 | **6 Aparición** | Mueve el lugar donde aparecen los jugadores |
 | **7 Borrar** | Borra el enemigo, portal o personaje más cercano, o el bloque señalado |
+| **9 Terreno** | Crea un terreno (32, 64 o 128 m de lado) y lo esculpe: mantén el clic con el pincel **Subir**, **Bajar**, **Aplanar** o **Suavizar** (radio y fuerza a la derecha). Cada trazo es un paso de Ctrl+Z |
 | **8 Modelo** | Pone el modelo 3D elegido en la Biblioteca (escala y «sólido» a la derecha; **R** gira 15°) |
 
 **Modelos 3D.** Los de la Biblioteca no vienen de internet: `editor/modelos_biblioteca.gd` los arma con piezas

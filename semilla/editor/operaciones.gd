@@ -21,7 +21,8 @@ const LISTAS := ["bloques", "enemigos", "portales", "modelos"]
 ## Secciones del juego que se cambian enteras con la operación "seccion" (el panel
 ## «Juego» del editor): NPC, misiones, objetos, enemigos, reglas, eventos...
 ## Las que son listas; las demás son objetos { }.
-const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables", "recursos"]
+const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables", "recursos", "terreno"]
+const MAX_ALTURAS := 3000  # puntos del terreno en una operación «alturas» (un trazo del pincel)
 const SECCIONES_LISTA := ["npcs", "eventos"]
 const MAX_SECCION := 60000  # caracteres de JSON (cabe en un mensaje de la red)
 const CLAVES_CIELO := ["arriba", "horizonte", "suelo"]
@@ -261,6 +262,26 @@ static func aplicar(d: Dictionary, op: Dictionary) -> Dictionary:
 				inversa["definicion"] = d["tipos_enemigo"][tipo]
 				d["tipos_enemigo"].erase(tipo)
 			return inversa
+		"alturas":
+			var t: Variant = d.get("terreno")
+			if not t is Dictionary:
+				return {"error": "el mundo no tiene terreno"}
+			var n := (int(t.get("celdas", 0)) + 1) * (int(t.get("celdas", 0)) + 1)
+			for cambio in op["cambios"]:
+				if int(cambio[0]) >= n:
+					return {"error": "ese punto no está en el terreno"}
+			if not t.get("alturas") is Array or t["alturas"].size() != n:
+				var plano := []
+				plano.resize(n)
+				plano.fill(0.0)
+				t["alturas"] = plano
+			var anteriores := []
+			for cambio in op["cambios"]:
+				var i := int(cambio[0])
+				anteriores.append([i, float(t["alturas"][i])])
+				t["alturas"][i] = float(cambio[1])
+			anteriores.reverse()  # si un punto se repite, al deshacer vuelve al primer valor
+			return {"op": "alturas", "cambios": anteriores}
 		"aparicion":
 			if not d.get("aparicion") is Dictionary:
 				d["aparicion"] = {"radio": 3}
@@ -352,6 +373,17 @@ static func sanear(op: Variant) -> Dictionary:
 					return {"error": "la sección '%s' es demasiado grande" % clave}
 				valor = JSON.parse_string(JSON.stringify(valor))  # copia limpia, solo JSON
 			return {"op": {"op": "seccion", "clave": clave, "valor": valor}}
+		"alturas":
+			var cambios: Variant = op.get("cambios")
+			if not cambios is Array or cambios.is_empty() or cambios.size() > MAX_ALTURAS:
+				return {"error": "un cambio de terreno lleva de 1 a %d puntos" % MAX_ALTURAS}
+			var limpios := []
+			for c in cambios:
+				if not c is Array or c.size() != 2 or not (c[0] is int or c[0] is float) or not (c[1] is int or c[1] is float) \
+						or int(c[0]) != c[0] or c[0] < 0 or not is_finite(c[1]) or c[1] < -100.0 or c[1] > 200.0:
+					return {"error": "cada punto del terreno es [índice, altura] con la altura entre -100 y 200"}
+				limpios.append([int(c[0]), snappedf(float(c[1]), 0.01)])
+			return {"op": {"op": "alturas", "cambios": limpios}}
 		"nombre":
 			var texto: Variant = op.get("texto")
 			if not texto is String or texto.strip_edges() == "" or texto.length() > MAX_TEXTO:

@@ -153,6 +153,11 @@ impl Cuerpo {
 
     /// Un paso de simulación de `dt` segundos con la velocidad actual.
     pub fn mover(&mut self, dt: f64, bloques: &[Bloque]) {
+        self.mover_en(dt, bloques, None);
+    }
+
+    /// Igual que `mover`, también sobre un terreno.
+    pub fn mover_en(&mut self, dt: f64, bloques: &[Bloque], terreno: Option<&Terreno>) {
         // Vertical.
         let antes = self.pos.y;
         self.pos.y += self.vel.y * dt;
@@ -199,13 +204,121 @@ impl Cuerpo {
                 break;
             }
         }
+        // El terreno: no se puede quedar debajo; al bajar una cuesta, los pies lo siguen.
+        if let Some(h) = terreno.and_then(|t| t.altura_en(self.pos.x, self.pos.z)) {
+            if self.pos.y < h {
+                self.pos.y = h;
+                self.vel.y = self.vel.y.max(0.0);
+                en_suelo = true;
+            } else if self.vel.y <= 0.0 && self.pos.y - h <= AGARRE + 0.15 && antes >= h - MARGEN - 0.5 {
+                self.pos.y = h;
+                self.vel.y = 0.0;
+                en_suelo = true;
+            }
+        }
         self.en_suelo = en_suelo;
+    }
+}
+
+/// El terreno de un mundo (`semilla/core/terreno.gd`): una rejilla de alturas con
+/// dos triángulos por cuadro, los mismos que usa Godot, así la altura es la misma.
+#[derive(Clone, Debug)]
+pub struct Terreno {
+    celdas: usize,
+    paso: f64,
+    origen: V3,
+    alturas: Vec<f64>,
+}
+
+impl Terreno {
+    /// Lee y revisa la sección "terreno" del mundo.
+    pub fn desde(t: &serde_json::Value) -> Result<Terreno, String> {
+        let celdas = t.get("celdas").and_then(serde_json::Value::as_f64).unwrap_or(0.0);
+        if celdas.fract() != 0.0 || !(2.0..=128.0).contains(&celdas) {
+            return Err("'terreno.celdas' debe ser un entero de 2 a 128".into());
+        }
+        let celdas = celdas as usize;
+        let paso = t.get("paso").and_then(serde_json::Value::as_f64).unwrap_or(1.0);
+        if !(0.25..=8.0).contains(&paso) {
+            return Err("'terreno.paso' debe estar entre 0.25 y 8 metros".into());
+        }
+        let centro = match t.get("centro").and_then(serde_json::Value::as_array) {
+            Some(c) if c.len() == 3 => V3::new(
+                c[0].as_f64().unwrap_or(0.0),
+                c[1].as_f64().unwrap_or(0.0),
+                c[2].as_f64().unwrap_or(0.0),
+            ),
+            Some(_) => return Err("'terreno.centro' debe ser [x, y, z]".into()),
+            None => V3::ZERO,
+        };
+        let n = (celdas + 1) * (celdas + 1);
+        let alturas = match t.get("alturas") {
+            None => vec![0.0; n],
+            Some(serde_json::Value::Array(a)) if a.len() == n => {
+                let mut v = Vec::with_capacity(n);
+                for h in a {
+                    match h.as_f64() {
+                        Some(x) if (-100.0..=200.0).contains(&x) => v.push(x),
+                        _ => return Err("las alturas del terreno deben estar entre -100 y 200".into()),
+                    }
+                }
+                v
+            }
+            Some(_) => return Err(format!("'terreno.alturas' debe tener {n} números ((celdas+1)²)")),
+        };
+        let lado = celdas as f64 * paso;
+        Ok(Terreno { celdas, paso, origen: centro - V3::new(lado / 2.0, 0.0, lado / 2.0), alturas })
+    }
+
+    /// Altura del terreno en (x, z), o None fuera de él.
+    pub fn altura_en(&self, x: f64, z: f64) -> Option<f64> {
+        let (fx, fz) = ((x - self.origen.x) / self.paso, (z - self.origen.z) / self.paso);
+        let c = self.celdas as f64;
+        if !(0.0..=c).contains(&fx) || !(0.0..=c).contains(&fz) {
+            return None;
+        }
+        let (i, j) = ((fx as usize).min(self.celdas - 1), (fz as usize).min(self.celdas - 1));
+        let (u, v) = (fx - i as f64, fz - j as f64);
+        let n = self.celdas + 1;
+        let (h00, h10) = (self.alturas[j * n + i], self.alturas[j * n + i + 1]);
+        let (h01, h11) = (self.alturas[(j + 1) * n + i], self.alturas[(j + 1) * n + i + 1]);
+        let h = if u + v <= 1.0 {
+            h00 + (h10 - h00) * u + (h01 - h00) * v
+        } else {
+            h11 + (h01 - h11) * (1.0 - u) + (h10 - h11) * (1.0 - v)
+        };
+        Some(self.origen.y + h)
     }
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn camina_sobre_el_terreno() {
+        let alturas: Vec<f64> = (0..25).map(|k| (k % 5) as f64 * 0.5).collect();
+        let t = Terreno::desde(&serde_json::json!({"celdas": 4, "paso": 2.0, "centro": [1, 0.5, 0], "alturas": alturas})).unwrap();
+        // Esquina (-3, 0.5, -4): punto (0,0) = 0; el punto (1,0) = 0,5 está a 2 m en x.
+        assert!((t.altura_en(-3.0, -4.0).unwrap() - 0.5).abs() < 1e-9);
+        assert!((t.altura_en(-2.0, -4.0).unwrap() - 0.75).abs() < 1e-9);
+        assert!(t.altura_en(100.0, 0.0).is_none());
+        assert!(Terreno::desde(&serde_json::json!({"celdas": 4, "alturas": [1, 2]})).is_err());
+        assert!(Terreno::desde(&serde_json::json!({"celdas": 500})).is_err());
+        // Cae y queda parado sobre el terreno, y sube una cuesta caminando.
+        let mut c = Cuerpo::nuevo(V3::new(-2.0, 5.0, -4.0), 0.4, 1.8);
+        for _ in 0..240 {
+            c.vel.y -= 20.0 / 60.0;
+            c.mover_en(1.0 / 60.0, &[], Some(&t));
+        }
+        assert!(c.en_suelo && (c.pos.y - t.altura_en(c.pos.x, c.pos.z).unwrap()).abs() < 1e-6, "{:?}", c.pos);
+        c.vel = V3::new(3.0, 0.0, 0.0);
+        for _ in 0..60 {
+            c.vel.y -= 20.0 / 60.0;
+            c.mover_en(1.0 / 60.0, &[], Some(&t));
+        }
+        assert!(c.pos.x > 0.5 && (c.pos.y - t.altura_en(c.pos.x, c.pos.z).unwrap()).abs() < 1e-6, "{:?}", c.pos);
+    }
 
     fn suelo() -> Vec<Bloque> {
         vec![Bloque::nuevo(V3::new(0.0, -0.5, 0.0), V3::new(24.0, 1.0, 24.0), 0.0)]

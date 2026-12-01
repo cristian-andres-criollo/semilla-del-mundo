@@ -28,14 +28,15 @@ const CATALOGO_ENEMIGOS := Operaciones.CATALOGO_ENEMIGOS
 ## Autor de los cambios hechos en esta PC (1 = anfitrión o editor a solas).
 const AUTOR_LOCAL := 1
 
-enum Herramienta { SELECCIONAR, BLOQUE, ENEMIGO, PORTAL, NPC, APARICION, BORRAR, MODELO }
-const NOMBRES_HERRAMIENTA := ["Seleccionar", "Bloque", "Enemigo", "Portal", "Personaje", "Aparición", "Borrar", "Modelo"]
+enum Herramienta { SELECCIONAR, BLOQUE, ENEMIGO, PORTAL, NPC, APARICION, BORRAR, MODELO, TERRENO }
+const NOMBRES_HERRAMIENTA := ["Seleccionar", "Bloque", "Enemigo", "Portal", "Personaje", "Aparición", "Borrar", "Modelo", "Terreno"]
 const AYUDA_HERRAMIENTA := [
 	"Elige un objeto con clic (o en la Jerarquía) y arrástralo para moverlo. Flechas: mover · RePág/AvPág: subir/bajar · Ctrl+D: duplicar · Supr: borrar · F: ver",
 	"Clic: pone un bloque apoyado en lo que señalas · R: girar 15°",
 	"Clic: pone un enemigo", "Clic: pone un portal", "Clic: pone un personaje (NPC)",
 	"Clic: mueve el punto donde aparecen los jugadores", "Clic: borra lo que señalas",
-	"Clic: pone el modelo elegido en la Biblioteca · R: girar 15°"]
+	"Clic: pone el modelo elegido en la Biblioteca · R: girar 15°",
+	"Mantén el clic sobre el terreno para esculpirlo con el pincel elegido (un trazo = un Ctrl+Z)"]
 const PanelJuego = preload("res://editor/panel_juego.gd")
 const Jerarquia = preload("res://editor/jerarquia.gd")
 const Inspector = preload("res://editor/inspector.gd")
@@ -44,6 +45,8 @@ const ModelosBiblioteca = preload("res://editor/modelos_biblioteca.gd")
 const RecursosEditor = preload("res://editor/recursos_editor.gd")
 const Recursos = preload("res://core/recursos.gd")
 const Gizmo = preload("res://editor/gizmo.gd")
+const Terreno = preload("res://core/terreno.gd")
+const PINCELES := {"subir": "Subir", "bajar": "Bajar", "aplanar": "Aplanar", "suavizar": "Suavizar"}
 const Tema = preload("res://cliente/tema.gd")
 
 var datos: Dictionary = {}
@@ -63,6 +66,10 @@ var nombre_portal := ""
 var modelo_elegido := ""
 var escala_modelo := 1.0
 var solido_modelo := true
+## Herramienta Terreno: el pincel, su radio (m) y su fuerza (m por segundo en el centro).
+var pincel := "subir"
+var radio_pincel := 4.0
+var fuerza_pincel := 2.0
 
 ## Valida y aplica las operaciones (a solas o como anfitrión) y guarda el historial.
 var motor := Operaciones.new()
@@ -122,6 +129,10 @@ var _check_solido: CheckBox
 var _vista_modelo: Node3D       # vista previa del modelo que se va a poner
 var _vista_modelo_de := ""
 var _arrastre := {}
+var _trazo := {}  # herramienta Terreno: {originales: {índice: altura}, objetivo} mientras se pinta
+var _seccion_terreno: VBoxContainer
+var _caja_crear_terreno: VBoxContainer
+var _caja_pincel: VBoxContainer
 var _gizmo: Gizmo
 var _vista_gizmo := {}  # mientras se arrastra el gizmo: los valores nuevos (aún sin aplicar)
 var _botones_gizmo := {}  # herramienta Seleccionar: {altura, desfase, pos, inicio, base, movido}
@@ -803,6 +814,109 @@ func _copiar_recursos_a(carpeta: String) -> String:
 	return ""
 
 
+# --- Terreno ---------------------------------------------------------------------
+
+## Crea un terreno plano (celdas por lado y metros por celda), centrado en el mundo.
+func crear_terreno(celdas: int, paso: float) -> bool:
+	ultimo_error = ""
+	return poner_seccion("terreno", {"celdas": celdas, "paso": paso, "centro": [0, 0, 0]})
+
+
+func quitar_terreno() -> bool:
+	return poner_seccion("terreno", null)
+
+
+## Empieza un trazo del pincel (se aplica con pintar() y se manda con terminar_trazo()).
+func empezar_trazo() -> void:
+	var t: Dictionary = datos["terreno"]
+	var n := Terreno.puntos_por_lado(t)
+	if not t.get("alturas") is Array or t["alturas"].size() != n * n:
+		var plano := []
+		plano.resize(n * n)
+		plano.fill(0.0)
+		t["alturas"] = plano
+	var objetivo := Terreno.altura_en(t, Terreno.alturas_de(t), _cursor_pos.x, _cursor_pos.z)
+	_trazo = {"originales": {}, "objetivo": objetivo if not is_nan(objetivo) else 0.0}
+
+
+## Un paso del pincel en `centro` durante `segundos` (cambia el terreno en la vista;
+## el cambio de verdad se manda al soltar, en terminar_trazo()).
+func pintar(centro: Vector3, segundos: float) -> void:
+	var t: Dictionary = datos["terreno"]
+	var n := Terreno.puntos_por_lado(t)
+	var paso := Terreno.paso_de(t)
+	var o := Terreno.origen(t)
+	var alturas: Array = t["alturas"]
+	var copia := alturas.duplicate()  # suavizar mira los vecinos de antes de este paso
+	var radio_celdas := int(ceil(radio_pincel / paso))
+	var ci := int(round((centro.x - o.x) / paso))
+	var cj := int(round((centro.z - o.z) / paso))
+	for j in range(maxi(0, cj - radio_celdas), mini(n, cj + radio_celdas + 1)):
+		for i in range(maxi(0, ci - radio_celdas), mini(n, ci + radio_celdas + 1)):
+			var d := Vector2(o.x + i * paso - centro.x, o.z + j * paso - centro.z).length()
+			if d > radio_pincel:
+				continue
+			var peso := pow(1.0 - d / radio_pincel, 2.0)  # fuerte en el centro, suave en el borde
+			var k := j * n + i
+			var h := float(alturas[k])
+			var nueva := h
+			match pincel:
+				"subir":
+					nueva = h + fuerza_pincel * segundos * peso
+				"bajar":
+					nueva = h - fuerza_pincel * segundos * peso
+				"aplanar":
+					nueva = lerpf(h, float(_trazo["objetivo"]) - o.y, minf(1.0, fuerza_pincel * segundos * 2.0 * peso))
+				"suavizar":
+					var suma := 0.0
+					var cuenta := 0
+					for v in [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]:
+						if v[0] >= 0 and v[0] < n and v[1] >= 0 and v[1] < n:
+							suma += float(copia[v[1] * n + v[0]])
+							cuenta += 1
+					nueva = lerpf(h, suma / maxi(1, cuenta), minf(1.0, fuerza_pincel * segundos * 3.0 * peso))
+			nueva = clampf(nueva, Terreno.MIN_ALTURA, Terreno.MAX_ALTURA)
+			if nueva != h:
+				if not _trazo["originales"].has(k):
+					_trazo["originales"][k] = h
+				alturas[k] = nueva
+	_mundo.reconstruir_terreno()
+
+
+## Suelta el pincel: lo pintado se manda como un cambio (o varios, si fue muy grande).
+func terminar_trazo() -> bool:
+	if _trazo.is_empty():
+		return false
+	var originales: Dictionary = _trazo["originales"]
+	_trazo = {}
+	if originales.is_empty():
+		return false
+	var alturas: Array = datos["terreno"]["alturas"]
+	var cambios := []
+	for k in originales:
+		cambios.append([k, snappedf(float(alturas[k]), 0.01)])
+		alturas[k] = originales[k]  # se vuelve atrás: la operación lo aplica (y se puede deshacer)
+	var ok := true
+	for desde in range(0, cambios.size(), Operaciones.MAX_ALTURAS):
+		ok = _enviar({"op": "alturas", "cambios": cambios.slice(desde, desde + Operaciones.MAX_ALTURAS)}) and ok
+	if not ok:
+		_mundo.reconstruir_terreno()
+	return ok
+
+
+## Un trazo completo de una vez (pruebas y bots): pinta en `centro` durante `segundos`.
+func pintar_trazo(centro: Vector3, segundos: float) -> bool:
+	if not datos.get("terreno") is Dictionary:
+		return false
+	_cursor_pos = centro
+	empezar_trazo()
+	_trazo["automatico"] = true
+	var pasos := maxi(1, int(segundos * 30.0))
+	for i in pasos:
+		pintar(centro, segundos / pasos)
+	return terminar_trazo()
+
+
 ## Deshace tu último cambio (en una sesión, solo los tuyos, no los de los demás).
 func deshacer() -> bool:
 	if colab.activa:
@@ -1000,6 +1114,12 @@ func _process(delta: float) -> void:
 	_mover_camara(delta)
 	_actualizar_fantasma()
 	_actualizar_gizmo()
+	if not _trazo.is_empty():
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or _trazo.get("automatico", false):
+			if _cursor_valido and not _trazo.get("automatico", false):
+				pintar(_cursor_pos, delta)
+		else:
+			terminar_trazo()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1074,7 +1194,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if direccion.y == 0.0:
 				direccion = (Basis(Vector3.UP, deg_to_rad(snappedf(_yaw, 90.0))) * direccion).round()
 			mover_seleccion(direccion * paso)
-		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_8:
+		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9:
 			_elegir_herramienta(event.physical_keycode - KEY_1)
 		elif event.physical_keycode == KEY_R:
 			giro = fmod(giro + 15.0, 360.0)
@@ -1267,6 +1387,11 @@ func _aplicar_herramienta() -> void:
 				if not npcs.is_empty():
 					seleccionar("npcs", str(npcs[-1].get("id", "")))
 				poner_estado("Personaje colocado: cambia su nombre y diálogo en el Inspector (misiones en «Juego del mundo»).")
+		Herramienta.TERRENO:
+			if not datos.get("terreno") is Dictionary:
+				poner_estado("Este mundo no tiene terreno: créalo a la derecha («Crear terreno»).")
+			else:
+				empezar_trazo()
 		Herramienta.MODELO:
 			if modelo_elegido == "":
 				poner_estado("Elige un modelo en la Biblioteca.")
@@ -1338,6 +1463,11 @@ func _actualizar_fantasma() -> void:
 			_fantasma.mesh = _malla_toro
 			_fantasma.rotation_degrees.x = 90.0
 			_fantasma.position = _cursor_pos.snapped(rejilla) + Vector3(0.0, 1.6, 0.0)
+		Herramienta.TERRENO:
+			_fantasma.mesh = _malla_toro
+			_fantasma.scale = Vector3(radio_pincel / 1.4, 1.0, radio_pincel / 1.4)
+			_fantasma.position = _cursor_pos + Vector3(0.0, 0.1, 0.0)
+			_material_fantasma.albedo_color = Color(1.0, 0.85, 0.2, 0.6) if pincel != "bajar" else Color(0.4, 0.7, 1.0, 0.6)
 		Herramienta.NPC:
 			_fantasma.mesh = _malla_esfera
 			_fantasma.scale = Vector3(0.8, 2.0, 0.8)
@@ -1792,6 +1922,56 @@ func _crear_seccion_herramienta(caja: VBoxContainer) -> void:
 	_check_solido.button_pressed = true
 	_check_solido.toggled.connect(func(v: bool) -> void: solido_modelo = v)
 	_seccion_modelo.add_child(_check_solido)
+
+	# Terreno
+	_seccion_terreno = VBoxContainer.new()
+	_seccion_herramienta.add_child(_seccion_terreno)
+	_caja_crear_terreno = VBoxContainer.new()
+	_seccion_terreno.add_child(_caja_crear_terreno)
+	var nota_terreno := _texto("Este mundo no tiene terreno. Crea uno plano y luego escúlpelo:")
+	nota_terreno.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caja_crear_terreno.add_child(nota_terreno)
+	var fila_crear := HFlowContainer.new()
+	_caja_crear_terreno.add_child(fila_crear)
+	for par in [[32, 1.0, "32 × 32 m"], [64, 1.0, "64 × 64 m"], [64, 2.0, "128 × 128 m"]]:
+		var b := Button.new()
+		b.text = par[2]
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func() -> void:
+			if crear_terreno(par[0], par[1]):
+				poner_estado("Terreno creado (%s). Mantén el clic para esculpirlo." % par[2]))
+		fila_crear.add_child(b)
+	_caja_pincel = VBoxContainer.new()
+	_seccion_terreno.add_child(_caja_pincel)
+	var fila_pincel := HFlowContainer.new()
+	_caja_pincel.add_child(fila_pincel)
+	var grupo_pincel := ButtonGroup.new()
+	for clave in PINCELES:
+		var b := Button.new()
+		b.text = PINCELES[clave]
+		b.toggle_mode = true
+		b.button_group = grupo_pincel
+		b.button_pressed = clave == pincel
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func() -> void: pincel = clave)
+		fila_pincel.add_child(b)
+	for par in [["Radio (m)", 1.0, 30.0, 0.5, "radio_pincel"], ["Fuerza", 0.2, 20.0, 0.2, "fuerza_pincel"]]:
+		var fila_ajuste := HBoxContainer.new()
+		_caja_pincel.add_child(fila_ajuste)
+		fila_ajuste.add_child(_texto(par[0]))
+		var spin := SpinBox.new()
+		spin.min_value = par[1]
+		spin.max_value = par[2]
+		spin.step = par[3]
+		spin.value = get(par[4])
+		spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spin.value_changed.connect(func(v: float) -> void: set(par[4], v))
+		fila_ajuste.add_child(spin)
+	var quitar := Button.new()
+	quitar.text = "Quitar el terreno"
+	quitar.focus_mode = Control.FOCUS_NONE
+	quitar.pressed.connect(func() -> void: poner_estado("Terreno quitado (Ctrl+Z lo devuelve)." if quitar_terreno() else "No se pudo quitar."))
+	_caja_pincel.add_child(quitar)
 	_seccion_herramienta.add_child(HSeparator.new())
 
 
@@ -1881,10 +2061,20 @@ func _elegir_herramienta(h: int) -> void:
 	_seccion_enemigo.visible = h == Herramienta.ENEMIGO
 	_seccion_portal.visible = h == Herramienta.PORTAL
 	_seccion_modelo.visible = h == Herramienta.MODELO
-	_seccion_herramienta.visible = h in [Herramienta.BLOQUE, Herramienta.ENEMIGO, Herramienta.PORTAL, Herramienta.MODELO]
+	_seccion_terreno.visible = h == Herramienta.TERRENO
+	_actualizar_seccion_terreno()
+	_seccion_herramienta.visible = h in [Herramienta.BLOQUE, Herramienta.ENEMIGO, Herramienta.PORTAL, Herramienta.MODELO, Herramienta.TERRENO]
 	_titulo_herramienta.text = "Poner: " + NOMBRES_HERRAMIENTA[h]
 	if is_inside_tree():
 		poner_estado(AYUDA_HERRAMIENTA[h])
+
+
+func _actualizar_seccion_terreno() -> void:
+	if _caja_crear_terreno == null:
+		return
+	var tiene := datos.get("terreno") is Dictionary
+	_caja_crear_terreno.visible = not tiene
+	_caja_pincel.visible = tiene
 
 
 func _actualizar_etiqueta_giro() -> void:
@@ -1916,6 +2106,7 @@ func _sincronizar_interfaz() -> void:
 		tipo_enemigo = _selector_enemigo.get_item_text(_selector_enemigo.selected)
 	if _biblioteca and _biblioteca.is_inside_tree():
 		_biblioteca.refrescar()
+	_actualizar_seccion_terreno()
 	_actualizar_titulo()
 
 
