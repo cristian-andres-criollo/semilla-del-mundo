@@ -10,6 +10,7 @@ const Avatares = preload("res://red/avatares.gd")
 const Directorio = preload("res://cliente/directorio.gd")
 const Controles = preload("res://cliente/controles.gd")
 const ClavesIa = preload("res://cardinal/claves_ia.gd")
+const Tema = preload("res://cliente/tema.gd")
 
 const ARCHIVO := "user://inicio.cfg"
 const ANCHO := 560.0
@@ -31,7 +32,7 @@ var _boton_esperando: Button
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	theme = tema()
+	theme = Tema.tema()
 	var fondo := ColorRect.new()
 	fondo.color = Color(0.05, 0.08, 0.1, 0.82)
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -356,38 +357,6 @@ func _input(event: InputEvent) -> void:
 
 
 # --- Ayudantes -----------------------------------------------------------------
-
-## Aspecto del inicio: botones que se ven como botones, panel con márgenes.
-static func tema() -> Theme:
-	var t := Theme.new()
-	t.default_font_size = 17
-	var panel := _caja(Color(0.11, 0.13, 0.16, 0.97), Color(0.3, 0.6, 0.4), 12, 28)
-	t.set_stylebox("panel", "PanelContainer", panel)
-	var colores := {
-		"normal": Color(0.18, 0.24, 0.22), "hover": Color(0.22, 0.36, 0.28),
-		"pressed": Color(0.16, 0.46, 0.3), "focus": Color(0, 0, 0, 0), "disabled": Color(0.15, 0.15, 0.15),
-	}
-	for estado_boton in colores:
-		var caja := _caja(colores[estado_boton], Color(0.35, 0.7, 0.45) if estado_boton != "normal" else Color(0.28, 0.4, 0.33), 8, 12)
-		if estado_boton == "focus":
-			caja.draw_center = false
-		t.set_stylebox(estado_boton, "Button", caja)
-	t.set_color("font_hover_color", "Button", Color(1, 1, 1))
-	t.set_stylebox("normal", "LineEdit", _caja(Color(0.07, 0.08, 0.1), Color(0.3, 0.35, 0.4), 6, 10))
-	return t
-
-
-static func _caja(fondo: Color, borde: Color, radio: int, margen: int) -> StyleBoxFlat:
-	var caja := StyleBoxFlat.new()
-	caja.bg_color = fondo
-	caja.border_color = borde
-	caja.set_border_width_all(1)
-	caja.set_corner_radius_all(radio)
-	caja.set_content_margin_all(margen)
-	caja.content_margin_top = margen * 0.5
-	caja.content_margin_bottom = margen * 0.5
-	return caja
-
 
 func poner_estado(texto: String) -> void:
 	estado.text = texto

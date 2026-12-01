@@ -86,9 +86,68 @@ func _probar() -> void:
 		"guarda lo hecho en el panel (NPC, misión, objeto, reglas y evento)")
 
 	_probar_operaciones()
+	await _probar_seleccion()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
+
+
+## Herramienta Seleccionar, Jerarquía e Inspector: elegir, cambiar, mover,
+## duplicar y borrar objetos ya colocados (con deshacer).
+func _probar_seleccion() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_seleccion")
+	editor.tamano_bloque = Vector3(2, 1, 2)
+	editor.giro = 0.0
+	editor.colocar_bloque(Vector3(4, 0.5, 0))
+	editor.colocar_enemigo("limo", Vector3(-4, 1, 0))
+	editor.colocar_npc(Vector3(0, 0, 6))
+	var bloque: Dictionary = editor.datos["bloques"][1]
+	var cual: Dictionary = editor.buscar_en(Vector3(-4, 0.5, 0), null)
+	_comprobar(cual.get("lista") == "enemigos", "buscar_en encuentra el enemigo bajo el cursor")
+	_comprobar(editor.buscar_en(Vector3(0, 0, 6), null).get("lista") == "npcs", "y el NPC")
+	_comprobar(editor.seleccionar("bloques", str(bloque["_id"])), "seleccionar un bloque")
+	_comprobar(editor.elemento_seleccionado().get("tam") == [2.0, 1.0, 2.0] and not editor.elemento_seleccionado().has("_id"),
+		"el Inspector ve sus datos (sin el _id de edición)")
+	_comprobar(editor.cambiar_seleccion({"color": "#ff0000", "tam": [3, 2, 3], "id": "puerta"}), "cambiar color, tamaño y nombre")
+	bloque = editor.datos["bloques"][1]
+	_comprobar(bloque["color"] == "#ff0000" and bloque["tam"] == [3.0, 2.0, 3.0] and bloque.get("id") == "puerta",
+		"el bloque cambia en su sitio (y conserva su nombre para los eventos)")
+	_comprobar(not editor.cambiar_seleccion({"tam": [0, 1, 1]}) and editor.ultimo_error != "", "rechaza un tamaño imposible")
+	_comprobar(editor.mover_seleccion(Vector3(1, 0, -2)) and editor.datos["bloques"][1]["pos"] == [5.0, 0.5, -2.0], "mover lo seleccionado")
+	_comprobar(editor.deshacer() and editor.datos["bloques"][1]["pos"] == [4.0, 0.5, 0.0], "deshacer el movimiento")
+	_comprobar(editor.duplicar_seleccion() and editor.datos["bloques"].size() == 3, "duplicar el bloque")
+	var copia: Dictionary = editor.datos["bloques"][2]
+	_comprobar(copia["pos"] == [7.0, 0.5, 0.0] and copia["color"] == "#ff0000" and not copia.has("id"),
+		"la copia queda al lado, igual pero sin el nombre único")
+	_comprobar(editor.seleccion.get("id") == str(copia["_id"]), "y queda seleccionada")
+	_comprobar(editor.borrar_seleccion() and editor.datos["bloques"].size() == 2 and editor.seleccion.is_empty(), "borrar lo seleccionado")
+	var enemigo: Dictionary = editor.datos["enemigos"][0]
+	editor.seleccionar("enemigos", str(enemigo["_id"]))
+	_comprobar(editor.cambiar_seleccion({"tipo": "golem"}) and editor.datos["tipos_enemigo"].has("golem"),
+		"cambiar el tipo de un enemigo trae el tipo nuevo del catálogo")
+	_comprobar(editor.deshacer() and editor.datos["enemigos"][0]["tipo"] == "limo" and not editor.datos["tipos_enemigo"].has("golem"),
+		"y deshacerlo lo quita")
+	_comprobar(editor.seleccionar("npcs", "npc_1") and editor.cambiar_seleccion({"nombre": "Herrera", "pos": [1, 0, 6]}),
+		"cambiar un NPC desde el Inspector")
+	_comprobar(editor.datos["npcs"][0]["nombre"] == "Herrera" and editor.datos["npcs"][0]["pos"] == [1.0, 0.0, 6.0], "el NPC cambia")
+	_comprobar(editor.seleccionar("aparicion", "") and editor.mover_seleccion(Vector3(2, 0, 0))
+		and editor.datos["aparicion"]["centro"] == [2.0, 1.0, 0.0], "mover la aparición")
+	_comprobar(not editor.seleccionar("bloques", "no_existe") and editor.seleccion.is_empty(), "no selecciona algo que no existe")
+	editor.seleccionar("bloques", str(editor.datos["bloques"][1]["_id"]))
+	editor.deshacer()  # aparición
+	editor.deshacer()  # NPC
+	editor.deshacer()  # borrar la copia
+	editor.deshacer()  # duplicar
+	editor.deshacer()  # cambiar color/tamaño/nombre
+	editor.deshacer()  # colocar NPC
+	editor.deshacer()  # colocar enemigo
+	editor.deshacer()  # colocar bloque
+	_comprobar(editor.datos["bloques"].size() == 1 and editor.seleccion.is_empty(),
+		"al deshacer hasta borrar lo seleccionado, la selección se vacía")
+	editor.queue_free()
 
 
 ## El motor de operaciones que usa el anfitrión de una sesión de edición.

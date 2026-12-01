@@ -83,6 +83,14 @@ func procesar(op: Variant, autor: int) -> Dictionary:
 	if revisada.has("error"):
 		return revisada
 	var limpia: Dictionary = revisada["op"]
+	if limpia["op"] == "cambiar":
+		var elemento: Dictionary = limpia["elemento"]
+		if limpia["lista"] == "enemigos" and not datos["tipos_enemigo"].has(elemento["tipo"]):
+			if not CATALOGO_ENEMIGOS.has(elemento["tipo"]):
+				return {"error": "no existe el tipo de enemigo '%s'" % elemento["tipo"]}
+			var definicion: Dictionary = CATALOGO_ENEMIGOS[elemento["tipo"]].duplicate(true)
+			definicion["botin"] = [{"objeto": "pocion", "probabilidad": 0.3}]
+			limpia["definicion"] = definicion
 	if limpia["op"] == "agregar":
 		var lista: Array = datos[limpia["lista"]]
 		if limpia["lista"] == "portales" and lista.size() >= MAX_PORTALES:
@@ -193,6 +201,26 @@ static func aplicar(d: Dictionary, op: Dictionary) -> Dictionary:
 				inversa["definicion"] = d["tipos_enemigo"][tipo]
 				d["tipos_enemigo"].erase(tipo)
 			return inversa
+		"cambiar":
+			var lista: Array = d[op["lista"]]
+			var i := buscar(lista, str(op["id"]))
+			if i < 0:
+				return {"error": "ese elemento ya no existe (quizá otro creador lo borró)"}
+			var anterior: Dictionary = lista[i]
+			var nuevo: Dictionary = op["elemento"].duplicate(true)
+			nuevo["_id"] = anterior["_id"]
+			var inversa := {"op": "cambiar", "lista": op["lista"], "id": anterior["_id"], "elemento": anterior}
+			if op.has("definicion") and not d["tipos_enemigo"].has(str(nuevo.get("tipo"))):
+				d["tipos_enemigo"][nuevo["tipo"]] = op["definicion"].duplicate(true)
+				inversa["quitar_tipo"] = nuevo["tipo"]
+			lista[i] = nuevo
+			# Al deshacer un cambio que trajo un tipo nuevo, el tipo se va si nadie lo usa.
+			var tipo := str(op.get("quitar_tipo", ""))
+			if tipo != "" and d["tipos_enemigo"].has(tipo) and not lista.any(
+					func(e: Dictionary) -> bool: return str(e.get("tipo")) == tipo):
+				inversa["definicion"] = d["tipos_enemigo"][tipo]
+				d["tipos_enemigo"].erase(tipo)
+			return inversa
 		"aparicion":
 			if not d.get("aparicion") is Dictionary:
 				d["aparicion"] = {"radio": 3}
@@ -228,43 +256,19 @@ static func sanear(op: Variant) -> Dictionary:
 		return {"error": "la operación no es un objeto { }"}
 	var tipo_op := str(op.get("op", ""))
 	match tipo_op:
-		"agregar":
+		"agregar", "cambiar":
 			var lista := str(op.get("lista", ""))
-			var e: Variant = op.get("elemento")
 			if not LISTAS.has(lista):
-				return {"error": "no se puede agregar a '%s'" % lista}
-			if not e is Dictionary:
-				return {"error": "falta el elemento a agregar"}
-			var pos: Variant = _v3(e.get("pos"), LIMITE_COORDENADA)
-			if pos == null:
-				return {"error": "la posición debe ser [x, y, z] y estar a menos de %d del centro" % LIMITE_COORDENADA}
-			var limpio := {}
-			match lista:
-				"bloques":
-					var tam: Variant = _v3(e.get("tam"), MAX_TAMANO)
-					if tam == null or tam.any(func(x: float) -> bool: return x < MIN_TAMANO):
-						return {"error": "el tamaño del bloque debe ser [ancho, alto, fondo] entre %.2f y %d" % [MIN_TAMANO, MAX_TAMANO]}
-					var color := _color(e.get("color", "#9a7f66"))
-					if color == "":
-						return {"error": "color de bloque inválido"}
-					limpio = {"pos": pos, "tam": tam, "color": color}
-					var giro: Variant = e.get("giro", 0.0)
-					if not (giro is float or giro is int) or not is_finite(giro):
-						return {"error": "el giro debe ser un número"}
-					if fmod(float(giro), 360.0) != 0.0:
-						limpio["giro"] = snappedf(fposmod(float(giro), 360.0), 0.01)
-				"enemigos":
-					var tipo := str(e.get("tipo", ""))
-					if _regex_id.search(tipo) == null:
-						return {"error": "tipo de enemigo inválido"}
-					limpio = {"tipo": tipo, "pos": pos}
-				"portales":
-					var destino := str(e.get("destino", "")).strip_edges().to_lower()
-					if _regex_destino.search(destino) == null:
-						return {"error": "el destino del portal debe ser un mundo (letras minúsculas, números o _), o «mundo@semilla» si es de otra Semilla"}
-					var nombre := str(e.get("nombre", "")).strip_edges().left(MAX_TEXTO)
-					limpio = {"pos": pos, "destino": destino, "nombre": nombre if nombre != "" else destino}
-			return {"op": {"op": "agregar", "lista": lista, "elemento": limpio}}
+				return {"error": "no se puede %s en '%s'" % ["agregar" if tipo_op == "agregar" else "cambiar", lista]}
+			var revisado := sanear_elemento(lista, op.get("elemento"))
+			if revisado.has("error"):
+				return revisado
+			if tipo_op == "agregar":
+				return {"op": {"op": "agregar", "lista": lista, "elemento": revisado["elemento"]}}
+			var id: Variant = op.get("id")
+			if not id is String or id.length() > 16:
+				return {"error": "no se sabe qué cambiar"}
+			return {"op": {"op": "cambiar", "lista": lista, "id": id, "elemento": revisado["elemento"]}}
 		"borrar":
 			var lista := str(op.get("lista", ""))
 			var id: Variant = op.get("id")
@@ -301,6 +305,67 @@ static func sanear(op: Variant) -> Dictionary:
 				return {"error": "el nombre del mundo debe tener de 1 a %d caracteres" % MAX_TEXTO}
 			return {"op": {"op": "nombre", "texto": texto}}
 	return {"error": "operación desconocida '%s'" % tipo_op.left(20)}
+
+
+## Revisa un bloque, enemigo o portal: {"elemento": copia limpia} o {"error"}.
+## Conserva los campos opcionales que entiende el mundo (id y textura de un
+## bloque; color y radio de un portal).
+static func sanear_elemento(lista: String, e: Variant) -> Dictionary:
+	if not e is Dictionary:
+		return {"error": "falta el elemento"}
+	var pos: Variant = _v3(e.get("pos"), LIMITE_COORDENADA)
+	if pos == null:
+		return {"error": "la posición debe ser [x, y, z] y estar a menos de %d del centro" % LIMITE_COORDENADA}
+	var limpio := {}
+	match lista:
+		"bloques":
+			var tam: Variant = _v3(e.get("tam"), MAX_TAMANO)
+			if tam == null or tam.any(func(x: float) -> bool: return x < MIN_TAMANO):
+				return {"error": "el tamaño del bloque debe ser [ancho, alto, fondo] entre %.2f y %d" % [MIN_TAMANO, MAX_TAMANO]}
+			var color := _color(e.get("color", "#9a7f66"))
+			if color == "":
+				return {"error": "color de bloque inválido"}
+			limpio = {"pos": pos, "tam": tam, "color": color}
+			var giro: Variant = e.get("giro", 0.0)
+			if not (giro is float or giro is int) or not is_finite(giro):
+				return {"error": "el giro debe ser un número"}
+			if fmod(float(giro), 360.0) != 0.0:
+				limpio["giro"] = snappedf(fposmod(float(giro), 360.0), 0.01)
+			var id_bloque := str(e.get("id", "")).strip_edges()
+			if id_bloque != "":
+				if _regex_id.search(id_bloque) == null:
+					return {"error": "el nombre del bloque (para los eventos) debe usar minúsculas, números o _"}
+				limpio["id"] = id_bloque
+			var textura := str(e.get("textura", "")).strip_edges()
+			if textura != "":
+				if textura.length() > 64:
+					return {"error": "nombre de textura demasiado largo"}
+				limpio["textura"] = textura
+				var escala: Variant = e.get("escala_textura", 1.0)
+				if (escala is float or escala is int) and is_finite(escala) and escala > 0.0 and escala != 1.0:
+					limpio["escala_textura"] = clampf(float(escala), 0.01, 100.0)
+		"enemigos":
+			var tipo := str(e.get("tipo", ""))
+			if _regex_id.search(tipo) == null:
+				return {"error": "tipo de enemigo inválido"}
+			limpio = {"tipo": tipo, "pos": pos}
+		"portales":
+			var destino := str(e.get("destino", "")).strip_edges().to_lower()
+			if _regex_destino.search(destino) == null:
+				return {"error": "el destino del portal debe ser un mundo (letras minúsculas, números o _), o «mundo@semilla» si es de otra Semilla"}
+			var nombre := str(e.get("nombre", "")).strip_edges().left(MAX_TEXTO)
+			limpio = {"pos": pos, "destino": destino, "nombre": nombre if nombre != "" else destino}
+			if e.has("color"):
+				var color := _color(e.get("color"))
+				if color == "":
+					return {"error": "color de portal inválido"}
+				limpio["color"] = color
+			var radio: Variant = e.get("radio")
+			if (radio is float or radio is int) and is_finite(radio) and radio > 0.0:
+				limpio["radio"] = clampf(float(radio), 0.2, 20.0)
+		_:
+			return {"error": "lista desconocida"}
+	return {"elemento": limpio}
 
 
 static func _v3(v: Variant, limite: float) -> Variant:

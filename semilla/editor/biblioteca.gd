@@ -1,0 +1,104 @@
+extends VBoxContainer
+## Biblioteca (como la ventana «Project» de Unity): piezas listas para colocar.
+## Al elegir una, el editor cambia a la herramienta que la coloca, con sus
+## medidas y su color; luego se pone con clic en el mundo.
+
+const Operaciones = preload("res://editor/operaciones.gd")
+
+## Piezas de construcción: [nombre, tamaño, color]
+const BLOQUES := [
+	["Suelo", Vector3(10, 1, 10), "#5f8f52"],
+	["Camino", Vector3(2, 0.25, 6), "#b59b6a"],
+	["Muro", Vector3(6, 3, 0.5), "#8a8578"],
+	["Columna", Vector3(1, 4, 1), "#c9c2b0"],
+	["Escalón", Vector3(2, 0.5, 1), "#9a7f66"],
+	["Plataforma", Vector3(4, 0.5, 4), "#6f7f99"],
+	["Caja", Vector3(1, 1, 1), "#a0703c"],
+	["Agua", Vector3(8, 0.2, 8), "#3f7fd0"],
+	["Lava", Vector3(4, 0.2, 4), "#e0502a"],
+	["Techo", Vector3(6, 0.3, 6), "#7a3b2e"],
+]
+
+var editor: Node
+var _filas: HBoxContainer
+
+
+func _ready() -> void:
+	var cabecera := HBoxContainer.new()
+	add_child(cabecera)
+	var titulo := Label.new()
+	titulo.text = "Biblioteca"
+	titulo.add_theme_font_size_override("font_size", 17)
+	cabecera.add_child(titulo)
+	var nota := Label.new()
+	nota.text = "  Elige una pieza y haz clic en el mundo para ponerla."
+	nota.modulate = Color(1, 1, 1, 0.6)
+	cabecera.add_child(nota)
+	var desplazar := ScrollContainer.new()
+	desplazar.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	desplazar.custom_minimum_size.y = 74
+	desplazar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_child(desplazar)
+	_filas = HBoxContainer.new()
+	desplazar.add_child(_filas)
+	refrescar()
+
+
+func refrescar() -> void:
+	for hijo in _filas.get_children():
+		hijo.queue_free()
+	_grupo("Construir")
+	for b in BLOQUES:
+		_pieza(b[0], Color(b[2]), func() -> void: editor.usar_pieza({"herramienta": "bloque", "tam": b[1], "color": Color(b[2])}))
+	_grupo("Enemigos")
+	var tipos: Array = editor.datos.get("tipos_enemigo", {}).keys()
+	for tipo in Operaciones.CATALOGO_ENEMIGOS:
+		if not tipos.has(tipo):
+			tipos.append(tipo)
+	for tipo in tipos:
+		var def: Dictionary = editor.datos.get("tipos_enemigo", {}).get(tipo, Operaciones.CATALOGO_ENEMIGOS.get(tipo, {}))
+		_pieza(str(def.get("nombre", tipo)), Color.from_string(str(def.get("color", "")), Color(0.8, 0.3, 0.3)),
+			func() -> void: editor.usar_pieza({"herramienta": "enemigo", "tipo": tipo}))
+	_grupo("Mundo")
+	_pieza("Portal", Color("#7a5cff"), func() -> void: editor.usar_pieza({"herramienta": "portal"}))
+	_pieza("Personaje", Color("#c9a0dc"), func() -> void: editor.usar_pieza({"herramienta": "npc"}))
+	_pieza("Aparición", Color("#4fd06a"), func() -> void: editor.usar_pieza({"herramienta": "aparicion"}))
+
+
+func _grupo(texto: String) -> void:
+	if _filas.get_child_count() > 0:
+		_filas.add_child(VSeparator.new())
+	var l := Label.new()
+	l.text = texto
+	l.add_theme_color_override("font_color", Color("#9fd4ff"))
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_filas.add_child(l)
+
+
+## Un botón con una muestra de color y el nombre de la pieza.
+func _pieza(texto: String, color: Color, al_pulsar: Callable) -> void:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(86, 64)
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = texto
+	b.pressed.connect(al_pulsar)
+	var caja := VBoxContainer.new()
+	caja.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	caja.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caja.alignment = BoxContainer.ALIGNMENT_CENTER
+	b.add_child(caja)
+	var muestra := ColorRect.new()
+	muestra.color = color
+	muestra.custom_minimum_size = Vector2(36, 26)
+	muestra.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	muestra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caja.add_child(muestra)
+	var l := Label.new()
+	l.text = texto
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 13)
+	l.clip_text = true
+	l.custom_minimum_size.x = 76
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caja.add_child(l)
+	_filas.add_child(b)

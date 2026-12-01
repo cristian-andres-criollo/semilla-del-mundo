@@ -16,10 +16,10 @@ func _ready() -> void:
 	_oscuro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_oscuro.visible = false
 	add_child(_oscuro)
-	var Inicio := preload("res://cliente/inicio.gd")
+	var Tema := preload("res://cliente/tema.gd")
 	_panel = PanelContainer.new()
-	_panel.theme = Inicio.tema()
-	_panel.add_theme_stylebox_override("panel", Inicio._caja(Color(0.09, 0.11, 0.13), Color(0.3, 0.6, 0.4), 12, 28))
+	_panel.theme = Tema.tema()
+	_panel.add_theme_stylebox_override("panel", Tema._caja(Color(0.09, 0.11, 0.13), Color(0.3, 0.6, 0.4), 12, 28))
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_panel.custom_minimum_size = Vector2(620, 480)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH

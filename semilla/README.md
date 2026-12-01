@@ -13,6 +13,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Hito 3 ✅ Combate validado por Cardinal**: vida, ataque, defensa, experiencia y niveles. Los enemigos se definen en el `.seed` y su IA corre en el servidor. El cliente solo *pide* atacar: el servidor valida distancia y ritmo, y calcula el daño.
 - **Hito 4 ✅ Viajar entre mundos (la conversión de la Semilla)**: cada mundo corre en su propio servidor. Tu personaje (nombre, nivel, experiencia) vive en el **Nexus** y viaja por **portales**. El nivel es universal, pero cada mundo lo **convierte** a sus propias estadísticas.
 - **Hito 5 ✅ Editor de mundos dentro del juego**: crea o modifica mundos con el ratón (bloques, enemigos, portales, punto de aparición, cielo), pruébalos al instante y publícalos con cualquier servidor. Sin escribir JSON ni programar.
+- **Fase 3.1 ✅ Creador estilo Unity**: Jerarquía, Inspector, Biblioteca de piezas y herramienta Seleccionar (elegir, arrastrar, duplicar, borrar y cambiar cualquier objeto ya colocado).
 - **Fase A ✅ Pulido**: movimiento fluido (interpolación a 30 envíos/s), cámara en tercera persona con ratón, personajes que miran hacia donde van, animaciones de ataque, golpe y derrota, y pruebas automáticas en GitHub Actions.
 - **Fase B (en curso) — Objetos e inventario ✅**: botín de enemigos y objetos en el suelo, pociones, armas y armaduras. El inventario **viaja entre mundos** y cada mundo puede **convertir** los objetos (la espada de hierro corta más en el desierto).
 - **Fase B (en curso) — NPCs y misiones ✅**: personajes con diálogo (tecla **E**) que ofrecen misiones de derrotar enemigos o recolectar objetos, con recompensas de EXP y objetos. Marcadores `!` `?` `…` sobre cada NPC y seguimiento en el HUD; el progreso se guarda en el Nexus.
@@ -361,19 +362,32 @@ y comprueba que el ejecutable de Linux arranca un mundo. Se ejecuta a mano desde
 versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta instalar Godot:
 `Semilla.exe -- --join=IP --nombre=TuNombre --contrasena=TuClave` (o sin opciones para ver el menú).
 
-## Editor de mundos
-Ábrelo desde el menú («Editor de mundos») o con `--editor=NOMBRE`.
+## Editor de mundos (estilo Unity)
+Ábrelo desde el inicio (**Crear**) o con `--editor=NOMBRE`. La ventana se parece a la de Unity:
+
+| Parte | Para qué sirve |
+|---|---|
+| **Barra de arriba** | Archivo (nuevo, desde plantilla, abrir, guardar, salir), Deshacer, las herramientas, **▶ Probar**, «Juego del mundo…» y «Editar en grupo…» |
+| **Jerarquía** (izquierda) | Todo lo que hay en el mundo, por grupos (bloques, enemigos, portales, personajes, aparición), con buscador. Clic: lo selecciona; doble clic: la cámara va hacia él |
+| **Vista** (centro) | El mundo en 3D |
+| **Inspector** (derecha) | Los datos de lo seleccionado para cambiarlos: posición, tamaño, giro, color, nombre para los eventos y textura de un bloque; tipo de un enemigo; destino, texto, color y radio de un portal; nombre, diálogo y personalidad de un personaje. Sin nada seleccionado: los ajustes del mundo (nombre, archivo, cielo) |
+| **Biblioteca** (abajo) | Piezas listas: suelo, camino, muro, columna, escalón, plataforma, caja, agua, lava, techo; los enemigos; portal, personaje y aparición. Elige una y haz clic en el mundo |
 
 | Herramienta (tecla) | Qué hace con clic izquierdo |
 |---|---|
-| **1 Bloque** | Pone un bloque apoyado sobre la superficie señalada (tamaño, color y giro en el panel; **R** gira 15°) |
-| **2 Enemigo** | Pone un enemigo del tipo elegido. Hay un catálogo listo (limo, lobo, escorpión, gólem…) que se copia al mundo |
-| **3 Portal** | Pone un portal hacia otro mundo (escribe el archivo de destino, por ejemplo `desierto`) |
-| **4 Aparición** | Mueve el lugar donde aparecen los jugadores |
-| **5 Borrar** | Borra el enemigo, portal o NPC más cercano, o el bloque señalado |
-| **6 NPC** | Pone un NPC (después le das nombre, diálogo, personalidad y misiones en «Juego del mundo») |
+| **1 Seleccionar** | Elige un objeto; arrástralo para moverlo (en una rejilla de 0,25). **Flechas**: mover · **RePág/AvPág**: subir/bajar (Shift: de 1 en 1) · **Ctrl+D**: duplicar · **Supr**: borrar · **F**: verlo · **Esc**: soltar |
+| **2 Bloque** | Pone un bloque apoyado sobre la superficie señalada (tamaño, color y giro a la derecha; **R** gira 15°) |
+| **3 Enemigo** | Pone un enemigo del tipo elegido. Hay un catálogo listo (limo, lobo, escorpión, gólem…) que se copia al mundo |
+| **4 Portal** | Pone un portal hacia otro mundo (escribe el archivo de destino, por ejemplo `desierto`) |
+| **5 Personaje** | Pone un personaje (NPC) y lo selecciona para que le pongas nombre y diálogo |
+| **6 Aparición** | Mueve el lugar donde aparecen los jugadores |
+| **7 Borrar** | Borra el enemigo, portal o personaje más cercano, o el bloque señalado |
 
-**El juego de este mundo, con el ratón.** El botón «NPC, misiones, objetos, enemigos, reglas y eventos…» abre el panel
+Cada cambio (también los del Inspector y los arrastres) es una operación que se revisa con las reglas del juego, se
+puede deshacer y funciona igual editando entre varios. La Jerarquía, el Inspector y la Biblioteca son piezas
+separadas (`editor/jerarquia.gd`, `editor/inspector.gd`, `editor/biblioteca.gd`) que solo hablan con el editor por su API.
+
+**El juego de este mundo, con el ratón.** El botón «Juego del mundo…» abre el panel
 **«Juego del mundo»**, con una pestaña para cada cosa que hace de un mundo un juego, sin escribir el `.seed`:
 
 | Pestaña | Qué editas |
@@ -390,7 +404,7 @@ Cada «Guardar» se revisa con las mismas reglas que el juego: si algo no es vá
 misión de un enemigo que no existe…), no se aplica y se dice por qué. Funciona igual editando entre varios, y
 **Ctrl+Z** lo deshace.
 
-Cámara: WASD mover · Q/E bajar/subir · Shift más rápido · clic derecho + arrastrar para girar · rueda para el zoom.
+Cámara: WASD mover · Q/E bajar/subir · Shift más rápido · clic derecho + arrastrar para girar · botón del medio para desplazar · rueda para el zoom.
 **Ctrl+Z** deshace (hasta 60 pasos) · **Ctrl+S** guarda · **Probar** guarda y te mete a jugar ese mundo (**F5** vuelve al editor).
 
 **Dónde se guarda**

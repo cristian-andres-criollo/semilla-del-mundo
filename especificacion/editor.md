@@ -73,7 +73,8 @@ deshace y responde `rechazada`.
 
 | `op` | Campos | Qué hace |
 |---|---|---|
-| `agregar` | `lista` (`bloques`, `enemigos` o `portales`), `elemento` | Añade un bloque (`pos`, `tam`, `color`, `giro`), un enemigo (`tipo`, `pos`) o un portal (`pos`, `destino`, `nombre`). El anfitrión le pone su `_id`. |
+| `agregar` | `lista` (`bloques`, `enemigos` o `portales`), `elemento` | Añade un bloque (`pos`, `tam`, `color`, `giro`, y opcionales `id`, `textura`, `escala_textura`), un enemigo (`tipo`, `pos`) o un portal (`pos`, `destino`, `nombre`, y opcionales `color`, `radio`). El anfitrión le pone su `_id`. |
+| `cambiar` | `lista`, `id`, `elemento` | Reemplaza el elemento con ese `_id` por `elemento` (se revisa igual que en `agregar`; conserva su `_id`). Lo usan el Inspector y el arrastre. Si un enemigo pasa a un tipo del catálogo que el mundo no tiene, el anfitrión añade su definición. |
 | `borrar` | `lista`, `id` | Quita el elemento con ese `_id`. |
 | `aparicion` | `centro` | Mueve el punto de aparición. |
 | `cielo` | `clave` (`arriba`, `horizonte` o `suelo`), `color` | Cambia un color del cielo. |
