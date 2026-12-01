@@ -49,7 +49,9 @@ const DEL_CLIENTE: &[&str] = &[
     "avatar_bajar", "avatar_recibido", "recurso_pedir", "recurso_recibido", "ping", "pong",
 ];
 
-pub async fn escuchar(oyente: TcpListener, tls: Option<TlsAcceptor>, eventos: UnboundedSender<Evento>) {
+/// `cert_publico`: el certificado del mundo en PEM (público), que va en la `bienvenida`
+/// para que un cliente que no conoce el mundo pueda preguntarle a su jugador si confía.
+pub async fn escuchar(oyente: TcpListener, tls: Option<TlsAcceptor>, cert_publico: String, eventos: UnboundedSender<Evento>) {
     let siguiente = Arc::new(AtomicU32::new(2));
     let abiertas = Arc::new(AtomicUsize::new(0));
     loop {
@@ -59,27 +61,27 @@ pub async fn escuchar(oyente: TcpListener, tls: Option<TlsAcceptor>, eventos: Un
         }
         let _ = tcp.set_nodelay(true);
         let id = siguiente.fetch_add(1, Ordering::SeqCst);
-        let (tls, eventos, abiertas) = (tls.clone(), eventos.clone(), abiertas.clone());
+        let (tls, eventos, abiertas, cert) = (tls.clone(), eventos.clone(), abiertas.clone(), cert_publico.clone());
         abiertas.fetch_add(1, Ordering::SeqCst);
         tokio::spawn(async move {
-            atender(tcp, tls, id, eventos).await;
+            atender(tcp, tls, cert, id, eventos).await;
             abiertas.fetch_sub(1, Ordering::SeqCst);
         });
     }
 }
 
-async fn atender(tcp: TcpStream, tls: Option<TlsAcceptor>, id: u32, eventos: UnboundedSender<Evento>) {
+async fn atender(tcp: TcpStream, tls: Option<TlsAcceptor>, cert: String, id: u32, eventos: UnboundedSender<Evento>) {
     match tls {
         Some(acceptor) => {
             if let Ok(Ok(flujo)) = timeout(ESPERA_HOLA, acceptor.accept(tcp)).await {
-                conversar(flujo, id, eventos).await;
+                conversar(flujo, cert, id, eventos).await;
             }
         }
-        None => conversar(tcp, id, eventos).await,
+        None => conversar(tcp, cert, id, eventos).await,
     }
 }
 
-async fn conversar<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(flujo: S, id: u32, eventos: UnboundedSender<Evento>) {
+async fn conversar<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(flujo: S, cert: String, id: u32, eventos: UnboundedSender<Evento>) {
     // Saludo WebSocket: se acepta el subprotocolo semilla.1.
     let elegir = |pedido: &Request, mut respuesta: Response| -> Result<Response, ErrorResponse> {
         let pide = pedido
@@ -101,7 +103,11 @@ async fn conversar<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(flujo: S,
         return;
     };
     let (mut escribir, mut leer) = ws.split();
-    let bienvenida = json!({"t": "bienvenida", "protocolo": PROTOCOLO, "motor": "semilla", "id": id}).to_string();
+    let mut bienvenida = json!({"t": "bienvenida", "protocolo": PROTOCOLO, "motor": "semilla", "id": id});
+    if !cert.is_empty() {
+        bienvenida["cert"] = json!(cert);
+    }
+    let bienvenida = bienvenida.to_string();
     if escribir.send(Message::Text(bienvenida)).await.is_err() {
         return;
     }

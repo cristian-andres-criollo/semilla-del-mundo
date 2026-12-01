@@ -39,11 +39,15 @@ cliente                                         servidor
 
 | Mensaje | Dirección | Campos |
 |---|---|---|
-| `bienvenida` | S→C | `protocolo` (1), `motor` ("semilla"), `id`: tu número en este servidor. Tu jugador será la entidad con ese `id` |
+| `bienvenida` | S→C | `protocolo` (1), `motor` ("semilla"), `id`: tu número en este servidor. Tu jugador será la entidad con ese `id`. `cert` (opcional, PEM): el certificado público del mundo, para la confianza al primer uso (abajo) |
 | `hola` | C→S | `protocolo`, `nombre` (3-16 `[A-Za-z0-9_]`), `contrasena` (6-64), `pase` (opcional: el del último `viajar`; con él no hace falta la contraseña) |
 | `mundo` | S→C | `datos`: el mundo (`.seed`, ver `mundo.md`) con `_recursos` = `{nombre: {tipo, extension, huella, tamano}}` |
 
 - El cliente debe enviar `hola` en **10 s**; si no, se cierra la conexión.
+- **Confianza al primer uso** (como SSH): si el cliente no conoce el certificado del mundo, se conecta una vez *sin
+  verificarlo*, lee `cert` de la `bienvenida`, cierra **sin enviar `hola`** (la contraseña nunca viaja por esa
+  conexión), muestra al jugador la huella SHA-256 y, si confía, la recuerda para esa `IP:puerto` y se conecta de
+  nuevo verificando solo ese certificado. Si más adelante el certificado no coincide, avisa que cambió.
 - Si el `protocolo` no coincide, el servidor envía un `aviso` que lo explica y cierra.
 - Si el Nexus rechaza la entrada (contraseña, el personaje ya juega en otro mundo...), el servidor envía un
   `aviso` con el motivo y cierra la conexión.

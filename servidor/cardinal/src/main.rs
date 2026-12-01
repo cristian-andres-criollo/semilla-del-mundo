@@ -144,7 +144,8 @@ async fn main() {
     let copias_cada = Duration::from_secs(60 * valor("copias-cada").and_then(|v| v.parse().ok()).unwrap_or(60u64));
 
     let (eventos, mut recibir) = unbounded_channel();
-    tokio::spawn(red::escuchar(oyente, tls, eventos));
+    let cert_publico = ruta_cert.as_ref().and_then(|r| std::fs::read_to_string(r).ok()).unwrap_or_default();
+    tokio::spawn(red::escuchar(oyente, tls, cert_publico, eventos));
 
     let mut conexiones: HashMap<u32, (UnboundedSender<Envio>, Arc<AtomicUsize>)> = HashMap::new();
     let dt = 1.0 / PASOS_POR_SEGUNDO as f64;

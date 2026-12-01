@@ -64,6 +64,7 @@ var _botines: Node3D
 var _spawner_botin: Aparecedor
 var _menu: Control
 var _inicio: Inicio
+var _comprobando_cambio := false
 var _estado: Label
 var _aviso: Label
 var _puerto := Red.PUERTO_POR_DEFECTO
@@ -102,6 +103,7 @@ func _ready() -> void:
 	_directorio.fallo.connect(_poner_estado)
 	multiplayer.connected_to_server.connect(_on_conectado)
 	multiplayer.connection_failed.connect(_on_fallo_conexion)
+	Red.confirmar_certificado.connect(_al_confirmar_certificado)
 	multiplayer.server_disconnected.connect(_on_servidor_perdido)
 
 	var opciones := Red.opciones
@@ -219,6 +221,9 @@ func _unirse(ip: String) -> void:
 	if ip.is_empty():
 		ip = "127.0.0.1"
 	var err := Red.unirse(ip, _puerto)
+	if err == OK and Red.protocolo.sondeo:
+		_poner_estado("Conociendo el mundo %s:%d ..." % [ip, _puerto])
+		return
 	if err == ERR_FILE_CANT_OPEN:
 		_poner_estado("Falta el certificado del servidor: pídele el archivo .crt al dueño y cópialo a %s (o usa --cert-servidor=ARCHIVO)." % [
 			ProjectSettings.globalize_path(Certificados.CONFIANZA)])
@@ -305,10 +310,60 @@ func _on_conectado() -> void:
 
 func _on_fallo_conexion() -> void:
 	Red.cerrar()
-	var texto := "No se pudo conectar. ¿Está el servidor encendido?"
-	if Red.cifrado:
-		texto += " ¿Tienes su certificado? (Y los dos con o sin --sin-cifrado.)"
-	_poner_estado(texto)
+	var destino: Dictionary = Red.ultimo_destino
+	# Un mundo conocido que no deja entrar: ¿cambió su certificado?
+	if Red.cifrado and destino.get("conocido", false) and not _comprobando_cambio:
+		_comprobando_cambio = true
+		if Red.sondear(destino["ip"], destino["puerto"], true) == OK:
+			return
+	_comprobando_cambio = false
+	_poner_estado("No se pudo conectar. Revisa que el mundo esté encendido, la IP y el puerto, y que tu internet funcione.")
+
+
+## Respuesta de la conexión de prueba: preguntar si se confía en el mundo.
+func _al_confirmar_certificado(ip: String, puerto: int, huella: String, pem: String, cambio: bool) -> void:
+	_comprobando_cambio = false
+	Red.cerrar()
+	if pem == "":
+		if Red.ultimo_destino.get("conocido", false):
+			_poner_estado("No se pudo conectar. Revisa que el mundo esté encendido, la IP y el puerto, y que tu internet funcione.")
+		else:
+			_poner_estado("Ese mundo usa una versión antigua de la Semilla y no envía su certificado: pídele el archivo .crt al dueño.")
+		return
+	print("[TLS] %s %s:%d (huella %s)." % ["El certificado CAMBIÓ en" if cambio else "Mundo nuevo:", ip, puerto, huella])
+	var opciones := Red.opciones
+	if opciones.has("confiar-siempre"):  # pruebas automáticas
+		_confiar_y_entrar(ip, puerto, pem)
+		return
+	var dialogo := ConfirmationDialog.new()
+	dialogo.title = "¡El certificado cambió!" if cambio else "¿Confías en este mundo?"
+	var texto := ""
+	if cambio:
+		texto = "El mundo %s:%d tiene un certificado DISTINTO al de la última vez.\n\n" % [ip, puerto]
+		texto += "Puede ser que su dueño lo cambió (reinstaló la Semilla o cambió de computador),\no que otro servidor se esté haciendo pasar por él.\n"
+		texto += "Si no estás seguro, pregúntale al dueño antes de entrar.\n\n"
+	else:
+		texto = "Es la primera vez que entras a %s:%d.\n\n" % [ip, puerto]
+		texto += "Su huella es la que ves abajo. Si quieres estar seguro, compárala con la\nque el dueño ve en su pantalla al publicar. Solo se pregunta esta vez.\n\n"
+	texto += "Huella: %s\n%s" % [huella.left(47), huella.substr(48)]
+	dialogo.dialog_text = texto
+	dialogo.ok_button_text = "Confiar y entrar"
+	dialogo.cancel_button_text = "No entrar"
+	add_child(dialogo)
+	dialogo.confirmed.connect(func() -> void:
+		_confiar_y_entrar(ip, puerto, pem)
+		dialogo.queue_free())
+	dialogo.canceled.connect(func() -> void:
+		_poner_estado("No entraste a %s:%d." % [ip, puerto])
+		dialogo.queue_free())
+	dialogo.popup_centered()
+
+
+func _confiar_y_entrar(ip: String, puerto: int, pem: String) -> void:
+	Certificados.recordar(ip, puerto, pem)
+	print("[TLS] Confías en %s:%d (huella %s)." % [ip, puerto, Certificados.huella_pem(pem)])
+	_puerto = puerto
+	_unirse(ip)
 
 
 func _on_servidor_perdido() -> void:
@@ -512,13 +567,12 @@ func _publicar(nombre_mundo: String) -> void:
 
 
 func _al_publicar(info: Dictionary) -> void:
-	Red.cert_servidor = info["cert"]
 	_puerto = int(info["puerto"])
+	Certificados.recordar("127.0.0.1", _puerto, FileAccess.get_file_as_string(info["cert"]))
 	_unirse("127.0.0.1")
-	var texto := "Tu mundo está publicado. Tus amigos se unen a %s:%d con el certificado mundo.crt (se abre su carpeta)." % [info["ip"], info["puerto"]]
+	var texto := "Tu mundo está publicado. Tus amigos entran con «Jugar → Avanzado» y la dirección %s, puerto %d. La primera vez les pedirá confirmar esta huella: %s" % [
+		info["ip"], info["puerto"], Certificados.huella(info["cert"]).left(23) + "…"]
 	_poner_estado(texto)
-	if DisplayServer.get_name() != "headless":
-		OS.shell_open(info["carpeta"])
 	await get_tree().create_timer(5.0).timeout
 	if is_instance_valid(self):
 		mostrar_mensaje(texto)

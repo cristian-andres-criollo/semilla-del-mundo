@@ -16,6 +16,7 @@ signal estado(texto: String)
 ## El servidor escucha: {ip, puerto, cert, carpeta, nombre}.
 signal listo(info: Dictionary)
 
+const Certificados = preload("res://red/certificados.gd")
 const CARPETA := "user://publicar"
 
 var _proceso := {}   # {pid, stdio, stderr} del servidor en marcha
@@ -121,8 +122,8 @@ func _linea(texto: String) -> void:
 	print("[Servidor] " + texto)
 	if _esperando and texto.contains("Servidor escuchando en el puerto"):
 		_esperando = false
-		print("[Publicar] Tu mundo '%s' está publicado en %s:%d. Para que otros entren: tu IP y el certificado %s." % [
-			_info["nombre"], _info["ip"], _info["puerto"], _info["cert"]])
+		print("[Publicar] Tu mundo '%s' está publicado en %s:%d. Para que otros entren: tu IP y el puerto (la primera vez confirman la huella %s)." % [
+			_info["nombre"], _info["ip"], _info["puerto"], Certificados.huella(_info["cert"])])
 		listo.emit(_info)
 
 

@@ -4,11 +4,11 @@
 #   1. Copia .env.ejemplo a .env y cambia NEXUS_CLAVE (y IP_PUBLICA si otros
 #      jugadores se conectan desde otras PCs: pon la IP de esta máquina).
 #   2. docker compose up -d --build
-#   3. Da a los jugadores el certificado de los mundos (es público):
-#        docker compose cp inicio:/home/semilla/certificados/mundo.crt .
-#      Lo copian a su carpeta de la Semilla como tls/confianza.crt (o usan
-#      --cert-servidor=mundo.crt) y se unen a IP_PUBLICA:7777 (pradera); el
-#      portal los lleva al desierto.
+#   3. Los jugadores entran con «Jugar → Avanzado», IP_PUBLICA y el puerto 7777
+#      (pradera); la primera vez el juego les muestra la huella del mundo y les
+#      pregunta si confían. Para que puedan compararla, publica la huella:
+#        docker compose logs inicio | grep huella
+#      El portal los lleva al desierto.
 #
 # El Nexus no se publica fuera: solo los mundos hablan con él (red interna de Docker).
 # Cifrado (Fase E): el servicio "certificados" crea una sola vez, en el volumen
