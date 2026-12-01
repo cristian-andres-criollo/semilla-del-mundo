@@ -11,6 +11,7 @@ const Directorio = preload("res://cliente/directorio.gd")
 const Controles = preload("res://cliente/controles.gd")
 const ClavesIa = preload("res://cardinal/claves_ia.gd")
 const Tema = preload("res://cliente/tema.gd")
+const Aspecto = preload("res://core/aspecto.gd")
 
 const ARCHIVO := "user://inicio.cfg"
 const ANCHO := 560.0
@@ -33,6 +34,7 @@ var _boton_esperando: Button
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Tema.tema()
+	_aplicar_pantalla()
 	var fondo := ColorRect.new()
 	fondo.color = Color(0.05, 0.08, 0.1, 0.82)
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -108,7 +110,7 @@ func _pagina_inicio() -> void:
 	var fila := HBoxContainer.new()
 	fila.alignment = BoxContainer.ALIGNMENT_CENTER
 	_contenido.add_child(fila)
-	_boton("Ajustes (teclas)", mostrar.bind("ajustes"), fila)
+	_boton("Ajustes", mostrar.bind("ajustes"), fila)
 	_boton("Ayuda (F1)", _abrir_ayuda, fila)
 	_boton("Salir", func() -> void: get_tree().quit(), fila)
 
@@ -318,7 +320,30 @@ func _pagina_cuenta() -> void:
 
 func _pagina_ajustes() -> void:
 	_volver()
-	_titulo("Ajustes: teclas")
+	_titulo("Ajustes")
+	_texto("Gráficos", true)
+	var calidades := HBoxContainer.new()
+	calidades.add_theme_constant_override("separation", 8)
+	_contenido.add_child(calidades)
+	var nombres := {"baja": "Baja (computador modesto)", "media": "Media", "alta": "Alta (sombras y luz realistas)"}
+	for c in Aspecto.CALIDADES:
+		var boton := _boton(nombres[c], func() -> void:
+			Aspecto.guardar_calidad(c)
+			mostrar("ajustes")
+			poner_estado("Calidad gráfica: %s. Se aplica al entrar a un mundo." % c), calidades)
+		boton.toggle_mode = true
+		boton.button_pressed = Aspecto.calidad() == c
+	var completa := CheckBox.new()
+	completa.text = "Pantalla completa"
+	completa.button_pressed = _pantalla_completa()
+	completa.toggled.connect(func(activa: bool) -> void:
+		var cfg := ConfigFile.new()
+		cfg.load(ARCHIVO)
+		cfg.set_value("ajustes", "pantalla_completa", activa)
+		cfg.save(ARCHIVO)
+		_aplicar_pantalla())
+	_contenido.add_child(completa)
+	_texto("Teclas", true)
 	_texto("Pulsa una acción y luego la tecla nueva. Las flechas siempre sirven para moverse.")
 	var rejilla := GridContainer.new()
 	rejilla.columns = 2
@@ -339,6 +364,24 @@ func _pagina_ajustes() -> void:
 	_boton("Volver a las teclas de siempre", func() -> void:
 		Controles.restablecer()
 		mostrar("ajustes"))
+
+
+static func _pantalla_completa() -> bool:
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	return bool(cfg.get_value("ajustes", "pantalla_completa", false))
+
+
+## Pantalla completa según Ajustes (no en pruebas ni sin pantalla).
+func _aplicar_pantalla() -> void:
+	if DisplayServer.get_name() == "headless" or OS.has_feature("editor_hint"):
+		return
+	var completa := _pantalla_completa()
+	var actual := DisplayServer.window_get_mode()
+	if completa and actual != DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	elif not completa and actual == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 
 
 ## Ajustes: la tecla que se pulsa después de elegir una acción.

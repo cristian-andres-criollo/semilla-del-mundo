@@ -4,6 +4,7 @@ extends SceneTree
 
 const Kit = preload("res://core/kit.gd")
 const Controles = preload("res://cliente/controles.gd")
+const Aspecto = preload("res://core/aspecto.gd")
 
 var _fallos := 0
 
@@ -22,6 +23,22 @@ func _init() -> void:
 	_comprobar(Controles.asignar("saltar", KEY_3) != "", "2-9 son de las habilidades")
 	Controles.restablecer()
 	_comprobar(Controles.tecla("adelante") == KEY_W and Controles.tecla("hablar") == KEY_E, "restablecer vuelve a lo de siempre")
+	# Calidad gráfica (Ajustes): cambia los efectos del ambiente y se recuerda.
+	var antes := Aspecto.calidad()
+	Aspecto.guardar_calidad("baja")
+	var env := Aspecto.entorno(Color.BLUE, Color.WHITE, Color.GREEN)
+	_comprobar(not env.glow_enabled and not env.ssao_enabled and env.fog_enabled, "calidad baja: sin brillo ni SSAO, con niebla")
+	Aspecto.guardar_calidad("alta")
+	env = Aspecto.entorno(Color.BLUE, Color.WHITE, Color.GREEN)
+	_comprobar(env.glow_enabled and env.ssao_enabled, "calidad alta: brillo y SSAO")
+	var cfg := ConfigFile.new()
+	cfg.load(Aspecto.ARCHIVO)
+	_comprobar(cfg.get_value("ajustes", "calidad") == "alta", "la calidad queda guardada")
+	Aspecto.guardar_calidad("ultra")
+	_comprobar(Aspecto.calidad() == "alta", "una calidad que no existe se ignora")
+	var m := Aspecto.material(Color.RED)
+	_comprobar(m.albedo_texture != null and m.uv1_world_triplanar and m.normal_texture != null, "material con textura y relieve")
+	Aspecto.guardar_calidad(antes)
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(0 if _fallos == 0 else 1)
 

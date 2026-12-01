@@ -9,6 +9,7 @@ const Reglas = preload("res://core/reglas.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
 const Recursos = preload("res://core/recursos.gd")
 const Terreno = preload("res://core/terreno.gd")
+const Aspecto = preload("res://core/aspecto.gd")
 
 const FORMATO := "semilla-mundo"
 ## v2 (Fase F): el mundo puede traer sus propias "reglas" (ver core/reglas.gd).
@@ -521,29 +522,17 @@ func construir(d: Dictionary, anunciar := true) -> void:
 
 
 func _construir_cielo(c: Dictionary) -> void:
-	var material := ProceduralSkyMaterial.new()
-	material.sky_top_color = _color(c.get("arriba"), Color("#3a6fb5"))
-	material.sky_horizon_color = _color(c.get("horizonte"), Color("#a9c8e8"))
-	material.ground_horizon_color = material.sky_horizon_color
-	material.ground_bottom_color = _color(c.get("suelo"), Color("#3b4a2f"))
-	var cielo := Sky.new()
-	cielo.sky_material = material
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = cielo
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	var entorno := WorldEnvironment.new()
-	entorno.environment = env
+	entorno.environment = Aspecto.entorno(
+		_color(c.get("arriba"), Color("#3a6fb5")),
+		_color(c.get("horizonte"), Color("#a9c8e8")),
+		_color(c.get("suelo"), Color("#3b4a2f")))
 	add_child(entorno)
 
 
 func _construir_sol(s: Dictionary) -> void:
-	var sol := DirectionalLight3D.new()
-	sol.rotation_degrees = _v3(s.get("rotacion"), Vector3(-50.0, -30.0, 0.0))
-	sol.light_color = _color(s.get("color"), Color.WHITE)
-	sol.light_energy = float(s.get("energia", 1.0))
-	sol.shadow_enabled = true
-	add_child(sol)
+	add_child(Aspecto.sol(_v3(s.get("rotacion"), Vector3(-50.0, -30.0, 0.0)),
+		_color(s.get("color"), Color.WHITE), float(s.get("energia", 1.0))))
 
 
 ## Portal: un anillo brillante con el nombre del mundo de destino.
@@ -654,8 +643,7 @@ func _construir_bloque(b: Dictionary, indice: int) -> void:
 	var caja := BoxMesh.new()
 	caja.size = tamano
 	malla.mesh = caja
-	var material := StandardMaterial3D.new()
-	material.albedo_color = _color(b.get("color"), Color(0.6, 0.6, 0.6))
+	var material := Aspecto.material(_color(b.get("color"), Color(0.6, 0.6, 0.6)))
 	malla.material_override = material
 	if b.has("textura"):
 		_materiales_bloques.append({"bloque": b, "material": material})
