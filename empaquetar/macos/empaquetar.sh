@@ -13,6 +13,7 @@ SERVIDORES="$2"
 SALIDA="$3"
 TMP="$(mktemp -d)"
 mkdir -p "$SALIDA"
+SALIDA="$(cd "$SALIDA" && pwd)"  # ruta absoluta: más abajo se cambia de carpeta
 
 ditto -x -k "$EXPORTADO" "$TMP/app"
 APP="$(find "$TMP/app" -maxdepth 2 -name '*.app' -type d | head -1)"
@@ -34,5 +35,6 @@ cp -R "$APP" "$TMP/dmg/"
 ln -s /Applications "$TMP/dmg/Aplicaciones"
 hdiutil create -volname "Semilla del Mundo" -srcfolder "$TMP/dmg" -ov -format UDZO "$SALIDA/SemillaDelMundo-macOS.dmg" >/dev/null
 (cd "$(dirname "$APP")" && ditto -c -k --keepParent "$(basename "$APP")" "$SALIDA/SemillaDelMundo-macOS.zip")
+test -s "$SALIDA/SemillaDelMundo-macOS.dmg" && test -s "$SALIDA/SemillaDelMundo-macOS.zip"
 echo "Paquetes: $SALIDA/SemillaDelMundo-macOS.dmg y $SALIDA/SemillaDelMundo-macOS.zip"
 echo "$APP" >"$SALIDA/ruta-app.txt"
