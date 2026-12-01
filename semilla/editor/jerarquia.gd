@@ -33,8 +33,8 @@ func _ready() -> void:
 	_arbol = Tree.new()
 	_arbol.hide_root = true
 	_arbol.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_arbol.select_mode = Tree.SELECT_ROW
-	_arbol.item_selected.connect(_al_elegir)
+	_arbol.select_mode = Tree.SELECT_MULTI  # Ctrl+clic y Shift+clic eligen varios
+	_arbol.multi_selected.connect(func(item: TreeItem, _columna: int, elegido: bool) -> void: _al_elegir(item if elegido else null))
 	_arbol.item_activated.connect(func() -> void: editor.enfocar_seleccion())
 	_arbol.item_collapsed.connect(func(item: TreeItem) -> void:
 		if not _refrescando and item.get_metadata(0) is String:
@@ -108,28 +108,38 @@ static func _num(x: Variant) -> String:
 	return str(int(f)) if f == floorf(f) else str(snappedf(f, 0.01))
 
 
-func _al_elegir() -> void:
+func _al_elegir(ultimo: TreeItem) -> void:
 	if _refrescando:
 		return
-	var item := _arbol.get_selected()
-	if item and item.get_metadata(0) is Array:
-		var m: Array = item.get_metadata(0)
-		editor.seleccionar(m[0], m[1])
+	var pares := []
+	var item := _arbol.get_next_selected(null)
+	while item:
+		if item.get_metadata(0) is Array:
+			pares.append({"lista": item.get_metadata(0)[0], "id": item.get_metadata(0)[1]})
+		item = _arbol.get_next_selected(item)
+	var principal := {}
+	if ultimo and ultimo.get_metadata(0) is Array:
+		principal = {"lista": ultimo.get_metadata(0)[0], "id": ultimo.get_metadata(0)[1]}
+	if pares.size() == 1:
+		editor.seleccionar(pares[0]["lista"], pares[0]["id"])
+	else:
+		editor.seleccionar_varios(pares, principal)
 
 
 ## Resalta en la lista lo que está seleccionado en el editor.
 func _marcar_seleccion() -> void:
 	if _arbol == null or _arbol.get_root() == null:
 		return
-	var sel: Dictionary = editor.seleccion
+	var todos: Array = editor.seleccionados()
 	_refrescando = true
 	_arbol.deselect_all()
-	if not sel.is_empty():
+	if not todos.is_empty():
 		for grupo in _arbol.get_root().get_children():
 			for item in grupo.get_children():
 				var m: Variant = item.get_metadata(0)
-				if m is Array and m[0] == sel["lista"] and m[1] == sel["id"]:
+				if m is Array and todos.has({"lista": m[0], "id": m[1]}):
 					grupo.collapsed = false
 					item.select(0)
-					_arbol.scroll_to_item(item)
+					if m[0] == editor.seleccion["lista"] and m[1] == editor.seleccion["id"]:
+						_arbol.scroll_to_item(item)
 	_refrescando = false

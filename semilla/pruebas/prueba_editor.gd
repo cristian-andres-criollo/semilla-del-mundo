@@ -90,6 +90,7 @@ func _probar() -> void:
 	await _probar_modelos()
 	await _probar_rehacer_y_lotes()
 	await _probar_gizmo()
+	await _probar_varios()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -305,6 +306,65 @@ func _probar_gizmo() -> void:
 	editor.seleccionar("", "")
 	await process_frame
 	_comprobar(not gizmo.visible, "sin selección no hay flechas")
+	editor.queue_free()
+
+
+## Selección múltiple (Shift+clic), mover y duplicar en grupo, copiar, cortar y pegar.
+func _probar_varios() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_varios")
+	editor.tamano_bloque = Vector3(1, 1, 1)
+	editor.giro = 0.0
+	editor.colocar_bloque(Vector3(0, 0.5, 0))
+	editor.colocar_bloque(Vector3(2, 0.5, 0))
+	editor.colocar_enemigo("limo", Vector3(4, 1, 0))
+	var b1: String = editor.datos["bloques"][1]["_id"]
+	var b2: String = editor.datos["bloques"][2]["_id"]
+	var en: String = editor.datos["enemigos"][0]["_id"]
+	editor.seleccionar("bloques", b1)
+	editor.alternar_seleccion("bloques", b2)
+	editor.alternar_seleccion("enemigos", en)
+	_comprobar(editor.seleccionados().size() == 3 and editor.seleccion == {"lista": "enemigos", "id": en},
+		"Shift+clic agrega objetos (el último queda como principal)")
+	editor.alternar_seleccion("bloques", b2)
+	_comprobar(editor.seleccionados().size() == 2, "Shift+clic sobre uno ya elegido lo quita")
+	editor.alternar_seleccion("bloques", b2)
+	_comprobar(editor.mover_seleccion(Vector3(0, 0, 3)), "mover los tres juntos")
+	_comprobar(editor.datos["bloques"][1]["pos"] == [0.0, 0.5, 3.0] and editor.datos["bloques"][2]["pos"] == [2.0, 0.5, 3.0]
+		and editor.datos["enemigos"][0]["pos"] == [4.0, 1.0, 3.0], "los tres se movieron")
+	_comprobar(editor.deshacer() and editor.datos["bloques"][1]["pos"] == [0.0, 0.5, 0.0]
+		and editor.datos["enemigos"][0]["pos"] == [4.0, 1.0, 0.0], "un solo Ctrl+Z los devuelve a todos")
+	_comprobar(editor.duplicar_seleccion() and editor.datos["bloques"].size() == 5 and editor.datos["enemigos"].size() == 2,
+		"Ctrl+D duplica el grupo entero")
+	_comprobar(editor.seleccionados().size() == 3 and editor.datos["bloques"][3]["pos"][0] > 4.0, "la copia queda al lado y seleccionada")
+	_comprobar(editor.deshacer() and editor.datos["bloques"].size() == 3, "y se deshace de una vez")
+	editor.seleccionar("bloques", b1)
+	editor.alternar_seleccion("bloques", b2)
+	_comprobar(editor.copiar() == 2, "Ctrl+C copia dos bloques")
+	editor.cursor_fijo = Vector3(10, 0, 10)
+	editor._actualizar_cursor()
+	_comprobar(editor.pegar() and editor.datos["bloques"].size() == 5, "Ctrl+V los pega")
+	var pegados := [editor.datos["bloques"][3]["pos"], editor.datos["bloques"][4]["pos"]]
+	_comprobar(pegados.has([9.0, 0.5, 10.0]) and pegados.has([11.0, 0.5, 10.0]),
+		"centrados donde está el ratón y a la misma altura")
+	_comprobar(editor.cortar() and editor.datos["bloques"].size() == 3, "Ctrl+X corta lo pegado")
+	_comprobar(editor.pegar() and editor.datos["bloques"].size() == 5, "y se puede volver a pegar")
+	# Pegar en otro mundo: un modelo cuyo archivo ese mundo no tiene, no se pega.
+	editor._portapapeles = {"semilla_portapapeles": 1, "elementos": [
+		{"lista": "modelos", "elemento": {"recurso": "no_esta", "pos": [0, 0, 0]}},
+		{"lista": "bloques", "elemento": {"pos": [0, 0.5, 0], "tam": [1, 1, 1], "color": "#123456"}}]}
+	_comprobar(editor.pegar() and editor.datos["bloques"].size() == 6 and editor.datos.get("modelos", []).is_empty(),
+		"al pegar de otro mundo, los modelos que este no tiene se omiten")
+	editor.cursor_fijo = null
+	editor.seleccionar("bloques", b1)
+	editor.alternar_seleccion("bloques", b2)
+	_comprobar(editor.borrar_seleccion() and editor.datos["bloques"].size() == 4 and editor.seleccionados().is_empty(),
+		"Supr borra todos los seleccionados")
+	_comprobar(editor.deshacer() and editor.datos["bloques"].size() == 6, "y se recuperan con un Ctrl+Z")
+	editor.seleccionar_varios([{"lista": "bloques", "id": b1}, {"lista": "aparicion", "id": ""}])
+	_comprobar(editor.seleccionados() == [{"lista": "bloques", "id": b1}], "la aparición no entra en una selección de varios")
 	editor.queue_free()
 
 

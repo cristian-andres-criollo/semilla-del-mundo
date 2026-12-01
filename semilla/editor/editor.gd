@@ -391,34 +391,94 @@ func _indice_npc(id: String) -> int:
 
 signal seleccion_cambiada
 
-## Lo seleccionado: {lista: "bloques"|"enemigos"|"portales"|"npcs"|"aparicion", id} o {}.
+## Lo seleccionado: {lista: "bloques"|"enemigos"|"portales"|"modelos"|"npcs"|"aparicion", id} o {}.
+## Es el principal (el último elegido): el que muestran el Inspector y las flechas.
 var seleccion := {}
+## Los demás seleccionados (Shift+clic): solo bloques, enemigos, portales y modelos.
+var seleccion_extra: Array = []
+## Lo copiado con Ctrl+C (también va al portapapeles del sistema, para pegarlo en otro mundo).
+var _portapapeles := {}
+const MARCA_PORTAPAPELES := "semilla_portapapeles"
 
 
 func seleccionar(lista: String, id: String) -> bool:
 	var antes := seleccion
+	var habia_varios := not seleccion_extra.is_empty()
+	seleccion_extra = []
 	seleccion = {"lista": lista, "id": id} if lista != "" else {}
 	if not seleccion.is_empty() and elemento_seleccionado().is_empty():
 		seleccion = {}
-	if seleccion != antes:
+	if seleccion != antes or habia_varios:
 		seleccion_cambiada.emit()
 	_actualizar_resaltado()
 	return not seleccion.is_empty()
+
+
+## Todo lo seleccionado: [{lista, id}, ...] (el principal primero).
+func seleccionados() -> Array:
+	return [] if seleccion.is_empty() else [seleccion] + seleccion_extra
+
+
+func varios_seleccionados() -> bool:
+	return not seleccion_extra.is_empty()
+
+
+## Shift+clic (o Ctrl+clic en la Jerarquía): agrega o quita un objeto de la selección.
+func alternar_seleccion(lista: String, id: String) -> void:
+	var par := {"lista": lista, "id": id}
+	if seleccion.is_empty() or not lista in Operaciones.LISTAS or not seleccion["lista"] in Operaciones.LISTAS:
+		seleccionar(lista, id)
+		return
+	if par == seleccion:
+		if seleccion_extra.is_empty():
+			seleccionar("", "")
+			return
+		seleccion = seleccion_extra.pop_back()
+	elif seleccion_extra.has(par):
+		seleccion_extra.erase(par)
+	else:
+		if _elemento(lista, id).is_empty():
+			return
+		seleccion_extra.append(seleccion)
+		seleccion = par
+	seleccion_cambiada.emit()
+	_actualizar_resaltado()
+
+
+## Selecciona varios de una vez (la Jerarquía). `principal`: el que se muestra en el Inspector.
+func seleccionar_varios(pares: Array, principal: Dictionary = {}) -> void:
+	var validos := pares.filter(func(p: Dictionary) -> bool: return not _elemento(p["lista"], p["id"]).is_empty())
+	if validos.size() > 1:
+		validos = validos.filter(func(p: Dictionary) -> bool: return p["lista"] in Operaciones.LISTAS)
+	if validos.is_empty():
+		seleccionar("", "")
+		return
+	if not validos.has(principal):
+		principal = validos[-1]
+	validos.erase(principal)
+	seleccion = principal
+	seleccion_extra = validos
+	seleccion_cambiada.emit()
+	_actualizar_resaltado()
 
 
 ## Copia del elemento seleccionado (sin "_id"), o {} si no hay selección.
 func elemento_seleccionado() -> Dictionary:
 	if seleccion.is_empty():
 		return {}
-	match seleccion["lista"]:
+	return _elemento(seleccion["lista"], seleccion["id"])
+
+
+func _elemento(lista_nombre: String, id: String) -> Dictionary:
+	match lista_nombre:
 		"aparicion":
 			return datos.get("aparicion", {"centro": [0, 1, 0], "radio": 3}).duplicate(true)
 		"npcs":
-			var i := _indice_npc(seleccion["id"])
+			var i := _indice_npc(id)
 			return datos["npcs"][i].duplicate(true) if i >= 0 else {}
 		_:
-			var lista: Array = datos.get(seleccion["lista"], [])
-			var i := Operaciones.buscar(lista, seleccion["id"])
+			var lista: Array = datos.get(lista_nombre, [])
+			var i := Operaciones.buscar(lista, id)
 			if i < 0:
 				return {}
 			var copia: Dictionary = lista[i].duplicate(true)
@@ -453,6 +513,14 @@ func cambiar_seleccion(campos: Dictionary) -> bool:
 
 ## Mueve lo seleccionado (en una rejilla de 0,25).
 func mover_seleccion(desplazamiento: Vector3) -> bool:
+	if varios_seleccionados():
+		var ops := []
+		for par in seleccionados():
+			var otro := _elemento(par["lista"], par["id"])
+			otro["pos"] = _a_lista((Mundo.vector(otro["pos"]) + desplazamiento).snapped(Vector3.ONE * 0.01))
+			ops.append({"op": "cambiar", "lista": par["lista"], "id": par["id"], "elemento": otro})
+		ultimo_error = ""
+		return _enviar({"op": "lote", "ops": ops})
 	var e := elemento_seleccionado()
 	if e.is_empty():
 		return false
@@ -469,11 +537,17 @@ func poner_posicion_seleccion(posicion: Vector3) -> bool:
 	var clave := "centro" if seleccion["lista"] == "aparicion" else "pos"
 	if _a_lista(posicion) == e.get(clave):
 		return true
+	if varios_seleccionados():
+		return mover_seleccion(posicion - Mundo.vector(e[clave]))
 	return cambiar_seleccion({clave: _a_lista(posicion)})
 
 
 ## Copia lo seleccionado al lado (y selecciona la copia).
 func duplicar_seleccion() -> bool:
+	if varios_seleccionados():
+		var copia := _copia_de_seleccion()
+		var caja := _caja_de(copia["elementos"])
+		return _pegar(copia, Vector3(maxf(2.0, caja.size.x + 1.0), 0.0, 0.0))
 	var e := elemento_seleccionado()
 	if e.is_empty() or seleccion["lista"] == "aparicion":
 		return false
@@ -499,10 +573,110 @@ func duplicar_seleccion() -> bool:
 func borrar_seleccion() -> bool:
 	if seleccion.is_empty() or seleccion["lista"] == "aparicion":
 		return false
+	if varios_seleccionados():
+		var ops := seleccionados().map(func(p: Dictionary) -> Dictionary: return {"op": "borrar", "lista": p["lista"], "id": p["id"]})
+		if not _enviar({"op": "lote", "ops": ops}):
+			return false
+		seleccionar("", "")
+		return true
 	var ok := _borrar(seleccion)
 	if ok:
 		seleccionar("", "")
 	return ok
+
+
+# --- Copiar y pegar -----------------------------------------------------------
+
+## Lo seleccionado como texto para el portapapeles (solo bloques, enemigos, portales y modelos).
+func _copia_de_seleccion() -> Dictionary:
+	var elementos := []
+	for par in seleccionados():
+		if par["lista"] in Operaciones.LISTAS:
+			var e := _elemento(par["lista"], par["id"])
+			e.erase("id")  # el nombre de un bloque (para eventos) es único
+			elementos.append({"lista": par["lista"], "elemento": e})
+	return {MARCA_PORTAPAPELES: 1, "elementos": elementos}
+
+
+## Caja que envuelve las posiciones de unos elementos copiados.
+static func _caja_de(elementos: Array) -> AABB:
+	var caja := AABB()
+	for i in elementos.size():
+		var e: Dictionary = elementos[i]["elemento"]
+		var tam := Mundo.vector(e.get("tam", [1, 1, 1])) if elementos[i]["lista"] == "bloques" else Vector3.ONE
+		var propia := AABB(Mundo.vector(e["pos"]) - tam / 2.0, tam)
+		caja = propia if i == 0 else caja.merge(propia)
+	return caja
+
+
+## Ctrl+C. Devuelve cuántos objetos se copiaron.
+func copiar() -> int:
+	var copia := _copia_de_seleccion()
+	if copia["elementos"].is_empty():
+		poner_estado("Selecciona bloques, enemigos, portales o modelos para copiarlos.")
+		return 0
+	_portapapeles = copia
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.clipboard_set(JSON.stringify(copia))
+	poner_estado("Copiado: %d. Ctrl+V lo pega donde está el ratón." % copia["elementos"].size())
+	return copia["elementos"].size()
+
+
+## Ctrl+X: copiar y borrar.
+func cortar() -> bool:
+	return copiar() > 0 and borrar_seleccion()
+
+
+## Ctrl+V: pega lo copiado (aquí o en otro mundo) centrado donde está el ratón.
+func pegar() -> bool:
+	var copia := _portapapeles
+	if DisplayServer.get_name() != "headless":
+		var del_sistema: Variant = JSON.parse_string(DisplayServer.clipboard_get())
+		if del_sistema is Dictionary and del_sistema.has(MARCA_PORTAPAPELES) and del_sistema.get("elementos") is Array:
+			copia = del_sistema
+	if copia.is_empty() or copia["elementos"].is_empty():
+		poner_estado("No hay nada copiado.")
+		return false
+	var centro := _caja_de(copia["elementos"]).get_center()
+	var destino := centro + Vector3(2.0, 0.0, 2.0)
+	if _cursor_valido:
+		destino = Vector3(_cursor_pos.x, centro.y, _cursor_pos.z)
+	var desplazamiento := (destino - centro).snapped(Vector3(PASO_REJILLA, 0.0, PASO_REJILLA))
+	return _pegar(copia, desplazamiento)
+
+
+func _pegar(copia: Dictionary, desplazamiento: Vector3) -> bool:
+	var ops := []
+	var omitidos := 0
+	var recursos: Dictionary = datos.get("recursos", {}) if datos.get("recursos") is Dictionary else {}
+	var cuantos := {}
+	for item in copia["elementos"]:
+		var lista: String = str(item.get("lista", ""))
+		var e: Variant = item.get("elemento")
+		if not lista in Operaciones.LISTAS or not e is Dictionary or not e.get("pos") is Array:
+			continue
+		if lista == "modelos" and not recursos.has(str(e.get("recurso", ""))):
+			omitidos += 1  # un modelo de otro mundo cuyo archivo este no tiene
+			continue
+		var nuevo: Dictionary = e.duplicate(true)
+		nuevo["pos"] = _a_lista(Mundo.vector(nuevo["pos"]) + desplazamiento)
+		ops.append({"op": "agregar", "lista": lista, "elemento": nuevo})
+		cuantos[lista] = int(cuantos.get(lista, 0)) + 1
+	if ops.is_empty():
+		poner_estado("Nada que pegar aquí%s." % (" (los modelos copiados no están en este mundo)" if omitidos > 0 else ""))
+		return false
+	if not _enviar({"op": "lote", "ops": ops}):
+		return false
+	if not colab.activa:
+		# Selecciona lo pegado: lo último de cada lista.
+		var pares := []
+		for lista in cuantos:
+			var arr: Array = datos[lista]
+			for i in range(arr.size() - int(cuantos[lista]), arr.size()):
+				pares.append({"lista": lista, "id": str(arr[i]["_id"])})
+		seleccionar_varios(pares, pares[0])
+	poner_estado("Pegado: %d%s." % [ops.size(), " (%d modelos de otro mundo no se pegaron)" % omitidos if omitidos > 0 else ""])
+	return true
 
 
 # --- Modelos 3D (Biblioteca y modelos propios) ---------------------------------
@@ -751,8 +925,14 @@ func _a_lista(v: Vector3) -> Array:
 
 ## Vuelve a construir el mundo y los marcadores a partir de `datos`.
 func _reconstruir() -> void:
+	var antes_extra := seleccion_extra.size()
+	seleccion_extra = seleccion_extra.filter(func(p: Dictionary) -> bool: return not _elemento(p["lista"], p["id"]).is_empty())
 	if not seleccion.is_empty() and elemento_seleccionado().is_empty():
 		seleccion = {}  # lo borró otro creador, o se deshizo
+		if not seleccion_extra.is_empty():
+			seleccion = seleccion_extra.pop_back()
+		seleccion_cambiada.emit()
+	elif seleccion_extra.size() != antes_extra:
 		seleccion_cambiada.emit()
 	_mundo.construir(datos, false)
 	_mundo.aplicar_recursos(_recursos_editor)
@@ -867,6 +1047,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			poner_estado("Deshecho." if deshacer() else "No hay nada que deshacer.")
 		elif event.ctrl_pressed and event.physical_keycode == KEY_S:
 			_on_guardar()
+		elif event.ctrl_pressed and event.physical_keycode == KEY_C:
+			copiar()
+		elif event.ctrl_pressed and event.physical_keycode == KEY_X:
+			cortar()
+		elif event.ctrl_pressed and event.physical_keycode == KEY_V:
+			pegar()
 		elif event.ctrl_pressed and event.physical_keycode == KEY_D:
 			if not duplicar_seleccion():
 				poner_estado("Selecciona algo para duplicarlo.")
@@ -928,6 +1114,8 @@ func _actualizar_gizmo() -> void:
 		_gizmo.visible = false
 		return
 	_gizmo.visible = true
+	if varios_seleccionados() and _gizmo.modo != "mover":
+		poner_modo_gizmo("mover")  # con varios, las flechas mueven a todos juntos
 	_gizmo.puede_girar = lista in ["bloques", "modelos", "npcs"]
 	_gizmo.puede_escalar = lista in ["bloques", "modelos", "npcs"]
 	_gizmo.escala_por_eje = lista == "bloques"
@@ -943,6 +1131,11 @@ func _soltar_gizmo() -> void:
 	_gizmo.soltar()
 	_vista_gizmo = {}
 	if vista.is_empty():
+		return
+	if varios_seleccionados():
+		if vista.has("pos") and not mover_seleccion(vista["pos"] - _valores_gizmo()["pos"]):
+			poner_estado("No se pudo: " + ultimo_error)
+		_actualizar_resaltado()
 		return
 	var campos := {}
 	if vista.has("pos"):
@@ -961,10 +1154,16 @@ func _soltar_gizmo() -> void:
 ## Herramienta Seleccionar: elige lo que hay bajo el ratón y prepara el arrastre.
 func _clic_seleccionar(raton: Vector2) -> void:
 	var cual := buscar_en(_cursor_pos, _cursor_objeto) if _cursor_valido else {}
+	if Input.is_physical_key_pressed(KEY_SHIFT):
+		if not cual.is_empty():
+			alternar_seleccion(cual["lista"], cual["id"])
+		return
 	if cual.is_empty():
 		seleccionar("", "")
 		return
-	seleccionar(cual["lista"], cual["id"])
+	# Clic sobre algo que ya está en una selección de varios: se arrastran todos.
+	if not seleccionados().has(cual):
+		seleccionar(cual["lista"], cual["id"])
 	var e := elemento_seleccionado()
 	var p := Mundo.vector(e.get("centro" if cual["lista"] == "aparicion" else "pos", [0, 0, 0]))
 	var en_plano: Variant = _punto_en_plano(p.y, raton)
@@ -984,7 +1183,7 @@ func _mover_arrastre(raton: Vector2) -> void:
 	var nueva: Vector3 = en_plano + _arrastre["desfase"]
 	nueva = Vector3(snappedf(nueva.x, PASO_REJILLA), _arrastre["altura"], snappedf(nueva.z, PASO_REJILLA))
 	_arrastre["pos"] = nueva
-	_resaltado.position = _arrastre["base"] + (nueva - _arrastre["original"])
+	_actualizar_resaltado()
 
 
 func _soltar_arrastre() -> void:
@@ -1250,10 +1449,14 @@ func _actualizar_vista_modelo() -> void:
 		_vista_modelo.scale = Vector3.ONE * escala_modelo
 
 
+var _resaltados_extra: Array[MeshInstance3D] = []
+
+
 func _actualizar_resaltado() -> void:
 	if _resaltado == null:
 		return
 	var e := elemento_seleccionado()
+	var original := e.duplicate(true)
 	if not e.is_empty() and not _vista_gizmo.is_empty():
 		# Vista previa mientras se arrastra el gizmo.
 		if _vista_gizmo.has("pos"):
@@ -1264,42 +1467,67 @@ func _actualizar_resaltado() -> void:
 			e["tam"] = _a_lista(_vista_gizmo["tam"])
 		if _vista_gizmo.has("escala"):
 			e["escala"] = _vista_gizmo["escala"]
+	# Cuánto se está moviendo el grupo (arrastre o flechas), para los demás seleccionados.
+	var delta := Vector3.ZERO
+	if not _arrastre.is_empty() and _arrastre.get("movido", false):
+		delta = _arrastre["pos"] - _arrastre["original"]
+		e["centro" if seleccion["lista"] == "aparicion" else "pos"] = _a_lista(_arrastre["pos"])
+	elif _vista_gizmo.has("pos") and not original.is_empty():
+		delta = _vista_gizmo["pos"] - Mundo.vector(original.get("centro" if seleccion["lista"] == "aparicion" else "pos", [0, 0, 0]))
 	_resaltado.visible = not e.is_empty()
-	if e.is_empty():
-		return
-	_resaltado.rotation_degrees = Vector3.ZERO
-	match seleccion["lista"]:
+	if not e.is_empty():
+		_poner_forma(_resaltado, seleccion["lista"], seleccion["id"], e, original)
+	for i in seleccion_extra.size():
+		if i >= _resaltados_extra.size():
+			var copia := _resaltado.duplicate() as MeshInstance3D
+			add_child(copia)
+			_resaltados_extra.append(copia)
+		var par: Dictionary = seleccion_extra[i]
+		var otro := _elemento(par["lista"], par["id"])
+		var movido := otro.duplicate(true)
+		if movido.has("pos"):
+			movido["pos"] = _a_lista(Mundo.vector(movido["pos"]) + delta)
+		_resaltados_extra[i].visible = not otro.is_empty()
+		if not otro.is_empty():
+			_poner_forma(_resaltados_extra[i], par["lista"], par["id"], movido, otro)
+	for i in range(seleccion_extra.size(), _resaltados_extra.size()):
+		_resaltados_extra[i].visible = false
+
+
+## Pone la caja naranja sobre un elemento `e` (con sus valores de vista previa; `original`: los de verdad).
+func _poner_forma(caja: MeshInstance3D, lista: String, id: String, e: Dictionary, original: Dictionary) -> void:
+	caja.rotation_degrees = Vector3.ZERO
+	match lista:
 		"bloques":
-			_resaltado.position = Mundo.vector(e["pos"])
-			_resaltado.scale = Mundo.vector(e["tam"]) + Vector3.ONE * 0.1
-			_resaltado.rotation_degrees.y = float(e.get("giro", 0.0))
+			caja.position = Mundo.vector(e["pos"])
+			caja.scale = Mundo.vector(e["tam"]) + Vector3.ONE * 0.1
+			caja.rotation_degrees.y = float(e.get("giro", 0.0))
 		"aparicion":
 			var radio := float(e.get("radio", 3.0))
-			_resaltado.position = Mundo.vector(e.get("centro", [0, 1, 0])) - Vector3(0.0, 0.9, 0.0)
-			_resaltado.scale = Vector3(radio * 2.0, 0.3, radio * 2.0)
+			caja.position = Mundo.vector(e.get("centro", [0, 1, 0])) - Vector3(0.0, 0.9, 0.0)
+			caja.scale = Vector3(radio * 2.0, 0.3, radio * 2.0)
 		"portales":
-			_resaltado.position = Mundo.vector(e["pos"]) + Vector3(0.0, 1.6, 0.0)
-			_resaltado.scale = Vector3(3.4, 3.4, 1.0)
+			caja.position = Mundo.vector(e["pos"]) + Vector3(0.0, 1.6, 0.0)
+			caja.scale = Vector3(3.4, 3.4, 1.0)
 		"modelos":
 			# La caja de choque que el mundo le puso al modelo dice su tamaño.
-			_resaltado.position = Mundo.vector(e["pos"]) + Vector3(0.0, 0.5, 0.0)
-			_resaltado.scale = Vector3.ONE
+			caja.position = Mundo.vector(e["pos"]) + Vector3(0.0, 0.5, 0.0)
+			caja.scale = Vector3.ONE
 			for cuerpo in _mundo.get_children():
-				if cuerpo is StaticBody3D and str(cuerpo.get_meta("id_modelo", "")) == seleccion["id"]:
+				if cuerpo is StaticBody3D and str(cuerpo.get_meta("id_modelo", "")) == id:
 					for forma in cuerpo.get_children():
 						if forma is CollisionShape3D and forma.shape is BoxShape3D:
-							# Con la vista previa del gizmo: la misma caja, movida, girada o escalada.
-							var original := elemento_seleccionado()
+							# Con vista previa: la misma caja, movida, girada o escalada.
 							var e0: Variant = original.get("escala", 1.0)
 							var e1: Variant = e.get("escala", 1.0)
 							var factor := (float(e1) if not e1 is Array else 1.0) / maxf(0.01, float(e0) if not e0 is Array else 1.0)
 							var giro_y := deg_to_rad(float(e.get("giro", 0.0)))
-							_resaltado.position = Mundo.vector(e["pos"]) + Basis(Vector3.UP, giro_y) * (forma.position * factor)
-							_resaltado.scale = (forma.shape as BoxShape3D).size * factor + Vector3.ONE * 0.1
-							_resaltado.rotation_degrees.y = rad_to_deg(giro_y)
+							caja.position = Mundo.vector(e["pos"]) + Basis(Vector3.UP, giro_y) * (forma.position * factor)
+							caja.scale = (forma.shape as BoxShape3D).size * factor + Vector3.ONE * 0.1
+							caja.rotation_degrees.y = rad_to_deg(giro_y)
 		_:
-			_resaltado.position = Mundo.vector(e["pos"]) + Vector3(0.0, 0.9, 0.0)
-			_resaltado.scale = Vector3(1.6, 2.2, 1.6)
+			caja.position = Mundo.vector(e["pos"]) + Vector3(0.0, 0.9, 0.0)
+			caja.scale = Vector3(1.6, 2.2, 1.6)
 
 
 # --- Interfaz ----------------------------------------------------------------
@@ -1321,8 +1549,10 @@ func _crear_interfaz() -> void:
 	# --- Barra de herramientas -------------------------------------------------
 	var panel_barra := PanelContainer.new()
 	columnas.add_child(panel_barra)
-	var barra := HBoxContainer.new()
-	barra.add_theme_constant_override("separation", 6)
+	# Si no cabe en una línea (pantallas angostas), sigue en la siguiente.
+	var barra := HFlowContainer.new()
+	barra.add_theme_constant_override("h_separation", 6)
+	barra.add_theme_constant_override("v_separation", 4)
 	panel_barra.add_child(barra)
 	var archivo := MenuButton.new()
 	archivo.text = "Archivo"

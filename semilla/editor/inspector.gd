@@ -20,6 +20,9 @@ func _ready() -> void:
 
 ## Arma (o refresca) los campos de lo seleccionado.
 func mostrar() -> void:
+	if editor.varios_seleccionados():
+		_mostrar_varios()
+		return
 	var sel: Dictionary = editor.seleccion
 	var e: Dictionary = editor.elemento_seleccionado()
 	visible = not e.is_empty()
@@ -83,12 +86,40 @@ func mostrar() -> void:
 			_titulo("Punto de aparición")
 			_vector("centro", "Centro", 0.25)
 			_nota("Aquí aparecen los jugadores al entrar al mundo.")
-	var botones := HBoxContainer.new()
+	var botones := HFlowContainer.new()
 	add_child(botones)
 	if sel["lista"] != "aparicion":
 		_boton(botones, "Duplicar (Ctrl+D)", func() -> void: editor.duplicar_seleccion())
 		_boton(botones, "Borrar (Supr)", func() -> void: editor.borrar_seleccion())
 	_boton(botones, "Ver (F)", func() -> void: editor.enfocar_seleccion())
+
+
+## Varios seleccionados: cuántos de cada cosa y lo que se puede hacer con todos.
+func _mostrar_varios() -> void:
+	var todos: Array = editor.seleccionados()
+	var clave := {"varios": todos.size(), "principal": editor.seleccion}
+	visible = true
+	if _mostrando == clave:
+		return
+	_mostrando = clave
+	for hijo in get_children():
+		hijo.queue_free()
+	_poner.clear()
+	_titulo("%d objetos seleccionados" % todos.size())
+	var cuentas := {}
+	for par in todos:
+		cuentas[par["lista"]] = int(cuentas.get(par["lista"], 0)) + 1
+	var nombres := {"bloques": "bloques", "enemigos": "enemigos", "portales": "portales", "modelos": "modelos 3D"}
+	var partes := PackedStringArray()
+	for lista in cuentas:
+		partes.append("%d %s" % [cuentas[lista], nombres.get(lista, lista)])
+	_nota(", ".join(partes))
+	_nota("Shift+clic agrega o quita uno. Las flechas del teclado, el arrastre y las flechas 3D los mueven a todos juntos.")
+	var botones := HFlowContainer.new()
+	add_child(botones)
+	_boton(botones, "Copiar (Ctrl+C)", func() -> void: editor.copiar())
+	_boton(botones, "Duplicar (Ctrl+D)", func() -> void: editor.duplicar_seleccion())
+	_boton(botones, "Borrar (Supr)", func() -> void: editor.borrar_seleccion())
 
 
 func _cambiar(campos: Dictionary) -> void:
@@ -121,7 +152,7 @@ func _nota(texto: String) -> void:
 	var l := Label.new()
 	l.text = texto
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = 240
+	l.custom_minimum_size.x = 200
 	l.modulate = Color(1, 1, 1, 0.6)
 	add_child(l)
 

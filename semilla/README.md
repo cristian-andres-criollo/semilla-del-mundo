@@ -383,6 +383,12 @@ versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta 
 **T ⤢ Tamaño** (cubos por eje: el bloque crece a los dos lados; cubo blanco del centro: todo parejo, también para
 modelos). Con **Shift** los pasos son finos. Mientras arrastras ves el cambio, que se aplica al soltar: un solo paso
 de Ctrl+Z.
+
+**Varios a la vez.** **Shift+clic** en el mundo (o Ctrl+clic y Shift+clic en la Jerarquía) agrega o quita objetos
+(bloques, enemigos, portales y modelos). Las flechas del teclado, el arrastre y las flechas 3D los mueven juntos;
+**Ctrl+D** duplica el grupo y **Supr** lo borra, cada cosa en un solo paso de Ctrl+Z. **Ctrl+C / Ctrl+X / Ctrl+V**
+copian, cortan y pegan donde está el ratón, también entre mundos (lo copiado va al portapapeles del sistema; un modelo
+cuyo archivo no tiene el otro mundo no se pega).
 | **2 Bloque** | Pone un bloque apoyado sobre la superficie señalada (tamaño, color y giro a la derecha; **R** gira 15°) |
 | **3 Enemigo** | Pone un enemigo del tipo elegido. Hay un catálogo listo (limo, lobo, escorpión, gólem…) que se copia al mundo |
 | **4 Portal** | Pone un portal hacia otro mundo (escribe el archivo de destino, por ejemplo `desierto`) |
