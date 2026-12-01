@@ -17,11 +17,11 @@ extends RefCounted
 
 const Mundo = preload("res://core/mundo.gd")
 
-const LISTAS := ["bloques", "enemigos", "portales"]
+const LISTAS := ["bloques", "enemigos", "portales", "modelos"]
 ## Secciones del juego que se cambian enteras con la operación "seccion" (el panel
 ## «Juego» del editor): NPC, misiones, objetos, enemigos, reglas, eventos...
 ## Las que son listas; las demás son objetos { }.
-const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables"]
+const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables", "recursos"]
 const SECCIONES_LISTA := ["npcs", "eventos"]
 const MAX_SECCION := 60000  # caracteres de JSON (cabe en un mensaje de la red)
 const CLAVES_CIELO := ["arriba", "horizonte", "suelo"]
@@ -47,6 +47,7 @@ const CATALOGO_ENEMIGOS := {
 }
 
 static var _regex_id := RegEx.create_from_string("^[a-z0-9_]{1,32}$")
+static var _regex_recurso := RegEx.create_from_string("^[a-z_][a-z0-9_]{0,29}$")
 ## Destino de un portal: un mundo de esta Semilla, o «mundo@semilla» de otra (federación).
 static var _regex_destino := RegEx.create_from_string("^[a-z0-9_]{1,32}(@[a-z0-9_-]{3,32})?$")
 
@@ -363,6 +364,29 @@ static func sanear_elemento(lista: String, e: Variant) -> Dictionary:
 			var radio: Variant = e.get("radio")
 			if (radio is float or radio is int) and is_finite(radio) and radio > 0.0:
 				limpio["radio"] = clampf(float(radio), 0.2, 20.0)
+		"modelos":
+			var recurso := str(e.get("recurso", ""))
+			if _regex_recurso.search(recurso) == null:
+				return {"error": "el modelo necesita el nombre de su recurso"}
+			limpio = {"recurso": recurso, "pos": pos}
+			var giro: Variant = e.get("giro", 0.0)
+			if not (giro is float or giro is int) or not is_finite(giro):
+				return {"error": "el giro debe ser un número"}
+			if fmod(float(giro), 360.0) != 0.0:
+				limpio["giro"] = snappedf(fposmod(float(giro), 360.0), 0.01)
+			var escala: Variant = e.get("escala", 1.0)
+			if escala is Array:
+				escala = _v3(escala, 100.0)
+				if escala == null or escala.any(func(x: float) -> bool: return x < 0.01):
+					return {"error": "la escala debe estar entre 0,01 y 100"}
+				limpio["escala"] = escala
+			elif (escala is float or escala is int) and is_finite(escala) and escala >= 0.01 and escala <= 100.0:
+				if float(escala) != 1.0:
+					limpio["escala"] = snappedf(float(escala), 0.01)
+			else:
+				return {"error": "la escala debe estar entre 0,01 y 100"}
+			if bool(e.get("solido", false)):
+				limpio["solido"] = true
 		_:
 			return {"error": "lista desconocida"}
 	return {"elemento": limpio}
@@ -395,6 +419,8 @@ static func texto_seed(d: Dictionary) -> String:
 		for e in copia.get(lista, []):
 			if e is Dictionary:
 				e.erase("_id")
+	if copia.get("modelos") is Array and copia["modelos"].is_empty():
+		copia.erase("modelos")  # los mundos sin modelos no llevan la lista vacía
 	return JSON.stringify(_sin_decimales_inutiles(copia), "\t", false)
 
 

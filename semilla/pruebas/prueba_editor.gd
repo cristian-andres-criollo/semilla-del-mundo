@@ -87,6 +87,7 @@ func _probar() -> void:
 
 	_probar_operaciones()
 	await _probar_seleccion()
+	await _probar_modelos()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -148,6 +149,64 @@ func _probar_seleccion() -> void:
 	_comprobar(editor.datos["bloques"].size() == 1 and editor.seleccion.is_empty(),
 		"al deshacer hasta borrar lo seleccionado, la selección se vacía")
 	editor.queue_free()
+
+
+## Biblioteca de modelos 3D y modelos propios (.glb): ponerlos, cambiarlos, guardarlos.
+func _probar_modelos() -> void:
+	const ModelosBiblioteca = preload("res://editor/modelos_biblioteca.gd")
+	const Recursos = preload("res://core/recursos.gd")
+	var id := "prueba_modelos_" + str(Time.get_ticks_usec() % 100000)
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor._check_proyecto.button_pressed = false  # en la carpeta del usuario, no en el proyecto
+	editor.nuevo_mundo(id)
+	var carpeta: String = editor.carpeta_recursos()
+	for modelo in ModelosBiblioteca.CATALOGO:
+		var bytes := ModelosBiblioteca.a_glb(modelo)
+		if not Recursos.validar("modelo", "glb", bytes)["ok"]:
+			_comprobar(false, "el modelo «%s» de la Biblioteca pasa la revisión" % modelo)
+	_comprobar(true, "los %d modelos de la Biblioteca se generan y pasan la revisión del servidor" % ModelosBiblioteca.CATALOGO.size())
+	_comprobar(editor.colocar_modelo("biblioteca:pino", Vector3(3, 0, 3)), "poner un pino de la Biblioteca")
+	_comprobar(editor.datos.get("recursos", {}).get("pino", {}).get("archivo") == "pino.glb"
+		and FileAccess.file_exists(carpeta + "/pino.glb"), "su .glb queda en la carpeta del mundo y se declara")
+	editor.giro = 90.0
+	editor.escala_modelo = 2.0
+	_comprobar(editor.colocar_modelo("biblioteca:pino", Vector3(-3, 0, 3)) and editor.datos["recursos"].size() == 1,
+		"un segundo pino reutiliza el mismo archivo")
+	var segundo: Dictionary = editor.datos["modelos"][1]
+	_comprobar(segundo.get("giro") == 90.0 and segundo.get("escala") == 2.0 and segundo.get("solido") == true, "con su giro, escala y sólido")
+	editor.giro = 0.0
+	editor.escala_modelo = 1.0
+	var ajeno := "user://prueba_modelo_propio.glb"
+	var f := FileAccess.open(ajeno, FileAccess.WRITE)
+	f.store_buffer(ModelosBiblioteca.a_glb("casa"))
+	f.close()
+	var nombre: String = editor.importar_modelo(ProjectSettings.globalize_path(ajeno))
+	_comprobar(nombre == "prueba_modelo_propio" and FileAccess.file_exists(carpeta + "/prueba_modelo_propio.glb"), "importar un .glb propio")
+	f = FileAccess.open(ajeno, FileAccess.WRITE)
+	f.store_string("esto no es un modelo")
+	f.close()
+	_comprobar(editor.importar_modelo(ProjectSettings.globalize_path(ajeno)) == "", "rechaza un archivo que no es un modelo válido")
+	DirAccess.remove_absolute(ajeno)
+	_comprobar(editor.colocar_modelo(nombre, Vector3(0, 0, -6)), "poner el modelo importado")
+	_comprobar(editor.seleccionar("modelos", str(editor.datos["modelos"][2]["_id"]))
+		and editor.cambiar_seleccion({"escala": 1.5, "solido": null}), "cambiar un modelo desde el Inspector")
+	_comprobar(editor.datos["modelos"][2].get("escala") == 1.5 and not editor.datos["modelos"][2].has("solido"), "el modelo cambia")
+	_comprobar(not editor.cambiar_seleccion({"recurso": "no_existe"}), "no deja usar un recurso que no existe")
+	_comprobar(editor.duplicar_seleccion() and editor.datos["modelos"].size() == 4, "duplicar un modelo")
+	_comprobar(editor.modelos_del_mundo().size() == 2, "la Biblioteca lista los modelos del mundo")
+	var error: String = editor.guardar(false)
+	_comprobar(error == "", "guardar el mundo con modelos " + error)
+	var ruta := Mundo.ruta_de(id)
+	var leidos := Recursos.leer_del_mundo(ruta, Mundo.cargar(id))
+	_comprobar(leidos["ok"] and leidos["recursos"].size() == 2, "el servidor lee y acepta sus modelos")
+	_comprobar(not FileAccess.get_file_as_string(ruta).contains("\"modelos\": []"), "el .seed no lleva listas vacías")
+	editor.queue_free()
+	for archivo in DirAccess.get_files_at(carpeta):
+		DirAccess.remove_absolute(carpeta + "/" + archivo)
+	DirAccess.remove_absolute(carpeta)
+	DirAccess.remove_absolute(ruta)
 
 
 ## El motor de operaciones que usa el anfitrión de una sesión de edición.

@@ -62,6 +62,8 @@ func mostrar() -> void:
 			_vector("pos", "Posición", 0.25)
 			_numero("giro", "Giro (grados)", 15.0, 0.0, 360.0)
 			_color("color", "Color", "#c9a0dc")
+			_lista_modelos("modelo", "Modelo 3D (en vez de la cápsula)", true)
+			_numero("escala", "Escala del modelo", 0.25, 0.05, 20.0, 1.0)
 			_lineas("dialogo", "Diálogo (una frase por línea)")
 			_texto_largo("personalidad", "Personalidad (para conversar con IA)")
 			var boton := Button.new()
@@ -70,6 +72,13 @@ func mostrar() -> void:
 				editor.panel_juego.refrescar()
 				editor.panel_juego.popup_centered())
 			add_child(boton)
+		"modelos":
+			_titulo("Modelo 3D")
+			_lista_modelos("recurso", "Modelo", false)
+			_vector("pos", "Posición", 0.25)
+			_numero("giro", "Giro (grados)", 15.0, 0.0, 360.0)
+			_numero("escala", "Escala", 0.25, 0.05, 100.0, 1.0)
+			_casilla("solido", "Sólido (no se puede atravesar)")
 		"aparicion":
 			_titulo("Punto de aparición")
 			_vector("centro", "Centro", 0.25)
@@ -237,6 +246,36 @@ func _texto_largo(clave: String, texto: String) -> void:
 	_poner[clave] = func(e: Dictionary) -> void:
 		if not caja.has_focus():
 			caja.text = str(e.get(clave, ""))
+	_poner[clave].call(editor.elemento_seleccionado())
+
+
+func _casilla(clave: String, texto: String) -> void:
+	var c := CheckBox.new()
+	c.text = texto
+	add_child(c)
+	c.toggled.connect(func(v: bool) -> void: _cambiar({clave: true if v else null}))
+	_poner[clave] = func(e: Dictionary) -> void: c.set_pressed_no_signal(bool(e.get(clave, false)))
+	_poner[clave].call(editor.elemento_seleccionado())
+
+
+## Elegir uno de los modelos del mundo (los de la Biblioteca que ya pusiste y los importados).
+func _lista_modelos(clave: String, texto: String, con_ninguno: bool) -> void:
+	_etiqueta(texto)
+	var selector := OptionButton.new()
+	add_child(selector)
+	if con_ninguno:
+		selector.add_item("(ninguno)")
+		selector.set_item_metadata(0, "")
+	for nombre in editor.modelos_del_mundo():
+		selector.add_item(str(nombre).capitalize())
+		selector.set_item_metadata(selector.item_count - 1, nombre)
+	selector.item_selected.connect(func(i: int) -> void:
+		var valor: String = selector.get_item_metadata(i)
+		_cambiar({clave: valor if valor != "" else null}))
+	_poner[clave] = func(e: Dictionary) -> void:
+		for i in selector.item_count:
+			if selector.get_item_metadata(i) == str(e.get(clave, "")):
+				selector.select(i)
 	_poner[clave].call(editor.elemento_seleccionado())
 
 

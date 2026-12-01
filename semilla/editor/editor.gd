@@ -28,17 +28,21 @@ const CATALOGO_ENEMIGOS := Operaciones.CATALOGO_ENEMIGOS
 ## Autor de los cambios hechos en esta PC (1 = anfitrión o editor a solas).
 const AUTOR_LOCAL := 1
 
-enum Herramienta { SELECCIONAR, BLOQUE, ENEMIGO, PORTAL, NPC, APARICION, BORRAR }
-const NOMBRES_HERRAMIENTA := ["Seleccionar", "Bloque", "Enemigo", "Portal", "Personaje", "Aparición", "Borrar"]
+enum Herramienta { SELECCIONAR, BLOQUE, ENEMIGO, PORTAL, NPC, APARICION, BORRAR, MODELO }
+const NOMBRES_HERRAMIENTA := ["Seleccionar", "Bloque", "Enemigo", "Portal", "Personaje", "Aparición", "Borrar", "Modelo"]
 const AYUDA_HERRAMIENTA := [
 	"Elige un objeto con clic (o en la Jerarquía) y arrástralo para moverlo. Flechas: mover · RePág/AvPág: subir/bajar · Ctrl+D: duplicar · Supr: borrar · F: ver",
 	"Clic: pone un bloque apoyado en lo que señalas · R: girar 15°",
 	"Clic: pone un enemigo", "Clic: pone un portal", "Clic: pone un personaje (NPC)",
-	"Clic: mueve el punto donde aparecen los jugadores", "Clic: borra lo que señalas"]
+	"Clic: mueve el punto donde aparecen los jugadores", "Clic: borra lo que señalas",
+	"Clic: pone el modelo elegido en la Biblioteca · R: girar 15°"]
 const PanelJuego = preload("res://editor/panel_juego.gd")
 const Jerarquia = preload("res://editor/jerarquia.gd")
 const Inspector = preload("res://editor/inspector.gd")
 const Biblioteca = preload("res://editor/biblioteca.gd")
+const ModelosBiblioteca = preload("res://editor/modelos_biblioteca.gd")
+const RecursosEditor = preload("res://editor/recursos_editor.gd")
+const Recursos = preload("res://core/recursos.gd")
 const Tema = preload("res://cliente/tema.gd")
 
 var datos: Dictionary = {}
@@ -54,6 +58,10 @@ var giro := 0.0
 var tipo_enemigo := "limo"
 var destino_portal := ""
 var nombre_portal := ""
+## Herramienta Modelo: "biblioteca:pino" (de la Biblioteca) o el nombre de un recurso del mundo.
+var modelo_elegido := ""
+var escala_modelo := 1.0
+var solido_modelo := true
 
 ## Valida y aplica las operaciones (a solas o como anfitrión) y guarda el historial.
 var motor := Operaciones.new()
@@ -105,6 +113,13 @@ var _seccion_herramienta: VBoxContainer
 var _titulo_herramienta: Label
 var _seccion_mundo: VBoxContainer
 var _ventana_sesion: Window
+var _recursos_editor: RecursosEditor
+var _seccion_modelo: VBoxContainer
+var _etiqueta_modelo: Label
+var _spin_escala_modelo: SpinBox
+var _check_solido: CheckBox
+var _vista_modelo: Node3D       # vista previa del modelo que se va a poner
+var _vista_modelo_de := ""
 var _arrastre := {}  # herramienta Seleccionar: {altura, desfase, pos, inicio, base, movido}
 var _estado: Label
 var _botones_archivo := {}
@@ -123,7 +138,12 @@ var _panel_creadores: PanelContainer
 func _ready() -> void:
 	_mundo = Mundo.new()
 	_mundo.name = "Mundo"
+	_mundo.modo_editor = true
 	add_child(_mundo)
+	_recursos_editor = RecursosEditor.new()
+	_recursos_editor.name = "RecursosEditor"
+	_recursos_editor.editor = self
+	add_child(_recursos_editor)
 	_marcadores = Node3D.new()
 	_marcadores.name = "Marcadores"
 	add_child(_marcadores)
@@ -313,6 +333,10 @@ func buscar_en(punto: Vector3, objeto: Object) -> Dictionary:
 		var p := Mundo.vector(npcs[i].get("pos")) if npcs[i] is Dictionary else Vector3.INF
 		if Vector2(p.x - punto.x, p.z - punto.z).length() <= 1.5 and absf(p.y - punto.y) < 3.0:
 			return {"lista": "npcs", "id": str(npcs[i].get("id", ""))}
+	if objeto and objeto.has_meta("id_modelo"):
+		var id_modelo := str(objeto.get_meta("id_modelo"))
+		if Operaciones.buscar(datos.get("modelos", []), id_modelo) >= 0:
+			return {"lista": "modelos", "id": id_modelo}
 	if objeto and objeto.has_meta("id_bloque"):
 		var id := str(objeto.get_meta("id_bloque"))
 		if Operaciones.buscar(datos["bloques"], id) >= 0:
@@ -332,7 +356,7 @@ func borrar_en(punto: Vector3, objeto: Object) -> String:
 		return ""
 	if not _borrar(cual):
 		return ""
-	return {"enemigos": "enemigo", "portales": "portal", "npcs": "npc", "bloques": "bloque"}[cual["lista"]]
+	return {"enemigos": "enemigo", "portales": "portal", "npcs": "npc", "bloques": "bloque", "modelos": "modelo"}[cual["lista"]]
 
 
 func _borrar(cual: Dictionary) -> bool:
@@ -474,6 +498,130 @@ func borrar_seleccion() -> bool:
 	return ok
 
 
+# --- Modelos 3D (Biblioteca y modelos propios) ---------------------------------
+
+## Carpeta donde se guardan los archivos de este mundo (junto a su .seed).
+func carpeta_recursos() -> String:
+	var en_proyecto := _check_proyecto != null and _check_proyecto.button_pressed
+	return "%s/%s" % [Mundo.CARPETA_PROYECTO if en_proyecto else Mundo.CARPETA_USUARIO, id_mundo]
+
+
+## Los modelos necesitan su archivo en esta PC: en una sesión solo los pone el anfitrión.
+func _puede_agregar_archivos() -> bool:
+	if colab.activa and not colab.es_anfitrion:
+		poner_estado("En una sesión de edición, los modelos nuevos los agrega el anfitrión (los archivos quedan en su PC).")
+		return false
+	if _regex_id.search(id_mundo) == null:
+		poner_estado("Ponle al mundo un nombre de archivo válido (minúsculas, sin espacios) antes de agregar modelos.")
+		return false
+	return true
+
+
+## Declara un recurso (archivo ya escrito en la carpeta del mundo). Devuelve su nombre o "".
+func _declarar_recurso(nombre: String, archivo: String) -> String:
+	var recursos: Dictionary = datos.get("recursos", {}).duplicate(true) if datos.get("recursos") is Dictionary else {}
+	recursos[nombre] = {"tipo": "modelo", "archivo": archivo}
+	return nombre if poner_seccion("recursos", recursos) else ""
+
+
+## Un nombre de recurso libre a partir de un texto («Mi Casa.glb» -> «mi_casa»).
+func _nombre_libre(base: String) -> String:
+	var limpio := Kit.id_desde_nombre(base).left(24)
+	if limpio == "" or not (limpio[0] >= "a" and limpio[0] <= "z"):
+		limpio = "modelo_" + limpio
+	var recursos: Dictionary = datos.get("recursos", {}) if datos.get("recursos") is Dictionary else {}
+	var nombre := limpio
+	var n := 2
+	while recursos.has(nombre) or FileAccess.file_exists("%s/%s.glb" % [carpeta_recursos(), nombre]):
+		nombre = "%s_%d" % [limpio, n]
+		n += 1
+	return nombre
+
+
+func _escribir(ruta: String, bytes: PackedByteArray) -> bool:
+	DirAccess.make_dir_recursive_absolute(ruta.get_base_dir())
+	var f := FileAccess.open(ruta, FileAccess.WRITE)
+	if f == null:
+		poner_estado("No se pudo escribir %s." % ProjectSettings.globalize_path(ruta))
+		return false
+	f.store_buffer(bytes)
+	f.close()
+	return true
+
+
+## Un modelo de la Biblioteca como recurso del mundo (crea su .glb si hace falta).
+## Devuelve el nombre del recurso, o "".
+func recurso_de_biblioteca(id: String) -> String:
+	if not ModelosBiblioteca.CATALOGO.has(id) or not _puede_agregar_archivos():
+		return ""
+	var recursos: Dictionary = datos.get("recursos", {}) if datos.get("recursos") is Dictionary else {}
+	var r: Variant = recursos.get(id)
+	if r is Dictionary and r.get("tipo") == "modelo" and _recursos_editor.ruta_de(id) != "":
+		return id
+	var nombre := id if not recursos.has(id) else _nombre_libre(id)
+	var bytes := ModelosBiblioteca.a_glb(id)
+	if bytes.is_empty() or not _escribir("%s/%s.glb" % [carpeta_recursos(), nombre], bytes):
+		return ""
+	return _declarar_recurso(nombre, nombre + ".glb")
+
+
+## Importa un modelo .glb propio (se revisa como lo haría el servidor). Devuelve su nombre o "".
+func importar_modelo(ruta: String) -> String:
+	if not _puede_agregar_archivos():
+		return ""
+	var bytes := FileAccess.get_file_as_bytes(ruta)
+	var revision := Recursos.validar("modelo", ruta.get_extension().to_lower(), bytes)
+	if not revision["ok"]:
+		poner_estado("Ese modelo no se puede usar: %s" % revision["motivo"])
+		return ""
+	var nombre := _nombre_libre(ruta.get_file().get_basename())
+	if not _escribir("%s/%s.glb" % [carpeta_recursos(), nombre], bytes):
+		return ""
+	var declarado := _declarar_recurso(nombre, nombre + ".glb")
+	if declarado != "":
+		poner_estado("Modelo «%s» importado. Haz clic en el mundo para ponerlo." % nombre)
+	return declarado
+
+
+## Pone un modelo (recurso del mundo, o «biblioteca:id») en una posición.
+func colocar_modelo(modelo: String, posicion: Vector3) -> bool:
+	var recurso := modelo
+	if modelo.begins_with("biblioteca:"):
+		recurso = recurso_de_biblioteca(modelo.trim_prefix("biblioteca:"))
+		if recurso == "":
+			return false
+	var elemento := {"recurso": recurso, "pos": _a_lista(posicion)}
+	if giro != 0.0:
+		elemento["giro"] = giro
+	if escala_modelo != 1.0:
+		elemento["escala"] = escala_modelo
+	if solido_modelo:
+		elemento["solido"] = true
+	return _enviar({"op": "agregar", "lista": "modelos", "elemento": elemento})
+
+
+## Los recursos de tipo modelo del mundo: [nombre, ...]
+func modelos_del_mundo() -> Array:
+	var recursos: Dictionary = datos.get("recursos", {}) if datos.get("recursos") is Dictionary else {}
+	return recursos.keys().filter(func(n: String) -> bool: return str(recursos[n].get("tipo", "")) == "modelo")
+
+
+## Copia a `carpeta` los archivos del mundo que todavía no estén ahí (al guardar en otro lugar).
+func _copiar_recursos_a(carpeta: String) -> String:
+	var recursos: Dictionary = datos.get("recursos", {}) if datos.get("recursos") is Dictionary else {}
+	for nombre in recursos:
+		var destino := "%s/%s" % [carpeta, recursos[nombre].get("archivo", "")]
+		if FileAccess.file_exists(destino):
+			continue
+		var origen := _recursos_editor.ruta_de(nombre)
+		if origen == "":
+			return "falta el archivo del recurso '%s' (%s)" % [nombre, recursos[nombre].get("archivo", "")]
+		DirAccess.make_dir_recursive_absolute(carpeta)
+		if DirAccess.copy_absolute(origen, destino) != OK:
+			return "no se pudo copiar %s" % destino
+	return ""
+
+
 ## Deshace tu último cambio (en una sesión, solo los tuyos, no los de los demás).
 func deshacer() -> bool:
 	if colab.activa:
@@ -513,6 +661,9 @@ func guardar(en_proyecto: bool) -> String:
 		return "El mundo tiene un error: " + error
 	var carpeta := Mundo.CARPETA_PROYECTO if en_proyecto else Mundo.CARPETA_USUARIO
 	DirAccess.make_dir_recursive_absolute(carpeta)
+	var error_recursos := _copiar_recursos_a("%s/%s" % [carpeta, id_mundo])
+	if error_recursos != "":
+		return "No se guardó: " + error_recursos
 	var ruta := "%s/%s.seed" % [carpeta, id_mundo]
 	var archivo := FileAccess.open(ruta, FileAccess.WRITE)
 	if archivo == null:
@@ -585,6 +736,7 @@ func _reconstruir() -> void:
 		seleccion = {}  # lo borró otro creador, o se deshizo
 		seleccion_cambiada.emit()
 	_mundo.construir(datos, false)
+	_mundo.aplicar_recursos(_recursos_editor)
 	for hijo in _marcadores.get_children():
 		hijo.queue_free()
 	for e in datos["enemigos"]:
@@ -697,7 +849,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if direccion.y == 0.0:
 				direccion = (Basis(Vector3.UP, deg_to_rad(snappedf(_yaw, 90.0))) * direccion).round()
 			mover_seleccion(direccion * paso)
-		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_7:
+		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_8:
 			_elegir_herramienta(event.physical_keycode - KEY_1)
 		elif event.physical_keycode == KEY_R:
 			giro = fmod(giro + 15.0, 360.0)
@@ -783,6 +935,13 @@ func usar_pieza(pieza: Dictionary) -> void:
 			_elegir_herramienta(Herramienta.NPC)
 		"aparicion":
 			_elegir_herramienta(Herramienta.APARICION)
+		"modelo":
+			modelo_elegido = str(pieza["modelo"])
+			var id := modelo_elegido.trim_prefix("biblioteca:")
+			solido_modelo = bool(ModelosBiblioteca.CATALOGO[id][3]) if modelo_elegido.begins_with("biblioteca:") else true
+			_check_solido.set_pressed_no_signal(solido_modelo)
+			_etiqueta_modelo.text = ModelosBiblioteca.CATALOGO[id][0] if modelo_elegido.begins_with("biblioteca:") else modelo_elegido
+			_elegir_herramienta(Herramienta.MODELO)
 
 
 func _aplicar_herramienta() -> void:
@@ -807,6 +966,11 @@ func _aplicar_herramienta() -> void:
 				if not npcs.is_empty():
 					seleccionar("npcs", str(npcs[-1].get("id", "")))
 				poner_estado("Personaje colocado: cambia su nombre y diálogo en el Inspector (misiones en «Juego del mundo»).")
+		Herramienta.MODELO:
+			if modelo_elegido == "":
+				poner_estado("Elige un modelo en la Biblioteca.")
+			elif colocar_modelo(modelo_elegido, _cursor_pos.snapped(rejilla)):
+				poner_estado("Modelo colocado.")
 		Herramienta.BORRAR:
 			var borrado := borrar_en(_cursor_pos, _cursor_objeto)
 			poner_estado("Borrado: %s." % borrado if borrado != "" else "No hay nada que borrar ahí.")
@@ -852,7 +1016,8 @@ func _actualizar_cursor() -> void:
 
 
 func _actualizar_fantasma() -> void:
-	_fantasma.visible = _cursor_valido and herramienta != Herramienta.SELECCIONAR
+	_actualizar_vista_modelo()
+	_fantasma.visible = _cursor_valido and not herramienta in [Herramienta.SELECCIONAR, Herramienta.MODELO]
 	if not _cursor_valido:
 		return
 	_fantasma.rotation_degrees = Vector3.ZERO
@@ -960,6 +1125,29 @@ func _crear_fantasma() -> void:
 var _resaltado: MeshInstance3D
 
 
+## Herramienta Modelo: el modelo de verdad sigue al ratón antes de ponerlo.
+func _actualizar_vista_modelo() -> void:
+	var quiere := modelo_elegido if herramienta == Herramienta.MODELO else ""
+	if quiere != _vista_modelo_de:
+		if _vista_modelo:
+			_vista_modelo.queue_free()
+			_vista_modelo = null
+		_vista_modelo_de = quiere
+		if quiere.begins_with("biblioteca:"):
+			_vista_modelo = ModelosBiblioteca.construir(quiere.trim_prefix("biblioteca:"))
+		elif quiere != "":
+			var plantilla: Variant = _recursos_editor.obtener(quiere)
+			if plantilla is Node3D:
+				_vista_modelo = (plantilla as Node3D).duplicate()
+		if _vista_modelo:
+			add_child(_vista_modelo)
+	if _vista_modelo:
+		_vista_modelo.visible = _cursor_valido
+		_vista_modelo.position = _cursor_pos.snapped(Vector3.ONE * PASO_REJILLA)
+		_vista_modelo.rotation_degrees = Vector3(0.0, giro, 0.0)
+		_vista_modelo.scale = Vector3.ONE * escala_modelo
+
+
 func _actualizar_resaltado() -> void:
 	if _resaltado == null:
 		return
@@ -980,6 +1168,17 @@ func _actualizar_resaltado() -> void:
 		"portales":
 			_resaltado.position = Mundo.vector(e["pos"]) + Vector3(0.0, 1.6, 0.0)
 			_resaltado.scale = Vector3(3.4, 3.4, 1.0)
+		"modelos":
+			# La caja de choque que el mundo le puso al modelo dice su tamaño.
+			_resaltado.position = Mundo.vector(e["pos"]) + Vector3(0.0, 0.5, 0.0)
+			_resaltado.scale = Vector3.ONE
+			for cuerpo in _mundo.get_children():
+				if cuerpo is StaticBody3D and str(cuerpo.get_meta("id_modelo", "")) == seleccion["id"]:
+					for forma in cuerpo.get_children():
+						if forma is CollisionShape3D and forma.shape is BoxShape3D:
+							_resaltado.position = cuerpo.transform * forma.position
+							_resaltado.scale = (forma.shape as BoxShape3D).size + Vector3.ONE * 0.1
+							_resaltado.rotation_degrees.y = cuerpo.rotation_degrees.y
 		_:
 			_resaltado.position = Mundo.vector(e["pos"]) + Vector3(0.0, 0.9, 0.0)
 			_resaltado.scale = Vector3(1.6, 2.2, 1.6)
@@ -1203,6 +1402,29 @@ func _crear_seccion_herramienta(caja: VBoxContainer) -> void:
 	_campo_nombre_portal.placeholder_text = "Pradera de Inicio"
 	_campo_nombre_portal.text_changed.connect(func(t: String) -> void: nombre_portal = t)
 	seccion.add_child(_campo_nombre_portal)
+
+	# Modelo
+	_seccion_modelo = VBoxContainer.new()
+	_seccion_herramienta.add_child(_seccion_modelo)
+	_etiqueta_modelo = _texto("")
+	_seccion_modelo.add_child(_etiqueta_modelo)
+	var fila_escala := HBoxContainer.new()
+	_seccion_modelo.add_child(fila_escala)
+	fila_escala.add_child(_texto("Escala:"))
+	_spin_escala_modelo = SpinBox.new()
+	_spin_escala_modelo.min_value = 0.1
+	_spin_escala_modelo.max_value = 20.0
+	_spin_escala_modelo.step = 0.05
+	_spin_escala_modelo.custom_arrow_step = 0.25
+	_spin_escala_modelo.value = 1.0
+	_spin_escala_modelo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_spin_escala_modelo.value_changed.connect(func(v: float) -> void: escala_modelo = v)
+	fila_escala.add_child(_spin_escala_modelo)
+	_check_solido = CheckBox.new()
+	_check_solido.text = "Sólido (no se puede atravesar)"
+	_check_solido.button_pressed = true
+	_check_solido.toggled.connect(func(v: bool) -> void: solido_modelo = v)
+	_seccion_modelo.add_child(_check_solido)
 	_seccion_herramienta.add_child(HSeparator.new())
 
 
@@ -1291,7 +1513,8 @@ func _elegir_herramienta(h: int) -> void:
 	_seccion_bloque.visible = h == Herramienta.BLOQUE
 	_seccion_enemigo.visible = h == Herramienta.ENEMIGO
 	_seccion_portal.visible = h == Herramienta.PORTAL
-	_seccion_herramienta.visible = h in [Herramienta.BLOQUE, Herramienta.ENEMIGO, Herramienta.PORTAL]
+	_seccion_modelo.visible = h == Herramienta.MODELO
+	_seccion_herramienta.visible = h in [Herramienta.BLOQUE, Herramienta.ENEMIGO, Herramienta.PORTAL, Herramienta.MODELO]
 	_titulo_herramienta.text = "Poner: " + NOMBRES_HERRAMIENTA[h]
 	if is_inside_tree():
 		poner_estado(AYUDA_HERRAMIENTA[h])

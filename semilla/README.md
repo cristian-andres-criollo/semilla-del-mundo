@@ -14,6 +14,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Hito 4 ✅ Viajar entre mundos (la conversión de la Semilla)**: cada mundo corre en su propio servidor. Tu personaje (nombre, nivel, experiencia) vive en el **Nexus** y viaja por **portales**. El nivel es universal, pero cada mundo lo **convierte** a sus propias estadísticas.
 - **Hito 5 ✅ Editor de mundos dentro del juego**: crea o modifica mundos con el ratón (bloques, enemigos, portales, punto de aparición, cielo), pruébalos al instante y publícalos con cualquier servidor. Sin escribir JSON ni programar.
 - **Fase 3.1 ✅ Creador estilo Unity**: Jerarquía, Inspector, Biblioteca de piezas y herramienta Seleccionar (elegir, arrastrar, duplicar, borrar y cambiar cualquier objeto ya colocado).
+- **Fase 3.2 ✅ Modelos 3D**: 16 modelos libres generados por el motor (árboles, rocas, casas, torres, vallas, cofres, farolas…) e importación de modelos `.glb` propios, revisados como en el servidor.
 - **Fase A ✅ Pulido**: movimiento fluido (interpolación a 30 envíos/s), cámara en tercera persona con ratón, personajes que miran hacia donde van, animaciones de ataque, golpe y derrota, y pruebas automáticas en GitHub Actions.
 - **Fase B (en curso) — Objetos e inventario ✅**: botín de enemigos y objetos en el suelo, pociones, armas y armaduras. El inventario **viaja entre mundos** y cada mundo puede **convertir** los objetos (la espada de hierro corta más en el desierto).
 - **Fase B (en curso) — NPCs y misiones ✅**: personajes con diálogo (tecla **E**) que ofrecen misiones de derrotar enemigos o recolectar objetos, con recompensas de EXP y objetos. Marcadores `!` `?` `…` sobre cada NPC y seguimiento en el HUD; el progreso se guarda en el Nexus.
@@ -371,7 +372,7 @@ versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta 
 | **Jerarquía** (izquierda) | Todo lo que hay en el mundo, por grupos (bloques, enemigos, portales, personajes, aparición), con buscador. Clic: lo selecciona; doble clic: la cámara va hacia él |
 | **Vista** (centro) | El mundo en 3D |
 | **Inspector** (derecha) | Los datos de lo seleccionado para cambiarlos: posición, tamaño, giro, color, nombre para los eventos y textura de un bloque; tipo de un enemigo; destino, texto, color y radio de un portal; nombre, diálogo y personalidad de un personaje. Sin nada seleccionado: los ajustes del mundo (nombre, archivo, cielo) |
-| **Biblioteca** (abajo) | Piezas listas: suelo, camino, muro, columna, escalón, plataforma, caja, agua, lava, techo; los enemigos; portal, personaje y aparición. Elige una y haz clic en el mundo |
+| **Biblioteca** (abajo) | Piezas listas: suelo, camino, muro, columna, escalón, plataforma, caja, agua, lava, techo; **modelos 3D** (pino, árbol, arbusto, roca, tronco, flores, casa, torre, pozo, valla, puente, barril, cofre, farola, cartel, banco); **tus modelos** («Importar .glb…»); los enemigos; portal, personaje y aparición. Elige una y haz clic en el mundo |
 
 | Herramienta (tecla) | Qué hace con clic izquierdo |
 |---|---|
@@ -382,6 +383,15 @@ versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta 
 | **5 Personaje** | Pone un personaje (NPC) y lo selecciona para que le pongas nombre y diálogo |
 | **6 Aparición** | Mueve el lugar donde aparecen los jugadores |
 | **7 Borrar** | Borra el enemigo, portal o personaje más cercano, o el bloque señalado |
+| **8 Modelo** | Pone el modelo 3D elegido en la Biblioteca (escala y «sólido» a la derecha; **R** gira 15°) |
+
+**Modelos 3D.** Los de la Biblioteca no vienen de internet: `editor/modelos_biblioteca.gd` los arma con piezas
+geométricas (estilo *low poly*), así son libres (CC0) y pesan de 4 a 16 KB. Al poner uno, su `.glb` se guarda en la
+carpeta del mundo y se declara en `recursos`, igual que un modelo propio; «Importar .glb…» copia un modelo tuyo
+después de revisarlo con las reglas del servidor (sin archivos externos, límites de tamaño, nodos y vértices). En el
+Inspector se cambian su posición, giro, escala y si es sólido, y un personaje puede usar uno de ellos en vez de la
+cápsula. Al guardar en otra carpeta, los archivos del mundo se copian con él. En una sesión de edición, los modelos
+nuevos los agrega el anfitrión (los archivos quedan en su PC).
 
 Cada cambio (también los del Inspector y los arrastres) es una operación que se revisa con las reglas del juego, se
 puede deshacer y funciona igual editando entre varios. La Jerarquía, el Inspector y la Biblioteca son piezas

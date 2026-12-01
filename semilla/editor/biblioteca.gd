@@ -4,6 +4,7 @@ extends VBoxContainer
 ## medidas y su color; luego se pone con clic en el mundo.
 
 const Operaciones = preload("res://editor/operaciones.gd")
+const ModelosBiblioteca = preload("res://editor/modelos_biblioteca.gd")
 
 ## Piezas de construcción: [nombre, tamaño, color]
 const BLOQUES := [
@@ -21,6 +22,7 @@ const BLOQUES := [
 
 var editor: Node
 var _filas: HBoxContainer
+var _dialogo: FileDialog
 
 
 func _ready() -> void:
@@ -41,6 +43,17 @@ func _ready() -> void:
 	add_child(desplazar)
 	_filas = HBoxContainer.new()
 	desplazar.add_child(_filas)
+	_dialogo = FileDialog.new()
+	_dialogo.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_dialogo.access = FileDialog.ACCESS_FILESYSTEM
+	_dialogo.filters = PackedStringArray(["*.glb ; Modelo 3D (glTF binario)"])
+	_dialogo.title = "Importar un modelo 3D (.glb)"
+	_dialogo.use_native_dialog = true
+	_dialogo.file_selected.connect(func(ruta: String) -> void:
+		var nombre: String = editor.importar_modelo(ruta)
+		if nombre != "":
+			editor.usar_pieza({"herramienta": "modelo", "modelo": nombre}))
+	add_child(_dialogo)
 	refrescar()
 
 
@@ -50,6 +63,15 @@ func refrescar() -> void:
 	_grupo("Construir")
 	for b in BLOQUES:
 		_pieza(b[0], Color(b[2]), func() -> void: editor.usar_pieza({"herramienta": "bloque", "tam": b[1], "color": Color(b[2])}))
+	_grupo("Modelos")
+	for id in ModelosBiblioteca.CATALOGO:
+		var m: Array = ModelosBiblioteca.CATALOGO[id]
+		_pieza(m[0], Color(m[2]), func() -> void: editor.usar_pieza({"herramienta": "modelo", "modelo": "biblioteca:" + id}))
+	var propios: Array = editor.modelos_del_mundo().filter(func(n: String) -> bool: return not ModelosBiblioteca.CATALOGO.has(n))
+	_grupo("Mis modelos")
+	for nombre in propios:
+		_pieza(str(nombre).capitalize(), Color("#c0c8d0"), func() -> void: editor.usar_pieza({"herramienta": "modelo", "modelo": nombre}))
+	_pieza("Importar .glb…", Color("#3a4450"), func() -> void: _dialogo.popup_centered_ratio(0.7))
 	_grupo("Enemigos")
 	var tipos: Array = editor.datos.get("tipos_enemigo", {}).keys()
 	for tipo in Operaciones.CATALOGO_ENEMIGOS:

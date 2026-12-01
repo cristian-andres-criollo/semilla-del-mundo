@@ -13,6 +13,7 @@ const GRUPOS := [
 	["bloques", "Bloques"],
 	["enemigos", "Enemigos"],
 	["portales", "Portales"],
+	["modelos", "Modelos 3D"],
 	["npcs", "Personajes (NPC)"],
 	["aparicion", "Aparición"],
 ]
@@ -85,6 +86,11 @@ func _filas(clave: String) -> Array:
 			for e in d.get("enemigos", []):
 				var tipo: Dictionary = d.get("tipos_enemigo", {}).get(str(e.get("tipo")), {})
 				filas.append([str(e.get("_id", "")), str(tipo.get("nombre", e.get("tipo", "?")))])
+		"modelos":
+			for m in d.get("modelos", []):
+				var escala: Variant = m.get("escala", 1.0)
+				filas.append([str(m.get("_id", "")), str(m.get("recurso", "?")).capitalize()
+					+ ("" if not (escala is float or escala is int) or float(escala) == 1.0 else "  ·  ×%s" % _num(escala))])
 		"portales":
 			for p in d.get("portales", []):
 				filas.append([str(p.get("_id", "")), "%s → %s" % [p.get("nombre", ""), p.get("destino", "")]])
