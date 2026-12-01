@@ -25,6 +25,11 @@ jobs:
       - name: El esquema rechaza mundos mal hechos
         run: python3 especificacion/probar_esquema.py
 
+      - name: Medidor de acoplamiento (investigación) y sus pruebas
+        run: |
+          python3 investigacion/probar_acoplamiento.py
+          python3 investigacion/acoplamiento.py > /dev/null
+
   servidor:
     # Servidores sin Godot (servidor/, en Rust): el Nexus y Cardinal se prueban
     # con sus pruebas propias y, además, con mundos y clientes de Godot reales.

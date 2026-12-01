@@ -78,6 +78,12 @@ func _ready() -> void:
 			continue
 		var partes := arg.trim_prefix("--").split("=", true, 1)
 		opciones[partes[0]] = partes[1] if partes.size() > 1 else true
+	# Investigación: --sonda=ARCHIVO.json registra el acoplamiento dinámico (herramientas/
+	# no va en los ejecutables publicados, así que ahí esta opción no hace nada).
+	if opciones.get("sonda") is String and ResourceLoader.exists("res://herramientas/sonda_acoplamiento.gd"):
+		var sonda: Node = load("res://herramientas/sonda_acoplamiento.gd").new()
+		sonda.ruta = opciones["sonda"]
+		add_child(sonda)
 	nombre_jugador = str(opciones.get("nombre", "Jugador%d" % randi_range(1000, 9999)))
 	ip_publica = str(opciones.get("ip-publica", "127.0.0.1"))
 	contrasena = str(opciones.get("contrasena", ""))
