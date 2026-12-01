@@ -9,6 +9,7 @@ const Kit = preload("res://core/kit.gd")
 const Avatares = preload("res://red/avatares.gd")
 const Directorio = preload("res://cliente/directorio.gd")
 const Controles = preload("res://cliente/controles.gd")
+const ClavesIa = preload("res://cardinal/claves_ia.gd")
 
 const ARCHIVO := "user://inicio.cfg"
 const ANCHO := 560.0
@@ -244,6 +245,31 @@ func _pagina_publicar() -> void:
 	_boton("Publicar", func() -> void:
 		if _listo_para_jugar():
 			principal._publicar(selector.get_item_text(selector.selected)), fila)
+	_separador()
+	_texto("IA de Cardinal (opcional, gratis): con una clave, los personajes conversan con IA. "
+		+ "Si un servicio se queda sin cupo, Cardinal usa el siguiente; sin ninguno, los personajes usan su diálogo fijo. "
+		+ "Las claves se guardan solo en este computador y nunca se envían a los jugadores.")
+	var rejilla := GridContainer.new()
+	rejilla.columns = 3
+	_contenido.add_child(rejilla)
+	var campos := {}
+	for nombre in ClavesIa.PROVEEDORES:
+		var etiqueta := Label.new()
+		etiqueta.text = {"groq": "Groq", "openrouter": "OpenRouter", "gemini": "Gemini"}.get(nombre, nombre)
+		rejilla.add_child(etiqueta)
+		var campo := LineEdit.new()
+		campo.secret = true
+		campo.placeholder_text = "Pega aquí tu clave" if nombre == "groq" else "(opcional, de respaldo)"
+		campo.text = ClavesIa.leer(nombre)
+		campo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rejilla.add_child(campo)
+		campos[nombre] = campo
+		_boton("Conseguir clave", OS.shell_open.bind(ClavesIa.PROVEEDORES[nombre][1]), rejilla)
+	_boton("Guardar claves", func() -> void:
+		for nombre in campos:
+			ClavesIa.guardar(nombre, campos[nombre].text)
+		poner_estado("Claves guardadas. Se usan la próxima vez que publiques o juegues en tu computador." if ClavesIa.hay_alguna()
+			else "Sin claves: los personajes usarán su diálogo fijo."))
 	var avanzado := _avanzado()
 	_texto("Para que entren desde internet (no solo desde tu casa), el computador debe aceptar conexiones en el puerto del mundo (%d), o puedes publicarlo en un servidor en la nube: mira «Publicar en internet» en el README." % principal._puerto, false, avanzado)
 

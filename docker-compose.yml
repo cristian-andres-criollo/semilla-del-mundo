@@ -15,6 +15,12 @@
 # "certificados", el certificado de los mundos (TLS con los jugadores; los dos
 # mundos usan el mismo para que los jugadores viajen sin cambiar nada) y el del
 # Nexus (HTTPS con los mundos). Las llaves (.key) no salen de ese volumen.
+# IA de Cardinal (opcional): las claves de .env pasan a los mundos, y solo a ellos.
+x-ia: &ia
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
 x-certificados: &certificados
   volumes:
     - certificados:/home/semilla/certificados
@@ -46,6 +52,7 @@ services:
   inicio:
     build: .
     <<: *certificados
+    environment: *ia
     command: ["semilla-cardinal", "--mundo=mundos/inicio.seed", "--puerto=7777", "--avatares=/home/semilla/datos/avatares", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
               "--cardinal=/home/semilla/datos/cardinal-inicio",
               "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",
@@ -61,6 +68,7 @@ services:
   desierto:
     build: .
     <<: *certificados
+    environment: *ia
     command: ["semilla-cardinal", "--mundo=mundos/desierto.seed", "--puerto=7778", "--avatares=/home/semilla/datos/avatares", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
               "--cardinal=/home/semilla/datos/cardinal-desierto",
               "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",

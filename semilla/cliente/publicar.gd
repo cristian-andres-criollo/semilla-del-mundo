@@ -17,6 +17,7 @@ signal estado(texto: String)
 signal listo(info: Dictionary)
 
 const Certificados = preload("res://red/certificados.gd")
+const ClavesIa = preload("res://cardinal/claves_ia.gd")
 const CARPETA := "user://publicar"
 
 var _proceso := {}   # {pid, stdio, stderr} del servidor en marcha
@@ -83,6 +84,7 @@ func publicar(nombre: String, puerto: int, opciones: Dictionary) -> String:
 		"--avatares=" + base.path_join("avatares"),
 		"--cert=" + cert, "--llave=" + base.path_join("tls/mundo.key"),
 	])
+	ClavesIa.aplicar_entorno()  # las claves de IA de «Publicar → IA de Cardinal»
 	_proceso = OS.execute_with_pipe(cardinal, argumentos, false)
 	if _proceso.is_empty():
 		return "No se pudo arrancar el servidor (%s)." % cardinal

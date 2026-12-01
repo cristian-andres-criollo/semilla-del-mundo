@@ -4,9 +4,13 @@ extends SceneTree
 ## /api/generate (calentar) responde vacío. /api/chat responde una frase fija
 ## que repite lo que dijo el jugador, salvo si contiene "lento": entonces no
 ## contesta nunca, para probar que Cardinal se rinde y usa el diálogo fijo.
+## También hace de proveedor compatible con OpenAI (Groq, OpenRouter, Gemini):
+## /v1/chat/completions responde lo mismo en «choices». Con --sin-cupo responde
+## siempre HTTP 429 (como un plan gratis agotado), para probar la cadena de IA.
 
 var _servidor := TCPServer.new()
 var _conexiones := []   # [StreamPeerTCP, texto recibido, respondida]
+var _sin_cupo := false
 
 
 func _initialize() -> void:
@@ -14,6 +18,8 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--puerto="):
 			puerto = arg.get_slice("=", 1).to_int()
+		elif arg == "--sin-cupo":
+			_sin_cupo = true
 	if _servidor.listen(puerto, "127.0.0.1") != OK:
 		print("[OllamaFalso] No se pudo escuchar en el puerto %d." % puerto)
 		quit(1)
@@ -51,7 +57,22 @@ func _process(_delta: float) -> bool:
 		var cuerpo := cuerpo_bytes.get_string_from_utf8()
 		print("[OllamaFalso] %s %s" % [primera, cuerpo])
 		var respuesta := {}
-		if primera.contains("/api/chat"):
+		if _sin_cupo:
+			var nada := "{}".to_utf8_buffer()
+			tcp.put_data(("HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n").to_utf8_buffer())
+			tcp.put_data(nada)
+			continue
+		var autorizado := texto.left(fin_cabecera).contains("Authorization: Bearer ")
+		if primera.contains("/chat/completions"):
+			var datos: Variant = JSON.parse_string(cuerpo)
+			var mensajes: Array = datos.get("messages", []) if datos is Dictionary else []
+			var ultimo := str(mensajes[-1].get("content", "")) if not mensajes.is_empty() else ""
+			if ultimo.contains("lento"):
+				continue
+			print("[OllamaFalso] Compatible con OpenAI%s." % (" (con clave)" if autorizado else " (SIN clave)"))
+			respuesta = {"choices": [{"index": 0, "message": {"role": "assistant",
+				"content": "Soy un guía de la nube. Me dijiste: %s" % ultimo}}]}
+		elif primera.contains("/api/chat"):
 			var datos: Variant = JSON.parse_string(cuerpo)
 			var mensajes: Array = datos.get("messages", []) if datos is Dictionary else []
 			var ultimo := str(mensajes[-1].get("content", "")) if not mensajes.is_empty() else ""

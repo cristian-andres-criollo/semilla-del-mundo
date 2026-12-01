@@ -18,7 +18,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Fase B (en curso) — NPCs y misiones ✅**: personajes con diálogo (tecla **E**) que ofrecen misiones de derrotar enemigos o recolectar objetos, con recompensas de EXP y objetos. Marcadores `!` `?` `…` sobre cada NPC y seguimiento en el HUD; el progreso se guarda en el Nexus.
 - **Fase B ✅ Chat y grupos**: chat en el juego (tecla **Enter**) con canal general, privado y de grupo. Forma grupos de hasta 4 jugadores: la experiencia de cada enemigo se **reparte** entre los compañeros cercanos (con un 20 % extra por compañero) y las derrotas cuentan para las misiones de todos. Panel de grupo con el nivel y la vida de cada miembro.
 - **Fase C ✅ Nexus en red y cuentas**: el Nexus puede ser un **servicio en red** al que se conectan mundos de varias PCs (protegido con una clave). Cada personaje tiene **contraseña** (guardada con sal y hash, con bloqueo tras varios intentos fallidos). **Imagen Docker** y `docker-compose.yml` para levantar el Nexus y los mundos, y **ejecutables** de Windows y Linux generados por GitHub Actions.
-- **Fase D (parte 1) ✅ NPCs que conversan con IA local** (opcional): con [Ollama](https://ollama.com) en el servidor, los NPC con `personalidad` responden lo que les escribes, en personaje y sabiendo cómo van tus misiones. Sin Ollama (o si tarda o falla) responden con su diálogo fijo: el juego nunca depende de la IA.
+- **Fase D (parte 1) ✅ NPCs que conversan con IA** (opcional): con Groq, OpenRouter o Gemini (gratis, en cadena) u [Ollama](https://ollama.com) en el servidor, los NPC con `personalidad` responden lo que les escribes, en personaje y sabiendo cómo van tus misiones. Sin Ollama (o si tarda o falla) responden con su diálogo fijo: el juego nunca depende de la IA.
 - **Fase D (parte 2) ✅ Edición colaborativa**: varios creadores editan el mismo mundo en vivo. El anfitrión de la sesión valida cada cambio con las reglas del juego y lo reparte a todos; se ven los cursores y nombres de los demás, cada uno deshace solo lo suyo y el anfitrión guarda un archivo idéntico a la copia de todos (ver [Editar entre varios](#editar-entre-varios-en-red)).
 - **Fase D (parte 3) ✅ Avatares VRM y realidad virtual**: cada jugador usa **su propio avatar** (archivo `.vrm`, VRM 0.x o 1.0) en lugar de la cápsula: lo sube al servidor, que lo **valida** y lo reparte a los demás, y se anima solo al caminar, atacar y recibir golpes. Se puede jugar con **visor de realidad virtual** (OpenXR) con los mandos (ver [Avatares](#avatares-vrm) y [Realidad virtual](#realidad-virtual-openxr)).
 - **Fase F (parte 1) ✅ Reglas por mundo — la Semilla como motor**: el motor deja de imponer un juego. Cada `.seed` (formato v2) define sus **estadísticas** (vida, maná, poder… lo que quiera), sus **fórmulas** de daño y de experiencia, el ataque básico, la velocidad, sus **ranuras de equipo** y sus **habilidades** (teclas 2-9). Las fórmulas las escribe el creador y Cardinal las calcula con una calculadora segura. Al viajar, el nivel universal se **convierte** a las estadísticas del mundo de destino (ver [Reglas del mundo](#reglas-del-mundo-el-juego-lo-define-cada-mundo)).
@@ -45,7 +45,7 @@ semilla/
 ├── cardinal/          # lógica que SOLO corre en el servidor
 │   ├── misiones.gd    #   aceptar, progreso y entrega de misiones
 │   ├── social.gd      #   chat (validación, canales, anti-spam) y grupos
-│   ├── ia.gd          #   conversación de los NPC con IA local (Ollama), opcional
+│   ├── ia.gd          #   conversación de los NPC con IA (Groq → OpenRouter → Gemini → Ollama), opcional
 │   ├── eventos.gd     #   la lógica programable de cada mundo (zonas, puertas, trampas...)
 │   ├── cardinal.gd    #   entradas, salidas, muertes, experiencia, reapariciones
 ├── core/jugador.gd    # jugador: movimiento, ataque y estadísticas autoritativas
@@ -107,7 +107,7 @@ Opciones extra (después de `--`):
 - `--bot=npc`: el jugador camina hacia el primer NPC y le habla (prueba de misiones).
 - `--bot=grupo`: el jugador saluda por el chat, forma grupo con otro bot y caza con él (prueba de chat y grupos).
 - `--bot=ia`: el jugador camina hacia el primer NPC y le escribe con `/decir` (prueba de la IA).
-- `--ia`, `--ia=URL`, `--ia-modelo=NOMBRE`, `--ia-espera=SEGUNDOS` (servidor): NPCs que conversan con IA local (ver «NPCs con IA»).
+- `--ia`, `--ia=URL`, `--ia-modelo=NOMBRE`, `--ia-orden=…`, `--ia-espera=SEGUNDOS` (servidor): NPCs que conversan con IA; las claves de Groq, OpenRouter y Gemini van en variables de entorno (ver «NPCs con IA»).
 - `--diagnostico`: imprime cada segundo lo que ve esa máquina (vida, nivel, enemigos vivos).
 - `--nexus=RUTA`: usa otra carpeta como Nexus (las pruebas usan una temporal para no tocar tus personajes).
 - `--nexus=https://IP:7800`, `--nexus-clave=CLAVE` y `--nexus-cert=nexus.crt`: el mundo usa un Nexus en red (ver «Nexus en red»).
@@ -152,30 +152,35 @@ Pulsa **Enter** para escribir (Enter envía, Esc cancela; mientras escribes el p
 - Grupos de hasta 4. La experiencia de un enemigo se reparte entre los miembros vivos a menos de 25 m, con un 20 % extra por cada compañero; la derrota cuenta para las misiones de «derrotar» de todos.
 - Los grupos y el chat son de cada mundo: al cruzar un portal dejas el grupo.
 
-## NPCs con IA (opcional, Ollama)
-Los NPC que tienen `personalidad` en el `.seed` pueden conversar con una IA que corre **en la PC del servidor**
-(los jugadores no necesitan instalar nada). Kaede y Bran (Pradera) y Saïd (Desierto) ya la tienen.
+## NPCs con IA (opcional y gratis)
+Los NPC que tienen `personalidad` en el `.seed` pueden conversar con IA. La IA la usa **el servidor** (los jugadores
+no necesitan nada). Kaede y Bran (Pradera) y Saïd (Desierto) ya la tienen.
 
-1. Instala [Ollama](https://ollama.com) y descarga un modelo: `ollama pull llama3.1:8b`
-   (en una PC sin tarjeta gráfica es lento; un modelo pequeño como `llama3.2:3b` o `qwen2.5:1.5b` responde mucho antes).
-2. Arranca el servidor con `--ia`:
-   ```
-   godot --path . --headless -- --server --mundo=inicio --ia
-   godot --path . --headless -- --server --mundo=inicio --ia --ia-modelo=llama3.2:3b --ia-espera=20
-   ```
-3. En el juego, acércate a un NPC y pulsa **E**; con el diálogo abierto, **Enter** y escribe. También sirve `/decir texto` en el chat.
+Cardinal prueba una **cadena de proveedores** y pasa al siguiente si uno falla, se queda sin cupo o tarda:
+**Groq → OpenRouter → Gemini → Ollama (local) → diálogo fijo**. Los tres primeros tienen plan gratis y se activan
+con su clave; Ollama corre en tu PC y se activa con `--ia`.
+
+1. **Desde la app:** **Publicar → IA de Cardinal**: pega tu clave de Groq (botón «Conseguir clave») y, si quieres,
+   las de respaldo. Se guardan solo en tu PC (`user://ia.cfg`) y sirven al publicar y al jugar en tu computador.
+2. **En un servidor:** variables de entorno `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY` (con Docker, en
+   el archivo `.env`). Por ejemplo: `GROQ_API_KEY=gsk_... godot --path . --headless -- --server --mundo=inicio`
+3. **Ollama local** (sin internet): instala [Ollama](https://ollama.com), `ollama pull llama3.1:8b` y arranca el
+   servidor con `--ia` (en una PC sin tarjeta gráfica es lento; `llama3.2:3b` responde antes).
+4. En el juego, acércate a un NPC y pulsa **E**; con el diálogo abierto, **Enter** y escribe. También sirve `/decir texto`.
 
 | Opción (servidor) | Qué hace |
 |---|---|
-| `--ia` | Activa la IA en `http://127.0.0.1:11434` (Ollama en la misma PC) |
-| `--ia=URL` | Activa la IA en otra dirección, por ejemplo `--ia=http://192.168.1.5:11434` |
+| `--ia` / `--ia=URL` | Añade Ollama a la cadena (por defecto `http://127.0.0.1:11434`) |
 | `--ia-modelo=NOMBRE` | Modelo de Ollama (por defecto `llama3.1:8b`) |
-| `--ia-espera=SEGUNDOS` | Cuánto se espera una respuesta antes de usar el diálogo fijo (por defecto 8, máximo 180) |
+| `--ia-orden=a,b,c` | Orden de la cadena (por defecto `groq,openrouter,gemini,ollama`) |
+| `--ia-modelo-groq=…` (y `-openrouter`, `-gemini`) | Otro modelo de ese proveedor (por defecto `llama-3.1-8b-instant`, `meta-llama/llama-3.3-70b-instruct:free`, `gemini-2.5-flash`; los proveedores cambian sus modelos gratis de vez en cuando) |
+| `--ia-url-groq=…` (y los demás) | Otra dirección compatible con OpenAI |
+| `--ia-espera=SEGUNDOS` | Espera máxima por respuesta, para toda la cadena (por defecto 8, máximo 180) |
 
 **Cómo funciona** (`cardinal/ia.gd`)
 - Cardinal comprueba que estés cerca del NPC y arma las instrucciones con su `personalidad`, su diálogo, tu nombre y nivel, cómo van tus misiones con él (`Misiones.resumen`, de solo lectura) y los últimos 3 intercambios de **tu** conversación con él.
 - La IA **solo conversa**: no puede dar objetos, EXP ni aceptar o entregar misiones; eso sigue haciéndolo `misiones.gd` cuando pulsas **E**.
-- **Respaldo**: sin `--ia`, si Ollama no está, falla o tarda más que `--ia-espera`, el NPC responde con su `dialogo` fijo. Al arrancar, el servidor pide a Ollama que cargue el modelo, así la primera pregunta no espera la carga.
+- **Respaldo**: cada proveedor tiene como mucho el 60 % de la espera que queda, para que haya tiempo de probar el siguiente. Uno sin cupo (HTTP 429) se salta 60 s; con la clave rechazada, 10 min; otro fallo, 15 s. Si ninguno contesta a tiempo, el NPC responde con su `dialogo` fijo: el juego nunca depende de la IA. Si Ollama está en la cadena, al arrancar el servidor le pide cargar el modelo.
 - **Límites**: tu texto se recorta a 120 caracteres; una pregunta a la vez y como mucho una cada 2,5 s por jugador; hasta 4 peticiones simultáneas por servidor (las demás reciben el diálogo fijo); respuestas de ~110 tokens recortadas a 320 caracteres, sin saltos de línea ni formato.
 - La conversación se olvida al salir del mundo.
 
@@ -460,6 +465,8 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos), reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) y eventos (zonas, puerta que se abre y se mueve, temporizador, enemigos que aparecen, trampa, marcas guardadas en el Nexus y quien llega tarde ve el estado actual) y contenido propio (el servidor revisa y reparte un castillo con modelos, textura y sonido; el jugador los descarga idénticos, los ve y oye, un evento hace sonar un sonido, y al volver los usa desde su caché) y pasaporte universal (logros, otro mundo que reconoce una marca, las visitas y los logros, `/pasaporte`, y quien no estuvo allí no tiene la llave) (51 comprobaciones) |
 | `prueba_vr.sh` | Realidad virtual: sin visor avisa y juega en la pantalla; con un visor simulado (Monado) entra en modo VR, recibe la posición de la cabeza y entra en un servidor normal |
 | `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (TLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez), un cliente escrito en Python sin Godot que entra, chatea, camina y ataca y que no haya errores de script (66 comprobaciones) |
+| `prueba_ia_cadena.sh` | La cadena de IA sin claves ni internet: dos proveedores falsos compatibles con OpenAI (uno sin cupo, otro que contesta), en el servidor de Godot y en el de Rust, y el diálogo fijo si ninguno contesta |
+| `prueba_confianza.sh` | Certificados automáticos: un mundo desconocido pregunta y muestra la huella sin mandar la contraseña, al confiar se recuerda, la segunda vez entra directo, si el certificado cambia avisa (Godot y Rust) |
 | `prueba_cardinal_rust.sh` | Cardinal en Rust (`servidor/`, sin Godot) con jugadores de Godot: combate, objetos, niveles, chat y grupos, NPC y misiones, eventos, pasaporte, contenido propio, avatares VRM, NPC con IA (Ollama falso), viajes entre mundos de Rust, viaje mixto Godot ↔ Rust con el mismo Nexus (también en red por HTTPS), guardar y volver, contraseñas, un personaje en un solo mundo y el cliente en Python |
 
 Todas terminan con `RESULTADO: TODO BIEN`. Los mundos `pruebas/arena_a.seed` y `arena_b.seed` existen solo para estas pruebas.

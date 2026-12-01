@@ -122,10 +122,8 @@ async fn main() {
         } else {
             Box::new(nexus::NexusLocal::nuevo(&PathBuf::from(&direccion_nexus)))
         };
-    let ia = ia::Ia::nueva(
-        opciones.contains_key("ia"),
-        &valor("ia").unwrap_or_else(|| ia::URL_POR_DEFECTO.into()),
-        &valor("ia-modelo").unwrap_or_else(|| ia::MODELO_POR_DEFECTO.into()),
+    let ia = ia::Ia::con_proveedores(
+        ia::proveedores_desde(&valor, |k| opciones.contains_key(k), |v| std::env::var(v).ok()),
         valor("ia-espera").and_then(|e| e.parse().ok()).unwrap_or(8.0),
     );
     let mut nexus = nexus;

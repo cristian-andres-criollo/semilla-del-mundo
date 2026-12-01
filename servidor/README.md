@@ -53,7 +53,8 @@ inventario y su pasaporte. Las pruebas lo comprueban.
 - **Avatares VRM**: recibe el avatar de cada jugador por trozos, comprueba su huella y lo revisa (VRM 0.x o 1.0,
   los mismos límites que la referencia), lo guarda en su caché (`--avatares=CARPETA`) y lo reparte a quien no lo
   tenga; al viajar, el avatar viaja también.
-- **NPC que conversan con IA** (opcional, con Ollama: `--ia[=URL]`, `--ia-modelo`, `--ia-espera`): personalidad y
+- **NPC que conversan con IA** (opcional: cadena Groq → OpenRouter → Gemini → Ollama con las variables
+  `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY` y `--ia[=URL]`, `--ia-orden`, `--ia-espera`): personalidad y
   misiones en las instrucciones, historial corto, límite por jugador, y el diálogo fijo si la IA tarda, falla o
   está apagada.
 - **El Nexus como carpeta compartida o en red** (`--nexus=https://IP:7800 --nexus-clave=… --nexus-cert=nexus.crt`),

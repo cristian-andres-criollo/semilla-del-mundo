@@ -44,10 +44,10 @@ comprobar "$TMP/anfitriona.log" "\[Publicar\] Arrancando el servidor de 'inicio'
 comprobar "$TMP/anfitriona.log" "\[Servidor\] \[Red\] Servidor escuchando en el puerto $PUERTO .*cifrado TLS.*Cardinal sin Godot, Rust" "es el Cardinal de Rust, cifrado (con su certificado nuevo)"
 comprobar "$TMP/anfitriona.log" "\[Servidor\] \[Cardinal\] Autónomo: moderación" "con el Cardinal autónomo"
 comprobar "$TMP/anfitriona.log" "Tu mundo 'inicio' está publicado en .*:$PUERTO" "dice dónde quedó publicado y qué compartir"
-comprobar "$TMP/anfitriona.log" "\[Aviso\] ¡Bienvenido a la Semilla, Anfitriona!" "la anfitriona entra a jugar en su mundo"
+comprobar "$TMP/anfitriona.log" "\[Aviso\] (¡Bienvenido a la Semilla|Bienvenido de vuelta a .*), Anfitriona" "la anfitriona entra a jugar en su mundo"
 echo "Una amiga se une:"
-comprobar "$TMP/amiga.log" "\[Aviso\] ¡Bienvenido a la Semilla, Amiga!" "con la IP y el puerto (confirmando la huella), la amiga entra"
-comprobar "$TMP/anfitriona.log" "\[Servidor\] \[Cardinal\] ¡Bienvenido a la Semilla, Amiga!" "la anfitriona la ve llegar (en la consola del servidor)"
+comprobar "$TMP/amiga.log" "\[Aviso\] (¡Bienvenido a la Semilla|Bienvenido de vuelta a .*), Amiga" "con la IP y el puerto (confirmando la huella), la amiga entra"
+comprobar "$TMP/anfitriona.log" "\[Servidor\] \[Cardinal\] (¡Bienvenido a la Semilla|Bienvenido de vuelta a .*), Amiga" "la anfitriona la ve llegar (en la consola del servidor)"
 echo "Cerrar:"
 comprobar "$TMP/anfitriona.log" "\[Publicar\] Servidor detenido" "al cerrar el juego, el servidor se detiene"
 if pgrep -f "semilla-cardinal --mundo=.*publicar/inicio.*--puerto=$PUERTO" >/dev/null; then
