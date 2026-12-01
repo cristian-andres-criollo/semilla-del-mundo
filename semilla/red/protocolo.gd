@@ -113,6 +113,7 @@ const EDITOR_C_S := {
 	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["clave", T]]},
 	"pedir_operacion": {"t": "operacion", "destino": "main", "campos": [["op", J]]},
 	"pedir_deshacer": {"t": "deshacer", "destino": "main", "campos": []},
+	"pedir_rehacer": {"t": "rehacer", "destino": "main", "campos": []},
 	"pedir_mundo": {"t": "pedir_sesion", "destino": "main", "campos": []},
 	"mover_cursor": {"t": "cursor", "destino": "main", "campos": [["pos", V3]]},
 }

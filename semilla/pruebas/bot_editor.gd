@@ -80,6 +80,12 @@ func _ana() -> void:
 func _beto() -> void:
 	await _poner_bloques(6, 0.12)
 	await _esperar(1.0)
+	# Deshacer, rehacer y volver a deshacer: al final, un bloque menos (si Rehacer
+	# fallara, el segundo deshacer quitaría otro y no cuadraría la cuenta).
+	editor.deshacer()
+	await _esperar(0.5)
+	editor.rehacer()
+	await _esperar(0.5)
 	editor.deshacer()
 	await _esperar(0.5)
 	editor.poner_aparicion(Vector3(3, 0, 3))

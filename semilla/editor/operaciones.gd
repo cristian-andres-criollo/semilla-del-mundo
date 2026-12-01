@@ -57,6 +57,9 @@ var _siguiente_id := 1
 ## Por cada creador (id de red; 1 = anfitrión o editor a solas), las
 ## operaciones inversas de sus cambios, para que cada uno deshaga solo lo suyo.
 var _pilas := {}
+## Por cada creador, lo que deshizo y todavía puede rehacer (se vacía con un cambio nuevo).
+var _rehacer := {}
+const MAX_LOTE := 300  # operaciones en un mismo «lote» (mover, duplicar o pegar varias cosas)
 
 
 # --- El motor (anfitrión o editor a solas) ------------------------------------
@@ -65,6 +68,7 @@ var _pilas := {}
 func reiniciar(d: Dictionary) -> void:
 	datos = d
 	_pilas.clear()
+	_rehacer.clear()
 	_siguiente_id = 1
 	if not datos.get("tipos_enemigo") is Dictionary:
 		datos["tipos_enemigo"] = {}
@@ -84,32 +88,35 @@ func procesar(op: Variant, autor: int) -> Dictionary:
 	if revisada.has("error"):
 		return revisada
 	var limpia: Dictionary = revisada["op"]
-	if limpia["op"] == "cambiar":
-		var elemento: Dictionary = limpia["elemento"]
-		if limpia["lista"] == "enemigos" and not datos["tipos_enemigo"].has(elemento["tipo"]):
-			if not CATALOGO_ENEMIGOS.has(elemento["tipo"]):
-				return {"error": "no existe el tipo de enemigo '%s'" % elemento["tipo"]}
-			var definicion: Dictionary = CATALOGO_ENEMIGOS[elemento["tipo"]].duplicate(true)
-			definicion["botin"] = [{"objeto": "pocion", "probabilidad": 0.3}]
-			limpia["definicion"] = definicion
-	if limpia["op"] == "agregar":
-		var lista: Array = datos[limpia["lista"]]
-		if limpia["lista"] == "portales" and lista.size() >= MAX_PORTALES:
-			return {"error": "demasiados portales (máximo %d)" % MAX_PORTALES}
-		var elemento: Dictionary = limpia["elemento"]
-		if limpia["lista"] == "enemigos" and not datos["tipos_enemigo"].has(elemento["tipo"]):
-			# Los tipos nuevos salen del catálogo del anfitrión, nunca del que pide.
-			if not CATALOGO_ENEMIGOS.has(elemento["tipo"]):
-				return {"error": "no existe el tipo de enemigo '%s'" % elemento["tipo"]}
-			var definicion: Dictionary = CATALOGO_ENEMIGOS[elemento["tipo"]].duplicate(true)
-			definicion["botin"] = [{"objeto": "pocion", "probabilidad": 0.3}]
-			limpia["definicion"] = definicion
-		elemento["_id"] = _nuevo_id()
+	for parte in (limpia["ops"] if limpia["op"] == "lote" else [limpia]):
+		var error := _completar(parte)
+		if error != "":
+			return {"error": error}
 	var resultado := _aplicar_y_validar(limpia)
 	if resultado.has("error"):
 		return resultado
 	_apilar(autor, resultado["inversa"])
+	_rehacer.erase(autor)  # un cambio nuevo: ya no se puede rehacer lo deshecho
 	return {"op": limpia}
+
+
+## Lo que decide el anfitrión antes de aplicar: el "_id" de lo nuevo y la
+## definición de un tipo de enemigo del catálogo. "" o el motivo del rechazo.
+func _completar(limpia: Dictionary) -> String:
+	if limpia["op"] in ["agregar", "cambiar"] and limpia["lista"] == "enemigos":
+		var elemento: Dictionary = limpia["elemento"]
+		if not datos["tipos_enemigo"].has(elemento["tipo"]):
+			# Los tipos nuevos salen del catálogo del anfitrión, nunca del que pide.
+			if not CATALOGO_ENEMIGOS.has(elemento["tipo"]):
+				return "no existe el tipo de enemigo '%s'" % elemento["tipo"]
+			var definicion: Dictionary = CATALOGO_ENEMIGOS[elemento["tipo"]].duplicate(true)
+			definicion["botin"] = [{"objeto": "pocion", "probabilidad": 0.3}]
+			limpia["definicion"] = definicion
+	if limpia["op"] == "agregar":
+		if limpia["lista"] == "portales" and datos["portales"].size() >= MAX_PORTALES:
+			return "demasiados portales (máximo %d)" % MAX_PORTALES
+		limpia["elemento"]["_id"] = _nuevo_id()
+	return ""
 
 
 ## Deshace el último cambio de `autor` que todavía se pueda deshacer (si otro
@@ -120,8 +127,27 @@ func deshacer(autor: int) -> Dictionary:
 		var inversa: Dictionary = pila.pop_back()
 		var resultado := _aplicar_y_validar(inversa)
 		if not resultado.has("error"):
+			if not _rehacer.has(autor):
+				_rehacer[autor] = []
+			_rehacer[autor].append(resultado["inversa"])
 			return {"op": inversa}
 	return {"error": "No hay nada tuyo que deshacer."}
+
+
+## Rehace lo último que `autor` deshizo. Devuelve {"op"} o {"error"}.
+func rehacer(autor: int) -> Dictionary:
+	var pila: Array = _rehacer.get(autor, [])
+	while not pila.is_empty():
+		var op: Dictionary = pila.pop_back()
+		var resultado := _aplicar_y_validar(op)
+		if not resultado.has("error"):
+			_apilar(autor, resultado["inversa"])
+			return {"op": op}
+	return {"error": "No hay nada que rehacer."}
+
+
+func puede_rehacer(autor: int) -> bool:
+	return not _rehacer.get(autor, []).is_empty()
 
 
 func puede_deshacer(autor: int) -> bool:
@@ -131,6 +157,7 @@ func puede_deshacer(autor: int) -> bool:
 ## Un creador se fue: ya no podrá deshacer.
 func olvidar(autor: int) -> void:
 	_pilas.erase(autor)
+	_rehacer.erase(autor)
 
 
 func _aplicar_y_validar(op: Dictionary) -> Dictionary:
@@ -165,6 +192,18 @@ func _nuevo_id() -> String:
 ## creadores terminan con exactamente el mismo resultado.
 static func aplicar(d: Dictionary, op: Dictionary) -> Dictionary:
 	match str(op.get("op", "")):
+		"lote":
+			# Todas o ninguna: si una parte falla, se deshacen las que ya se aplicaron.
+			var inversas := []
+			for parte in op["ops"]:
+				var inversa := aplicar(d, parte)
+				if inversa.has("error"):
+					for i in range(inversas.size() - 1, -1, -1):
+						aplicar(d, inversas[i])
+					return inversa
+				inversas.append(inversa)
+			inversas.reverse()
+			return {"op": "lote", "ops": inversas}
 		"seccion":
 			var clave := str(op["clave"])
 			var anterior: Variant = d.get(clave)
@@ -256,6 +295,19 @@ static func sanear(op: Variant) -> Dictionary:
 	if not op is Dictionary:
 		return {"error": "la operación no es un objeto { }"}
 	var tipo_op := str(op.get("op", ""))
+	if tipo_op == "lote":
+		var partes: Variant = op.get("ops")
+		if not partes is Array or partes.is_empty() or partes.size() > MAX_LOTE:
+			return {"error": "un lote necesita de 1 a %d operaciones" % MAX_LOTE}
+		var limpias := []
+		for parte in partes:
+			if parte is Dictionary and str(parte.get("op", "")) == "lote":
+				return {"error": "un lote no puede llevar otro lote dentro"}
+			var revisada := sanear(parte)
+			if revisada.has("error"):
+				return revisada
+			limpias.append(revisada["op"])
+		return {"op": {"op": "lote", "ops": limpias}}
 	match tipo_op:
 		"agregar", "cambiar":
 			var lista := str(op.get("lista", ""))

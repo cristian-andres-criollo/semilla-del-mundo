@@ -415,7 +415,7 @@ misión de un enemigo que no existe…), no se aplica y se dice por qué. Funcio
 **Ctrl+Z** lo deshace.
 
 Cámara: WASD mover · Q/E bajar/subir · Shift más rápido · clic derecho + arrastrar para girar · botón del medio para desplazar · rueda para el zoom.
-**Ctrl+Z** deshace (hasta 60 pasos) · **Ctrl+S** guarda · **Probar** guarda y te mete a jugar ese mundo (**F5** vuelve al editor).
+**Ctrl+Z** deshace (hasta 60 pasos) · **Ctrl+Y** (o Ctrl+Shift+Z) rehace · **Ctrl+S** guarda · **Probar** guarda y te mete a jugar ese mundo (**F5** vuelve al editor).
 
 **Dónde se guarda**
 - Con «Guardar en el proyecto» marcado: `res://mundos/` (junto al código; se sube a git).

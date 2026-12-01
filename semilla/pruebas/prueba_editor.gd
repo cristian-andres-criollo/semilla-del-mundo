@@ -88,6 +88,7 @@ func _probar() -> void:
 	_probar_operaciones()
 	await _probar_seleccion()
 	await _probar_modelos()
+	await _probar_rehacer_y_lotes()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -207,6 +208,46 @@ func _probar_modelos() -> void:
 		DirAccess.remove_absolute(carpeta + "/" + archivo)
 	DirAccess.remove_absolute(carpeta)
 	DirAccess.remove_absolute(ruta)
+
+
+## Rehacer (Ctrl+Y) y la operación «lote» (varios cambios que se deshacen de una vez).
+func _probar_rehacer_y_lotes() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_rehacer")
+	editor.tamano_bloque = Vector3(1, 1, 1)
+	editor.giro = 0.0
+	editor.colocar_bloque(Vector3(1, 0.5, 0))
+	editor.colocar_bloque(Vector3(2, 0.5, 0))
+	_comprobar(not editor.rehacer(), "sin nada deshecho, Rehacer no hace nada")
+	editor.deshacer()
+	editor.deshacer()
+	_comprobar(editor.datos["bloques"].size() == 1, "deshacer dos bloques")
+	_comprobar(editor.rehacer() and editor.rehacer() and editor.datos["bloques"].size() == 3, "rehacer los dos")
+	_comprobar(editor.datos["bloques"][2]["pos"] == [2.0, 0.5, 0.0], "en su orden y lugar")
+	editor.deshacer()
+	editor.colocar_bloque(Vector3(5, 0.5, 0))
+	_comprobar(not editor.rehacer(), "un cambio nuevo borra lo que se podía rehacer")
+	var b1: String = editor.datos["bloques"][1]["_id"]
+	var b2: String = editor.datos["bloques"][2]["_id"]
+	var lote := {"op": "lote", "ops": [
+		{"op": "cambiar", "lista": "bloques", "id": b1, "elemento": {"pos": [1, 3, 0], "tam": [1, 1, 1], "color": "#ff0000"}},
+		{"op": "cambiar", "lista": "bloques", "id": b2, "elemento": {"pos": [5, 3, 0], "tam": [1, 1, 1], "color": "#ff0000"}},
+		{"op": "agregar", "lista": "enemigos", "elemento": {"tipo": "lobo", "pos": [0, 1, 4]}}]}
+	_comprobar(editor._enviar(lote), "aplicar un lote de tres cambios")
+	_comprobar(editor.datos["bloques"][1]["pos"] == [1.0, 3.0, 0.0] and editor.datos["bloques"][2]["pos"] == [5.0, 3.0, 0.0]
+		and editor.datos["enemigos"].size() == 1 and editor.datos["tipos_enemigo"].has("lobo"), "los tres cambios quedan hechos")
+	_comprobar(editor.deshacer() and editor.datos["bloques"][1]["pos"] == [1.0, 0.5, 0.0] and editor.datos["enemigos"].is_empty()
+		and not editor.datos["tipos_enemigo"].has("lobo"), "un solo Ctrl+Z deshace el lote entero")
+	_comprobar(editor.rehacer() and editor.datos["enemigos"].size() == 1, "y Ctrl+Y lo rehace entero")
+	var malo := {"op": "lote", "ops": [
+		{"op": "cambiar", "lista": "bloques", "id": b1, "elemento": {"pos": [9, 9, 9], "tam": [1, 1, 1], "color": "#00ff00"}},
+		{"op": "borrar", "lista": "bloques", "id": "no_existe"}]}
+	_comprobar(not editor._enviar(malo) and editor.datos["bloques"][1]["pos"] == [1.0, 3.0, 0.0],
+		"un lote con una parte imposible no cambia nada")
+	_comprobar(not editor._enviar({"op": "lote", "ops": [{"op": "lote", "ops": []}]}), "no deja meter un lote dentro de otro")
+	editor.queue_free()
 
 
 ## El motor de operaciones que usa el anfitrión de una sesión de edición.

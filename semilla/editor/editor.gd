@@ -633,6 +633,17 @@ func deshacer() -> bool:
 	return true
 
 
+## Rehace lo último que deshiciste (Ctrl+Y o Ctrl+Shift+Z).
+func rehacer() -> bool:
+	if colab.activa:
+		return colab.rehacer()
+	var resultado := motor.rehacer(AUTOR_LOCAL)
+	if resultado.has("error"):
+		return false
+	al_aplicar_operacion(resultado["op"], AUTOR_LOCAL)
+	return true
+
+
 ## Manda una operación: a solas se aplica aquí; en una sesión la decide el anfitrión.
 func _enviar(op: Dictionary) -> bool:
 	if colab.activa:
@@ -688,9 +699,10 @@ func al_aplicar_operacion(op: Dictionary, autor: int) -> void:
 		_reconstruir()
 	else:
 		_reconstruir_pendiente = true  # varios cambios en un mismo cuadro: una sola reconstrucción
-	if op["op"] in ["cielo", "nombre", "seccion"] or op.has("definicion") or op.has("quitar_tipo"):
+	var partes: Array = op["ops"] if op["op"] == "lote" else [op]
+	if partes.any(func(p: Dictionary) -> bool: return p["op"] in ["cielo", "nombre", "seccion"] or p.has("definicion") or p.has("quitar_tipo")):
 		_sincronizar_interfaz()
-	if panel_juego and op["op"] in ["seccion", "agregar", "borrar"]:
+	if panel_juego and partes.any(func(p: Dictionary) -> bool: return p["op"] in ["seccion", "agregar", "borrar"]):
 		panel_juego.refrescar()
 
 
@@ -826,7 +838,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_yaw -= event.relative.x * 0.3
 		_pitch = clampf(_pitch + event.relative.y * 0.3, 10.0, 89.0)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.ctrl_pressed and event.physical_keycode == KEY_Z:
+		if event.ctrl_pressed and (event.physical_keycode == KEY_Y or (event.physical_keycode == KEY_Z and event.shift_pressed)):
+			poner_estado("Rehecho." if rehacer() else "No hay nada que rehacer.")
+		elif event.ctrl_pressed and event.physical_keycode == KEY_Z:
 			poner_estado("Deshecho." if deshacer() else "No hay nada que deshacer.")
 		elif event.ctrl_pressed and event.physical_keycode == KEY_S:
 			_on_guardar()
@@ -1235,6 +1249,12 @@ func _crear_interfaz() -> void:
 	deshacer_boton.focus_mode = Control.FOCUS_NONE
 	deshacer_boton.pressed.connect(func() -> void: poner_estado("Deshecho." if deshacer() else "No hay nada que deshacer."))
 	barra.add_child(deshacer_boton)
+	var rehacer_boton := Button.new()
+	rehacer_boton.text = "↷ Rehacer"
+	rehacer_boton.tooltip_text = "Ctrl+Y"
+	rehacer_boton.focus_mode = Control.FOCUS_NONE
+	rehacer_boton.pressed.connect(func() -> void: poner_estado("Rehecho." if rehacer() else "No hay nada que rehacer."))
+	barra.add_child(rehacer_boton)
 	barra.add_child(VSeparator.new())
 	var grupo := ButtonGroup.new()
 	for i in NOMBRES_HERRAMIENTA.size():
