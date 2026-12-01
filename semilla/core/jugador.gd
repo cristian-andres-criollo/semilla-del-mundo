@@ -12,6 +12,7 @@ const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
 const Chat = preload("res://cliente/chat.gd")
 const VR = preload("res://cliente/vr.gd")
+const Controles = preload("res://cliente/controles.gd")
 
 signal murio(jugador: Node)
 signal subio_nivel(jugador: Node)
@@ -77,6 +78,8 @@ var _pos_anterior := Vector3.ZERO
 var _vr: Node3D  # realidad virtual (solo el jugador local, con visor): cliente/vr.gd
 var _etiqueta: Label3D
 var _hud: Label
+var _barra_vida: ProgressBar
+var _barra_exp: ProgressBar
 var _modo_bot := ""
 var _espera_bot := 0.0
 var _esperas := {}         # habilidad -> ms a partir de los que se puede volver a usar
@@ -220,9 +223,15 @@ func _process(delta: float) -> void:
 
 	_etiqueta.text = "%s · Nv %d\nHP %d/%d" % [nombre, nivel, vida, vida_max]
 	if _hud:
-		_hud.text = "%s — Nivel %d    EXP %d/%d\n%s\n%s    Consumibles: %d\n%s[J]/clic: atacar · [1]: consumible · [I]: inventario · [E]: hablar · [Enter]: chat · Clic derecho: girar cámara%s" % [
-			nombre, nivel, experiencia, reglas.exp_para_subir(nivel), _texto_estadisticas("    "),
-			_texto_equipo(), _contar_consumibles(), _texto_habilidades(), _texto_seguimiento_misiones()]
+		_barra_vida.max_value = maxi(vida_max, 1)
+		_barra_vida.value = vida
+		_barra_vida.get_child(0).text = "Vida %d / %d" % [vida, vida_max]
+		_barra_exp.max_value = maxi(reglas.exp_para_subir(nivel), 1)
+		_barra_exp.value = experiencia
+		_barra_exp.get_child(0).text = "%s · Nivel %d · EXP %d / %d" % [nombre, nivel, experiencia, reglas.exp_para_subir(nivel)]
+		_hud.text = "%s\n%s    Consumibles: %d [%s]\n%s[F1] ayuda y controles%s" % [
+			_texto_estadisticas("    "), _texto_equipo(), _contar_consumibles(), Controles.nombre_tecla("pocion"),
+			_texto_habilidades(), _texto_seguimiento_misiones()]
 		_actualizar_panel_inventario()
 		_actualizar_interaccion(delta)
 	if _pivote_camara:
@@ -290,15 +299,15 @@ func _es_local() -> bool:
 
 func _enviar_entrada(delta: float) -> void:
 	var dir := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+	if Controles.pulsada("adelante") or Input.is_physical_key_pressed(KEY_UP):
 		dir.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+	if Controles.pulsada("atras") or Input.is_physical_key_pressed(KEY_DOWN):
 		dir.y += 1.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	if Controles.pulsada("izquierda") or Input.is_physical_key_pressed(KEY_LEFT):
 		dir.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+	if Controles.pulsada("derecha") or Input.is_physical_key_pressed(KEY_RIGHT):
 		dir.x += 1.0
-	var salto := Input.is_physical_key_pressed(KEY_SPACE)
+	var salto := Controles.pulsada("saltar")
 	if _chat and _chat.escribiendo():
 		dir = Vector2.ZERO  # mientras se escribe, las teclas son para el chat
 		salto = false
@@ -386,13 +395,13 @@ func _beber_pocion() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _es_local():
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_1:
+	if Controles.es(event, "pocion"):
 		_beber_pocion()
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
+	elif Controles.es(event, "hablar"):
 		_hablar_o_cerrar()
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_I:
+	elif Controles.es(event, "inventario"):
 		_panel_inventario.visible = not _panel_inventario.visible
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
+	elif Controles.es(event, "atacar"):
 		pedir_ataque.rpc_id(1)
 	elif event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode >= KEY_2 and event.physical_keycode <= KEY_9:
@@ -889,7 +898,7 @@ func _crear_panel_inventario() -> void:
 	var caja := VBoxContainer.new()
 	_panel_inventario.add_child(caja)
 	var titulo := Label.new()
-	titulo.text = "Inventario  [I] cerrar"
+	titulo.text = "Inventario  [%s] cerrar" % Controles.nombre_tecla("inventario")
 	titulo.add_theme_color_override("font_color", Color("#9fd4ff"))
 	caja.add_child(titulo)
 	_lista_inventario = VBoxContainer.new()
@@ -950,12 +959,43 @@ func _detalle_objeto(objeto: Dictionary) -> String:
 func _crear_hud() -> void:
 	var capa := CanvasLayer.new()
 	add_child(capa)
+	var caja := VBoxContainer.new()
+	caja.position = Vector2(16, 16)
+	caja.add_theme_constant_override("separation", 4)
+	capa.add_child(caja)
+	_barra_vida = _crear_barra(Color(0.85, 0.2, 0.2))
+	caja.add_child(_barra_vida)
+	_barra_exp = _crear_barra(Color(0.25, 0.55, 0.95))
+	caja.add_child(_barra_exp)
 	_hud = Label.new()
-	_hud.position = Vector2(16, 16)
-	_hud.add_theme_font_size_override("font_size", 18)
+	_hud.add_theme_font_size_override("font_size", 16)
 	_hud.add_theme_color_override("font_outline_color", Color.BLACK)
 	_hud.add_theme_constant_override("outline_size", 6)
-	capa.add_child(_hud)
+	caja.add_child(_hud)
+
+
+## Barra de color con su texto encima (vida, experiencia).
+func _crear_barra(color: Color) -> ProgressBar:
+	var barra := ProgressBar.new()
+	barra.custom_minimum_size = Vector2(320, 24)
+	barra.show_percentage = false
+	var relleno := StyleBoxFlat.new()
+	relleno.bg_color = color
+	relleno.set_corner_radius_all(6)
+	barra.add_theme_stylebox_override("fill", relleno)
+	var fondo := StyleBoxFlat.new()
+	fondo.bg_color = Color(0, 0, 0, 0.55)
+	fondo.set_corner_radius_all(6)
+	barra.add_theme_stylebox_override("background", fondo)
+	var texto := Label.new()
+	texto.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texto.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	texto.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	texto.add_theme_font_size_override("font_size", 14)
+	texto.add_theme_color_override("font_outline_color", Color.BLACK)
+	texto.add_theme_constant_override("outline_size", 4)
+	barra.add_child(texto)
+	return barra
 
 
 # --- Chat y grupos -----------------------------------------------------------
@@ -1113,7 +1153,7 @@ func _simbolo_npc(n: Dictionary) -> String:
 
 func _actualizar_interaccion(delta: float) -> void:
 	var cercano := _npc_cercano()
-	_pista.text = "" if cercano.is_empty() or _panel_dialogo.visible else "[E] Hablar con %s" % cercano.get("nombre", "")
+	_pista.text = "" if cercano.is_empty() or _panel_dialogo.visible else "[%s] Hablar con %s" % [Controles.nombre_tecla("hablar"), cercano.get("nombre", "")]
 	if _panel_dialogo.visible and position.distance_to(_pos_dialogo) > 6.0:
 		_panel_dialogo.visible = false
 	_espera_marcadores -= delta
@@ -1192,7 +1232,7 @@ func _crear_panel_dialogo() -> void:
 	_mision_dialogo.add_theme_color_override("font_color", Color("#9fe08a"))
 	caja.add_child(_mision_dialogo)
 	var pie := Label.new()
-	pie.text = "[Enter] responder · [E] cerrar"
+	pie.text = "[Enter] responder · [%s] cerrar" % Controles.nombre_tecla("hablar")
 	pie.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	pie.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	caja.add_child(pie)

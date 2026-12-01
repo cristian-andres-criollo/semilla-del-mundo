@@ -122,6 +122,9 @@ jobs:
       - name: Prueba del kit del creador (plantillas, revisar, empaquetar e instalar)
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_kit.gd
 
+      - name: Prueba del inicio (nombres de mundo y teclas reasignables)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_inicio.gd
+
       - name: Prueba de red (servidores + bots)
         run: bash pruebas/prueba_red.sh
 

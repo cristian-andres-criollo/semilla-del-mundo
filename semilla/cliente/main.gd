@@ -49,6 +49,8 @@ const Reglas = preload("res://core/reglas.gd")
 const Protocolo = preload("res://red/protocolo.gd")
 const Aparecedor = preload("res://red/aparecedor.gd")
 const Directorio = preload("res://cliente/directorio.gd")
+const Inicio = preload("res://cliente/inicio.gd")
+const Ayuda = preload("res://cliente/ayuda.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -61,16 +63,11 @@ var _spawner_enemigos: Aparecedor
 var _botines: Node3D
 var _spawner_botin: Aparecedor
 var _menu: Control
-var _campo_nombre: LineEdit
-var _campo_contrasena: LineEdit
-var _campo_ip: LineEdit
-var _selector_mundo: OptionButton
+var _inicio: Inicio
 var _estado: Label
 var _aviso: Label
 var _puerto := Red.PUERTO_POR_DEFECTO
 var _directorio: Node
-var _campo_directorio: LineEdit
-var _lista_mundos: VBoxContainer
 
 
 ## La red de esta escena habla el protocolo propio de la Semilla (red/protocolo.gd).
@@ -185,8 +182,6 @@ func _ready() -> void:
 # --- Modos -------------------------------------------------------------------
 
 func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
-	if _campo_nombre and _campo_nombre.text.strip_edges() != "":
-		Red.nombre_jugador = _campo_nombre.text.strip_edges()
 	var datos := Mundo.cargar(nombre_mundo)
 	if datos.is_empty():
 		_poner_estado("No se pudo cargar el mundo '%s'. Revisa la consola." % nombre_mundo)
@@ -220,10 +215,6 @@ func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
 
 
 func _unirse(ip: String) -> void:
-	if _campo_nombre and _campo_nombre.text.strip_edges() != "":
-		Red.nombre_jugador = _campo_nombre.text.strip_edges()
-	if _campo_contrasena and _campo_contrasena.text != "":
-		Red.contrasena = _campo_contrasena.text
 	ip = ip.strip_edges()
 	if ip.is_empty():
 		ip = "127.0.0.1"
@@ -497,156 +488,19 @@ func _imprimir_diagnostico() -> void:
 func _construir_menu(mundo_inicial: String) -> void:
 	var capa := CanvasLayer.new()
 	add_child(capa)
-
-	var panel := PanelContainer.new()
-	panel.position = Vector2(24, 24)
-	capa.add_child(panel)
-	_menu = panel
-
-	var caja := VBoxContainer.new()
-	caja.add_theme_constant_override("separation", 8)
-	panel.add_child(caja)
-
-	var titulo := Label.new()
-	titulo.text = "Semilla del Mundo"
-	caja.add_child(titulo)
-
-	_campo_nombre = LineEdit.new()
-	_campo_nombre.placeholder_text = "Tu nombre (3-16 letras, números o _)"
-	_campo_nombre.text = Red.nombre_jugador
-	_campo_nombre.custom_minimum_size.x = 280
-	caja.add_child(_campo_nombre)
-
-	_campo_contrasena = LineEdit.new()
-	_campo_contrasena.placeholder_text = "Contraseña (6 o más caracteres)"
-	_campo_contrasena.secret = true
-	_campo_contrasena.text = Red.contrasena
-	caja.add_child(_campo_contrasena)
-
-	# Avatar VRM: se elige un archivo y se recuerda para la próxima vez.
-	var fila_avatar := HBoxContainer.new()
-	caja.add_child(fila_avatar)
-	var boton_avatar := Button.new()
-	boton_avatar.text = "Elegir avatar (.vrm)"
-	fila_avatar.add_child(boton_avatar)
-	var boton_quitar := Button.new()
-	boton_quitar.text = "Quitar"
-	fila_avatar.add_child(boton_quitar)
-	var etiqueta_avatar := Label.new()
-	etiqueta_avatar.text = "Avatar: " + ("elegido" if Red.avatar != "" else "ninguno (cápsula)")
-	caja.add_child(etiqueta_avatar)
-	var dialogo := FileDialog.new()
-	dialogo.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	dialogo.access = FileDialog.ACCESS_FILESYSTEM
-	dialogo.filters = PackedStringArray(["*.vrm ; Avatar VRM"])
-	dialogo.title = "Elige tu avatar VRM"
-	dialogo.use_native_dialog = true
-	capa.add_child(dialogo)
-	boton_avatar.pressed.connect(func() -> void: dialogo.popup_centered_ratio(0.7))
-	dialogo.file_selected.connect(func(ruta: String) -> void:
-		var r := Avatares.elegir(ruta)
-		if r["ok"]:
-			Red.avatar = r["huella"]
-			etiqueta_avatar.text = "Avatar: %s" % (r["titulo"] if r["titulo"] != "" else ruta.get_file())
-		else:
-			_poner_estado(str(r["motivo"])))
-	boton_quitar.pressed.connect(func() -> void:
-		Avatares.quitar()
-		Red.avatar = ""
-		etiqueta_avatar.text = "Avatar: ninguno (cápsula)")
-
-	# Instalar un mundo que te compartieron (.semilla): se revisa antes de instalarlo.
-	var boton_instalar := Button.new()
-	boton_instalar.text = "Instalar mundo (.semilla)"
-	caja.add_child(boton_instalar)
-	var dialogo_paquete := FileDialog.new()
-	dialogo_paquete.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	dialogo_paquete.access = FileDialog.ACCESS_FILESYSTEM
-	dialogo_paquete.filters = PackedStringArray(["*.semilla ; Mundo de la Semilla"])
-	dialogo_paquete.title = "Elige el mundo que te compartieron"
-	dialogo_paquete.use_native_dialog = true
-	capa.add_child(dialogo_paquete)
-	boton_instalar.pressed.connect(func() -> void: dialogo_paquete.popup_centered_ratio(0.7))
-	dialogo_paquete.file_selected.connect(func(ruta: String) -> void:
-		var r := Kit.instalar(ruta)
-		if r["ok"]:
-			_poner_estado("Mundo '%s' instalado." % r["nombre"])
-			if not r["id"] in Mundo.listar():
-				return
-			_selector_mundo.clear()
-			for nombre_mundo in Mundo.listar():
-				_selector_mundo.add_item(nombre_mundo)
-				if nombre_mundo == r["id"]:
-					_selector_mundo.select(_selector_mundo.item_count - 1)
-		else:
-			_poner_estado("No se instaló: " + str(r["motivo"])))
-
-	_selector_mundo = OptionButton.new()
-	for nombre_mundo in Mundo.listar():
-		_selector_mundo.add_item(nombre_mundo)
-		if nombre_mundo == mundo_inicial:
-			_selector_mundo.select(_selector_mundo.item_count - 1)
-	caja.add_child(_selector_mundo)
-
-	var boton_editor := Button.new()
-	boton_editor.text = "Editor de mundos (editar el elegido)"
-	boton_editor.pressed.connect(func() -> void:
-		_abrir_editor(_selector_mundo.get_item_text(_selector_mundo.selected)))
-	caja.add_child(boton_editor)
-
-	var boton_publicar := Button.new()
-	boton_publicar.text = "Publicar mi mundo (el elegido)"
-	boton_publicar.tooltip_text = "Arranca el servidor del mundo (Cardinal autónomo) y entras a jugar; tus amigos se unen con tu IP."
-	boton_publicar.pressed.connect(func() -> void:
-		_publicar(_selector_mundo.get_item_text(_selector_mundo.selected)))
-	caja.add_child(boton_publicar)
-
-	var boton_host := Button.new()
-	boton_host.text = "Crear mundo (servidor + jugar)"
-	boton_host.pressed.connect(func() -> void:
-		_iniciar_servidor(true, _selector_mundo.get_item_text(_selector_mundo.selected)))
-	caja.add_child(boton_host)
-
-	_campo_ip = LineEdit.new()
-	_campo_ip.placeholder_text = "IP del servidor (127.0.0.1)"
-	caja.add_child(_campo_ip)
-
-	var boton_unirse := Button.new()
-	boton_unirse.text = "Unirse a un mundo"
-	boton_unirse.pressed.connect(func() -> void: _unirse(_campo_ip.text))
-	caja.add_child(boton_unirse)
-
-	# Explorar mundos: el directorio público de una Semilla (y de sus Semillas amigas).
-	_campo_directorio = LineEdit.new()
-	_campo_directorio.placeholder_text = "Directorio: https://IP:7800 (el Nexus de una Semilla)"
-	_campo_directorio.text = Directorio.recordado()
-	caja.add_child(_campo_directorio)
-	var boton_explorar := Button.new()
-	boton_explorar.text = "Explorar mundos"
-	boton_explorar.pressed.connect(func() -> void:
-		_poner_estado("Buscando mundos...")
-		_directorio.pedir(_campo_directorio.text))
-	caja.add_child(boton_explorar)
-	var desplazar := ScrollContainer.new()
-	desplazar.custom_minimum_size = Vector2(280, 0)
-	desplazar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	caja.add_child(desplazar)
-	_lista_mundos = VBoxContainer.new()
-	_lista_mundos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	desplazar.add_child(_lista_mundos)
-
-	_estado = Label.new()
-	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_estado.custom_minimum_size.x = 280
-	caja.add_child(_estado)
+	var ayuda := Ayuda.new()
+	ayuda.name = "Ayuda"
+	add_child(ayuda)
+	_inicio = Inicio.new()
+	_inicio.principal = self
+	_inicio.elegir_mundo(mundo_inicial)
+	capa.add_child(_inicio)
+	_menu = _inicio
+	_estado = _inicio.estado
 
 
 ## «Publicar mi mundo»: arranca el servidor de Rust que viene con el juego y entra.
 func _publicar(nombre_mundo: String) -> void:
-	if _campo_nombre and _campo_nombre.text.strip_edges() != "":
-		Red.nombre_jugador = _campo_nombre.text.strip_edges()
-	if _campo_contrasena and _campo_contrasena.text != "":
-		Red.contrasena = _campo_contrasena.text
 	var publicador: Node = Red.publicador
 	if not publicador.estado.is_connected(_poner_estado):
 		publicador.estado.connect(_poner_estado)
@@ -680,14 +534,15 @@ func _al_recibir_directorio(mundos: Array) -> void:
 				return
 		_poner_estado("El mundo '%s' no está en el directorio." % elegido)
 		return
-	if _lista_mundos == null:
+	var lista: VBoxContainer = _inicio.lista_mundos if _inicio else null
+	if not is_instance_valid(lista):
 		return
-	for hijo in _lista_mundos.get_children():
+	for hijo in lista.get_children():
 		hijo.queue_free()
 	if mundos.is_empty():
 		_poner_estado("No hay mundos en línea en esa Semilla ni en sus amigas.")
 		return
-	_lista_mundos.get_parent().custom_minimum_size.y = mini(220, 36 * mundos.size())
+	lista.get_parent().custom_minimum_size.y = mini(220, 36 * mundos.size())
 	for m in mundos:
 		var boton := Button.new()
 		boton.text = "%s — %s (%d %s)" % [m["nombre"], m["nombre_semilla"], m["jugadores"], "jugador" if m["jugadores"] == 1 else "jugadores"]
@@ -695,7 +550,7 @@ func _al_recibir_directorio(mundos: Array) -> void:
 		boton.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		boton.clip_text = true
 		boton.pressed.connect(_entrar_desde_directorio.bind(m))
-		_lista_mundos.add_child(boton)
+		lista.add_child(boton)
 	_poner_estado("%d mundos en línea. Elige uno para entrar (con tu nombre y contraseña de esa Semilla)." % mundos.size())
 
 
