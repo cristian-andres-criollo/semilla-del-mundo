@@ -89,6 +89,7 @@ func _probar() -> void:
 	await _probar_seleccion()
 	await _probar_modelos()
 	await _probar_rehacer_y_lotes()
+	await _probar_gizmo()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -247,6 +248,63 @@ func _probar_rehacer_y_lotes() -> void:
 	_comprobar(not editor._enviar(malo) and editor.datos["bloques"][1]["pos"] == [1.0, 3.0, 0.0],
 		"un lote con una parte imposible no cambia nada")
 	_comprobar(not editor._enviar({"op": "lote", "ops": [{"op": "lote", "ops": []}]}), "no deja meter un lote dentro de otro")
+	editor.queue_free()
+
+
+## Flechas 3D: apuntar a un asa (con un rayo, como el ratón) y arrastrarla.
+func _probar_gizmo() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_gizmo")
+	editor.tamano_bloque = Vector3(2, 2, 2)
+	editor.giro = 0.0
+	editor.colocar_bloque(Vector3(0, 1, 0))
+	editor.seleccionar("bloques", str(editor.datos["bloques"][1]["_id"]))
+	editor._pivote.position = Vector3.ZERO
+	await process_frame
+	await process_frame
+	var gizmo: Node3D = editor._gizmo
+	var camara: Camera3D = editor._camara
+	var ojo := camara.global_position
+	var arrastrar := func(desde: Vector3, hasta: Vector3) -> String:
+		var asa: String = gizmo.asa_bajo(ojo, (desde - ojo).normalized())
+		if asa == "":
+			return ""
+		gizmo.empezar(asa, editor._valores_gizmo(), ojo, (desde - ojo).normalized())
+		editor._vista_gizmo = gizmo.mover(ojo, (hasta - ojo).normalized(), false)
+		editor._soltar_gizmo()
+		return asa
+	_comprobar(gizmo.visible, "con algo seleccionado se ven las flechas")
+	var c := gizmo.global_position
+	var s := gizmo.scale.x
+	_comprobar(arrastrar.call(c + Vector3.RIGHT * 0.8 * s, c + Vector3.RIGHT * (0.8 * s + 3.0)) == "x"
+		and editor.datos["bloques"][1]["pos"] == [3.0, 1.0, 0.0], "arrastrar la flecha roja mueve en X (en pasos de 0,25)")
+	await process_frame
+	c = gizmo.global_position
+	s = gizmo.scale.x
+	_comprobar(arrastrar.call(c + Vector3.UP * 0.8 * s, c + Vector3.UP * (0.8 * s + 1.0)) == "y"
+		and editor.datos["bloques"][1]["pos"] == [3.0, 2.0, 0.0], "la flecha verde sube")
+	editor.poner_modo_gizmo("girar")
+	await process_frame
+	c = gizmo.global_position
+	s = gizmo.scale.x
+	_comprobar(arrastrar.call(c + Vector3.BACK * 0.95 * s, c + Vector3.RIGHT * 0.95 * s) == "anillo"
+		and editor.datos["bloques"][1].get("giro") == 90.0, "el anillo gira 90°")
+	editor.poner_modo_gizmo("escalar")
+	await process_frame
+	c = gizmo.global_position
+	s = gizmo.scale.x
+	var eje: Vector3 = gizmo.global_transform.basis.orthonormalized() * Vector3.BACK
+	_comprobar(arrastrar.call(c + eje * 0.88 * s, c + eje * (0.88 * s + 0.5)) == "z_escala"
+		and editor.datos["bloques"][1]["tam"] == [2.0, 2.0, 3.0], "el cubo azul agranda el bloque en su eje (a los dos lados)")
+	_comprobar(editor.deshacer() and editor.deshacer() and editor.deshacer() and editor.deshacer()
+		and editor.datos["bloques"][1]["pos"] == [0.0, 1.0, 0.0] and editor.datos["bloques"][1]["tam"] == [2.0, 2.0, 2.0],
+		"cada arrastre es un paso de Ctrl+Z")
+	_comprobar(gizmo.asa_bajo(ojo, (c + Vector3(40, 0, 40) - ojo).normalized()) == "", "apuntar lejos no toma ninguna flecha")
+	editor.seleccionar("", "")
+	await process_frame
+	_comprobar(not gizmo.visible, "sin selección no hay flechas")
 	editor.queue_free()
 
 

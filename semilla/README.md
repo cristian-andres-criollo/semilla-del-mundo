@@ -377,6 +377,12 @@ versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta 
 | Herramienta (tecla) | Qué hace con clic izquierdo |
 |---|---|
 | **1 Seleccionar** | Elige un objeto; arrástralo para moverlo (en una rejilla de 0,25). **Flechas**: mover · **RePág/AvPág**: subir/bajar (Shift: de 1 en 1) · **Ctrl+D**: duplicar · **Supr**: borrar · **F**: verlo · **Esc**: soltar |
+
+**Flechas 3D (gizmo)** sobre lo seleccionado, como en Unity. Se elige el modo en la barra o con una tecla:
+**M ↔ Mover** (flechas roja X, verde Y y azul Z, en pasos de 0,25) · **G ⟳ Girar** (anillo amarillo, de 15° en 15°) ·
+**T ⤢ Tamaño** (cubos por eje: el bloque crece a los dos lados; cubo blanco del centro: todo parejo, también para
+modelos). Con **Shift** los pasos son finos. Mientras arrastras ves el cambio, que se aplica al soltar: un solo paso
+de Ctrl+Z.
 | **2 Bloque** | Pone un bloque apoyado sobre la superficie señalada (tamaño, color y giro a la derecha; **R** gira 15°) |
 | **3 Enemigo** | Pone un enemigo del tipo elegido. Hay un catálogo listo (limo, lobo, escorpión, gólem…) que se copia al mundo |
 | **4 Portal** | Pone un portal hacia otro mundo (escribe el archivo de destino, por ejemplo `desierto`) |

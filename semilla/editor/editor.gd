@@ -43,6 +43,7 @@ const Biblioteca = preload("res://editor/biblioteca.gd")
 const ModelosBiblioteca = preload("res://editor/modelos_biblioteca.gd")
 const RecursosEditor = preload("res://editor/recursos_editor.gd")
 const Recursos = preload("res://core/recursos.gd")
+const Gizmo = preload("res://editor/gizmo.gd")
 const Tema = preload("res://cliente/tema.gd")
 
 var datos: Dictionary = {}
@@ -120,7 +121,10 @@ var _spin_escala_modelo: SpinBox
 var _check_solido: CheckBox
 var _vista_modelo: Node3D       # vista previa del modelo que se va a poner
 var _vista_modelo_de := ""
-var _arrastre := {}  # herramienta Seleccionar: {altura, desfase, pos, inicio, base, movido}
+var _arrastre := {}
+var _gizmo: Gizmo
+var _vista_gizmo := {}  # mientras se arrastra el gizmo: los valores nuevos (aún sin aplicar)
+var _botones_gizmo := {}  # herramienta Seleccionar: {altura, desfase, pos, inicio, base, movido}
 var _estado: Label
 var _botones_archivo := {}
 # Interfaz de la sesión en red
@@ -157,6 +161,9 @@ func _ready() -> void:
 	add_child(_reloj_nombre)
 	_crear_camara()
 	_crear_fantasma()
+	_gizmo = Gizmo.new()
+	_gizmo.name = "Gizmo"
+	add_child(_gizmo)
 	_crear_interfaz()
 	panel_juego = PanelJuego.new()
 	panel_juego.editor = self
@@ -812,9 +819,25 @@ func _process(delta: float) -> void:
 		_reconstruir()
 	_mover_camara(delta)
 	_actualizar_fantasma()
+	_actualizar_gizmo()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _gizmo.arrastrando():
+		_soltar_gizmo()
+		return
+	if event is InputEventMouseMotion and _gizmo.arrastrando():
+		_vista_gizmo = _gizmo.mover(_camara.project_ray_origin(event.position), _camara.project_ray_normal(event.position), event.shift_pressed)
+		_actualizar_resaltado()
+		return
+	if event is InputEventMouseMotion and _gizmo.visible and _arrastre.is_empty():
+		_gizmo.asa_bajo(_camara.project_ray_origin(event.position), _camara.project_ray_normal(event.position))
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _gizmo.visible:
+		var asa := _gizmo.asa_bajo(_camara.project_ray_origin(event.position), _camara.project_ray_normal(event.position))
+		if asa != "":
+			_gizmo.empezar(asa, _valores_gizmo(), _camara.project_ray_origin(event.position), _camara.project_ray_normal(event.position))
+			_vista_gizmo = {}
+			return
 	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_soltar_arrastre()
 	elif event is InputEventMouseMotion and not _arrastre.is_empty():
@@ -852,6 +875,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				poner_estado("Borrado.")
 		elif event.physical_keycode == KEY_F:
 			enfocar_seleccion()
+		elif event.physical_keycode in [KEY_M, KEY_G, KEY_T] and not event.ctrl_pressed:
+			poner_modo_gizmo({KEY_M: "mover", KEY_G: "girar", KEY_T: "escalar"}[event.physical_keycode])
 		elif event.physical_keycode == KEY_ESCAPE:
 			seleccionar("", "")
 			_elegir_herramienta(Herramienta.SELECCIONAR)
@@ -868,6 +893,69 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_R:
 			giro = fmod(giro + 15.0, 360.0)
 			_actualizar_etiqueta_giro()
+
+
+# --- Flechas 3D (gizmo) ---------------------------------------------------------
+
+## Modo de las flechas: "mover" (M), "girar" (G) o "escalar" (T).
+func poner_modo_gizmo(modo: String) -> void:
+	_gizmo.poner_modo(modo)
+	if _botones_gizmo.has(modo):
+		_botones_gizmo[modo].button_pressed = true
+	poner_estado({"mover": "Mover: arrastra una flecha (Shift: pasos finos).",
+		"girar": "Girar: arrastra el anillo amarillo (de 15° en 15°; Shift: de 1° en 1°).",
+		"escalar": "Tamaño: arrastra un cubo de un eje, o el cubo blanco del centro para todo parejo (Shift: pasos finos)."}[modo])
+
+
+## Lo seleccionado, como lo entiende el gizmo: {pos, giro, tam, escala}.
+func _valores_gizmo(e: Dictionary = {}) -> Dictionary:
+	if e.is_empty():
+		e = elemento_seleccionado()
+	var lista: String = seleccion.get("lista", "")
+	var valores := {"pos": Mundo.vector(e.get("centro" if lista == "aparicion" else "pos", [0, 0, 0])),
+		"giro": float(e.get("giro", 0.0))}
+	if lista == "bloques":
+		valores["tam"] = Mundo.vector(e.get("tam", [1, 1, 1]))
+	var escala: Variant = e.get("escala", 1.0)
+	valores["escala"] = float(escala) if escala is float or escala is int else 1.0
+	return valores
+
+
+func _actualizar_gizmo() -> void:
+	var lista: String = seleccion.get("lista", "")
+	var se_ve := herramienta == Herramienta.SELECCIONAR and lista != "" and _arrastre.is_empty()
+	if not se_ve and not _gizmo.arrastrando():
+		_gizmo.visible = false
+		return
+	_gizmo.visible = true
+	_gizmo.puede_girar = lista in ["bloques", "modelos", "npcs"]
+	_gizmo.puede_escalar = lista in ["bloques", "modelos", "npcs"]
+	_gizmo.escala_por_eje = lista == "bloques"
+	var valores := _valores_gizmo()
+	for clave in _vista_gizmo:
+		valores[clave] = _vista_gizmo[clave]
+	_gizmo.colocar(valores["pos"], valores["giro"], _camara)
+
+
+## Al soltar el gizmo: un solo cambio con los valores nuevos.
+func _soltar_gizmo() -> void:
+	var vista := _vista_gizmo
+	_gizmo.soltar()
+	_vista_gizmo = {}
+	if vista.is_empty():
+		return
+	var campos := {}
+	if vista.has("pos"):
+		campos["centro" if seleccion.get("lista") == "aparicion" else "pos"] = _a_lista(vista["pos"])
+	if vista.has("giro"):
+		campos["giro"] = vista["giro"] if vista["giro"] != 0.0 else null
+	if vista.has("tam"):
+		campos["tam"] = _a_lista(vista["tam"])
+	if vista.has("escala"):
+		campos["escala"] = vista["escala"] if vista["escala"] != 1.0 else null
+	if not cambiar_seleccion(campos):
+		poner_estado("No se pudo: " + ultimo_error if ultimo_error != "" else "No se pudo hacer ese cambio.")
+	_actualizar_resaltado()
 
 
 ## Herramienta Seleccionar: elige lo que hay bajo el ratón y prepara el arrastre.
@@ -1166,6 +1254,16 @@ func _actualizar_resaltado() -> void:
 	if _resaltado == null:
 		return
 	var e := elemento_seleccionado()
+	if not e.is_empty() and not _vista_gizmo.is_empty():
+		# Vista previa mientras se arrastra el gizmo.
+		if _vista_gizmo.has("pos"):
+			e["centro" if seleccion["lista"] == "aparicion" else "pos"] = _a_lista(_vista_gizmo["pos"])
+		if _vista_gizmo.has("giro"):
+			e["giro"] = _vista_gizmo["giro"]
+		if _vista_gizmo.has("tam"):
+			e["tam"] = _a_lista(_vista_gizmo["tam"])
+		if _vista_gizmo.has("escala"):
+			e["escala"] = _vista_gizmo["escala"]
 	_resaltado.visible = not e.is_empty()
 	if e.is_empty():
 		return
@@ -1190,9 +1288,15 @@ func _actualizar_resaltado() -> void:
 				if cuerpo is StaticBody3D and str(cuerpo.get_meta("id_modelo", "")) == seleccion["id"]:
 					for forma in cuerpo.get_children():
 						if forma is CollisionShape3D and forma.shape is BoxShape3D:
-							_resaltado.position = cuerpo.transform * forma.position
-							_resaltado.scale = (forma.shape as BoxShape3D).size + Vector3.ONE * 0.1
-							_resaltado.rotation_degrees.y = cuerpo.rotation_degrees.y
+							# Con la vista previa del gizmo: la misma caja, movida, girada o escalada.
+							var original := elemento_seleccionado()
+							var e0: Variant = original.get("escala", 1.0)
+							var e1: Variant = e.get("escala", 1.0)
+							var factor := (float(e1) if not e1 is Array else 1.0) / maxf(0.01, float(e0) if not e0 is Array else 1.0)
+							var giro_y := deg_to_rad(float(e.get("giro", 0.0)))
+							_resaltado.position = Mundo.vector(e["pos"]) + Basis(Vector3.UP, giro_y) * (forma.position * factor)
+							_resaltado.scale = (forma.shape as BoxShape3D).size * factor + Vector3.ONE * 0.1
+							_resaltado.rotation_degrees.y = rad_to_deg(giro_y)
 		_:
 			_resaltado.position = Mundo.vector(e["pos"]) + Vector3(0.0, 0.9, 0.0)
 			_resaltado.scale = Vector3(1.6, 2.2, 1.6)
@@ -1267,6 +1371,19 @@ func _crear_interfaz() -> void:
 		boton.pressed.connect(_elegir_herramienta.bind(i))
 		barra.add_child(boton)
 		_botones_herramienta.append(boton)
+	barra.add_child(VSeparator.new())
+	var grupo_gizmo := ButtonGroup.new()
+	for par in [["mover", "↔ Mover", "M"], ["girar", "⟳ Girar", "G"], ["escalar", "⤢ Tamaño", "T"]]:
+		var boton := Button.new()
+		boton.text = par[1]
+		boton.tooltip_text = "Tecla %s — flechas 3D sobre lo seleccionado" % par[2]
+		boton.toggle_mode = true
+		boton.button_group = grupo_gizmo
+		boton.button_pressed = par[0] == "mover"
+		boton.focus_mode = Control.FOCUS_NONE
+		boton.pressed.connect(poner_modo_gizmo.bind(par[0]))
+		barra.add_child(boton)
+		_botones_gizmo[par[0]] = boton
 	barra.add_child(VSeparator.new())
 	for par in [["▶ Probar", _on_probar, "Guarda y juega tu mundo. F5 vuelve aquí."],
 			["Juego del mundo…", _abrir_panel_juego, "NPC, misiones, objetos, enemigos, reglas y eventos"],
