@@ -1,0 +1,1172 @@
+{
+ "fecha": "2026-12-01",
+ "commit": "9f49e4e",
+ "gdscript": {
+  "estatica": {
+   "gd/cardinal": {
+    "Ca": 2,
+    "Ce": 2,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "gd/cliente": {
+    "Ca": 3,
+    "Ce": 4,
+    "I": 0.571,
+    "A": 0.0,
+    "D": 0.429
+   },
+   "gd/core": {
+    "Ca": 4,
+    "Ce": 4,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "gd/editor": {
+    "Ca": 1,
+    "Ce": 3,
+    "I": 0.75,
+    "A": 0.0,
+    "D": 0.25
+   },
+   "gd/herramientas": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "gd/nexus": {
+    "Ca": 3,
+    "Ce": 1,
+    "I": 0.25,
+    "A": 0.0,
+    "D": 0.75
+   },
+   "gd/red": {
+    "Ca": 4,
+    "Ce": 4,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   }
+  },
+  "oculta": {
+   "gd/cardinal": {
+    "Ca": 2,
+    "Ce": 3,
+    "I": 0.6,
+    "A": 0.0,
+    "D": 0.4
+   },
+   "gd/cliente": {
+    "Ca": 3,
+    "Ce": 4,
+    "I": 0.571,
+    "A": 0.0,
+    "D": 0.429
+   },
+   "gd/core": {
+    "Ca": 4,
+    "Ce": 4,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "gd/editor": {
+    "Ca": 1,
+    "Ce": 3,
+    "I": 0.75,
+    "A": 0.0,
+    "D": 0.25
+   },
+   "gd/herramientas": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "gd/nexus": {
+    "Ca": 3,
+    "Ce": 1,
+    "I": 0.25,
+    "A": 0.0,
+    "D": 0.75
+   },
+   "gd/red": {
+    "Ca": 5,
+    "Ce": 4,
+    "I": 0.444,
+    "A": 0.0,
+    "D": 0.556
+   }
+  },
+  "dinamica": {
+   "gd/cardinal": {
+    "Ca": 2,
+    "Ce": 3,
+    "I": 0.6,
+    "A": 0.0,
+    "D": 0.4
+   },
+   "gd/cliente": {
+    "Ca": 3,
+    "Ce": 4,
+    "I": 0.571,
+    "A": 0.0,
+    "D": 0.429
+   },
+   "gd/core": {
+    "Ca": 4,
+    "Ce": 4,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "gd/editor": {
+    "Ca": 1,
+    "Ce": 3,
+    "I": 0.75,
+    "A": 0.0,
+    "D": 0.25
+   },
+   "gd/herramientas": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "gd/nexus": {
+    "Ca": 3,
+    "Ce": 1,
+    "I": 0.25,
+    "A": 0.0,
+    "D": 0.75
+   },
+   "gd/red": {
+    "Ca": 5,
+    "Ce": 4,
+    "I": 0.444,
+    "A": 0.0,
+    "D": 0.556
+   }
+  },
+  "archivos_estatica": {
+   "cardinal/cardinal.gd": {
+    "Ca": 1,
+    "Ce": 7,
+    "I": 0.875,
+    "A": 0.0,
+    "D": 0.125
+   },
+   "cardinal/claves_ia.gd": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "cardinal/eventos.gd": {
+    "Ca": 2,
+    "Ce": 2,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "cardinal/ia.gd": {
+    "Ca": 1,
+    "Ce": 1,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "cardinal/misiones.gd": {
+    "Ca": 2,
+    "Ce": 1,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "cardinal/social.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "cliente/ayuda.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "cliente/chat.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "cliente/controles.gd": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "cliente/directorio.gd": {
+    "Ca": 2,
+    "Ce": 1,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "cliente/inicio.gd": {
+    "Ca": 1,
+    "Ce": 7,
+    "I": 0.875,
+    "A": 0.0,
+    "D": 0.125
+   },
+   "cliente/main.gd": {
+    "Ca": 0,
+    "Ce": 19,
+    "I": 1.0,
+    "A": 0.0,
+    "D": 0.0
+   },
+   "cliente/publicar.gd": {
+    "Ca": 1,
+    "Ce": 3,
+    "I": 0.75,
+    "A": 0.0,
+    "D": 0.25
+   },
+   "cliente/tema.gd": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "cliente/vr.gd": {
+    "Ca": 2,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/avatar.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "core/avatar_animador.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/botin.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/efectos.gd": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/enemigo.gd": {
+    "Ca": 1,
+    "Ce": 3,
+    "I": 0.75,
+    "A": 0.0,
+    "D": 0.25
+   },
+   "core/formula.gd": {
+    "Ca": 2,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/glb.gd": {
+    "Ca": 4,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/jugador.gd": {
+    "Ca": 1,
+    "Ce": 7,
+    "I": 0.875,
+    "A": 0.0,
+    "D": 0.125
+   },
+   "core/kit.gd": {
+    "Ca": 3,
+    "Ce": 4,
+    "I": 0.571,
+    "A": 0.0,
+    "D": 0.429
+   },
+   "core/mundo.gd": {
+    "Ca": 10,
+    "Ce": 6,
+    "I": 0.375,
+    "A": 0.0,
+    "D": 0.625
+   },
+   "core/objetos.gd": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/recursos.gd": {
+    "Ca": 7,
+    "Ce": 1,
+    "I": 0.125,
+    "A": 0.0,
+    "D": 0.875
+   },
+   "core/reglas.gd": {
+    "Ca": 4,
+    "Ce": 1,
+    "I": 0.2,
+    "A": 0.0,
+    "D": 0.8
+   },
+   "core/terreno.gd": {
+    "Ca": 2,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "editor/biblioteca.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "editor/colaboracion.gd": {
+    "Ca": 1,
+    "Ce": 3,
+    "I": 0.75,
+    "A": 0.0,
+    "D": 0.25
+   },
+   "editor/editor.gd": {
+    "Ca": 0,
+    "Ce": 15,
+    "I": 1.0,
+    "A": 0.0,
+    "D": 0.0
+   },
+   "editor/gizmo.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "editor/inspector.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "editor/jerarquia.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "editor/modelos_biblioteca.gd": {
+    "Ca": 2,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "editor/operaciones.gd": {
+    "Ca": 6,
+    "Ce": 1,
+    "I": 0.143,
+    "A": 0.0,
+    "D": 0.857
+   },
+   "editor/panel_juego.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "editor/recursos_editor.gd": {
+    "Ca": 1,
+    "Ce": 1,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "herramientas/icono_png.gd": {
+    "Ca": 0,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "herramientas/sonda_acoplamiento.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "nexus/conexion.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "nexus/nexus.gd": {
+    "Ca": 4,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "nexus/servicio.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "red/aparecedor.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "red/avatares.gd": {
+    "Ca": 3,
+    "Ce": 1,
+    "I": 0.25,
+    "A": 0.0,
+    "D": 0.75
+   },
+   "red/certificados.gd": {
+    "Ca": 6,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "red/clases.gd": {
+    "Ca": 1,
+    "Ce": 1,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "red/protocolo.gd": {
+    "Ca": 3,
+    "Ce": 1,
+    "I": 0.25,
+    "A": 0.0,
+    "D": 0.75
+   },
+   "red/recursos_red.gd": {
+    "Ca": 2,
+    "Ce": 2,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "red/red.gd": {
+    "Ca": 1,
+    "Ce": 6,
+    "I": 0.857,
+    "A": 0.0,
+    "D": 0.143
+   },
+   "red/sincronia.gd": {
+    "Ca": 2,
+    "Ce": 1,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "red/sincronizador.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   }
+  },
+  "archivos_oculta": {
+   "cardinal/cardinal.gd": {
+    "Ca": 1,
+    "Ce": 8,
+    "I": 0.889,
+    "A": 0.0,
+    "D": 0.111
+   },
+   "cardinal/claves_ia.gd": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "cardinal/eventos.gd": {
+    "Ca": 2,
+    "Ce": 2,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "cardinal/ia.gd": {
+    "Ca": 1,
+    "Ce": 1,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "cardinal/misiones.gd": {
+    "Ca": 2,
+    "Ce": 1,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "cardinal/social.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "cliente/ayuda.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "cliente/chat.gd": {
+    "Ca": 1,
+    "Ce": 1,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "cliente/controles.gd": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "cliente/directorio.gd": {
+    "Ca": 2,
+    "Ce": 1,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "cliente/inicio.gd": {
+    "Ca": 1,
+    "Ce": 8,
+    "I": 0.889,
+    "A": 0.0,
+    "D": 0.111
+   },
+   "cliente/main.gd": {
+    "Ca": 0,
+    "Ce": 20,
+    "I": 1.0,
+    "A": 0.0,
+    "D": 0.0
+   },
+   "cliente/publicar.gd": {
+    "Ca": 1,
+    "Ce": 3,
+    "I": 0.75,
+    "A": 0.0,
+    "D": 0.25
+   },
+   "cliente/tema.gd": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "cliente/vr.gd": {
+    "Ca": 2,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/avatar.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "core/avatar_animador.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/botin.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/efectos.gd": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/enemigo.gd": {
+    "Ca": 3,
+    "Ce": 5,
+    "I": 0.625,
+    "A": 0.0,
+    "D": 0.375
+   },
+   "core/formula.gd": {
+    "Ca": 2,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/glb.gd": {
+    "Ca": 4,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/jugador.gd": {
+    "Ca": 4,
+    "Ce": 10,
+    "I": 0.714,
+    "A": 0.0,
+    "D": 0.286
+   },
+   "core/kit.gd": {
+    "Ca": 3,
+    "Ce": 4,
+    "I": 0.571,
+    "A": 0.0,
+    "D": 0.429
+   },
+   "core/mundo.gd": {
+    "Ca": 11,
+    "Ce": 7,
+    "I": 0.389,
+    "A": 0.0,
+    "D": 0.611
+   },
+   "core/objetos.gd": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "core/recursos.gd": {
+    "Ca": 7,
+    "Ce": 1,
+    "I": 0.125,
+    "A": 0.0,
+    "D": 0.875
+   },
+   "core/reglas.gd": {
+    "Ca": 4,
+    "Ce": 1,
+    "I": 0.2,
+    "A": 0.0,
+    "D": 0.8
+   },
+   "core/terreno.gd": {
+    "Ca": 2,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "editor/biblioteca.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "editor/colaboracion.gd": {
+    "Ca": 1,
+    "Ce": 4,
+    "I": 0.8,
+    "A": 0.0,
+    "D": 0.2
+   },
+   "editor/editor.gd": {
+    "Ca": 0,
+    "Ce": 15,
+    "I": 1.0,
+    "A": 0.0,
+    "D": 0.0
+   },
+   "editor/gizmo.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "editor/inspector.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "editor/jerarquia.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "editor/modelos_biblioteca.gd": {
+    "Ca": 2,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "editor/operaciones.gd": {
+    "Ca": 6,
+    "Ce": 1,
+    "I": 0.143,
+    "A": 0.0,
+    "D": 0.857
+   },
+   "editor/panel_juego.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "editor/recursos_editor.gd": {
+    "Ca": 1,
+    "Ce": 1,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "herramientas/icono_png.gd": {
+    "Ca": 0,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "herramientas/sonda_acoplamiento.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "nexus/conexion.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "nexus/nexus.gd": {
+    "Ca": 4,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "nexus/servicio.gd": {
+    "Ca": 1,
+    "Ce": 2,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "red/aparecedor.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "red/avatares.gd": {
+    "Ca": 4,
+    "Ce": 2,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "red/certificados.gd": {
+    "Ca": 6,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "red/clases.gd": {
+    "Ca": 1,
+    "Ce": 1,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "red/protocolo.gd": {
+    "Ca": 3,
+    "Ce": 1,
+    "I": 0.25,
+    "A": 0.0,
+    "D": 0.75
+   },
+   "red/recursos_red.gd": {
+    "Ca": 2,
+    "Ce": 2,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "red/red.gd": {
+    "Ca": 6,
+    "Ce": 6,
+    "I": 0.5,
+    "A": 0.0,
+    "D": 0.5
+   },
+   "red/sincronia.gd": {
+    "Ca": 2,
+    "Ce": 1,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "red/sincronizador.gd": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   }
+  }
+ },
+ "rust": {
+  "estatica": {
+   "rs/cardinal::encargos": {
+    "Ca": 2,
+    "Ce": 1,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "rs/cardinal::equilibrio": {
+    "Ca": 2,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "rs/cardinal::eventos": {
+    "Ca": 4,
+    "Ce": 2,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "rs/cardinal::fisica": {
+    "Ca": 5,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.2,
+    "D": 0.8
+   },
+   "rs/cardinal::formula": {
+    "Ca": 4,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "rs/cardinal::ia": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "rs/cardinal::juego": {
+    "Ca": 1,
+    "Ce": 12,
+    "I": 0.923,
+    "A": 0.0,
+    "D": 0.077
+   },
+   "rs/cardinal::main": {
+    "Ca": 0,
+    "Ce": 14,
+    "I": 1.0,
+    "A": 0.0,
+    "D": 0.0
+   },
+   "rs/cardinal::moderacion": {
+    "Ca": 2,
+    "Ce": 1,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "rs/cardinal::mundo": {
+    "Ca": 2,
+    "Ce": 4,
+    "I": 0.667,
+    "A": 0.0,
+    "D": 0.333
+   },
+   "rs/cardinal::nexus": {
+    "Ca": 2,
+    "Ce": 2,
+    "I": 0.5,
+    "A": 0.25,
+    "D": 0.25
+   },
+   "rs/cardinal::recursos": {
+    "Ca": 3,
+    "Ce": 2,
+    "I": 0.4,
+    "A": 0.0,
+    "D": 0.6
+   },
+   "rs/cardinal::red": {
+    "Ca": 1,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "rs/cardinal::reglas": {
+    "Ca": 3,
+    "Ce": 1,
+    "I": 0.25,
+    "A": 0.0,
+    "D": 0.75
+   },
+   "rs/nexus::cliente": {
+    "Ca": 3,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "rs/nexus::datos": {
+    "Ca": 7,
+    "Ce": 0,
+    "I": 0.0,
+    "A": 0.0,
+    "D": 1.0
+   },
+   "rs/nexus::federacion": {
+    "Ca": 2,
+    "Ce": 1,
+    "I": 0.333,
+    "A": 0.0,
+    "D": 0.667
+   },
+   "rs/nexus::lib": {
+    "Ca": 0,
+    "Ce": 4,
+    "I": 1.0,
+    "A": 0.0,
+    "D": 0.0
+   },
+   "rs/nexus::main": {
+    "Ca": 0,
+    "Ce": 4,
+    "I": 1.0,
+    "A": 0.333,
+    "D": 0.333
+   },
+   "rs/nexus::tls": {
+    "Ca": 3,
+    "Ce": 1,
+    "I": 0.25,
+    "A": 0.0,
+    "D": 0.75
+   }
+  }
+ },
+ "resumen": {
+  "archivos_gd": 53,
+  "lineas_gd": 16423,
+  "modulos_rs": 20,
+  "lineas_rs": 8419,
+  "aristas_estaticas_gd": 109,
+  "aristas_ocultas_gd": 12,
+  "proporcion_oculta": 0.099,
+  "usos_de_globales_gd": 86,
+  "llamadas_por_nombre_gd": 137,
+  "grupos_de_nodos": {
+   "jugadores": {
+    "publican": [
+     "core/jugador.gd"
+    ],
+    "buscan": [
+     "cliente/chat.gd",
+     "core/enemigo.gd",
+     "core/jugador.gd",
+     "red/avatares.gd"
+    ]
+   },
+   "avatares": {
+    "publican": [
+     "red/avatares.gd"
+    ],
+    "buscan": [
+     "core/jugador.gd"
+    ]
+   },
+   "mundo_actual": {
+    "publican": [
+     "core/mundo.gd"
+    ],
+    "buscan": [
+     "core/enemigo.gd"
+    ]
+   },
+   "botines": {
+    "publican": [
+     "core/botin.gd"
+    ],
+    "buscan": []
+   },
+   "enemigos": {
+    "publican": [
+     "core/enemigo.gd"
+    ],
+    "buscan": [
+     "core/jugador.gd",
+     "core/mundo.gd"
+    ]
+   }
+  },
+  "autoloads": {
+   "Red": "red/red.gd"
+  },
+  "aristas_dinamicas_nuevas": [
+   [
+    "cardinal/cardinal.gd",
+    "core/enemigo.gd",
+    "murio",
+    "_on_enemigo_murio"
+   ],
+   [
+    "cardinal/cardinal.gd",
+    "core/jugador.gd",
+    "murio",
+    "_on_jugador_murio"
+   ],
+   [
+    "cardinal/cardinal.gd",
+    "core/jugador.gd",
+    "quiere_chatear",
+    "_on_quiere_chatear"
+   ],
+   [
+    "cardinal/cardinal.gd",
+    "core/jugador.gd",
+    "quiere_hablar",
+    "_on_quiere_hablar"
+   ],
+   [
+    "cardinal/cardinal.gd",
+    "core/jugador.gd",
+    "subio_nivel",
+    "<lambda>"
+   ],
+   [
+    "editor/inspector.gd",
+    "editor/editor.gd",
+    "seleccion_cambiada",
+    "mostrar"
+   ],
+   [
+    "editor/jerarquia.gd",
+    "editor/editor.gd",
+    "seleccion_cambiada",
+    "_marcar_seleccion"
+   ],
+   [
+    "red/protocolo.gd",
+    "core/botin.gd",
+    "tree_exiting",
+    "<lambda>"
+   ],
+   [
+    "red/protocolo.gd",
+    "core/enemigo.gd",
+    "tree_exiting",
+    "<lambda>"
+   ],
+   [
+    "red/protocolo.gd",
+    "core/jugador.gd",
+    "tree_exiting",
+    "<lambda>"
+   ]
+  ],
+  "traits_rs": 3,
+  "tipos_rs": 58,
+  "globales_rs": 0
+ }
+}
