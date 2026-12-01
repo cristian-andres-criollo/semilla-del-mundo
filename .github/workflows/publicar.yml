@@ -134,7 +134,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOMBRE: ${{ inputs.version || github.ref_name }}
-        run: gh release create "$NOMBRE" paquetes/* --target "$GITHUB_SHA" --title "Semilla del Mundo $NOMBRE" --generate-notes --repo "$GITHUB_REPOSITORY"
+        # Si la versión ya existe (publicarla otra vez), se reemplazan sus paquetes.
+        run: |
+          if gh release view "$NOMBRE" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$NOMBRE" paquetes/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$NOMBRE" paquetes/* --target "$GITHUB_SHA" --title "Semilla del Mundo $NOMBRE" --generate-notes --repo "$GITHUB_REPOSITORY"
+          fi
 
   macos:
     needs: ejecutables
@@ -189,7 +195,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOMBRE: ${{ inputs.version || github.ref_name }}
-        run: gh release upload "$NOMBRE" paquetes/SemillaDelMundo-macOS.dmg paquetes/SemillaDelMundo-macOS.zip --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$NOMBRE" paquetes/SemillaDelMundo-macOS.dmg paquetes/SemillaDelMundo-macOS.zip --clobber --repo "$GITHUB_REPOSITORY"
 
   docker:
     runs-on: ubuntu-latest
