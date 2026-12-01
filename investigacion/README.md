@@ -61,8 +61,9 @@ servidor guardaba a todos y se reiniciaba entero. `servidor/cardinal/src/supervi
 eventos, encargos, equilibrio, vigilancia, reparto de archivos y mensajes de los jugadores) con reintentos de espera
 creciente y un cortacircuitos.
 
-`fallos.sh` provoca un fallo en cada subsistema cada 4 s mientras un jugador bot juega 30 s, **con supervisor** y
-**sin supervisor** (`--sin-supervisor`, el comportamiento anterior), y `analizar_fallos.py` escribe el informe
+`fallos.sh` provoca fallos en cada subsistema mientras un jugador bot juega 30 s: **persistentes** (cada 4 s, con
+supervisor: debe saltar el cortacircuitos), **transitorios** (cada 12 s, con supervisor: debe recuperarse solo) y
+**sin supervisor** (`--sin-supervisor`, el comportamiento anterior); `analizar_fallos.py` escribe el informe
 (`informes/fallos-FECHA-COMMIT.md`): si el servidor siguió en línea, si el jugador se desconectó, cuántos fallos y
 reinicios hubo y cuánto tiempo estuvo detenido cada subsistema.
 

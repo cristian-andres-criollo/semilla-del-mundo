@@ -1,0 +1,237 @@
+{
+ "fecha": "2026-12-01",
+ "commit": "dbb92c0",
+ "resultados": {
+  "persistente/ia": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 5,
+   "reinicios": 4,
+   "segundos_detenido": 31.0,
+   "apagado": true,
+   "duracion": 40.0
+  },
+  "persistente/eventos": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 5,
+   "reinicios": 4,
+   "segundos_detenido": 31.0,
+   "apagado": true,
+   "duracion": 40.0
+  },
+  "persistente/encargos": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 5,
+   "reinicios": 4,
+   "segundos_detenido": 31.0,
+   "apagado": true,
+   "duracion": 40.0
+  },
+  "persistente/equilibrio": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 5,
+   "reinicios": 4,
+   "segundos_detenido": 31.0,
+   "apagado": true,
+   "duracion": 40.0
+  },
+  "persistente/vigilancia": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 5,
+   "reinicios": 4,
+   "segundos_detenido": 31.0,
+   "apagado": true,
+   "duracion": 40.0
+  },
+  "persistente/archivos": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 5,
+   "reinicios": 4,
+   "segundos_detenido": 31.0,
+   "apagado": true,
+   "duracion": 40.0
+  },
+  "persistente/mensajes": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 7,
+   "reinicios": 0,
+   "segundos_detenido": 0.0,
+   "apagado": false,
+   "duracion": 40.0
+  },
+  "transitorio/ia": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 3,
+   "reinicios": 3,
+   "segundos_detenido": 7.0,
+   "apagado": false,
+   "duracion": 40.0
+  },
+  "transitorio/eventos": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 3,
+   "reinicios": 2,
+   "segundos_detenido": 7.0,
+   "apagado": false,
+   "duracion": 40.0
+  },
+  "transitorio/encargos": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 3,
+   "reinicios": 3,
+   "segundos_detenido": 7.0,
+   "apagado": false,
+   "duracion": 40.0
+  },
+  "transitorio/equilibrio": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 3,
+   "reinicios": 3,
+   "segundos_detenido": 7.0,
+   "apagado": false,
+   "duracion": 40.0
+  },
+  "transitorio/vigilancia": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 3,
+   "reinicios": 3,
+   "segundos_detenido": 7.0,
+   "apagado": false,
+   "duracion": 40.0
+  },
+  "transitorio/archivos": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 3,
+   "reinicios": 2,
+   "segundos_detenido": 7.0,
+   "apagado": false,
+   "duracion": 40.0
+  },
+  "transitorio/mensajes": {
+   "servidor_en_linea": true,
+   "codigo_salida": "124",
+   "jugador_desconectado": false,
+   "segundos_jugados": 26,
+   "fallos": 2,
+   "reinicios": 0,
+   "segundos_detenido": 0.0,
+   "apagado": false,
+   "duracion": 40.0
+  },
+  "sin/ia": {
+   "servidor_en_linea": false,
+   "codigo_salida": "70",
+   "jugador_desconectado": true,
+   "segundos_jugados": 0,
+   "fallos": 1,
+   "reinicios": 0,
+   "segundos_detenido": 0,
+   "apagado": false,
+   "duracion": 3.0
+  },
+  "sin/eventos": {
+   "servidor_en_linea": false,
+   "codigo_salida": "70",
+   "jugador_desconectado": true,
+   "segundos_jugados": 0,
+   "fallos": 1,
+   "reinicios": 0,
+   "segundos_detenido": 0,
+   "apagado": false,
+   "duracion": 4.0
+  },
+  "sin/encargos": {
+   "servidor_en_linea": false,
+   "codigo_salida": "70",
+   "jugador_desconectado": true,
+   "segundos_jugados": 0,
+   "fallos": 1,
+   "reinicios": 0,
+   "segundos_detenido": 0,
+   "apagado": false,
+   "duracion": 3.0
+  },
+  "sin/equilibrio": {
+   "servidor_en_linea": false,
+   "codigo_salida": "70",
+   "jugador_desconectado": true,
+   "segundos_jugados": 0,
+   "fallos": 1,
+   "reinicios": 0,
+   "segundos_detenido": 0,
+   "apagado": false,
+   "duracion": 3.0
+  },
+  "sin/vigilancia": {
+   "servidor_en_linea": false,
+   "codigo_salida": "70",
+   "jugador_desconectado": true,
+   "segundos_jugados": 0,
+   "fallos": 1,
+   "reinicios": 0,
+   "segundos_detenido": 0,
+   "apagado": false,
+   "duracion": 3.0
+  },
+  "sin/archivos": {
+   "servidor_en_linea": false,
+   "codigo_salida": "70",
+   "jugador_desconectado": true,
+   "segundos_jugados": 0,
+   "fallos": 1,
+   "reinicios": 0,
+   "segundos_detenido": 0,
+   "apagado": false,
+   "duracion": 4.0
+  },
+  "sin/mensajes": {
+   "servidor_en_linea": false,
+   "codigo_salida": "70",
+   "jugador_desconectado": true,
+   "segundos_jugados": 0,
+   "fallos": 1,
+   "reinicios": 0,
+   "segundos_detenido": 0,
+   "apagado": false,
+   "duracion": 4.0
+  }
+ }
+}

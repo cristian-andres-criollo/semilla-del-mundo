@@ -52,28 +52,33 @@ def commit():
 
 
 r = {"fecha": datetime.date.today().isoformat(), "commit": commit(), "resultados": {}}
-for modo in ("con", "sin"):
+for modo in ("persistente", "transitorio", "sin"):
     for sub in subsistemas:
         r["resultados"]["%s/%s" % (modo, sub)] = medir(modo, sub)
 
 md = ["# Experimento de aislamiento de fallos — %s (commit %s)" % (r["fecha"], r["commit"]), "",
       "Generado con `bash investigacion/fallos.sh`. Servidor Cardinal en Rust con el mundo `arena_eventos`; un jugador bot",
-      "(habla con un NPC y cumple misiones) juega 30 s; el subsistema indicado entra en pánico cada 4 s a propósito.", "",
-      "## Con supervisor", "",
-      "| Subsistema | Servidor en línea | Jugador desconectado | Segundos jugados | Fallos | Reinicios | s detenido | Apagado (cortacircuitos) |",
-      "|---|---|---|---:|---:|---:|---:|---|"]
+      "(habla con un NPC y cumple misiones) juega 30 s; el subsistema indicado entra en pánico a propósito.", "",
+      "«s detenido» cuenta el tiempo en pausa entre reintentos y, si saltó el cortacircuitos, el tiempo apagado hasta el",
+      "final. Los mensajes no se pausan: un mensaje que falla se descarta y el siguiente se atiende.", ""]
 si = lambda b: "sí" if b else "no"
-for sub in subsistemas:
-    m = r["resultados"]["con/" + sub]
-    md.append("| `%s` | %s | %s | %d | %d | %d | %.1f | %s |" % (sub, si(m["servidor_en_linea"]), si(m["jugador_desconectado"]),
-              m["segundos_jugados"], m["fallos"], m["reinicios"], m["segundos_detenido"], si(m["apagado"])))
-md += ["", "## Sin supervisor (comportamiento anterior: todo fallo reinicia el servidor)", "",
+for modo, titulo in (("persistente", "Con supervisor, fallo persistente (cada 4 s): debe saltar el cortacircuitos"),
+                     ("transitorio", "Con supervisor, fallo transitorio (cada 12 s): debe recuperarse solo")):
+    md += ["## " + titulo, "",
+           "| Subsistema | Servidor en línea | Jugador desconectado | Segundos jugados | Fallos | Reinicios | s detenido | Apagado (cortacircuitos) |",
+           "|---|---|---|---:|---:|---:|---:|---|"]
+    for sub in subsistemas:
+        m = r["resultados"]["%s/%s" % (modo, sub)]
+        md.append("| `%s` | %s | %s | %d | %d | %d | %.1f | %s |" % (sub, si(m["servidor_en_linea"]), si(m["jugador_desconectado"]),
+                  m["segundos_jugados"], m["fallos"], m["reinicios"], m["segundos_detenido"], si(m["apagado"])))
+    md.append("")
+md += ["## Sin supervisor, fallo cada 4 s (comportamiento anterior: todo fallo reinicia el servidor)", "",
        "| Subsistema | Servidor en línea | Jugador desconectado | Segundos jugados | Código de salida |", "|---|---|---|---:|---|"]
 for sub in subsistemas:
     m = r["resultados"]["sin/" + sub]
     md.append("| `%s` | %s | %s | %d | %s |" % (sub, si(m["servidor_en_linea"]), si(m["jugador_desconectado"]),
               m["segundos_jugados"], m["codigo_salida"] or "—"))
-con = [r["resultados"]["con/" + s] for s in subsistemas]
+con = [r["resultados"]["%s/%s" % (m, s)] for m in ("persistente", "transitorio") for s in subsistemas]
 sin = [r["resultados"]["sin/" + s] for s in subsistemas]
 md += ["", "## Resumen", "",
        "- **Con supervisor**: el servidor siguió en línea en %d de %d casos y el jugador siguió conectado en %d de %d." % (
