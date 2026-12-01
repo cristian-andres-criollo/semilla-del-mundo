@@ -2,7 +2,7 @@
 //! sus reglas, su catálogo de objetos y sus bloques sólidos.
 
 use crate::eventos::{self, Eventos};
-use crate::fisica::{Bloque, V3};
+use crate::fisica::{Bloque, Terreno, V3};
 use crate::recursos::{self, Recurso};
 use crate::reglas::Reglas;
 use serde_json::{Map, Value, json};
@@ -15,6 +15,8 @@ pub struct Mundo {
     pub reglas: Reglas,
     pub catalogo: Map<String, Value>,
     pub bloques: Vec<Bloque>,
+    /// El terreno esculpido (si el mundo tiene).
+    pub terreno: Option<Terreno>,
     /// "id" de bloque -> índice en `bloques` (los eventos los ocultan, muestran o mueven).
     pub ids_bloques: Vec<(String, usize)>,
     pub eventos: Eventos,
@@ -163,7 +165,11 @@ impl Mundo {
                 num(b.get("giro"), 0.0).to_radians(),
             ));
         }
-        Ok(Mundo { id, datos, reglas, catalogo, bloques, ids_bloques, eventos, recursos: vec![] })
+        let terreno = match datos.get("terreno") {
+            Some(t) => Some(Terreno::desde(t)?),
+            None => None,
+        };
+        Ok(Mundo { id, datos, reglas, catalogo, bloques, terreno, ids_bloques, eventos, recursos: vec![] })
     }
 
     pub fn nombre(&self) -> String {

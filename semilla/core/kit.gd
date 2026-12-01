@@ -44,6 +44,23 @@ static func plantilla(nombre: String) -> Dictionary:
 
 ## Crea user://mundos/ID.seed a partir de una plantilla. No sobrescribe.
 ## Devuelve {ok, ruta} o {ok: false, motivo}.
+## Convierte «El Valle Perdido» en «el_valle_perdido» (nombre de archivo válido).
+static func id_desde_nombre(texto: String) -> String:
+	var limpio := ""
+	var de := "áéíóúüñàèìòù"
+	var a := "aeiouunaeiou"
+	for letra in texto.strip_edges().to_lower():
+		var c: String = letra
+		var i := de.find(c)
+		if i >= 0:
+			c = a[i]
+		if (c >= "a" and c <= "z") or (c >= "0" and c <= "9"):
+			limpio += c
+		elif not limpio.ends_with("_") and limpio != "":
+			limpio += "_"
+	return limpio.trim_suffix("_").left(40)
+
+
 static func crear_desde_plantilla(id: String, nombre_plantilla: String, nombre_visible := "") -> Dictionary:
 	if not _regex_id.search(id):
 		return _error("El nombre del archivo del mundo debe usar minúsculas, números o _ (por ejemplo: mi_mundo).")

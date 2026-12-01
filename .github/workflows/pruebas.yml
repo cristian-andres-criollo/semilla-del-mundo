@@ -25,6 +25,11 @@ jobs:
       - name: El esquema rechaza mundos mal hechos
         run: python3 especificacion/probar_esquema.py
 
+      - name: Medidor de acoplamiento (investigación) y sus pruebas
+        run: |
+          python3 investigacion/probar_acoplamiento.py
+          python3 investigacion/acoplamiento.py > /dev/null
+
   servidor:
     # Servidores sin Godot (servidor/, en Rust): el Nexus y Cardinal se prueban
     # con sus pruebas propias y, además, con mundos y clientes de Godot reales.
@@ -83,6 +88,18 @@ jobs:
         working-directory: semilla
         run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_cardinal_rust.sh
 
+      - name: Prueba de la cadena de IA (Groq → OpenRouter → … con proveedores falsos, Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_ia_cadena.sh
+
+      - name: Prueba del terreno (el jugador camina sobre una colina, Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_terreno.sh
+
+      - name: Prueba de confianza al primer uso (certificados automáticos, Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_confianza.sh
+
   pruebas:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -121,6 +138,9 @@ jobs:
 
       - name: Prueba del kit del creador (plantillas, revisar, empaquetar e instalar)
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_kit.gd
+
+      - name: Prueba del inicio (nombres de mundo y teclas reasignables)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_inicio.gd
 
       - name: Prueba de red (servidores + bots)
         run: bash pruebas/prueba_red.sh

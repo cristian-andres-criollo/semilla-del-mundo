@@ -16,6 +16,8 @@ signal estado(texto: String)
 ## El servidor escucha: {ip, puerto, cert, carpeta, nombre}.
 signal listo(info: Dictionary)
 
+const Certificados = preload("res://red/certificados.gd")
+const ClavesIa = preload("res://cardinal/claves_ia.gd")
 const CARPETA := "user://publicar"
 
 var _proceso := {}   # {pid, stdio, stderr} del servidor en marcha
@@ -82,6 +84,7 @@ func publicar(nombre: String, puerto: int, opciones: Dictionary) -> String:
 		"--avatares=" + base.path_join("avatares"),
 		"--cert=" + cert, "--llave=" + base.path_join("tls/mundo.key"),
 	])
+	ClavesIa.aplicar_entorno()  # las claves de IA de «Publicar → IA de Cardinal»
 	_proceso = OS.execute_with_pipe(cardinal, argumentos, false)
 	if _proceso.is_empty():
 		return "No se pudo arrancar el servidor (%s)." % cardinal
@@ -121,8 +124,8 @@ func _linea(texto: String) -> void:
 	print("[Servidor] " + texto)
 	if _esperando and texto.contains("Servidor escuchando en el puerto"):
 		_esperando = false
-		print("[Publicar] Tu mundo '%s' está publicado en %s:%d. Para que otros entren: tu IP y el certificado %s." % [
-			_info["nombre"], _info["ip"], _info["puerto"], _info["cert"]])
+		print("[Publicar] Tu mundo '%s' está publicado en %s:%d. Para que otros entren: tu IP y el puerto (la primera vez confirman la huella %s)." % [
+			_info["nombre"], _info["ip"], _info["puerto"], Certificados.huella(_info["cert"])])
 		listo.emit(_info)
 
 

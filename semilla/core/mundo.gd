@@ -8,6 +8,7 @@ const Misiones = preload("res://cardinal/misiones.gd")
 const Reglas = preload("res://core/reglas.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
 const Recursos = preload("res://core/recursos.gd")
+const Terreno = preload("res://core/terreno.gd")
 
 const FORMATO := "semilla-mundo"
 ## v2 (Fase F): el mundo puede traer sus propias "reglas" (ver core/reglas.gd).
@@ -27,6 +28,9 @@ var _reglas: RefCounted  # core/reglas.gd, calculadas una vez por mundo
 var _bloques_por_id := {}  # "id" del .seed -> StaticBody3D (para los eventos)
 # Contenido propio (core/recursos.gd): se aplica cuando los archivos están listos.
 var _recursos: Node                 # red/recursos_red.gd
+## En el editor: cada modelo lleva una caja de choque (para elegirlo con clic) con
+## su "_id", y un modelo cuyo archivo no está se ve como una caja gris.
+var modo_editor := false
 var _materiales_bloques := []       # [{bloque, material}] de los bloques con "textura"
 var _npcs_base := {}                # id de NPC -> nodo base (para ponerle su modelo)
 var _musica: AudioStreamPlayer
@@ -105,6 +109,10 @@ static func validar(d: Dictionary) -> String:
 
 	if d.has("jugador") and not d["jugador"] is Dictionary:
 		return "'jugador' debe ser un objeto { }"
+	if d.has("terreno"):
+		var error_terreno := Terreno.validar(d["terreno"])
+		if error_terreno != "":
+			return error_terreno
 	var error_recursos := _validar_recursos(d)
 	if error_recursos != "":
 		return error_recursos
@@ -286,6 +294,14 @@ func aplicar_recursos(recursos: Node) -> void:
 		if plantilla is Node3D:
 			_colocar_modelo(plantilla, m)
 			colocados += 1
+		elif modo_editor:
+			var caja := MeshInstance3D.new()
+			caja.mesh = BoxMesh.new()
+			caja.position.y = 0.5
+			var marcador := Node3D.new()
+			marcador.add_child(caja)
+			_colocar_modelo(marcador, m)
+			marcador.free()
 	for id in _npcs_base:
 		var n := npc(id)
 		var plantilla: Variant = recursos.obtener(str(n.get("modelo", "")))
@@ -316,9 +332,19 @@ func aplicar_recursos(recursos: Node) -> void:
 		if Time.get_ticks_msec() - int(pendiente[1]) < 3000:
 			reproducir_sonido(pendiente[0])
 	_sonidos_pendientes.clear()
-	if colocados > 0 or texturas > 0 or _musica:
+	if (colocados > 0 or texturas > 0 or _musica) and not modo_editor:
 		print("[Mundo] Contenido de '%s': %d modelos colocados, %d bloques con textura%s." % [
 			nombre(), colocados, texturas, ", música sonando" if _musica else ""])
+
+
+## Vuelve a construir solo el terreno (el editor, mientras se esculpe).
+func reconstruir_terreno() -> void:
+	for hijo in get_children():
+		if hijo.has_meta("terreno"):
+			remove_child(hijo)
+			hijo.queue_free()
+	if datos.get("terreno") is Dictionary:
+		add_child(Terreno.construir(datos["terreno"]))
 
 
 ## Pone su modelo a un enemigo (si su tipo tiene "modelo" y ya llegó).
@@ -334,13 +360,15 @@ func _colocar_modelo(plantilla: Node3D, m: Dictionary) -> void:
 	var modelo := plantilla.duplicate() as Node3D
 	var escala: Variant = m.get("escala", 1.0)
 	modelo.scale = _v3(escala, Vector3.ONE) if escala is Array else Vector3.ONE * float(escala)
-	if not bool(m.get("solido", false)):
+	if not bool(m.get("solido", false)) and not modo_editor:
 		modelo.position = _v3(m["pos"], Vector3.ZERO)
 		modelo.rotation_degrees.y = float(m.get("giro", 0.0))
 		add_child(modelo)
 		return
 	# Sólido: una caja de choque del tamaño del modelo (también en el servidor).
 	var cuerpo := StaticBody3D.new()
+	if m.has("_id"):
+		cuerpo.set_meta("id_modelo", str(m["_id"]))
 	cuerpo.position = _v3(m["pos"], Vector3.ZERO)
 	cuerpo.rotation_degrees.y = float(m.get("giro", 0.0))
 	cuerpo.add_child(modelo)
@@ -478,6 +506,8 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	add_to_group("mundo_actual")
 	_construir_cielo(d.get("cielo", {}))
 	_construir_sol(d.get("sol", {}))
+	if d.get("terreno") is Dictionary:
+		add_child(Terreno.construir(d["terreno"]))
 	var bloques: Array = d["bloques"]
 	for i in bloques.size():
 		_construir_bloque(bloques[i], i)

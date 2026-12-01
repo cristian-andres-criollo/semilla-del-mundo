@@ -1,0 +1,473 @@
+extends Control
+## Pantalla de inicio: cuatro botones grandes (Jugar, Crear, Publicar, Mi cuenta)
+## y Ajustes. Lo técnico (IP, puertos, directorio) queda en «Avanzado».
+## La primera vez muestra una bienvenida de tres pasos.
+## Habla con la escena principal (cliente/main.gd) a través de `principal`.
+
+const Mundo = preload("res://core/mundo.gd")
+const Kit = preload("res://core/kit.gd")
+const Avatares = preload("res://red/avatares.gd")
+const Directorio = preload("res://cliente/directorio.gd")
+const Controles = preload("res://cliente/controles.gd")
+const ClavesIa = preload("res://cardinal/claves_ia.gd")
+const Tema = preload("res://cliente/tema.gd")
+
+const ARCHIVO := "user://inicio.cfg"
+const ANCHO := 560.0
+const PLANTILLAS := {
+	"accion": "Acción: combate y enemigos",
+	"magia": "Magia: habilidades y maná",
+	"exploracion": "Exploración: un mundo para recorrer",
+}
+
+var principal: Node
+var estado: Label
+var lista_mundos: VBoxContainer
+var pagina := ""
+var _contenido: VBoxContainer
+var _mundo_elegido := ""
+var _accion_esperando := ""  # Ajustes: acción a la que se le está cambiando la tecla
+var _boton_esperando: Button
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = Tema.tema()
+	var fondo := ColorRect.new()
+	fondo.color = Color(0.05, 0.08, 0.1, 0.82)
+	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(fondo)
+	var centro := CenterContainer.new()
+	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(centro)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = ANCHO
+	centro.add_child(panel)
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 10)
+	panel.add_child(caja)
+	var titulo := Label.new()
+	titulo.text = "Semilla del Mundo"
+	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	titulo.add_theme_font_size_override("font_size", 34)
+	caja.add_child(titulo)
+	_contenido = VBoxContainer.new()
+	_contenido.add_theme_constant_override("separation", 10)
+	caja.add_child(_contenido)
+	estado = Label.new()
+	estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	estado.custom_minimum_size.x = ANCHO - 20
+	estado.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caja.add_child(estado)
+	var pie := Label.new()
+	pie.text = "F1: ayuda y controles"
+	pie.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pie.modulate = Color(1, 1, 1, 0.6)
+	caja.add_child(pie)
+
+	var cfg := ConfigFile.new()
+	var hay_cfg := cfg.load(ARCHIVO) == OK
+	var nombre_guardado := str(cfg.get_value("cuenta", "nombre", "")) if hay_cfg else ""
+	if nombre_guardado != "" and not Red.opciones.has("nombre"):
+		Red.nombre_jugador = nombre_guardado
+	if not hay_cfg or not bool(cfg.get_value("inicio", "bienvenida_vista", false)):
+		mostrar("bienvenida")
+	else:
+		mostrar("inicio")
+
+
+func elegir_mundo(id: String) -> void:
+	_mundo_elegido = id
+
+
+## Cambia de página: inicio, bienvenida, jugar, crear, publicar, cuenta, ajustes.
+func mostrar(nombre_pagina: String) -> void:
+	pagina = nombre_pagina
+	_accion_esperando = ""
+	for hijo in _contenido.get_children():
+		hijo.queue_free()
+	lista_mundos = null
+	match nombre_pagina:
+		"bienvenida": _pagina_bienvenida()
+		"jugar": _pagina_jugar()
+		"crear": _pagina_crear()
+		"publicar": _pagina_publicar()
+		"cuenta": _pagina_cuenta()
+		"ajustes": _pagina_ajustes()
+		_: _pagina_inicio()
+
+
+# --- Páginas -------------------------------------------------------------------
+
+func _pagina_inicio() -> void:
+	_texto("Hola, %s. ¿Qué quieres hacer?" % Red.nombre_jugador, true)
+	_boton_grande("Jugar", "Entra a un mundo: el tuyo o uno de internet.", mostrar.bind("jugar"))
+	_boton_grande("Crear", "Haz tu propio juego: terreno, personajes, misiones y reglas.", mostrar.bind("crear"))
+	_boton_grande("Publicar", "Pon tu mundo en línea para que otros entren.", mostrar.bind("publicar"))
+	_boton_grande("Mi cuenta", "Tu nombre, contraseña y avatar.", mostrar.bind("cuenta"))
+	var fila := HBoxContainer.new()
+	fila.alignment = BoxContainer.ALIGNMENT_CENTER
+	_contenido.add_child(fila)
+	_boton("Ajustes (teclas)", mostrar.bind("ajustes"), fila)
+	_boton("Ayuda (F1)", _abrir_ayuda, fila)
+	_boton("Salir", func() -> void: get_tree().quit(), fila)
+
+
+func _pagina_bienvenida() -> void:
+	_texto("Bienvenido a la Semilla del Mundo", true)
+	_texto("1. Escribe tu nombre (lo verán los demás jugadores).")
+	var campo := LineEdit.new()
+	campo.placeholder_text = "Tu nombre: 3 a 16 letras, números o _"
+	campo.text = Red.nombre_jugador
+	_contenido.add_child(campo)
+	_texto("2. Elige «Jugar» para entrar a un mundo, o «Crear» para hacer el tuyo.")
+	_texto("3. Cuando tu mundo esté listo, «Publicar» lo pone en internet. Cardinal, la IA del mundo, lo cuida por ti.")
+	_texto("En cualquier momento pulsa F1 para ver la ayuda y los controles.")
+	_boton_grande("Empezar", "", func() -> void:
+		if not _poner_nombre(campo.text):
+			return
+		var cfg := ConfigFile.new()
+		cfg.load(ARCHIVO)
+		cfg.set_value("inicio", "bienvenida_vista", true)
+		cfg.save(ARCHIVO)
+		mostrar("inicio"))
+
+
+func _pagina_jugar() -> void:
+	_volver()
+	_titulo("Jugar")
+	_texto("En mi computador (tú y quien se una a ti):")
+	var fila := HBoxContainer.new()
+	_contenido.add_child(fila)
+	var selector := _selector_mundos(fila)
+	_boton("Entrar", func() -> void:
+		if _listo_para_jugar():
+			principal._iniciar_servidor(true, selector.get_item_text(selector.selected)), fila)
+
+	_separador()
+	_texto("Mundos en internet:")
+	var fila_dir := HBoxContainer.new()
+	_contenido.add_child(fila_dir)
+	var campo_dir := LineEdit.new()
+	campo_dir.placeholder_text = "Dirección del directorio (https://...:7800)"
+	campo_dir.text = Directorio.recordado()
+	campo_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila_dir.add_child(campo_dir)
+	_boton("Buscar mundos", func() -> void:
+		if campo_dir.text.strip_edges() == "":
+			poner_estado("Escribe la dirección del directorio de una Semilla (te la da quien la publica).")
+			return
+		poner_estado("Buscando mundos...")
+		principal._directorio.pedir(campo_dir.text), fila_dir)
+	var desplazar := ScrollContainer.new()
+	desplazar.custom_minimum_size = Vector2(ANCHO - 20, 0)
+	desplazar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_contenido.add_child(desplazar)
+	lista_mundos = VBoxContainer.new()
+	lista_mundos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desplazar.add_child(lista_mundos)
+
+	var avanzado := _avanzado()
+	_texto("Unirse con la IP de un amigo (en tu red o con el puerto abierto):", false, avanzado)
+	var fila_ip := HBoxContainer.new()
+	avanzado.add_child(fila_ip)
+	var campo_ip := LineEdit.new()
+	campo_ip.placeholder_text = "IP (por ejemplo 192.168.1.20)"
+	campo_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila_ip.add_child(campo_ip)
+	var puerto := SpinBox.new()
+	puerto.min_value = 1024
+	puerto.max_value = 65535
+	puerto.value = principal._puerto
+	puerto.tooltip_text = "Puerto del mundo"
+	fila_ip.add_child(puerto)
+	_boton("Unirse", func() -> void:
+		if _listo_para_jugar():
+			principal._puerto = int(puerto.value)
+			principal._unirse(campo_ip.text), fila_ip)
+
+
+func _pagina_crear() -> void:
+	_volver()
+	_titulo("Crear")
+	_texto("Un mundo nuevo, desde una plantilla:")
+	var nombre := LineEdit.new()
+	nombre.placeholder_text = "Nombre del mundo (por ejemplo: El Valle Perdido)"
+	_contenido.add_child(nombre)
+	var fila := HBoxContainer.new()
+	_contenido.add_child(fila)
+	var plantilla := OptionButton.new()
+	plantilla.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for id in Kit.plantillas():
+		plantilla.add_item(PLANTILLAS.get(id, id.capitalize()))
+		plantilla.set_item_metadata(plantilla.item_count - 1, id)
+	fila.add_child(plantilla)
+	_boton("Crear y abrir el editor", func() -> void:
+		var visible := nombre.text.strip_edges()
+		var id := Kit.id_desde_nombre(visible)
+		if id == "":
+			poner_estado("Escribe un nombre para tu mundo.")
+			return
+		var r := Kit.crear_desde_plantilla(id, str(plantilla.get_item_metadata(plantilla.selected)), visible)
+		if not r["ok"]:
+			poner_estado(str(r["motivo"]))
+			return
+		principal._abrir_editor(id), fila)
+
+	_separador()
+	_texto("Seguir editando un mundo que ya tienes:")
+	var fila_editar := HBoxContainer.new()
+	_contenido.add_child(fila_editar)
+	var selector := _selector_mundos(fila_editar)
+	_boton("Abrir en el editor", func() -> void:
+		principal._abrir_editor(selector.get_item_text(selector.selected)), fila_editar)
+
+	_separador()
+	_texto("¿Te compartieron un mundo (archivo .semilla)?")
+	var dialogo := _dialogo_archivo("*.semilla ; Mundo de la Semilla", "Elige el mundo que te compartieron")
+	dialogo.file_selected.connect(func(ruta: String) -> void:
+		var r := Kit.instalar(ruta)
+		if r["ok"]:
+			_mundo_elegido = r["id"]
+			mostrar("crear")
+			poner_estado("Mundo «%s» instalado. Ya aparece en tus mundos." % r["nombre"])
+		else:
+			poner_estado("No se instaló: " + str(r["motivo"])))
+	_boton("Instalar mundo recibido", func() -> void: dialogo.popup_centered_ratio(0.7))
+
+
+func _pagina_publicar() -> void:
+	_volver()
+	_titulo("Publicar")
+	_texto("Tu mundo queda en línea en este computador, con Cardinal cuidándolo. Tú entras a jugar y los demás se unen mientras esté abierto.")
+	var fila := HBoxContainer.new()
+	_contenido.add_child(fila)
+	var selector := _selector_mundos(fila)
+	_boton("Publicar", func() -> void:
+		if _listo_para_jugar():
+			principal._publicar(selector.get_item_text(selector.selected)), fila)
+	_separador()
+	_texto("IA de Cardinal (opcional, gratis): con una clave, los personajes conversan con IA. "
+		+ "Si un servicio se queda sin cupo, Cardinal usa el siguiente; sin ninguno, los personajes usan su diálogo fijo. "
+		+ "Las claves se guardan solo en este computador y nunca se envían a los jugadores.")
+	var rejilla := GridContainer.new()
+	rejilla.columns = 3
+	_contenido.add_child(rejilla)
+	var campos := {}
+	for nombre in ClavesIa.PROVEEDORES:
+		var etiqueta := Label.new()
+		etiqueta.text = {"groq": "Groq", "openrouter": "OpenRouter", "gemini": "Gemini"}.get(nombre, nombre)
+		rejilla.add_child(etiqueta)
+		var campo := LineEdit.new()
+		campo.secret = true
+		campo.placeholder_text = "Pega aquí tu clave" if nombre == "groq" else "(opcional, de respaldo)"
+		campo.text = ClavesIa.leer(nombre)
+		campo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rejilla.add_child(campo)
+		campos[nombre] = campo
+		_boton("Conseguir clave", OS.shell_open.bind(ClavesIa.PROVEEDORES[nombre][1]), rejilla)
+	_boton("Guardar claves", func() -> void:
+		for nombre in campos:
+			ClavesIa.guardar(nombre, campos[nombre].text)
+		poner_estado("Claves guardadas. Se usan la próxima vez que publiques o juegues en tu computador." if ClavesIa.hay_alguna()
+			else "Sin claves: los personajes usarán su diálogo fijo."))
+	var avanzado := _avanzado()
+	_texto("Para que entren desde internet (no solo desde tu casa), el computador debe aceptar conexiones en el puerto del mundo (%d), o puedes publicarlo en un servidor en la nube: mira «Publicar en internet» en el README." % principal._puerto, false, avanzado)
+
+
+func _pagina_cuenta() -> void:
+	_volver()
+	_titulo("Mi cuenta")
+	_texto("Nombre (lo ven los demás):")
+	var nombre := LineEdit.new()
+	nombre.text = Red.nombre_jugador
+	_contenido.add_child(nombre)
+	_texto("Contraseña (protege tu personaje en cada mundo; no se guarda en disco):")
+	var clave := LineEdit.new()
+	clave.secret = true
+	clave.text = Red.contrasena
+	clave.placeholder_text = "6 o más caracteres"
+	_contenido.add_child(clave)
+	_texto("Avatar: " + ("elegido" if Red.avatar != "" else "ninguno (cápsula)"))
+	var etiqueta_avatar: Label = _contenido.get_child(_contenido.get_child_count() - 1)
+	var fila := HBoxContainer.new()
+	_contenido.add_child(fila)
+	var dialogo := _dialogo_archivo("*.vrm ; Avatar VRM", "Elige tu avatar VRM")
+	dialogo.file_selected.connect(func(ruta: String) -> void:
+		var r := Avatares.elegir(ruta)
+		if r["ok"]:
+			Red.avatar = r["huella"]
+			etiqueta_avatar.text = "Avatar: %s" % (r["titulo"] if r["titulo"] != "" else ruta.get_file())
+		else:
+			poner_estado(str(r["motivo"])))
+	_boton("Elegir avatar (.vrm)", func() -> void: dialogo.popup_centered_ratio(0.7), fila)
+	_boton("Quitar avatar", func() -> void:
+		Avatares.quitar()
+		Red.avatar = ""
+		etiqueta_avatar.text = "Avatar: ninguno (cápsula)", fila)
+	_boton_grande("Guardar", "", func() -> void:
+		if not _poner_nombre(nombre.text):
+			return
+		if clave.text != "" and clave.text.length() < 6:
+			poner_estado("La contraseña debe tener 6 o más caracteres.")
+			return
+		Red.contrasena = clave.text
+		poner_estado("Guardado.")
+		mostrar("inicio"))
+
+
+func _pagina_ajustes() -> void:
+	_volver()
+	_titulo("Ajustes: teclas")
+	_texto("Pulsa una acción y luego la tecla nueva. Las flechas siempre sirven para moverse.")
+	var rejilla := GridContainer.new()
+	rejilla.columns = 2
+	_contenido.add_child(rejilla)
+	for accion in Controles.ACCIONES:
+		var etiqueta := Label.new()
+		etiqueta.text = Controles.ACCIONES[accion][0]
+		etiqueta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rejilla.add_child(etiqueta)
+		var boton := Button.new()
+		boton.text = Controles.nombre_tecla(accion)
+		boton.custom_minimum_size.x = 140
+		boton.pressed.connect(func() -> void:
+			_accion_esperando = accion
+			_boton_esperando = boton
+			boton.text = "Pulsa una tecla…")
+		rejilla.add_child(boton)
+	_boton("Volver a las teclas de siempre", func() -> void:
+		Controles.restablecer()
+		mostrar("ajustes"))
+
+
+## Ajustes: la tecla que se pulsa después de elegir una acción.
+func _input(event: InputEvent) -> void:
+	if _accion_esperando == "" or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	get_viewport().set_input_as_handled()
+	var accion := _accion_esperando
+	_accion_esperando = ""
+	if event.physical_keycode == KEY_ESCAPE:
+		_boton_esperando.text = Controles.nombre_tecla(accion)
+		return
+	var error := Controles.asignar(accion, event.physical_keycode)
+	mostrar("ajustes")
+	poner_estado(error if error != "" else "«%s» ahora es la tecla %s." % [Controles.ACCIONES[accion][0], Controles.nombre_tecla(accion)])
+
+
+# --- Ayudantes -----------------------------------------------------------------
+
+func poner_estado(texto: String) -> void:
+	estado.text = texto
+
+
+func _poner_nombre(texto: String) -> bool:
+	var n := texto.strip_edges()
+	var regex := RegEx.create_from_string("^[A-Za-z0-9_]{3,16}$")
+	if not regex.search(n):
+		poner_estado("El nombre debe tener de 3 a 16 letras (sin tildes), números o _.")
+		return false
+	Red.nombre_jugador = n
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	cfg.set_value("cuenta", "nombre", n)
+	cfg.save(ARCHIVO)
+	return true
+
+
+func _listo_para_jugar() -> bool:
+	if Red.nombre_jugador.strip_edges() == "":
+		mostrar("cuenta")
+		poner_estado("Primero escribe tu nombre.")
+		return false
+	return true
+
+
+func _abrir_ayuda() -> void:
+	var ayuda := principal.get_node_or_null("Ayuda")
+	if ayuda:
+		ayuda.alternar()
+
+
+func _selector_mundos(padre: Control) -> OptionButton:
+	var selector := OptionButton.new()
+	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for id in Mundo.listar():
+		selector.add_item(id)
+		if id == _mundo_elegido:
+			selector.select(selector.item_count - 1)
+	selector.item_selected.connect(func(i: int) -> void: _mundo_elegido = selector.get_item_text(i))
+	padre.add_child(selector)
+	return selector
+
+
+func _dialogo_archivo(filtro: String, titulo: String) -> FileDialog:
+	var dialogo := FileDialog.new()
+	dialogo.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialogo.access = FileDialog.ACCESS_FILESYSTEM
+	dialogo.filters = PackedStringArray([filtro])
+	dialogo.title = titulo
+	dialogo.use_native_dialog = true
+	_contenido.add_child(dialogo)
+	return dialogo
+
+
+func _volver() -> void:
+	_boton("← Volver", mostrar.bind("inicio")).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+
+
+func _titulo(texto: String) -> void:
+	var l := Label.new()
+	l.text = texto
+	l.add_theme_font_size_override("font_size", 26)
+	_contenido.add_child(l)
+
+
+func _texto(texto: String, destacado := false, padre: Control = null) -> void:
+	var l := Label.new()
+	l.text = texto
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = ANCHO - 20
+	if destacado:
+		l.add_theme_font_size_override("font_size", 20)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	(padre if padre else _contenido).add_child(l)
+
+
+func _separador() -> void:
+	_contenido.add_child(HSeparator.new())
+
+
+func _boton(texto: String, al_pulsar: Callable, padre: Control = null) -> Button:
+	var b := Button.new()
+	b.text = texto
+	b.pressed.connect(al_pulsar)
+	(padre if padre else _contenido).add_child(b)
+	return b
+
+
+func _boton_grande(texto: String, descripcion: String, al_pulsar: Callable) -> Button:
+	var b := Button.new()
+	b.text = texto if descripcion == "" else "%s\n%s" % [texto, descripcion]
+	b.custom_minimum_size = Vector2(ANCHO - 20, 64 if descripcion != "" else 48)
+	b.add_theme_font_size_override("font_size", 20)
+	b.pressed.connect(al_pulsar)
+	_contenido.add_child(b)
+	return b
+
+
+## «Avanzado»: una sección plegada con las opciones técnicas.
+func _avanzado() -> VBoxContainer:
+	var boton := Button.new()
+	boton.text = "▸ Avanzado"
+	boton.flat = true
+	boton.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_contenido.add_child(boton)
+	var caja := VBoxContainer.new()
+	caja.visible = false
+	_contenido.add_child(caja)
+	boton.pressed.connect(func() -> void:
+		caja.visible = not caja.visible
+		boton.text = ("▾ " if caja.visible else "▸ ") + "Avanzado")
+	return caja

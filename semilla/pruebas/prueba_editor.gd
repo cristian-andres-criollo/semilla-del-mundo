@@ -12,6 +12,7 @@ const Operaciones = preload("res://editor/operaciones.gd")
 
 const ID := "prueba_editor"
 
+const TerrenoMundo = preload("res://core/terreno.gd")
 var _fallos := 0
 
 
@@ -86,9 +87,324 @@ func _probar() -> void:
 		"guarda lo hecho en el panel (NPC, misión, objeto, reglas y evento)")
 
 	_probar_operaciones()
+	await _probar_seleccion()
+	await _probar_modelos()
+	await _probar_rehacer_y_lotes()
+	await _probar_gizmo()
+	await _probar_varios()
+	await _probar_terreno()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
+
+
+## Herramienta Seleccionar, Jerarquía e Inspector: elegir, cambiar, mover,
+## duplicar y borrar objetos ya colocados (con deshacer).
+func _probar_seleccion() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_seleccion")
+	editor.tamano_bloque = Vector3(2, 1, 2)
+	editor.giro = 0.0
+	editor.colocar_bloque(Vector3(4, 0.5, 0))
+	editor.colocar_enemigo("limo", Vector3(-4, 1, 0))
+	editor.colocar_npc(Vector3(0, 0, 6))
+	var bloque: Dictionary = editor.datos["bloques"][1]
+	var cual: Dictionary = editor.buscar_en(Vector3(-4, 0.5, 0), null)
+	_comprobar(cual.get("lista") == "enemigos", "buscar_en encuentra el enemigo bajo el cursor")
+	_comprobar(editor.buscar_en(Vector3(0, 0, 6), null).get("lista") == "npcs", "y el NPC")
+	_comprobar(editor.seleccionar("bloques", str(bloque["_id"])), "seleccionar un bloque")
+	_comprobar(editor.elemento_seleccionado().get("tam") == [2.0, 1.0, 2.0] and not editor.elemento_seleccionado().has("_id"),
+		"el Inspector ve sus datos (sin el _id de edición)")
+	_comprobar(editor.cambiar_seleccion({"color": "#ff0000", "tam": [3, 2, 3], "id": "puerta"}), "cambiar color, tamaño y nombre")
+	bloque = editor.datos["bloques"][1]
+	_comprobar(bloque["color"] == "#ff0000" and bloque["tam"] == [3.0, 2.0, 3.0] and bloque.get("id") == "puerta",
+		"el bloque cambia en su sitio (y conserva su nombre para los eventos)")
+	_comprobar(not editor.cambiar_seleccion({"tam": [0, 1, 1]}) and editor.ultimo_error != "", "rechaza un tamaño imposible")
+	_comprobar(editor.mover_seleccion(Vector3(1, 0, -2)) and editor.datos["bloques"][1]["pos"] == [5.0, 0.5, -2.0], "mover lo seleccionado")
+	_comprobar(editor.deshacer() and editor.datos["bloques"][1]["pos"] == [4.0, 0.5, 0.0], "deshacer el movimiento")
+	_comprobar(editor.duplicar_seleccion() and editor.datos["bloques"].size() == 3, "duplicar el bloque")
+	var copia: Dictionary = editor.datos["bloques"][2]
+	_comprobar(copia["pos"] == [7.0, 0.5, 0.0] and copia["color"] == "#ff0000" and not copia.has("id"),
+		"la copia queda al lado, igual pero sin el nombre único")
+	_comprobar(editor.seleccion.get("id") == str(copia["_id"]), "y queda seleccionada")
+	_comprobar(editor.borrar_seleccion() and editor.datos["bloques"].size() == 2 and editor.seleccion.is_empty(), "borrar lo seleccionado")
+	var enemigo: Dictionary = editor.datos["enemigos"][0]
+	editor.seleccionar("enemigos", str(enemigo["_id"]))
+	_comprobar(editor.cambiar_seleccion({"tipo": "golem"}) and editor.datos["tipos_enemigo"].has("golem"),
+		"cambiar el tipo de un enemigo trae el tipo nuevo del catálogo")
+	_comprobar(editor.deshacer() and editor.datos["enemigos"][0]["tipo"] == "limo" and not editor.datos["tipos_enemigo"].has("golem"),
+		"y deshacerlo lo quita")
+	_comprobar(editor.seleccionar("npcs", "npc_1") and editor.cambiar_seleccion({"nombre": "Herrera", "pos": [1, 0, 6]}),
+		"cambiar un NPC desde el Inspector")
+	_comprobar(editor.datos["npcs"][0]["nombre"] == "Herrera" and editor.datos["npcs"][0]["pos"] == [1.0, 0.0, 6.0], "el NPC cambia")
+	_comprobar(editor.seleccionar("aparicion", "") and editor.mover_seleccion(Vector3(2, 0, 0))
+		and editor.datos["aparicion"]["centro"] == [2.0, 1.0, 0.0], "mover la aparición")
+	_comprobar(not editor.seleccionar("bloques", "no_existe") and editor.seleccion.is_empty(), "no selecciona algo que no existe")
+	editor.seleccionar("bloques", str(editor.datos["bloques"][1]["_id"]))
+	editor.deshacer()  # aparición
+	editor.deshacer()  # NPC
+	editor.deshacer()  # borrar la copia
+	editor.deshacer()  # duplicar
+	editor.deshacer()  # cambiar color/tamaño/nombre
+	editor.deshacer()  # colocar NPC
+	editor.deshacer()  # colocar enemigo
+	editor.deshacer()  # colocar bloque
+	_comprobar(editor.datos["bloques"].size() == 1 and editor.seleccion.is_empty(),
+		"al deshacer hasta borrar lo seleccionado, la selección se vacía")
+	editor.queue_free()
+
+
+## Biblioteca de modelos 3D y modelos propios (.glb): ponerlos, cambiarlos, guardarlos.
+func _probar_modelos() -> void:
+	const ModelosBiblioteca = preload("res://editor/modelos_biblioteca.gd")
+	const Recursos = preload("res://core/recursos.gd")
+	var id := "prueba_modelos_" + str(Time.get_ticks_usec() % 100000)
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor._check_proyecto.button_pressed = false  # en la carpeta del usuario, no en el proyecto
+	editor.nuevo_mundo(id)
+	var carpeta: String = editor.carpeta_recursos()
+	for modelo in ModelosBiblioteca.CATALOGO:
+		var bytes := ModelosBiblioteca.a_glb(modelo)
+		if not Recursos.validar("modelo", "glb", bytes)["ok"]:
+			_comprobar(false, "el modelo «%s» de la Biblioteca pasa la revisión" % modelo)
+	_comprobar(true, "los %d modelos de la Biblioteca se generan y pasan la revisión del servidor" % ModelosBiblioteca.CATALOGO.size())
+	_comprobar(editor.colocar_modelo("biblioteca:pino", Vector3(3, 0, 3)), "poner un pino de la Biblioteca")
+	_comprobar(editor.datos.get("recursos", {}).get("pino", {}).get("archivo") == "pino.glb"
+		and FileAccess.file_exists(carpeta + "/pino.glb"), "su .glb queda en la carpeta del mundo y se declara")
+	editor.giro = 90.0
+	editor.escala_modelo = 2.0
+	_comprobar(editor.colocar_modelo("biblioteca:pino", Vector3(-3, 0, 3)) and editor.datos["recursos"].size() == 1,
+		"un segundo pino reutiliza el mismo archivo")
+	var segundo: Dictionary = editor.datos["modelos"][1]
+	_comprobar(segundo.get("giro") == 90.0 and segundo.get("escala") == 2.0 and segundo.get("solido") == true, "con su giro, escala y sólido")
+	editor.giro = 0.0
+	editor.escala_modelo = 1.0
+	var ajeno := "user://prueba_modelo_propio.glb"
+	var f := FileAccess.open(ajeno, FileAccess.WRITE)
+	f.store_buffer(ModelosBiblioteca.a_glb("casa"))
+	f.close()
+	var nombre: String = editor.importar_modelo(ProjectSettings.globalize_path(ajeno))
+	_comprobar(nombre == "prueba_modelo_propio" and FileAccess.file_exists(carpeta + "/prueba_modelo_propio.glb"), "importar un .glb propio")
+	f = FileAccess.open(ajeno, FileAccess.WRITE)
+	f.store_string("esto no es un modelo")
+	f.close()
+	_comprobar(editor.importar_modelo(ProjectSettings.globalize_path(ajeno)) == "", "rechaza un archivo que no es un modelo válido")
+	DirAccess.remove_absolute(ajeno)
+	_comprobar(editor.colocar_modelo(nombre, Vector3(0, 0, -6)), "poner el modelo importado")
+	_comprobar(editor.seleccionar("modelos", str(editor.datos["modelos"][2]["_id"]))
+		and editor.cambiar_seleccion({"escala": 1.5, "solido": null}), "cambiar un modelo desde el Inspector")
+	_comprobar(editor.datos["modelos"][2].get("escala") == 1.5 and not editor.datos["modelos"][2].has("solido"), "el modelo cambia")
+	_comprobar(not editor.cambiar_seleccion({"recurso": "no_existe"}), "no deja usar un recurso que no existe")
+	_comprobar(editor.duplicar_seleccion() and editor.datos["modelos"].size() == 4, "duplicar un modelo")
+	_comprobar(editor.modelos_del_mundo().size() == 2, "la Biblioteca lista los modelos del mundo")
+	var error: String = editor.guardar(false)
+	_comprobar(error == "", "guardar el mundo con modelos " + error)
+	var ruta := Mundo.ruta_de(id)
+	var leidos := Recursos.leer_del_mundo(ruta, Mundo.cargar(id))
+	_comprobar(leidos["ok"] and leidos["recursos"].size() == 2, "el servidor lee y acepta sus modelos")
+	_comprobar(not FileAccess.get_file_as_string(ruta).contains("\"modelos\": []"), "el .seed no lleva listas vacías")
+	editor.queue_free()
+	for archivo in DirAccess.get_files_at(carpeta):
+		DirAccess.remove_absolute(carpeta + "/" + archivo)
+	DirAccess.remove_absolute(carpeta)
+	DirAccess.remove_absolute(ruta)
+
+
+## Rehacer (Ctrl+Y) y la operación «lote» (varios cambios que se deshacen de una vez).
+func _probar_rehacer_y_lotes() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_rehacer")
+	editor.tamano_bloque = Vector3(1, 1, 1)
+	editor.giro = 0.0
+	editor.colocar_bloque(Vector3(1, 0.5, 0))
+	editor.colocar_bloque(Vector3(2, 0.5, 0))
+	_comprobar(not editor.rehacer(), "sin nada deshecho, Rehacer no hace nada")
+	editor.deshacer()
+	editor.deshacer()
+	_comprobar(editor.datos["bloques"].size() == 1, "deshacer dos bloques")
+	_comprobar(editor.rehacer() and editor.rehacer() and editor.datos["bloques"].size() == 3, "rehacer los dos")
+	_comprobar(editor.datos["bloques"][2]["pos"] == [2.0, 0.5, 0.0], "en su orden y lugar")
+	editor.deshacer()
+	editor.colocar_bloque(Vector3(5, 0.5, 0))
+	_comprobar(not editor.rehacer(), "un cambio nuevo borra lo que se podía rehacer")
+	var b1: String = editor.datos["bloques"][1]["_id"]
+	var b2: String = editor.datos["bloques"][2]["_id"]
+	var lote := {"op": "lote", "ops": [
+		{"op": "cambiar", "lista": "bloques", "id": b1, "elemento": {"pos": [1, 3, 0], "tam": [1, 1, 1], "color": "#ff0000"}},
+		{"op": "cambiar", "lista": "bloques", "id": b2, "elemento": {"pos": [5, 3, 0], "tam": [1, 1, 1], "color": "#ff0000"}},
+		{"op": "agregar", "lista": "enemigos", "elemento": {"tipo": "lobo", "pos": [0, 1, 4]}}]}
+	_comprobar(editor._enviar(lote), "aplicar un lote de tres cambios")
+	_comprobar(editor.datos["bloques"][1]["pos"] == [1.0, 3.0, 0.0] and editor.datos["bloques"][2]["pos"] == [5.0, 3.0, 0.0]
+		and editor.datos["enemigos"].size() == 1 and editor.datos["tipos_enemigo"].has("lobo"), "los tres cambios quedan hechos")
+	_comprobar(editor.deshacer() and editor.datos["bloques"][1]["pos"] == [1.0, 0.5, 0.0] and editor.datos["enemigos"].is_empty()
+		and not editor.datos["tipos_enemigo"].has("lobo"), "un solo Ctrl+Z deshace el lote entero")
+	_comprobar(editor.rehacer() and editor.datos["enemigos"].size() == 1, "y Ctrl+Y lo rehace entero")
+	var malo := {"op": "lote", "ops": [
+		{"op": "cambiar", "lista": "bloques", "id": b1, "elemento": {"pos": [9, 9, 9], "tam": [1, 1, 1], "color": "#00ff00"}},
+		{"op": "borrar", "lista": "bloques", "id": "no_existe"}]}
+	_comprobar(not editor._enviar(malo) and editor.datos["bloques"][1]["pos"] == [1.0, 3.0, 0.0],
+		"un lote con una parte imposible no cambia nada")
+	_comprobar(not editor._enviar({"op": "lote", "ops": [{"op": "lote", "ops": []}]}), "no deja meter un lote dentro de otro")
+	editor.queue_free()
+
+
+## Flechas 3D: apuntar a un asa (con un rayo, como el ratón) y arrastrarla.
+func _probar_gizmo() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_gizmo")
+	editor.tamano_bloque = Vector3(2, 2, 2)
+	editor.giro = 0.0
+	editor.colocar_bloque(Vector3(0, 1, 0))
+	editor.seleccionar("bloques", str(editor.datos["bloques"][1]["_id"]))
+	editor._pivote.position = Vector3.ZERO
+	await process_frame
+	await process_frame
+	var gizmo: Node3D = editor._gizmo
+	var camara: Camera3D = editor._camara
+	var ojo := camara.global_position
+	var arrastrar := func(desde: Vector3, hasta: Vector3) -> String:
+		var asa: String = gizmo.asa_bajo(ojo, (desde - ojo).normalized())
+		if asa == "":
+			return ""
+		gizmo.empezar(asa, editor._valores_gizmo(), ojo, (desde - ojo).normalized())
+		editor._vista_gizmo = gizmo.mover(ojo, (hasta - ojo).normalized(), false)
+		editor._soltar_gizmo()
+		return asa
+	_comprobar(gizmo.visible, "con algo seleccionado se ven las flechas")
+	var c := gizmo.global_position
+	var s := gizmo.scale.x
+	_comprobar(arrastrar.call(c + Vector3.RIGHT * 0.8 * s, c + Vector3.RIGHT * (0.8 * s + 3.0)) == "x"
+		and editor.datos["bloques"][1]["pos"] == [3.0, 1.0, 0.0], "arrastrar la flecha roja mueve en X (en pasos de 0,25)")
+	await process_frame
+	c = gizmo.global_position
+	s = gizmo.scale.x
+	_comprobar(arrastrar.call(c + Vector3.UP * 0.8 * s, c + Vector3.UP * (0.8 * s + 1.0)) == "y"
+		and editor.datos["bloques"][1]["pos"] == [3.0, 2.0, 0.0], "la flecha verde sube")
+	editor.poner_modo_gizmo("girar")
+	await process_frame
+	c = gizmo.global_position
+	s = gizmo.scale.x
+	_comprobar(arrastrar.call(c + Vector3.BACK * 0.95 * s, c + Vector3.RIGHT * 0.95 * s) == "anillo"
+		and editor.datos["bloques"][1].get("giro") == 90.0, "el anillo gira 90°")
+	editor.poner_modo_gizmo("escalar")
+	await process_frame
+	c = gizmo.global_position
+	s = gizmo.scale.x
+	var eje: Vector3 = gizmo.global_transform.basis.orthonormalized() * Vector3.BACK
+	_comprobar(arrastrar.call(c + eje * 0.88 * s, c + eje * (0.88 * s + 0.5)) == "z_escala"
+		and editor.datos["bloques"][1]["tam"] == [2.0, 2.0, 3.0], "el cubo azul agranda el bloque en su eje (a los dos lados)")
+	_comprobar(editor.deshacer() and editor.deshacer() and editor.deshacer() and editor.deshacer()
+		and editor.datos["bloques"][1]["pos"] == [0.0, 1.0, 0.0] and editor.datos["bloques"][1]["tam"] == [2.0, 2.0, 2.0],
+		"cada arrastre es un paso de Ctrl+Z")
+	_comprobar(gizmo.asa_bajo(ojo, (c + Vector3(40, 0, 40) - ojo).normalized()) == "", "apuntar lejos no toma ninguna flecha")
+	editor.seleccionar("", "")
+	await process_frame
+	_comprobar(not gizmo.visible, "sin selección no hay flechas")
+	editor.queue_free()
+
+
+## Selección múltiple (Shift+clic), mover y duplicar en grupo, copiar, cortar y pegar.
+func _probar_varios() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_varios")
+	editor.tamano_bloque = Vector3(1, 1, 1)
+	editor.giro = 0.0
+	editor.colocar_bloque(Vector3(0, 0.5, 0))
+	editor.colocar_bloque(Vector3(2, 0.5, 0))
+	editor.colocar_enemigo("limo", Vector3(4, 1, 0))
+	var b1: String = editor.datos["bloques"][1]["_id"]
+	var b2: String = editor.datos["bloques"][2]["_id"]
+	var en: String = editor.datos["enemigos"][0]["_id"]
+	editor.seleccionar("bloques", b1)
+	editor.alternar_seleccion("bloques", b2)
+	editor.alternar_seleccion("enemigos", en)
+	_comprobar(editor.seleccionados().size() == 3 and editor.seleccion == {"lista": "enemigos", "id": en},
+		"Shift+clic agrega objetos (el último queda como principal)")
+	editor.alternar_seleccion("bloques", b2)
+	_comprobar(editor.seleccionados().size() == 2, "Shift+clic sobre uno ya elegido lo quita")
+	editor.alternar_seleccion("bloques", b2)
+	_comprobar(editor.mover_seleccion(Vector3(0, 0, 3)), "mover los tres juntos")
+	_comprobar(editor.datos["bloques"][1]["pos"] == [0.0, 0.5, 3.0] and editor.datos["bloques"][2]["pos"] == [2.0, 0.5, 3.0]
+		and editor.datos["enemigos"][0]["pos"] == [4.0, 1.0, 3.0], "los tres se movieron")
+	_comprobar(editor.deshacer() and editor.datos["bloques"][1]["pos"] == [0.0, 0.5, 0.0]
+		and editor.datos["enemigos"][0]["pos"] == [4.0, 1.0, 0.0], "un solo Ctrl+Z los devuelve a todos")
+	_comprobar(editor.duplicar_seleccion() and editor.datos["bloques"].size() == 5 and editor.datos["enemigos"].size() == 2,
+		"Ctrl+D duplica el grupo entero")
+	_comprobar(editor.seleccionados().size() == 3 and editor.datos["bloques"][3]["pos"][0] > 4.0, "la copia queda al lado y seleccionada")
+	_comprobar(editor.deshacer() and editor.datos["bloques"].size() == 3, "y se deshace de una vez")
+	editor.seleccionar("bloques", b1)
+	editor.alternar_seleccion("bloques", b2)
+	_comprobar(editor.copiar() == 2, "Ctrl+C copia dos bloques")
+	editor.cursor_fijo = Vector3(10, 0, 10)
+	editor._actualizar_cursor()
+	_comprobar(editor.pegar() and editor.datos["bloques"].size() == 5, "Ctrl+V los pega")
+	var pegados := [editor.datos["bloques"][3]["pos"], editor.datos["bloques"][4]["pos"]]
+	_comprobar(pegados.has([9.0, 0.5, 10.0]) and pegados.has([11.0, 0.5, 10.0]),
+		"centrados donde está el ratón y a la misma altura")
+	_comprobar(editor.cortar() and editor.datos["bloques"].size() == 3, "Ctrl+X corta lo pegado")
+	_comprobar(editor.pegar() and editor.datos["bloques"].size() == 5, "y se puede volver a pegar")
+	# Pegar en otro mundo: un modelo cuyo archivo ese mundo no tiene, no se pega.
+	editor._portapapeles = {"semilla_portapapeles": 1, "elementos": [
+		{"lista": "modelos", "elemento": {"recurso": "no_esta", "pos": [0, 0, 0]}},
+		{"lista": "bloques", "elemento": {"pos": [0, 0.5, 0], "tam": [1, 1, 1], "color": "#123456"}}]}
+	_comprobar(editor.pegar() and editor.datos["bloques"].size() == 6 and editor.datos.get("modelos", []).is_empty(),
+		"al pegar de otro mundo, los modelos que este no tiene se omiten")
+	editor.cursor_fijo = null
+	editor.seleccionar("bloques", b1)
+	editor.alternar_seleccion("bloques", b2)
+	_comprobar(editor.borrar_seleccion() and editor.datos["bloques"].size() == 4 and editor.seleccionados().is_empty(),
+		"Supr borra todos los seleccionados")
+	_comprobar(editor.deshacer() and editor.datos["bloques"].size() == 6, "y se recuperan con un Ctrl+Z")
+	editor.seleccionar_varios([{"lista": "bloques", "id": b1}, {"lista": "aparicion", "id": ""}])
+	_comprobar(editor.seleccionados() == [{"lista": "bloques", "id": b1}], "la aparición no entra en una selección de varios")
+	editor.queue_free()
+
+
+## Terreno: crearlo, esculpirlo con los pinceles (un trazo = un Ctrl+Z) y quitarlo.
+func _probar_terreno() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_terreno")
+	_comprobar(not editor.pintar_trazo(Vector3.ZERO, 0.5), "sin terreno no se puede esculpir")
+	_comprobar(editor.crear_terreno(32, 1.0) and editor.datos["terreno"]["celdas"] == 32, "crear un terreno plano de 32 × 32 m")
+	var t: Dictionary = editor.datos["terreno"]
+	var altura := func(x: float, z: float) -> float: return TerrenoMundo.altura_en(t, TerrenoMundo.alturas_de(t), x, z)
+	editor.pincel = "subir"
+	editor.radio_pincel = 4.0
+	editor.fuerza_pincel = 4.0
+	_comprobar(editor.pintar_trazo(Vector3(2, 0, 2), 1.0), "un trazo de «Subir»")
+	_comprobar(altura.call(2, 2) > 3.5 and altura.call(2, 2) <= 4.01 and altura.call(5, 2) > 0.0 and altura.call(5, 2) < altura.call(2, 2)
+		and altura.call(10, 10) == 0.0, "sube más en el centro que en el borde, y nada fuera del radio")
+	_comprobar(editor.deshacer() and altura.call(2, 2) == 0.0, "un Ctrl+Z deshace el trazo entero")
+	_comprobar(editor.rehacer() and altura.call(2, 2) > 3.5, "y Ctrl+Y lo rehace")
+	editor.pincel = "suavizar"
+	var antes: float = altura.call(2, 2)
+	editor.pintar_trazo(Vector3(2, 0, 2), 1.0)
+	_comprobar(altura.call(2, 2) < antes, "«Suavizar» baja los picos")
+	editor.pincel = "aplanar"
+	editor.radio_pincel = 2.0
+	editor.pintar_trazo(Vector3(-8, 0, -8), 2.0)
+	_comprobar(absf(altura.call(-8, -8)) < 0.01, "«Aplanar» deja la altura de donde empezó el trazo")
+	editor.pincel = "bajar"
+	editor.pintar_trazo(Vector3(-10, 0, 8), 0.5)
+	_comprobar(altura.call(-10, 8) < 0.0, "«Bajar» hace un pozo")
+	_comprobar(Mundo.validar(editor.datos) == "", "el mundo con terreno es válido")
+	_comprobar(not editor._enviar({"op": "alturas", "cambios": [[99999, 1.0]]}), "rechaza un punto fuera del terreno")
+	_comprobar(not editor._enviar({"op": "alturas", "cambios": [[0, 500.0]]}), "rechaza una altura imposible")
+	_comprobar(editor.quitar_terreno() and not editor.datos.has("terreno"), "quitar el terreno")
+	_comprobar(editor.deshacer() and editor.datos.get("terreno", {}).get("alturas", []).size() == 33 * 33, "y Ctrl+Z lo devuelve esculpido")
+	editor.queue_free()
 
 
 ## El motor de operaciones que usa el anfitrión de una sesión de edición.

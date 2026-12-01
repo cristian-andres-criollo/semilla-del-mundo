@@ -59,6 +59,7 @@ invitado                                        anfitrión
 | `hola` | `protocolo`, `nombre`, `clave` | Presentarse (solo una vez, lo primero). |
 | `operacion` | `op` | Pedir un cambio. |
 | `deshacer` | — | Deshacer el último cambio propio (cada uno deshace solo lo suyo). |
+| `rehacer` | — | Rehacer lo último que deshizo este creador (un cambio nuevo suyo lo olvida). |
 | `pedir_sesion` | — | Volver a recibir el mundo completo (si la copia propia no cuadra). |
 | `cursor` | `pos` | Dónde está mi cursor. |
 
@@ -73,11 +74,15 @@ deshace y responde `rechazada`.
 
 | `op` | Campos | Qué hace |
 |---|---|---|
-| `agregar` | `lista` (`bloques`, `enemigos` o `portales`), `elemento` | Añade un bloque (`pos`, `tam`, `color`, `giro`), un enemigo (`tipo`, `pos`) o un portal (`pos`, `destino`, `nombre`). El anfitrión le pone su `_id`. |
+| `agregar` | `lista` (`bloques`, `enemigos`, `portales` o `modelos`), `elemento` | Añade un modelo (`recurso`, `pos`, y opcionales `giro`, `escala`, `solido`), un bloque (`pos`, `tam`, `color`, `giro`, y opcionales `id`, `textura`, `escala_textura`), un enemigo (`tipo`, `pos`) o un portal (`pos`, `destino`, `nombre`, y opcionales `color`, `radio`). El anfitrión le pone su `_id`. |
+| `cambiar` | `lista`, `id`, `elemento` | Reemplaza el elemento con ese `_id` por `elemento` (se revisa igual que en `agregar`; conserva su `_id`). Lo usan el Inspector y el arrastre. Si un enemigo pasa a un tipo del catálogo que el mundo no tiene, el anfitrión añade su definición. |
 | `borrar` | `lista`, `id` | Quita el elemento con ese `_id`. |
+| `alturas` | `cambios` (de 1 a 3000 pares `[índice, altura]`) | Cambia puntos del terreno (un trazo del pincel); la altura entre -100 y 200. |
+| `lote` | `ops` (lista de 1 a 300 operaciones, sin otro `lote` dentro) | Varios cambios juntos (mover, duplicar o pegar varias cosas): se aplican todos o ninguno, y se deshacen y rehacen de una vez. |
 | `aparicion` | `centro` | Mueve el punto de aparición. |
 | `cielo` | `clave` (`arriba`, `horizonte` o `suelo`), `color` | Cambia un color del cielo. |
 | `nombre` | `texto` | Cambia el nombre del mundo. |
+| `seccion` | `clave`, `valor` | Reemplaza una sección entera del juego: `npcs`, `misiones`, `objetos`, `tipos_enemigo`, `reglas`, `eventos`, `zonas`, `variables` `recursos` o `terreno` (`null` la quita). Se revisa con las reglas de [mundo.md](mundo.md). Los archivos de `recursos` no viajan por la sesión: quedan en la PC del anfitrión. |
 
 - Coordenadas entre −2000 y 2000; tamaños entre 0,05 y 500; textos de hasta 60 caracteres.
 - Un enemigo puede ser de un tipo del mundo o del catálogo del editor; si es nuevo, la `operacion` que reparte el

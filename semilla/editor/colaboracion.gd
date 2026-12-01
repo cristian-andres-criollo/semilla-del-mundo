@@ -172,6 +172,15 @@ func deshacer() -> bool:
 	return true
 
 
+func rehacer() -> bool:
+	if not activa:
+		return false
+	if es_anfitrion:
+		return _rehacer(1)
+	pedir_rehacer.rpc_id(1)
+	return true
+
+
 ## Anfitrión: avisa a los invitados que guardó y con qué huella.
 func avisar_guardado(id_mundo: String, huella: String) -> void:
 	if es_anfitrion and activa:
@@ -249,6 +258,13 @@ func pedir_deshacer() -> void:
 		_deshacer(id)
 
 
+@rpc("any_peer", "call_remote", "reliable")
+func pedir_rehacer() -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if es_anfitrion and creadores.has(id) and _gastar_ficha(id):
+		_rehacer(id)
+
+
 ## Invitado → anfitrión: "mándame el mundo otra vez" (si algo no cuadra).
 @rpc("any_peer", "call_remote", "reliable")
 func pedir_mundo() -> void:
@@ -280,6 +296,15 @@ func _procesar(op: Variant, autor: int) -> bool:
 
 func _deshacer(autor: int) -> bool:
 	var resultado: Dictionary = editor.motor.deshacer(autor)
+	if resultado.has("error"):
+		_rechazar(autor, resultado["error"])
+		return false
+	_repartir(resultado["op"], autor)
+	return true
+
+
+func _rehacer(autor: int) -> bool:
+	var resultado: Dictionary = editor.motor.rehacer(autor)
 	if resultado.has("error"):
 		_rechazar(autor, resultado["error"])
 		return false

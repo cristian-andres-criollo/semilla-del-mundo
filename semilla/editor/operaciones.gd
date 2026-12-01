@@ -17,11 +17,12 @@ extends RefCounted
 
 const Mundo = preload("res://core/mundo.gd")
 
-const LISTAS := ["bloques", "enemigos", "portales"]
+const LISTAS := ["bloques", "enemigos", "portales", "modelos"]
 ## Secciones del juego que se cambian enteras con la operación "seccion" (el panel
 ## «Juego» del editor): NPC, misiones, objetos, enemigos, reglas, eventos...
 ## Las que son listas; las demás son objetos { }.
-const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables"]
+const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables", "recursos", "terreno"]
+const MAX_ALTURAS := 3000  # puntos del terreno en una operación «alturas» (un trazo del pincel)
 const SECCIONES_LISTA := ["npcs", "eventos"]
 const MAX_SECCION := 60000  # caracteres de JSON (cabe en un mensaje de la red)
 const CLAVES_CIELO := ["arriba", "horizonte", "suelo"]
@@ -47,6 +48,7 @@ const CATALOGO_ENEMIGOS := {
 }
 
 static var _regex_id := RegEx.create_from_string("^[a-z0-9_]{1,32}$")
+static var _regex_recurso := RegEx.create_from_string("^[a-z_][a-z0-9_]{0,29}$")
 ## Destino de un portal: un mundo de esta Semilla, o «mundo@semilla» de otra (federación).
 static var _regex_destino := RegEx.create_from_string("^[a-z0-9_]{1,32}(@[a-z0-9_-]{3,32})?$")
 
@@ -56,6 +58,9 @@ var _siguiente_id := 1
 ## Por cada creador (id de red; 1 = anfitrión o editor a solas), las
 ## operaciones inversas de sus cambios, para que cada uno deshaga solo lo suyo.
 var _pilas := {}
+## Por cada creador, lo que deshizo y todavía puede rehacer (se vacía con un cambio nuevo).
+var _rehacer := {}
+const MAX_LOTE := 300  # operaciones en un mismo «lote» (mover, duplicar o pegar varias cosas)
 
 
 # --- El motor (anfitrión o editor a solas) ------------------------------------
@@ -64,6 +69,7 @@ var _pilas := {}
 func reiniciar(d: Dictionary) -> void:
 	datos = d
 	_pilas.clear()
+	_rehacer.clear()
 	_siguiente_id = 1
 	if not datos.get("tipos_enemigo") is Dictionary:
 		datos["tipos_enemigo"] = {}
@@ -83,24 +89,35 @@ func procesar(op: Variant, autor: int) -> Dictionary:
 	if revisada.has("error"):
 		return revisada
 	var limpia: Dictionary = revisada["op"]
-	if limpia["op"] == "agregar":
-		var lista: Array = datos[limpia["lista"]]
-		if limpia["lista"] == "portales" and lista.size() >= MAX_PORTALES:
-			return {"error": "demasiados portales (máximo %d)" % MAX_PORTALES}
-		var elemento: Dictionary = limpia["elemento"]
-		if limpia["lista"] == "enemigos" and not datos["tipos_enemigo"].has(elemento["tipo"]):
-			# Los tipos nuevos salen del catálogo del anfitrión, nunca del que pide.
-			if not CATALOGO_ENEMIGOS.has(elemento["tipo"]):
-				return {"error": "no existe el tipo de enemigo '%s'" % elemento["tipo"]}
-			var definicion: Dictionary = CATALOGO_ENEMIGOS[elemento["tipo"]].duplicate(true)
-			definicion["botin"] = [{"objeto": "pocion", "probabilidad": 0.3}]
-			limpia["definicion"] = definicion
-		elemento["_id"] = _nuevo_id()
+	for parte in (limpia["ops"] if limpia["op"] == "lote" else [limpia]):
+		var error := _completar(parte)
+		if error != "":
+			return {"error": error}
 	var resultado := _aplicar_y_validar(limpia)
 	if resultado.has("error"):
 		return resultado
 	_apilar(autor, resultado["inversa"])
+	_rehacer.erase(autor)  # un cambio nuevo: ya no se puede rehacer lo deshecho
 	return {"op": limpia}
+
+
+## Lo que decide el anfitrión antes de aplicar: el "_id" de lo nuevo y la
+## definición de un tipo de enemigo del catálogo. "" o el motivo del rechazo.
+func _completar(limpia: Dictionary) -> String:
+	if limpia["op"] in ["agregar", "cambiar"] and limpia["lista"] == "enemigos":
+		var elemento: Dictionary = limpia["elemento"]
+		if not datos["tipos_enemigo"].has(elemento["tipo"]):
+			# Los tipos nuevos salen del catálogo del anfitrión, nunca del que pide.
+			if not CATALOGO_ENEMIGOS.has(elemento["tipo"]):
+				return "no existe el tipo de enemigo '%s'" % elemento["tipo"]
+			var definicion: Dictionary = CATALOGO_ENEMIGOS[elemento["tipo"]].duplicate(true)
+			definicion["botin"] = [{"objeto": "pocion", "probabilidad": 0.3}]
+			limpia["definicion"] = definicion
+	if limpia["op"] == "agregar":
+		if limpia["lista"] == "portales" and datos["portales"].size() >= MAX_PORTALES:
+			return "demasiados portales (máximo %d)" % MAX_PORTALES
+		limpia["elemento"]["_id"] = _nuevo_id()
+	return ""
 
 
 ## Deshace el último cambio de `autor` que todavía se pueda deshacer (si otro
@@ -111,8 +128,27 @@ func deshacer(autor: int) -> Dictionary:
 		var inversa: Dictionary = pila.pop_back()
 		var resultado := _aplicar_y_validar(inversa)
 		if not resultado.has("error"):
+			if not _rehacer.has(autor):
+				_rehacer[autor] = []
+			_rehacer[autor].append(resultado["inversa"])
 			return {"op": inversa}
 	return {"error": "No hay nada tuyo que deshacer."}
+
+
+## Rehace lo último que `autor` deshizo. Devuelve {"op"} o {"error"}.
+func rehacer(autor: int) -> Dictionary:
+	var pila: Array = _rehacer.get(autor, [])
+	while not pila.is_empty():
+		var op: Dictionary = pila.pop_back()
+		var resultado := _aplicar_y_validar(op)
+		if not resultado.has("error"):
+			_apilar(autor, resultado["inversa"])
+			return {"op": op}
+	return {"error": "No hay nada que rehacer."}
+
+
+func puede_rehacer(autor: int) -> bool:
+	return not _rehacer.get(autor, []).is_empty()
 
 
 func puede_deshacer(autor: int) -> bool:
@@ -122,6 +158,7 @@ func puede_deshacer(autor: int) -> bool:
 ## Un creador se fue: ya no podrá deshacer.
 func olvidar(autor: int) -> void:
 	_pilas.erase(autor)
+	_rehacer.erase(autor)
 
 
 func _aplicar_y_validar(op: Dictionary) -> Dictionary:
@@ -156,6 +193,18 @@ func _nuevo_id() -> String:
 ## creadores terminan con exactamente el mismo resultado.
 static func aplicar(d: Dictionary, op: Dictionary) -> Dictionary:
 	match str(op.get("op", "")):
+		"lote":
+			# Todas o ninguna: si una parte falla, se deshacen las que ya se aplicaron.
+			var inversas := []
+			for parte in op["ops"]:
+				var inversa := aplicar(d, parte)
+				if inversa.has("error"):
+					for i in range(inversas.size() - 1, -1, -1):
+						aplicar(d, inversas[i])
+					return inversa
+				inversas.append(inversa)
+			inversas.reverse()
+			return {"op": "lote", "ops": inversas}
 		"seccion":
 			var clave := str(op["clave"])
 			var anterior: Variant = d.get(clave)
@@ -193,6 +242,46 @@ static func aplicar(d: Dictionary, op: Dictionary) -> Dictionary:
 				inversa["definicion"] = d["tipos_enemigo"][tipo]
 				d["tipos_enemigo"].erase(tipo)
 			return inversa
+		"cambiar":
+			var lista: Array = d[op["lista"]]
+			var i := buscar(lista, str(op["id"]))
+			if i < 0:
+				return {"error": "ese elemento ya no existe (quizá otro creador lo borró)"}
+			var anterior: Dictionary = lista[i]
+			var nuevo: Dictionary = op["elemento"].duplicate(true)
+			nuevo["_id"] = anterior["_id"]
+			var inversa := {"op": "cambiar", "lista": op["lista"], "id": anterior["_id"], "elemento": anterior}
+			if op.has("definicion") and not d["tipos_enemigo"].has(str(nuevo.get("tipo"))):
+				d["tipos_enemigo"][nuevo["tipo"]] = op["definicion"].duplicate(true)
+				inversa["quitar_tipo"] = nuevo["tipo"]
+			lista[i] = nuevo
+			# Al deshacer un cambio que trajo un tipo nuevo, el tipo se va si nadie lo usa.
+			var tipo := str(op.get("quitar_tipo", ""))
+			if tipo != "" and d["tipos_enemigo"].has(tipo) and not lista.any(
+					func(e: Dictionary) -> bool: return str(e.get("tipo")) == tipo):
+				inversa["definicion"] = d["tipos_enemigo"][tipo]
+				d["tipos_enemigo"].erase(tipo)
+			return inversa
+		"alturas":
+			var t: Variant = d.get("terreno")
+			if not t is Dictionary:
+				return {"error": "el mundo no tiene terreno"}
+			var n := (int(t.get("celdas", 0)) + 1) * (int(t.get("celdas", 0)) + 1)
+			for cambio in op["cambios"]:
+				if int(cambio[0]) >= n:
+					return {"error": "ese punto no está en el terreno"}
+			if not t.get("alturas") is Array or t["alturas"].size() != n:
+				var plano := []
+				plano.resize(n)
+				plano.fill(0.0)
+				t["alturas"] = plano
+			var anteriores := []
+			for cambio in op["cambios"]:
+				var i := int(cambio[0])
+				anteriores.append([i, float(t["alturas"][i])])
+				t["alturas"][i] = float(cambio[1])
+			anteriores.reverse()  # si un punto se repite, al deshacer vuelve al primer valor
+			return {"op": "alturas", "cambios": anteriores}
 		"aparicion":
 			if not d.get("aparicion") is Dictionary:
 				d["aparicion"] = {"radio": 3}
@@ -227,44 +316,33 @@ static func sanear(op: Variant) -> Dictionary:
 	if not op is Dictionary:
 		return {"error": "la operación no es un objeto { }"}
 	var tipo_op := str(op.get("op", ""))
+	if tipo_op == "lote":
+		var partes: Variant = op.get("ops")
+		if not partes is Array or partes.is_empty() or partes.size() > MAX_LOTE:
+			return {"error": "un lote necesita de 1 a %d operaciones" % MAX_LOTE}
+		var limpias := []
+		for parte in partes:
+			if parte is Dictionary and str(parte.get("op", "")) == "lote":
+				return {"error": "un lote no puede llevar otro lote dentro"}
+			var revisada := sanear(parte)
+			if revisada.has("error"):
+				return revisada
+			limpias.append(revisada["op"])
+		return {"op": {"op": "lote", "ops": limpias}}
 	match tipo_op:
-		"agregar":
+		"agregar", "cambiar":
 			var lista := str(op.get("lista", ""))
-			var e: Variant = op.get("elemento")
 			if not LISTAS.has(lista):
-				return {"error": "no se puede agregar a '%s'" % lista}
-			if not e is Dictionary:
-				return {"error": "falta el elemento a agregar"}
-			var pos: Variant = _v3(e.get("pos"), LIMITE_COORDENADA)
-			if pos == null:
-				return {"error": "la posición debe ser [x, y, z] y estar a menos de %d del centro" % LIMITE_COORDENADA}
-			var limpio := {}
-			match lista:
-				"bloques":
-					var tam: Variant = _v3(e.get("tam"), MAX_TAMANO)
-					if tam == null or tam.any(func(x: float) -> bool: return x < MIN_TAMANO):
-						return {"error": "el tamaño del bloque debe ser [ancho, alto, fondo] entre %.2f y %d" % [MIN_TAMANO, MAX_TAMANO]}
-					var color := _color(e.get("color", "#9a7f66"))
-					if color == "":
-						return {"error": "color de bloque inválido"}
-					limpio = {"pos": pos, "tam": tam, "color": color}
-					var giro: Variant = e.get("giro", 0.0)
-					if not (giro is float or giro is int) or not is_finite(giro):
-						return {"error": "el giro debe ser un número"}
-					if fmod(float(giro), 360.0) != 0.0:
-						limpio["giro"] = snappedf(fposmod(float(giro), 360.0), 0.01)
-				"enemigos":
-					var tipo := str(e.get("tipo", ""))
-					if _regex_id.search(tipo) == null:
-						return {"error": "tipo de enemigo inválido"}
-					limpio = {"tipo": tipo, "pos": pos}
-				"portales":
-					var destino := str(e.get("destino", "")).strip_edges().to_lower()
-					if _regex_destino.search(destino) == null:
-						return {"error": "el destino del portal debe ser un mundo (letras minúsculas, números o _), o «mundo@semilla» si es de otra Semilla"}
-					var nombre := str(e.get("nombre", "")).strip_edges().left(MAX_TEXTO)
-					limpio = {"pos": pos, "destino": destino, "nombre": nombre if nombre != "" else destino}
-			return {"op": {"op": "agregar", "lista": lista, "elemento": limpio}}
+				return {"error": "no se puede %s en '%s'" % ["agregar" if tipo_op == "agregar" else "cambiar", lista]}
+			var revisado := sanear_elemento(lista, op.get("elemento"))
+			if revisado.has("error"):
+				return revisado
+			if tipo_op == "agregar":
+				return {"op": {"op": "agregar", "lista": lista, "elemento": revisado["elemento"]}}
+			var id: Variant = op.get("id")
+			if not id is String or id.length() > 16:
+				return {"error": "no se sabe qué cambiar"}
+			return {"op": {"op": "cambiar", "lista": lista, "id": id, "elemento": revisado["elemento"]}}
 		"borrar":
 			var lista := str(op.get("lista", ""))
 			var id: Variant = op.get("id")
@@ -295,12 +373,107 @@ static func sanear(op: Variant) -> Dictionary:
 					return {"error": "la sección '%s' es demasiado grande" % clave}
 				valor = JSON.parse_string(JSON.stringify(valor))  # copia limpia, solo JSON
 			return {"op": {"op": "seccion", "clave": clave, "valor": valor}}
+		"alturas":
+			var cambios: Variant = op.get("cambios")
+			if not cambios is Array or cambios.is_empty() or cambios.size() > MAX_ALTURAS:
+				return {"error": "un cambio de terreno lleva de 1 a %d puntos" % MAX_ALTURAS}
+			var limpios := []
+			for c in cambios:
+				if not c is Array or c.size() != 2 or not (c[0] is int or c[0] is float) or not (c[1] is int or c[1] is float) \
+						or int(c[0]) != c[0] or c[0] < 0 or not is_finite(c[1]) or c[1] < -100.0 or c[1] > 200.0:
+					return {"error": "cada punto del terreno es [índice, altura] con la altura entre -100 y 200"}
+				limpios.append([int(c[0]), snappedf(float(c[1]), 0.01)])
+			return {"op": {"op": "alturas", "cambios": limpios}}
 		"nombre":
 			var texto: Variant = op.get("texto")
 			if not texto is String or texto.strip_edges() == "" or texto.length() > MAX_TEXTO:
 				return {"error": "el nombre del mundo debe tener de 1 a %d caracteres" % MAX_TEXTO}
 			return {"op": {"op": "nombre", "texto": texto}}
 	return {"error": "operación desconocida '%s'" % tipo_op.left(20)}
+
+
+## Revisa un bloque, enemigo o portal: {"elemento": copia limpia} o {"error"}.
+## Conserva los campos opcionales que entiende el mundo (id y textura de un
+## bloque; color y radio de un portal).
+static func sanear_elemento(lista: String, e: Variant) -> Dictionary:
+	if not e is Dictionary:
+		return {"error": "falta el elemento"}
+	var pos: Variant = _v3(e.get("pos"), LIMITE_COORDENADA)
+	if pos == null:
+		return {"error": "la posición debe ser [x, y, z] y estar a menos de %d del centro" % LIMITE_COORDENADA}
+	var limpio := {}
+	match lista:
+		"bloques":
+			var tam: Variant = _v3(e.get("tam"), MAX_TAMANO)
+			if tam == null or tam.any(func(x: float) -> bool: return x < MIN_TAMANO):
+				return {"error": "el tamaño del bloque debe ser [ancho, alto, fondo] entre %.2f y %d" % [MIN_TAMANO, MAX_TAMANO]}
+			var color := _color(e.get("color", "#9a7f66"))
+			if color == "":
+				return {"error": "color de bloque inválido"}
+			limpio = {"pos": pos, "tam": tam, "color": color}
+			var giro: Variant = e.get("giro", 0.0)
+			if not (giro is float or giro is int) or not is_finite(giro):
+				return {"error": "el giro debe ser un número"}
+			if fmod(float(giro), 360.0) != 0.0:
+				limpio["giro"] = snappedf(fposmod(float(giro), 360.0), 0.01)
+			var id_bloque := str(e.get("id", "")).strip_edges()
+			if id_bloque != "":
+				if _regex_id.search(id_bloque) == null:
+					return {"error": "el nombre del bloque (para los eventos) debe usar minúsculas, números o _"}
+				limpio["id"] = id_bloque
+			var textura := str(e.get("textura", "")).strip_edges()
+			if textura != "":
+				if textura.length() > 64:
+					return {"error": "nombre de textura demasiado largo"}
+				limpio["textura"] = textura
+				var escala: Variant = e.get("escala_textura", 1.0)
+				if (escala is float or escala is int) and is_finite(escala) and escala > 0.0 and escala != 1.0:
+					limpio["escala_textura"] = clampf(float(escala), 0.01, 100.0)
+		"enemigos":
+			var tipo := str(e.get("tipo", ""))
+			if _regex_id.search(tipo) == null:
+				return {"error": "tipo de enemigo inválido"}
+			limpio = {"tipo": tipo, "pos": pos}
+		"portales":
+			var destino := str(e.get("destino", "")).strip_edges().to_lower()
+			if _regex_destino.search(destino) == null:
+				return {"error": "el destino del portal debe ser un mundo (letras minúsculas, números o _), o «mundo@semilla» si es de otra Semilla"}
+			var nombre := str(e.get("nombre", "")).strip_edges().left(MAX_TEXTO)
+			limpio = {"pos": pos, "destino": destino, "nombre": nombre if nombre != "" else destino}
+			if e.has("color"):
+				var color := _color(e.get("color"))
+				if color == "":
+					return {"error": "color de portal inválido"}
+				limpio["color"] = color
+			var radio: Variant = e.get("radio")
+			if (radio is float or radio is int) and is_finite(radio) and radio > 0.0:
+				limpio["radio"] = clampf(float(radio), 0.2, 20.0)
+		"modelos":
+			var recurso := str(e.get("recurso", ""))
+			if _regex_recurso.search(recurso) == null:
+				return {"error": "el modelo necesita el nombre de su recurso"}
+			limpio = {"recurso": recurso, "pos": pos}
+			var giro: Variant = e.get("giro", 0.0)
+			if not (giro is float or giro is int) or not is_finite(giro):
+				return {"error": "el giro debe ser un número"}
+			if fmod(float(giro), 360.0) != 0.0:
+				limpio["giro"] = snappedf(fposmod(float(giro), 360.0), 0.01)
+			var escala: Variant = e.get("escala", 1.0)
+			if escala is Array:
+				escala = _v3(escala, 100.0)
+				if escala == null or escala.any(func(x: float) -> bool: return x < 0.01):
+					return {"error": "la escala debe estar entre 0,01 y 100"}
+				limpio["escala"] = escala
+			elif (escala is float or escala is int) and is_finite(escala) and escala >= 0.01 and escala <= 100.0:
+				if float(escala) != 1.0:
+					limpio["escala"] = snappedf(float(escala), 0.01)
+			else:
+				return {"error": "la escala debe estar entre 0,01 y 100"}
+			if bool(e.get("solido", false)):
+				limpio["solido"] = true
+		_:
+			return {"error": "lista desconocida"}
+	return {"elemento": limpio}
 
 
 static func _v3(v: Variant, limite: float) -> Variant:
@@ -330,6 +503,8 @@ static func texto_seed(d: Dictionary) -> String:
 		for e in copia.get(lista, []):
 			if e is Dictionary:
 				e.erase("_id")
+	if copia.get("modelos") is Array and copia["modelos"].is_empty():
+		copia.erase("modelos")  # los mundos sin modelos no llevan la lista vacía
 	return JSON.stringify(_sin_decimales_inutiles(copia), "\t", false)
 
 

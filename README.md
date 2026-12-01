@@ -61,10 +61,19 @@ La app trae el juego, el editor de mundos y los servidores. En Windows y Linux t
 desarrolladores** (en Windows, una parte opcional del instalador): el **«Editor de la Semilla»**, el editor del motor
 con el proyecto del juego, para cambiar cómo funciona por dentro. El proyecto se copia a tu carpeta
 (`Documentos\Semilla\Proyecto` en Windows, `~/Semilla/Proyecto` en Linux), donde puedes modificarlo, y no se borra al
-desinstalar. (En macOS llegará cuando el motor tenga su editor para Mac.) Ábrela, elige un mundo y pulsa **«Publicar mi mundo»**: el
-juego arranca el servidor, entras a jugar y se abre la carpeta con el certificado `mundo.crt`, que es lo que tus
-amigos necesitan (junto con tu IP) para unirse. Para que entren desde fuera de tu casa, abre ese puerto (7777) en tu
-router. Tus mundos y personajes se guardan aparte y no se borran al desinstalar.
+desinstalar. (En macOS llegará cuando el motor tenga su editor para Mac.) Ábrela y elige **Jugar**, **Crear**,
+**Publicar** o **Mi cuenta** (F1 muestra la ayuda y los controles, que se pueden cambiar en Ajustes). **Publicar**
+arranca el servidor de tu mundo y entras a jugar; tus amigos entran con **Jugar → Avanzado**, tu IP y el puerto.
+La primera vez el juego les muestra la *huella* de tu mundo y les pregunta si confían (como SSH); después entra
+directo, y si el certificado cambia avisa, por si otro servidor se hace pasar por el tuyo. Tus mundos y personajes se
+guardan aparte y no se borran al desinstalar.
+
+**Publicar en internet** (que entren desde fuera de tu casa):
+- **Desde tu computador:** abre el puerto del mundo (7777, TCP) en tu router y comparte tu IP pública. El mundo
+  está en línea mientras tengas el juego abierto.
+- **En un servidor en la nube** (siempre en línea): en un VPS con Linux y Docker, clona este repositorio, copia
+  `.env.ejemplo` a `.env` (cambia `NEXUS_CLAVE` y pon en `IP_PUBLICA` la IP del VPS), ejecuta
+  `docker compose up -d --build` y abre el puerto 7777 en el cortafuegos del VPS. Los jugadores entran con esa IP.
 
 **Desarrollar:** descarga el motor propio **«Semilla»** de sus [versiones publicadas](https://github.com/cristian-andres-criollo/Godot-semilla/releases)
 (`semilla-linuxbsd-editor.zip` o `semilla-windows-editor.zip`; también funciona [Godot 4.7](https://godotengine.org/), del

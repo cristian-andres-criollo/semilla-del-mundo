@@ -28,9 +28,26 @@ const CATALOGO_ENEMIGOS := Operaciones.CATALOGO_ENEMIGOS
 ## Autor de los cambios hechos en esta PC (1 = anfitrión o editor a solas).
 const AUTOR_LOCAL := 1
 
-enum Herramienta { BLOQUE, ENEMIGO, PORTAL, APARICION, BORRAR, NPC }
-const NOMBRES_HERRAMIENTA := ["1 Bloque", "2 Enemigo", "3 Portal", "4 Aparición", "5 Borrar", "6 NPC"]
+enum Herramienta { SELECCIONAR, BLOQUE, ENEMIGO, PORTAL, NPC, APARICION, BORRAR, MODELO, TERRENO }
+const NOMBRES_HERRAMIENTA := ["Seleccionar", "Bloque", "Enemigo", "Portal", "Personaje", "Aparición", "Borrar", "Modelo", "Terreno"]
+const AYUDA_HERRAMIENTA := [
+	"Elige un objeto con clic (o en la Jerarquía) y arrástralo para moverlo. Flechas: mover · RePág/AvPág: subir/bajar · Ctrl+D: duplicar · Supr: borrar · F: ver",
+	"Clic: pone un bloque apoyado en lo que señalas · R: girar 15°",
+	"Clic: pone un enemigo", "Clic: pone un portal", "Clic: pone un personaje (NPC)",
+	"Clic: mueve el punto donde aparecen los jugadores", "Clic: borra lo que señalas",
+	"Clic: pone el modelo elegido en la Biblioteca · R: girar 15°",
+	"Mantén el clic sobre el terreno para esculpirlo con el pincel elegido (un trazo = un Ctrl+Z)"]
 const PanelJuego = preload("res://editor/panel_juego.gd")
+const Jerarquia = preload("res://editor/jerarquia.gd")
+const Inspector = preload("res://editor/inspector.gd")
+const Biblioteca = preload("res://editor/biblioteca.gd")
+const ModelosBiblioteca = preload("res://editor/modelos_biblioteca.gd")
+const RecursosEditor = preload("res://editor/recursos_editor.gd")
+const Recursos = preload("res://core/recursos.gd")
+const Gizmo = preload("res://editor/gizmo.gd")
+const Terreno = preload("res://core/terreno.gd")
+const PINCELES := {"subir": "Subir", "bajar": "Bajar", "aplanar": "Aplanar", "suavizar": "Suavizar"}
+const Tema = preload("res://cliente/tema.gd")
 
 var datos: Dictionary = {}
 var id_mundo := ""
@@ -38,13 +55,21 @@ var id_mundo := ""
 var ultimo_error := ""
 ## Panel «Juego del mundo»: NPC, misiones, objetos, enemigos, reglas y eventos.
 var panel_juego: Window
-var herramienta: int = Herramienta.BLOQUE
+var herramienta: int = Herramienta.SELECCIONAR
 var tamano_bloque := Vector3(2.0, 1.0, 2.0)
 var color_bloque := Color("#9a7f66")
 var giro := 0.0
 var tipo_enemigo := "limo"
 var destino_portal := ""
 var nombre_portal := ""
+## Herramienta Modelo: "biblioteca:pino" (de la Biblioteca) o el nombre de un recurso del mundo.
+var modelo_elegido := ""
+var escala_modelo := 1.0
+var solido_modelo := true
+## Herramienta Terreno: el pincel, su radio (m) y su fuerza (m por segundo en el centro).
+var pincel := "subir"
+var radio_pincel := 4.0
+var fuerza_pincel := 2.0
 
 ## Valida y aplica las operaciones (a solas o como anfitrión) y guarda el historial.
 var motor := Operaciones.new()
@@ -87,7 +112,30 @@ var _campo_destino: LineEdit
 var _campo_nombre_portal: LineEdit
 var _botones_cielo: Array[ColorPickerButton] = []
 var _check_proyecto: CheckBox
-var _selector_plantilla: OptionButton  # plantilla para «Nuevo» (core/kit.gd)
+var _menu_archivo: PopupMenu
+var _menu_abrir: PopupMenu
+var _jerarquia: Jerarquia
+var _inspector: Inspector
+var _biblioteca: Biblioteca
+var _seccion_herramienta: VBoxContainer
+var _titulo_herramienta: Label
+var _seccion_mundo: VBoxContainer
+var _ventana_sesion: Window
+var _recursos_editor: RecursosEditor
+var _seccion_modelo: VBoxContainer
+var _etiqueta_modelo: Label
+var _spin_escala_modelo: SpinBox
+var _check_solido: CheckBox
+var _vista_modelo: Node3D       # vista previa del modelo que se va a poner
+var _vista_modelo_de := ""
+var _arrastre := {}
+var _trazo := {}  # herramienta Terreno: {originales: {índice: altura}, objetivo} mientras se pinta
+var _seccion_terreno: VBoxContainer
+var _caja_crear_terreno: VBoxContainer
+var _caja_pincel: VBoxContainer
+var _gizmo: Gizmo
+var _vista_gizmo := {}  # mientras se arrastra el gizmo: los valores nuevos (aún sin aplicar)
+var _botones_gizmo := {}  # herramienta Seleccionar: {altura, desfase, pos, inicio, base, movido}
 var _estado: Label
 var _botones_archivo := {}
 # Interfaz de la sesión en red
@@ -105,7 +153,12 @@ var _panel_creadores: PanelContainer
 func _ready() -> void:
 	_mundo = Mundo.new()
 	_mundo.name = "Mundo"
+	_mundo.modo_editor = true
 	add_child(_mundo)
+	_recursos_editor = RecursosEditor.new()
+	_recursos_editor.name = "RecursosEditor"
+	_recursos_editor.editor = self
+	add_child(_recursos_editor)
 	_marcadores = Node3D.new()
 	_marcadores.name = "Marcadores"
 	add_child(_marcadores)
@@ -119,6 +172,9 @@ func _ready() -> void:
 	add_child(_reloj_nombre)
 	_crear_camara()
 	_crear_fantasma()
+	_gizmo = Gizmo.new()
+	_gizmo.name = "Gizmo"
+	add_child(_gizmo)
 	_crear_interfaz()
 	panel_juego = PanelJuego.new()
 	panel_juego.editor = self
@@ -136,7 +192,7 @@ func _ready() -> void:
 		abrir_mundo(a_editar)
 	else:
 		nuevo_mundo("mi_mundo")
-	_elegir_herramienta(Herramienta.BLOQUE)
+	_elegir_herramienta(Herramienta.SELECCIONAR)
 	if sesion_por_argumentos:
 		red.set_meta("sesion_edicion_hecha", true)
 		_iniciar_sesion_por_argumentos(opciones)
@@ -281,30 +337,584 @@ func colocar_npc(posicion: Vector3) -> bool:
 	return poner_seccion("npcs", npcs)
 
 
-## Borra el enemigo, portal o NPC más cercano al punto; si no hay, el bloque señalado.
-## Devuelve qué se borró ("enemigo", "portal", "npc", "bloque") o "".
-## (En una sesión como invitado, qué se pidió borrar: el anfitrión decide.)
-func borrar_en(punto: Vector3, objeto: Object) -> String:
+## Qué hay en ese punto: el enemigo, portal o NPC más cercano; si no hay, el
+## bloque señalado; si no, la aparición. Devuelve {lista, id} o {}.
+func buscar_en(punto: Vector3, objeto: Object) -> Dictionary:
 	for lista_nombre in ["enemigos", "portales"]:
 		var lista: Array = datos[lista_nombre]
 		for i in range(lista.size() - 1, -1, -1):
 			var p := Mundo.vector(lista[i]["pos"])
 			if Vector2(p.x - punto.x, p.z - punto.z).length() <= 1.5 and absf(p.y - punto.y) < 3.0:
-				if _enviar({"op": "borrar", "lista": lista_nombre, "id": str(lista[i]["_id"])}):
-					return "enemigo" if lista_nombre == "enemigos" else "portal"
-				return ""
+				return {"lista": lista_nombre, "id": str(lista[i]["_id"])}
 	var npcs: Array = datos.get("npcs", [])
 	for i in range(npcs.size() - 1, -1, -1):
 		var p := Mundo.vector(npcs[i].get("pos")) if npcs[i] is Dictionary else Vector3.INF
 		if Vector2(p.x - punto.x, p.z - punto.z).length() <= 1.5 and absf(p.y - punto.y) < 3.0:
-			var resto := npcs.duplicate(true)
-			resto.remove_at(i)
-			return "npc" if poner_seccion("npcs", resto if not resto.is_empty() else null) else ""
+			return {"lista": "npcs", "id": str(npcs[i].get("id", ""))}
+	if objeto and objeto.has_meta("id_modelo"):
+		var id_modelo := str(objeto.get_meta("id_modelo"))
+		if Operaciones.buscar(datos.get("modelos", []), id_modelo) >= 0:
+			return {"lista": "modelos", "id": id_modelo}
 	if objeto and objeto.has_meta("id_bloque"):
 		var id := str(objeto.get_meta("id_bloque"))
-		if Operaciones.buscar(datos["bloques"], id) >= 0 and _enviar({"op": "borrar", "lista": "bloques", "id": id}):
-			return "bloque"
+		if Operaciones.buscar(datos["bloques"], id) >= 0:
+			return {"lista": "bloques", "id": id}
+	var centro := Mundo.vector(datos.get("aparicion", {}).get("centro", [0, 1, 0]))
+	if Vector2(centro.x - punto.x, centro.z - punto.z).length() <= float(datos.get("aparicion", {}).get("radio", 3)):
+		return {"lista": "aparicion", "id": ""}
+	return {}
+
+
+## Borra el enemigo, portal o NPC más cercano al punto; si no hay, el bloque señalado.
+## Devuelve qué se borró ("enemigo", "portal", "npc", "bloque") o "".
+## (En una sesión como invitado, qué se pidió borrar: el anfitrión decide.)
+func borrar_en(punto: Vector3, objeto: Object) -> String:
+	var cual := buscar_en(punto, objeto)
+	if cual.is_empty() or cual["lista"] == "aparicion":
+		return ""
+	if not _borrar(cual):
+		return ""
+	return {"enemigos": "enemigo", "portales": "portal", "npcs": "npc", "bloques": "bloque", "modelos": "modelo"}[cual["lista"]]
+
+
+func _borrar(cual: Dictionary) -> bool:
+	if cual["lista"] == "npcs":
+		var resto: Array = datos.get("npcs", []).duplicate(true)
+		var i := _indice_npc(cual["id"])
+		if i < 0:
+			return false
+		resto.remove_at(i)
+		return poner_seccion("npcs", resto if not resto.is_empty() else null)
+	if cual["lista"] in Operaciones.LISTAS:
+		return _enviar({"op": "borrar", "lista": cual["lista"], "id": cual["id"]})
+	return false
+
+
+func _indice_npc(id: String) -> int:
+	var npcs: Array = datos.get("npcs", [])
+	for i in npcs.size():
+		if npcs[i] is Dictionary and str(npcs[i].get("id", "")) == id:
+			return i
+	return -1
+
+
+# --- Selección (herramienta Seleccionar, Jerarquía e Inspector) ---------------
+
+signal seleccion_cambiada
+
+## Lo seleccionado: {lista: "bloques"|"enemigos"|"portales"|"modelos"|"npcs"|"aparicion", id} o {}.
+## Es el principal (el último elegido): el que muestran el Inspector y las flechas.
+var seleccion := {}
+## Los demás seleccionados (Shift+clic): solo bloques, enemigos, portales y modelos.
+var seleccion_extra: Array = []
+## Lo copiado con Ctrl+C (también va al portapapeles del sistema, para pegarlo en otro mundo).
+var _portapapeles := {}
+const MARCA_PORTAPAPELES := "semilla_portapapeles"
+
+
+func seleccionar(lista: String, id: String) -> bool:
+	var antes := seleccion
+	var habia_varios := not seleccion_extra.is_empty()
+	seleccion_extra = []
+	seleccion = {"lista": lista, "id": id} if lista != "" else {}
+	if not seleccion.is_empty() and elemento_seleccionado().is_empty():
+		seleccion = {}
+	if seleccion != antes or habia_varios:
+		seleccion_cambiada.emit()
+	_actualizar_resaltado()
+	return not seleccion.is_empty()
+
+
+## Todo lo seleccionado: [{lista, id}, ...] (el principal primero).
+func seleccionados() -> Array:
+	return [] if seleccion.is_empty() else [seleccion] + seleccion_extra
+
+
+func varios_seleccionados() -> bool:
+	return not seleccion_extra.is_empty()
+
+
+## Shift+clic (o Ctrl+clic en la Jerarquía): agrega o quita un objeto de la selección.
+func alternar_seleccion(lista: String, id: String) -> void:
+	var par := {"lista": lista, "id": id}
+	if seleccion.is_empty() or not lista in Operaciones.LISTAS or not seleccion["lista"] in Operaciones.LISTAS:
+		seleccionar(lista, id)
+		return
+	if par == seleccion:
+		if seleccion_extra.is_empty():
+			seleccionar("", "")
+			return
+		seleccion = seleccion_extra.pop_back()
+	elif seleccion_extra.has(par):
+		seleccion_extra.erase(par)
+	else:
+		if _elemento(lista, id).is_empty():
+			return
+		seleccion_extra.append(seleccion)
+		seleccion = par
+	seleccion_cambiada.emit()
+	_actualizar_resaltado()
+
+
+## Selecciona varios de una vez (la Jerarquía). `principal`: el que se muestra en el Inspector.
+func seleccionar_varios(pares: Array, principal: Dictionary = {}) -> void:
+	var validos := pares.filter(func(p: Dictionary) -> bool: return not _elemento(p["lista"], p["id"]).is_empty())
+	if validos.size() > 1:
+		validos = validos.filter(func(p: Dictionary) -> bool: return p["lista"] in Operaciones.LISTAS)
+	if validos.is_empty():
+		seleccionar("", "")
+		return
+	if not validos.has(principal):
+		principal = validos[-1]
+	validos.erase(principal)
+	seleccion = principal
+	seleccion_extra = validos
+	seleccion_cambiada.emit()
+	_actualizar_resaltado()
+
+
+## Copia del elemento seleccionado (sin "_id"), o {} si no hay selección.
+func elemento_seleccionado() -> Dictionary:
+	if seleccion.is_empty():
+		return {}
+	return _elemento(seleccion["lista"], seleccion["id"])
+
+
+func _elemento(lista_nombre: String, id: String) -> Dictionary:
+	match lista_nombre:
+		"aparicion":
+			return datos.get("aparicion", {"centro": [0, 1, 0], "radio": 3}).duplicate(true)
+		"npcs":
+			var i := _indice_npc(id)
+			return datos["npcs"][i].duplicate(true) if i >= 0 else {}
+		_:
+			var lista: Array = datos.get(lista_nombre, [])
+			var i := Operaciones.buscar(lista, id)
+			if i < 0:
+				return {}
+			var copia: Dictionary = lista[i].duplicate(true)
+			copia.erase("_id")
+			return copia
+	return {}
+
+
+## Cambia campos del elemento seleccionado (por ejemplo {"pos": [1, 0, 2], "color": "#ff0000"}).
+func cambiar_seleccion(campos: Dictionary) -> bool:
+	var e := elemento_seleccionado()
+	if e.is_empty():
+		return false
+	for clave in campos:
+		if campos[clave] == null:
+			e.erase(clave)
+		else:
+			e[clave] = campos[clave]
+	ultimo_error = ""
+	match seleccion["lista"]:
+		"aparicion":
+			return _enviar({"op": "aparicion", "centro": e.get("centro", [0, 1, 0])})
+		"npcs":
+			var npcs: Array = datos["npcs"].duplicate(true)
+			npcs[_indice_npc(seleccion["id"])] = e
+			var ok := poner_seccion("npcs", npcs)
+			if ok and str(e.get("id", "")) != seleccion["id"]:
+				seleccion["id"] = str(e["id"])
+			return ok
+	return _enviar({"op": "cambiar", "lista": seleccion["lista"], "id": seleccion["id"], "elemento": e})
+
+
+## Mueve lo seleccionado (en una rejilla de 0,25).
+func mover_seleccion(desplazamiento: Vector3) -> bool:
+	if varios_seleccionados():
+		var ops := []
+		for par in seleccionados():
+			var otro := _elemento(par["lista"], par["id"])
+			otro["pos"] = _a_lista((Mundo.vector(otro["pos"]) + desplazamiento).snapped(Vector3.ONE * 0.01))
+			ops.append({"op": "cambiar", "lista": par["lista"], "id": par["id"], "elemento": otro})
+		ultimo_error = ""
+		return _enviar({"op": "lote", "ops": ops})
+	var e := elemento_seleccionado()
+	if e.is_empty():
+		return false
+	var clave := "centro" if seleccion["lista"] == "aparicion" else "pos"
+	var nueva := (Mundo.vector(e.get(clave, [0, 0, 0])) + desplazamiento).snapped(Vector3.ONE * 0.01)
+	return cambiar_seleccion({clave: _a_lista(nueva)})
+
+
+## Pone lo seleccionado en una posición (para arrastrarlo con el ratón).
+func poner_posicion_seleccion(posicion: Vector3) -> bool:
+	var e := elemento_seleccionado()
+	if e.is_empty():
+		return false
+	var clave := "centro" if seleccion["lista"] == "aparicion" else "pos"
+	if _a_lista(posicion) == e.get(clave):
+		return true
+	if varios_seleccionados():
+		return mover_seleccion(posicion - Mundo.vector(e[clave]))
+	return cambiar_seleccion({clave: _a_lista(posicion)})
+
+
+## Copia lo seleccionado al lado (y selecciona la copia).
+func duplicar_seleccion() -> bool:
+	if varios_seleccionados():
+		var copia := _copia_de_seleccion()
+		var caja := _caja_de(copia["elementos"])
+		return _pegar(copia, Vector3(maxf(2.0, caja.size.x + 1.0), 0.0, 0.0))
+	var e := elemento_seleccionado()
+	if e.is_empty() or seleccion["lista"] == "aparicion":
+		return false
+	var ancho := float(e.get("tam", [2, 1, 2])[0]) if seleccion["lista"] == "bloques" else 2.0
+	e["pos"] = _a_lista(Mundo.vector(e["pos"]) + Vector3(ancho, 0.0, 0.0))
+	if seleccion["lista"] == "npcs":
+		var npcs: Array = datos["npcs"].duplicate(true)
+		var n := 2
+		while _indice_npc("%s_%d" % [seleccion["id"], n]) >= 0:
+			n += 1
+		e["id"] = "%s_%d" % [seleccion["id"], n]
+		npcs.append(e)
+		return poner_seccion("npcs", npcs) and seleccionar("npcs", e["id"])
+	var lista_nombre: String = seleccion["lista"]
+	if e.has("id") and lista_nombre == "bloques":
+		e.erase("id")  # el nombre de un bloque (para eventos) es único
+	if not _enviar({"op": "agregar", "lista": lista_nombre, "elemento": e}):
+		return false
+	var lista: Array = datos[lista_nombre]
+	return seleccionar(lista_nombre, str(lista[-1].get("_id", ""))) if not colab.activa else true
+
+
+func borrar_seleccion() -> bool:
+	if seleccion.is_empty() or seleccion["lista"] == "aparicion":
+		return false
+	if varios_seleccionados():
+		var ops := seleccionados().map(func(p: Dictionary) -> Dictionary: return {"op": "borrar", "lista": p["lista"], "id": p["id"]})
+		if not _enviar({"op": "lote", "ops": ops}):
+			return false
+		seleccionar("", "")
+		return true
+	var ok := _borrar(seleccion)
+	if ok:
+		seleccionar("", "")
+	return ok
+
+
+# --- Copiar y pegar -----------------------------------------------------------
+
+## Lo seleccionado como texto para el portapapeles (solo bloques, enemigos, portales y modelos).
+func _copia_de_seleccion() -> Dictionary:
+	var elementos := []
+	for par in seleccionados():
+		if par["lista"] in Operaciones.LISTAS:
+			var e := _elemento(par["lista"], par["id"])
+			e.erase("id")  # el nombre de un bloque (para eventos) es único
+			elementos.append({"lista": par["lista"], "elemento": e})
+	return {MARCA_PORTAPAPELES: 1, "elementos": elementos}
+
+
+## Caja que envuelve las posiciones de unos elementos copiados.
+static func _caja_de(elementos: Array) -> AABB:
+	var caja := AABB()
+	for i in elementos.size():
+		var e: Dictionary = elementos[i]["elemento"]
+		var tam := Mundo.vector(e.get("tam", [1, 1, 1])) if elementos[i]["lista"] == "bloques" else Vector3.ONE
+		var propia := AABB(Mundo.vector(e["pos"]) - tam / 2.0, tam)
+		caja = propia if i == 0 else caja.merge(propia)
+	return caja
+
+
+## Ctrl+C. Devuelve cuántos objetos se copiaron.
+func copiar() -> int:
+	var copia := _copia_de_seleccion()
+	if copia["elementos"].is_empty():
+		poner_estado("Selecciona bloques, enemigos, portales o modelos para copiarlos.")
+		return 0
+	_portapapeles = copia
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.clipboard_set(JSON.stringify(copia))
+	poner_estado("Copiado: %d. Ctrl+V lo pega donde está el ratón." % copia["elementos"].size())
+	return copia["elementos"].size()
+
+
+## Ctrl+X: copiar y borrar.
+func cortar() -> bool:
+	return copiar() > 0 and borrar_seleccion()
+
+
+## Ctrl+V: pega lo copiado (aquí o en otro mundo) centrado donde está el ratón.
+func pegar() -> bool:
+	var copia := _portapapeles
+	if DisplayServer.get_name() != "headless":
+		var del_sistema: Variant = JSON.parse_string(DisplayServer.clipboard_get())
+		if del_sistema is Dictionary and del_sistema.has(MARCA_PORTAPAPELES) and del_sistema.get("elementos") is Array:
+			copia = del_sistema
+	if copia.is_empty() or copia["elementos"].is_empty():
+		poner_estado("No hay nada copiado.")
+		return false
+	var centro := _caja_de(copia["elementos"]).get_center()
+	var destino := centro + Vector3(2.0, 0.0, 2.0)
+	if _cursor_valido:
+		destino = Vector3(_cursor_pos.x, centro.y, _cursor_pos.z)
+	var desplazamiento := (destino - centro).snapped(Vector3(PASO_REJILLA, 0.0, PASO_REJILLA))
+	return _pegar(copia, desplazamiento)
+
+
+func _pegar(copia: Dictionary, desplazamiento: Vector3) -> bool:
+	var ops := []
+	var omitidos := 0
+	var recursos: Dictionary = datos.get("recursos", {}) if datos.get("recursos") is Dictionary else {}
+	var cuantos := {}
+	for item in copia["elementos"]:
+		var lista: String = str(item.get("lista", ""))
+		var e: Variant = item.get("elemento")
+		if not lista in Operaciones.LISTAS or not e is Dictionary or not e.get("pos") is Array:
+			continue
+		if lista == "modelos" and not recursos.has(str(e.get("recurso", ""))):
+			omitidos += 1  # un modelo de otro mundo cuyo archivo este no tiene
+			continue
+		var nuevo: Dictionary = e.duplicate(true)
+		nuevo["pos"] = _a_lista(Mundo.vector(nuevo["pos"]) + desplazamiento)
+		ops.append({"op": "agregar", "lista": lista, "elemento": nuevo})
+		cuantos[lista] = int(cuantos.get(lista, 0)) + 1
+	if ops.is_empty():
+		poner_estado("Nada que pegar aquí%s." % (" (los modelos copiados no están en este mundo)" if omitidos > 0 else ""))
+		return false
+	if not _enviar({"op": "lote", "ops": ops}):
+		return false
+	if not colab.activa:
+		# Selecciona lo pegado: lo último de cada lista.
+		var pares := []
+		for lista in cuantos:
+			var arr: Array = datos[lista]
+			for i in range(arr.size() - int(cuantos[lista]), arr.size()):
+				pares.append({"lista": lista, "id": str(arr[i]["_id"])})
+		seleccionar_varios(pares, pares[0])
+	poner_estado("Pegado: %d%s." % [ops.size(), " (%d modelos de otro mundo no se pegaron)" % omitidos if omitidos > 0 else ""])
+	return true
+
+
+# --- Modelos 3D (Biblioteca y modelos propios) ---------------------------------
+
+## Carpeta donde se guardan los archivos de este mundo (junto a su .seed).
+func carpeta_recursos() -> String:
+	var en_proyecto := _check_proyecto != null and _check_proyecto.button_pressed
+	return "%s/%s" % [Mundo.CARPETA_PROYECTO if en_proyecto else Mundo.CARPETA_USUARIO, id_mundo]
+
+
+## Los modelos necesitan su archivo en esta PC: en una sesión solo los pone el anfitrión.
+func _puede_agregar_archivos() -> bool:
+	if colab.activa and not colab.es_anfitrion:
+		poner_estado("En una sesión de edición, los modelos nuevos los agrega el anfitrión (los archivos quedan en su PC).")
+		return false
+	if _regex_id.search(id_mundo) == null:
+		poner_estado("Ponle al mundo un nombre de archivo válido (minúsculas, sin espacios) antes de agregar modelos.")
+		return false
+	return true
+
+
+## Declara un recurso (archivo ya escrito en la carpeta del mundo). Devuelve su nombre o "".
+func _declarar_recurso(nombre: String, archivo: String) -> String:
+	var recursos: Dictionary = datos.get("recursos", {}).duplicate(true) if datos.get("recursos") is Dictionary else {}
+	recursos[nombre] = {"tipo": "modelo", "archivo": archivo}
+	return nombre if poner_seccion("recursos", recursos) else ""
+
+
+## Un nombre de recurso libre a partir de un texto («Mi Casa.glb» -> «mi_casa»).
+func _nombre_libre(base: String) -> String:
+	var limpio := Kit.id_desde_nombre(base).left(24)
+	if limpio == "" or not (limpio[0] >= "a" and limpio[0] <= "z"):
+		limpio = "modelo_" + limpio
+	var recursos: Dictionary = datos.get("recursos", {}) if datos.get("recursos") is Dictionary else {}
+	var nombre := limpio
+	var n := 2
+	while recursos.has(nombre) or FileAccess.file_exists("%s/%s.glb" % [carpeta_recursos(), nombre]):
+		nombre = "%s_%d" % [limpio, n]
+		n += 1
+	return nombre
+
+
+func _escribir(ruta: String, bytes: PackedByteArray) -> bool:
+	DirAccess.make_dir_recursive_absolute(ruta.get_base_dir())
+	var f := FileAccess.open(ruta, FileAccess.WRITE)
+	if f == null:
+		poner_estado("No se pudo escribir %s." % ProjectSettings.globalize_path(ruta))
+		return false
+	f.store_buffer(bytes)
+	f.close()
+	return true
+
+
+## Un modelo de la Biblioteca como recurso del mundo (crea su .glb si hace falta).
+## Devuelve el nombre del recurso, o "".
+func recurso_de_biblioteca(id: String) -> String:
+	if not ModelosBiblioteca.CATALOGO.has(id) or not _puede_agregar_archivos():
+		return ""
+	var recursos: Dictionary = datos.get("recursos", {}) if datos.get("recursos") is Dictionary else {}
+	var r: Variant = recursos.get(id)
+	if r is Dictionary and r.get("tipo") == "modelo" and _recursos_editor.ruta_de(id) != "":
+		return id
+	var nombre := id if not recursos.has(id) else _nombre_libre(id)
+	var bytes := ModelosBiblioteca.a_glb(id)
+	if bytes.is_empty() or not _escribir("%s/%s.glb" % [carpeta_recursos(), nombre], bytes):
+		return ""
+	return _declarar_recurso(nombre, nombre + ".glb")
+
+
+## Importa un modelo .glb propio (se revisa como lo haría el servidor). Devuelve su nombre o "".
+func importar_modelo(ruta: String) -> String:
+	if not _puede_agregar_archivos():
+		return ""
+	var bytes := FileAccess.get_file_as_bytes(ruta)
+	var revision := Recursos.validar("modelo", ruta.get_extension().to_lower(), bytes)
+	if not revision["ok"]:
+		poner_estado("Ese modelo no se puede usar: %s" % revision["motivo"])
+		return ""
+	var nombre := _nombre_libre(ruta.get_file().get_basename())
+	if not _escribir("%s/%s.glb" % [carpeta_recursos(), nombre], bytes):
+		return ""
+	var declarado := _declarar_recurso(nombre, nombre + ".glb")
+	if declarado != "":
+		poner_estado("Modelo «%s» importado. Haz clic en el mundo para ponerlo." % nombre)
+	return declarado
+
+
+## Pone un modelo (recurso del mundo, o «biblioteca:id») en una posición.
+func colocar_modelo(modelo: String, posicion: Vector3) -> bool:
+	var recurso := modelo
+	if modelo.begins_with("biblioteca:"):
+		recurso = recurso_de_biblioteca(modelo.trim_prefix("biblioteca:"))
+		if recurso == "":
+			return false
+	var elemento := {"recurso": recurso, "pos": _a_lista(posicion)}
+	if giro != 0.0:
+		elemento["giro"] = giro
+	if escala_modelo != 1.0:
+		elemento["escala"] = escala_modelo
+	if solido_modelo:
+		elemento["solido"] = true
+	return _enviar({"op": "agregar", "lista": "modelos", "elemento": elemento})
+
+
+## Los recursos de tipo modelo del mundo: [nombre, ...]
+func modelos_del_mundo() -> Array:
+	var recursos: Dictionary = datos.get("recursos", {}) if datos.get("recursos") is Dictionary else {}
+	return recursos.keys().filter(func(n: String) -> bool: return str(recursos[n].get("tipo", "")) == "modelo")
+
+
+## Copia a `carpeta` los archivos del mundo que todavía no estén ahí (al guardar en otro lugar).
+func _copiar_recursos_a(carpeta: String) -> String:
+	var recursos: Dictionary = datos.get("recursos", {}) if datos.get("recursos") is Dictionary else {}
+	for nombre in recursos:
+		var destino := "%s/%s" % [carpeta, recursos[nombre].get("archivo", "")]
+		if FileAccess.file_exists(destino):
+			continue
+		var origen := _recursos_editor.ruta_de(nombre)
+		if origen == "":
+			return "falta el archivo del recurso '%s' (%s)" % [nombre, recursos[nombre].get("archivo", "")]
+		DirAccess.make_dir_recursive_absolute(carpeta)
+		if DirAccess.copy_absolute(origen, destino) != OK:
+			return "no se pudo copiar %s" % destino
 	return ""
+
+
+# --- Terreno ---------------------------------------------------------------------
+
+## Crea un terreno plano (celdas por lado y metros por celda), centrado en el mundo.
+func crear_terreno(celdas: int, paso: float) -> bool:
+	ultimo_error = ""
+	return poner_seccion("terreno", {"celdas": celdas, "paso": paso, "centro": [0, 0, 0]})
+
+
+func quitar_terreno() -> bool:
+	return poner_seccion("terreno", null)
+
+
+## Empieza un trazo del pincel (se aplica con pintar() y se manda con terminar_trazo()).
+func empezar_trazo() -> void:
+	var t: Dictionary = datos["terreno"]
+	var n := Terreno.puntos_por_lado(t)
+	if not t.get("alturas") is Array or t["alturas"].size() != n * n:
+		var plano := []
+		plano.resize(n * n)
+		plano.fill(0.0)
+		t["alturas"] = plano
+	var objetivo := Terreno.altura_en(t, Terreno.alturas_de(t), _cursor_pos.x, _cursor_pos.z)
+	_trazo = {"originales": {}, "objetivo": objetivo if not is_nan(objetivo) else 0.0}
+
+
+## Un paso del pincel en `centro` durante `segundos` (cambia el terreno en la vista;
+## el cambio de verdad se manda al soltar, en terminar_trazo()).
+func pintar(centro: Vector3, segundos: float) -> void:
+	var t: Dictionary = datos["terreno"]
+	var n := Terreno.puntos_por_lado(t)
+	var paso := Terreno.paso_de(t)
+	var o := Terreno.origen(t)
+	var alturas: Array = t["alturas"]
+	var copia := alturas.duplicate()  # suavizar mira los vecinos de antes de este paso
+	var radio_celdas := int(ceil(radio_pincel / paso))
+	var ci := int(round((centro.x - o.x) / paso))
+	var cj := int(round((centro.z - o.z) / paso))
+	for j in range(maxi(0, cj - radio_celdas), mini(n, cj + radio_celdas + 1)):
+		for i in range(maxi(0, ci - radio_celdas), mini(n, ci + radio_celdas + 1)):
+			var d := Vector2(o.x + i * paso - centro.x, o.z + j * paso - centro.z).length()
+			if d > radio_pincel:
+				continue
+			var peso := pow(1.0 - d / radio_pincel, 2.0)  # fuerte en el centro, suave en el borde
+			var k := j * n + i
+			var h := float(alturas[k])
+			var nueva := h
+			match pincel:
+				"subir":
+					nueva = h + fuerza_pincel * segundos * peso
+				"bajar":
+					nueva = h - fuerza_pincel * segundos * peso
+				"aplanar":
+					nueva = lerpf(h, float(_trazo["objetivo"]) - o.y, minf(1.0, fuerza_pincel * segundos * 2.0 * peso))
+				"suavizar":
+					var suma := 0.0
+					var cuenta := 0
+					for v in [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]:
+						if v[0] >= 0 and v[0] < n and v[1] >= 0 and v[1] < n:
+							suma += float(copia[v[1] * n + v[0]])
+							cuenta += 1
+					nueva = lerpf(h, suma / maxi(1, cuenta), minf(1.0, fuerza_pincel * segundos * 3.0 * peso))
+			nueva = clampf(nueva, Terreno.MIN_ALTURA, Terreno.MAX_ALTURA)
+			if nueva != h:
+				if not _trazo["originales"].has(k):
+					_trazo["originales"][k] = h
+				alturas[k] = nueva
+	_mundo.reconstruir_terreno()
+
+
+## Suelta el pincel: lo pintado se manda como un cambio (o varios, si fue muy grande).
+func terminar_trazo() -> bool:
+	if _trazo.is_empty():
+		return false
+	var originales: Dictionary = _trazo["originales"]
+	_trazo = {}
+	if originales.is_empty():
+		return false
+	var alturas: Array = datos["terreno"]["alturas"]
+	var cambios := []
+	for k in originales:
+		cambios.append([k, snappedf(float(alturas[k]), 0.01)])
+		alturas[k] = originales[k]  # se vuelve atrás: la operación lo aplica (y se puede deshacer)
+	var ok := true
+	for desde in range(0, cambios.size(), Operaciones.MAX_ALTURAS):
+		ok = _enviar({"op": "alturas", "cambios": cambios.slice(desde, desde + Operaciones.MAX_ALTURAS)}) and ok
+	if not ok:
+		_mundo.reconstruir_terreno()
+	return ok
+
+
+## Un trazo completo de una vez (pruebas y bots): pinta en `centro` durante `segundos`.
+func pintar_trazo(centro: Vector3, segundos: float) -> bool:
+	if not datos.get("terreno") is Dictionary:
+		return false
+	_cursor_pos = centro
+	empezar_trazo()
+	_trazo["automatico"] = true
+	var pasos := maxi(1, int(segundos * 30.0))
+	for i in pasos:
+		pintar(centro, segundos / pasos)
+	return terminar_trazo()
 
 
 ## Deshace tu último cambio (en una sesión, solo los tuyos, no los de los demás).
@@ -312,6 +922,17 @@ func deshacer() -> bool:
 	if colab.activa:
 		return colab.deshacer()
 	var resultado := motor.deshacer(AUTOR_LOCAL)
+	if resultado.has("error"):
+		return false
+	al_aplicar_operacion(resultado["op"], AUTOR_LOCAL)
+	return true
+
+
+## Rehace lo último que deshiciste (Ctrl+Y o Ctrl+Shift+Z).
+func rehacer() -> bool:
+	if colab.activa:
+		return colab.rehacer()
+	var resultado := motor.rehacer(AUTOR_LOCAL)
 	if resultado.has("error"):
 		return false
 	al_aplicar_operacion(resultado["op"], AUTOR_LOCAL)
@@ -346,6 +967,9 @@ func guardar(en_proyecto: bool) -> String:
 		return "El mundo tiene un error: " + error
 	var carpeta := Mundo.CARPETA_PROYECTO if en_proyecto else Mundo.CARPETA_USUARIO
 	DirAccess.make_dir_recursive_absolute(carpeta)
+	var error_recursos := _copiar_recursos_a("%s/%s" % [carpeta, id_mundo])
+	if error_recursos != "":
+		return "No se guardó: " + error_recursos
 	var ruta := "%s/%s.seed" % [carpeta, id_mundo]
 	var archivo := FileAccess.open(ruta, FileAccess.WRITE)
 	if archivo == null:
@@ -370,9 +994,10 @@ func al_aplicar_operacion(op: Dictionary, autor: int) -> void:
 		_reconstruir()
 	else:
 		_reconstruir_pendiente = true  # varios cambios en un mismo cuadro: una sola reconstrucción
-	if op["op"] in ["cielo", "nombre", "seccion"] or op.has("definicion") or op.has("quitar_tipo"):
+	var partes: Array = op["ops"] if op["op"] == "lote" else [op]
+	if partes.any(func(p: Dictionary) -> bool: return p["op"] in ["cielo", "nombre", "seccion"] or p.has("definicion") or p.has("quitar_tipo")):
 		_sincronizar_interfaz()
-	if panel_juego and op["op"] in ["seccion", "agregar", "borrar"]:
+	if panel_juego and partes.any(func(p: Dictionary) -> bool: return p["op"] in ["seccion", "agregar", "borrar"]):
 		panel_juego.refrescar()
 
 
@@ -414,7 +1039,17 @@ func _a_lista(v: Vector3) -> Array:
 
 ## Vuelve a construir el mundo y los marcadores a partir de `datos`.
 func _reconstruir() -> void:
+	var antes_extra := seleccion_extra.size()
+	seleccion_extra = seleccion_extra.filter(func(p: Dictionary) -> bool: return not _elemento(p["lista"], p["id"]).is_empty())
+	if not seleccion.is_empty() and elemento_seleccionado().is_empty():
+		seleccion = {}  # lo borró otro creador, o se deshizo
+		if not seleccion_extra.is_empty():
+			seleccion = seleccion_extra.pop_back()
+		seleccion_cambiada.emit()
+	elif seleccion_extra.size() != antes_extra:
+		seleccion_cambiada.emit()
 	_mundo.construir(datos, false)
+	_mundo.aplicar_recursos(_recursos_editor)
 	for hijo in _marcadores.get_children():
 		hijo.queue_free()
 	for e in datos["enemigos"]:
@@ -433,6 +1068,11 @@ func _reconstruir() -> void:
 	var centro := Mundo.vector(aparicion.get("centro", [0, 1, 0])) - Vector3(0.0, 1.0, 0.0)
 	_crear_marcador(centro, disco, Color(0.3, 1.0, 0.4, 0.35), "Aparición", 0.05)
 	_actualizar_titulo()
+	_actualizar_resaltado()
+	if _jerarquia:
+		_jerarquia.refrescar()
+	if not seleccion.is_empty():
+		seleccion_cambiada.emit()  # el Inspector muestra los valores nuevos
 
 
 func _crear_marcador(posicion: Vector3, malla: Mesh, color: Color, texto: String, altura: float) -> void:
@@ -473,13 +1113,46 @@ func _process(delta: float) -> void:
 		_reconstruir()
 	_mover_camara(delta)
 	_actualizar_fantasma()
+	_actualizar_gizmo()
+	if not _trazo.is_empty():
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or _trazo.get("automatico", false):
+			if _cursor_valido and not _trazo.get("automatico", false):
+				pintar(_cursor_pos, delta)
+		else:
+			terminar_trazo()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _gizmo.arrastrando():
+		_soltar_gizmo()
+		return
+	if event is InputEventMouseMotion and _gizmo.arrastrando():
+		_vista_gizmo = _gizmo.mover(_camara.project_ray_origin(event.position), _camara.project_ray_normal(event.position), event.shift_pressed)
+		_actualizar_resaltado()
+		return
+	if event is InputEventMouseMotion and _gizmo.visible and _arrastre.is_empty():
+		_gizmo.asa_bajo(_camara.project_ray_origin(event.position), _camara.project_ray_normal(event.position))
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _gizmo.visible:
+		var asa := _gizmo.asa_bajo(_camara.project_ray_origin(event.position), _camara.project_ray_normal(event.position))
+		if asa != "":
+			_gizmo.empezar(asa, _valores_gizmo(), _camara.project_ray_origin(event.position), _camara.project_ray_normal(event.position))
+			_vista_gizmo = {}
+			return
+	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_soltar_arrastre()
+	elif event is InputEventMouseMotion and not _arrastre.is_empty():
+		_mover_arrastre(event.position)
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		# Botón del medio: desplazar la vista.
+		var paso := _distancia * 0.0025
+		_pivote.position += Basis(Vector3.UP, deg_to_rad(_yaw)) * Vector3(-event.relative.x, 0.0, -event.relative.y) * paso
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				_aplicar_herramienta()
+				if herramienta == Herramienta.SELECCIONAR:
+					_clic_seleccionar(event.position)
+				else:
+					_aplicar_herramienta()
 			MOUSE_BUTTON_WHEEL_UP:
 				_distancia = clampf(_distancia * 0.9, 4.0, 90.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
@@ -488,15 +1161,208 @@ func _unhandled_input(event: InputEvent) -> void:
 		_yaw -= event.relative.x * 0.3
 		_pitch = clampf(_pitch + event.relative.y * 0.3, 10.0, 89.0)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.ctrl_pressed and event.physical_keycode == KEY_Z:
+		if event.ctrl_pressed and (event.physical_keycode == KEY_Y or (event.physical_keycode == KEY_Z and event.shift_pressed)):
+			poner_estado("Rehecho." if rehacer() else "No hay nada que rehacer.")
+		elif event.ctrl_pressed and event.physical_keycode == KEY_Z:
 			poner_estado("Deshecho." if deshacer() else "No hay nada que deshacer.")
 		elif event.ctrl_pressed and event.physical_keycode == KEY_S:
 			_on_guardar()
-		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_6:
+		elif event.ctrl_pressed and event.physical_keycode == KEY_C:
+			copiar()
+		elif event.ctrl_pressed and event.physical_keycode == KEY_X:
+			cortar()
+		elif event.ctrl_pressed and event.physical_keycode == KEY_V:
+			pegar()
+		elif event.ctrl_pressed and event.physical_keycode == KEY_D:
+			if not duplicar_seleccion():
+				poner_estado("Selecciona algo para duplicarlo.")
+		elif event.physical_keycode in [KEY_DELETE, KEY_BACKSPACE] and not seleccion.is_empty():
+			if borrar_seleccion():
+				poner_estado("Borrado.")
+		elif event.physical_keycode == KEY_F:
+			enfocar_seleccion()
+		elif event.physical_keycode in [KEY_M, KEY_G, KEY_T] and not event.ctrl_pressed:
+			poner_modo_gizmo({KEY_M: "mover", KEY_G: "girar", KEY_T: "escalar"}[event.physical_keycode])
+		elif event.physical_keycode == KEY_ESCAPE:
+			seleccionar("", "")
+			_elegir_herramienta(Herramienta.SELECCIONAR)
+		elif not seleccion.is_empty() and event.physical_keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_PAGEUP, KEY_PAGEDOWN]:
+			var paso := 1.0 if event.shift_pressed else PASO_REJILLA
+			var direccion: Vector3 = {KEY_LEFT: Vector3.LEFT, KEY_RIGHT: Vector3.RIGHT, KEY_UP: Vector3.FORWARD,
+				KEY_DOWN: Vector3.BACK, KEY_PAGEUP: Vector3.UP, KEY_PAGEDOWN: Vector3.DOWN}[event.physical_keycode]
+			# Las flechas siguen la vista: «arriba» es hacia donde mira la cámara.
+			if direccion.y == 0.0:
+				direccion = (Basis(Vector3.UP, deg_to_rad(snappedf(_yaw, 90.0))) * direccion).round()
+			mover_seleccion(direccion * paso)
+		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9:
 			_elegir_herramienta(event.physical_keycode - KEY_1)
 		elif event.physical_keycode == KEY_R:
 			giro = fmod(giro + 15.0, 360.0)
 			_actualizar_etiqueta_giro()
+
+
+# --- Flechas 3D (gizmo) ---------------------------------------------------------
+
+## Modo de las flechas: "mover" (M), "girar" (G) o "escalar" (T).
+func poner_modo_gizmo(modo: String) -> void:
+	_gizmo.poner_modo(modo)
+	if _botones_gizmo.has(modo):
+		_botones_gizmo[modo].button_pressed = true
+	poner_estado({"mover": "Mover: arrastra una flecha (Shift: pasos finos).",
+		"girar": "Girar: arrastra el anillo amarillo (de 15° en 15°; Shift: de 1° en 1°).",
+		"escalar": "Tamaño: arrastra un cubo de un eje, o el cubo blanco del centro para todo parejo (Shift: pasos finos)."}[modo])
+
+
+## Lo seleccionado, como lo entiende el gizmo: {pos, giro, tam, escala}.
+func _valores_gizmo(e: Dictionary = {}) -> Dictionary:
+	if e.is_empty():
+		e = elemento_seleccionado()
+	var lista: String = seleccion.get("lista", "")
+	var valores := {"pos": Mundo.vector(e.get("centro" if lista == "aparicion" else "pos", [0, 0, 0])),
+		"giro": float(e.get("giro", 0.0))}
+	if lista == "bloques":
+		valores["tam"] = Mundo.vector(e.get("tam", [1, 1, 1]))
+	var escala: Variant = e.get("escala", 1.0)
+	valores["escala"] = float(escala) if escala is float or escala is int else 1.0
+	return valores
+
+
+func _actualizar_gizmo() -> void:
+	var lista: String = seleccion.get("lista", "")
+	var se_ve := herramienta == Herramienta.SELECCIONAR and lista != "" and _arrastre.is_empty()
+	if not se_ve and not _gizmo.arrastrando():
+		_gizmo.visible = false
+		return
+	_gizmo.visible = true
+	if varios_seleccionados() and _gizmo.modo != "mover":
+		poner_modo_gizmo("mover")  # con varios, las flechas mueven a todos juntos
+	_gizmo.puede_girar = lista in ["bloques", "modelos", "npcs"]
+	_gizmo.puede_escalar = lista in ["bloques", "modelos", "npcs"]
+	_gizmo.escala_por_eje = lista == "bloques"
+	var valores := _valores_gizmo()
+	for clave in _vista_gizmo:
+		valores[clave] = _vista_gizmo[clave]
+	_gizmo.colocar(valores["pos"], valores["giro"], _camara)
+
+
+## Al soltar el gizmo: un solo cambio con los valores nuevos.
+func _soltar_gizmo() -> void:
+	var vista := _vista_gizmo
+	_gizmo.soltar()
+	_vista_gizmo = {}
+	if vista.is_empty():
+		return
+	if varios_seleccionados():
+		if vista.has("pos") and not mover_seleccion(vista["pos"] - _valores_gizmo()["pos"]):
+			poner_estado("No se pudo: " + ultimo_error)
+		_actualizar_resaltado()
+		return
+	var campos := {}
+	if vista.has("pos"):
+		campos["centro" if seleccion.get("lista") == "aparicion" else "pos"] = _a_lista(vista["pos"])
+	if vista.has("giro"):
+		campos["giro"] = vista["giro"] if vista["giro"] != 0.0 else null
+	if vista.has("tam"):
+		campos["tam"] = _a_lista(vista["tam"])
+	if vista.has("escala"):
+		campos["escala"] = vista["escala"] if vista["escala"] != 1.0 else null
+	if not cambiar_seleccion(campos):
+		poner_estado("No se pudo: " + ultimo_error if ultimo_error != "" else "No se pudo hacer ese cambio.")
+	_actualizar_resaltado()
+
+
+## Herramienta Seleccionar: elige lo que hay bajo el ratón y prepara el arrastre.
+func _clic_seleccionar(raton: Vector2) -> void:
+	var cual := buscar_en(_cursor_pos, _cursor_objeto) if _cursor_valido else {}
+	if Input.is_physical_key_pressed(KEY_SHIFT):
+		if not cual.is_empty():
+			alternar_seleccion(cual["lista"], cual["id"])
+		return
+	if cual.is_empty():
+		seleccionar("", "")
+		return
+	# Clic sobre algo que ya está en una selección de varios: se arrastran todos.
+	if not seleccionados().has(cual):
+		seleccionar(cual["lista"], cual["id"])
+	var e := elemento_seleccionado()
+	var p := Mundo.vector(e.get("centro" if cual["lista"] == "aparicion" else "pos", [0, 0, 0]))
+	var en_plano: Variant = _punto_en_plano(p.y, raton)
+	if en_plano == null:
+		return
+	_arrastre = {"altura": p.y, "desfase": p - en_plano, "pos": p, "original": p,
+		"inicio": raton, "base": _resaltado.position, "movido": false}
+
+
+func _mover_arrastre(raton: Vector2) -> void:
+	if not _arrastre["movido"] and raton.distance_to(_arrastre["inicio"]) < 6.0:
+		return  # un clic con un temblor no mueve nada
+	var en_plano: Variant = _punto_en_plano(_arrastre["altura"], raton)
+	if en_plano == null:
+		return
+	_arrastre["movido"] = true
+	var nueva: Vector3 = en_plano + _arrastre["desfase"]
+	nueva = Vector3(snappedf(nueva.x, PASO_REJILLA), _arrastre["altura"], snappedf(nueva.z, PASO_REJILLA))
+	_arrastre["pos"] = nueva
+	_actualizar_resaltado()
+
+
+func _soltar_arrastre() -> void:
+	if _arrastre.is_empty():
+		return
+	var a := _arrastre
+	_arrastre = {}
+	if a["movido"] and a["pos"] != a["original"]:
+		if poner_posicion_seleccion(a["pos"]):
+			poner_estado("Movido.")
+		else:
+			_actualizar_resaltado()
+
+
+## Dónde cruza el rayo del ratón el plano horizontal a esa altura (o null).
+func _punto_en_plano(altura: float, raton: Vector2) -> Variant:
+	return Plane(Vector3.UP, altura).intersects_ray(_camara.project_ray_origin(raton), _camara.project_ray_normal(raton))
+
+
+## La cámara va hacia lo seleccionado (tecla F o doble clic en la Jerarquía).
+func enfocar_seleccion() -> void:
+	var e := elemento_seleccionado()
+	if e.is_empty():
+		return
+	var es_aparicion: bool = seleccion["lista"] == "aparicion"
+	_pivote.position = Mundo.vector(e.get("centro" if es_aparicion else "pos", [0, 0, 0]))
+	var tam := Mundo.vector(e.get("tam", [2, 2, 2])) if seleccion["lista"] == "bloques" else Vector3(2, 2, 2)
+	_distancia = clampf(maxf(tam.x, maxf(tam.y, tam.z)) * 2.2 + 6.0, 6.0, 90.0)
+
+
+## Biblioteca: elige la herramienta de una pieza con sus medidas y color.
+func usar_pieza(pieza: Dictionary) -> void:
+	match str(pieza.get("herramienta", "")):
+		"bloque":
+			tamano_bloque = pieza["tam"]
+			color_bloque = pieza["color"]
+			for eje in 3:
+				_spin_tamano[eje].set_value_no_signal(tamano_bloque[eje])
+			_boton_color.color = color_bloque
+			_elegir_herramienta(Herramienta.BLOQUE)
+		"enemigo":
+			tipo_enemigo = pieza["tipo"]
+			for i in _selector_enemigo.item_count:
+				if _selector_enemigo.get_item_text(i) == tipo_enemigo:
+					_selector_enemigo.select(i)
+			_elegir_herramienta(Herramienta.ENEMIGO)
+		"portal":
+			_elegir_herramienta(Herramienta.PORTAL)
+		"npc":
+			_elegir_herramienta(Herramienta.NPC)
+		"aparicion":
+			_elegir_herramienta(Herramienta.APARICION)
+		"modelo":
+			modelo_elegido = str(pieza["modelo"])
+			var id := modelo_elegido.trim_prefix("biblioteca:")
+			solido_modelo = bool(ModelosBiblioteca.CATALOGO[id][3]) if modelo_elegido.begins_with("biblioteca:") else true
+			_check_solido.set_pressed_no_signal(solido_modelo)
+			_etiqueta_modelo.text = ModelosBiblioteca.CATALOGO[id][0] if modelo_elegido.begins_with("biblioteca:") else modelo_elegido
+			_elegir_herramienta(Herramienta.MODELO)
 
 
 func _aplicar_herramienta() -> void:
@@ -517,9 +1383,20 @@ func _aplicar_herramienta() -> void:
 				poner_estado("Punto de aparición movido.")
 		Herramienta.NPC:
 			if colocar_npc(_cursor_pos.snapped(rejilla)):
-				poner_estado("NPC colocado: ponle nombre, diálogo y misiones en «Juego del mundo».")
-				if panel_juego:
-					panel_juego.popup_centered()
+				var npcs: Array = datos.get("npcs", [])
+				if not npcs.is_empty():
+					seleccionar("npcs", str(npcs[-1].get("id", "")))
+				poner_estado("Personaje colocado: cambia su nombre y diálogo en el Inspector (misiones en «Juego del mundo»).")
+		Herramienta.TERRENO:
+			if not datos.get("terreno") is Dictionary:
+				poner_estado("Este mundo no tiene terreno: créalo a la derecha («Crear terreno»).")
+			else:
+				empezar_trazo()
+		Herramienta.MODELO:
+			if modelo_elegido == "":
+				poner_estado("Elige un modelo en la Biblioteca.")
+			elif colocar_modelo(modelo_elegido, _cursor_pos.snapped(rejilla)):
+				poner_estado("Modelo colocado.")
 		Herramienta.BORRAR:
 			var borrado := borrar_en(_cursor_pos, _cursor_objeto)
 			poner_estado("Borrado: %s." % borrado if borrado != "" else "No hay nada que borrar ahí.")
@@ -542,6 +1419,9 @@ func _actualizar_cursor() -> void:
 		_cursor_objeto = null
 		return
 	var raton := get_viewport().get_mouse_position()
+	if _arrastre.is_empty() and get_viewport().gui_get_hovered_control() != null:
+		_cursor_valido = false  # el ratón está sobre un panel, no sobre el mundo
+		return
 	var origen := _camara.project_ray_origin(raton)
 	var direccion := _camara.project_ray_normal(raton)
 	var consulta := PhysicsRayQueryParameters3D.create(origen, origen + direccion * 500.0)
@@ -562,7 +1442,8 @@ func _actualizar_cursor() -> void:
 
 
 func _actualizar_fantasma() -> void:
-	_fantasma.visible = _cursor_valido
+	_actualizar_vista_modelo()
+	_fantasma.visible = _cursor_valido and not herramienta in [Herramienta.SELECCIONAR, Herramienta.MODELO]
 	if not _cursor_valido:
 		return
 	_fantasma.rotation_degrees = Vector3.ZERO
@@ -582,6 +1463,15 @@ func _actualizar_fantasma() -> void:
 			_fantasma.mesh = _malla_toro
 			_fantasma.rotation_degrees.x = 90.0
 			_fantasma.position = _cursor_pos.snapped(rejilla) + Vector3(0.0, 1.6, 0.0)
+		Herramienta.TERRENO:
+			_fantasma.mesh = _malla_toro
+			_fantasma.scale = Vector3(radio_pincel / 1.4, 1.0, radio_pincel / 1.4)
+			_fantasma.position = _cursor_pos + Vector3(0.0, 0.1, 0.0)
+			_material_fantasma.albedo_color = Color(1.0, 0.85, 0.2, 0.6) if pincel != "bajar" else Color(0.4, 0.7, 1.0, 0.6)
+		Herramienta.NPC:
+			_fantasma.mesh = _malla_esfera
+			_fantasma.scale = Vector3(0.8, 2.0, 0.8)
+			_fantasma.position = _cursor_pos.snapped(rejilla) + Vector3(0.0, 1.0, 0.0)
 		Herramienta.APARICION:
 			_fantasma.mesh = _malla_disco
 			_fantasma.position = _cursor_pos.snapped(rejilla) + Vector3(0.0, 0.05, 0.0)
@@ -649,6 +1539,125 @@ func _crear_fantasma() -> void:
 	_fantasma.material_override = _material_fantasma
 	_fantasma.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_fantasma)
+	# Resaltado de lo seleccionado: una caja naranja translúcida que se ve a través.
+	var material := StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(1.0, 0.55, 0.05, 0.45)
+	material.no_depth_test = true
+	_resaltado = MeshInstance3D.new()
+	_resaltado.mesh = BoxMesh.new()
+	_resaltado.material_override = material
+	_resaltado.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_resaltado.visible = false
+	add_child(_resaltado)
+
+
+var _resaltado: MeshInstance3D
+
+
+## Herramienta Modelo: el modelo de verdad sigue al ratón antes de ponerlo.
+func _actualizar_vista_modelo() -> void:
+	var quiere := modelo_elegido if herramienta == Herramienta.MODELO else ""
+	if quiere != _vista_modelo_de:
+		if _vista_modelo:
+			_vista_modelo.queue_free()
+			_vista_modelo = null
+		_vista_modelo_de = quiere
+		if quiere.begins_with("biblioteca:"):
+			_vista_modelo = ModelosBiblioteca.construir(quiere.trim_prefix("biblioteca:"))
+		elif quiere != "":
+			var plantilla: Variant = _recursos_editor.obtener(quiere)
+			if plantilla is Node3D:
+				_vista_modelo = (plantilla as Node3D).duplicate()
+		if _vista_modelo:
+			add_child(_vista_modelo)
+	if _vista_modelo:
+		_vista_modelo.visible = _cursor_valido
+		_vista_modelo.position = _cursor_pos.snapped(Vector3.ONE * PASO_REJILLA)
+		_vista_modelo.rotation_degrees = Vector3(0.0, giro, 0.0)
+		_vista_modelo.scale = Vector3.ONE * escala_modelo
+
+
+var _resaltados_extra: Array[MeshInstance3D] = []
+
+
+func _actualizar_resaltado() -> void:
+	if _resaltado == null:
+		return
+	var e := elemento_seleccionado()
+	var original := e.duplicate(true)
+	if not e.is_empty() and not _vista_gizmo.is_empty():
+		# Vista previa mientras se arrastra el gizmo.
+		if _vista_gizmo.has("pos"):
+			e["centro" if seleccion["lista"] == "aparicion" else "pos"] = _a_lista(_vista_gizmo["pos"])
+		if _vista_gizmo.has("giro"):
+			e["giro"] = _vista_gizmo["giro"]
+		if _vista_gizmo.has("tam"):
+			e["tam"] = _a_lista(_vista_gizmo["tam"])
+		if _vista_gizmo.has("escala"):
+			e["escala"] = _vista_gizmo["escala"]
+	# Cuánto se está moviendo el grupo (arrastre o flechas), para los demás seleccionados.
+	var delta := Vector3.ZERO
+	if not _arrastre.is_empty() and _arrastre.get("movido", false):
+		delta = _arrastre["pos"] - _arrastre["original"]
+		e["centro" if seleccion["lista"] == "aparicion" else "pos"] = _a_lista(_arrastre["pos"])
+	elif _vista_gizmo.has("pos") and not original.is_empty():
+		delta = _vista_gizmo["pos"] - Mundo.vector(original.get("centro" if seleccion["lista"] == "aparicion" else "pos", [0, 0, 0]))
+	_resaltado.visible = not e.is_empty()
+	if not e.is_empty():
+		_poner_forma(_resaltado, seleccion["lista"], seleccion["id"], e, original)
+	for i in seleccion_extra.size():
+		if i >= _resaltados_extra.size():
+			var copia := _resaltado.duplicate() as MeshInstance3D
+			add_child(copia)
+			_resaltados_extra.append(copia)
+		var par: Dictionary = seleccion_extra[i]
+		var otro := _elemento(par["lista"], par["id"])
+		var movido := otro.duplicate(true)
+		if movido.has("pos"):
+			movido["pos"] = _a_lista(Mundo.vector(movido["pos"]) + delta)
+		_resaltados_extra[i].visible = not otro.is_empty()
+		if not otro.is_empty():
+			_poner_forma(_resaltados_extra[i], par["lista"], par["id"], movido, otro)
+	for i in range(seleccion_extra.size(), _resaltados_extra.size()):
+		_resaltados_extra[i].visible = false
+
+
+## Pone la caja naranja sobre un elemento `e` (con sus valores de vista previa; `original`: los de verdad).
+func _poner_forma(caja: MeshInstance3D, lista: String, id: String, e: Dictionary, original: Dictionary) -> void:
+	caja.rotation_degrees = Vector3.ZERO
+	match lista:
+		"bloques":
+			caja.position = Mundo.vector(e["pos"])
+			caja.scale = Mundo.vector(e["tam"]) + Vector3.ONE * 0.1
+			caja.rotation_degrees.y = float(e.get("giro", 0.0))
+		"aparicion":
+			var radio := float(e.get("radio", 3.0))
+			caja.position = Mundo.vector(e.get("centro", [0, 1, 0])) - Vector3(0.0, 0.9, 0.0)
+			caja.scale = Vector3(radio * 2.0, 0.3, radio * 2.0)
+		"portales":
+			caja.position = Mundo.vector(e["pos"]) + Vector3(0.0, 1.6, 0.0)
+			caja.scale = Vector3(3.4, 3.4, 1.0)
+		"modelos":
+			# La caja de choque que el mundo le puso al modelo dice su tamaño.
+			caja.position = Mundo.vector(e["pos"]) + Vector3(0.0, 0.5, 0.0)
+			caja.scale = Vector3.ONE
+			for cuerpo in _mundo.get_children():
+				if cuerpo is StaticBody3D and str(cuerpo.get_meta("id_modelo", "")) == id:
+					for forma in cuerpo.get_children():
+						if forma is CollisionShape3D and forma.shape is BoxShape3D:
+							# Con vista previa: la misma caja, movida, girada o escalada.
+							var e0: Variant = original.get("escala", 1.0)
+							var e1: Variant = e.get("escala", 1.0)
+							var factor := (float(e1) if not e1 is Array else 1.0) / maxf(0.01, float(e0) if not e0 is Array else 1.0)
+							var giro_y := deg_to_rad(float(e.get("giro", 0.0)))
+							caja.position = Mundo.vector(e["pos"]) + Basis(Vector3.UP, giro_y) * (forma.position * factor)
+							caja.scale = (forma.shape as BoxShape3D).size * factor + Vector3.ONE * 0.1
+							caja.rotation_degrees.y = rad_to_deg(giro_y)
+		_:
+			caja.position = Mundo.vector(e["pos"]) + Vector3(0.0, 0.9, 0.0)
+			caja.scale = Vector3(1.6, 2.2, 1.6)
 
 
 # --- Interfaz ----------------------------------------------------------------
@@ -656,53 +1665,191 @@ func _crear_fantasma() -> void:
 func _crear_interfaz() -> void:
 	var capa := CanvasLayer.new()
 	add_child(capa)
+	var raiz := Control.new()
+	raiz.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.theme = _tema()
+	capa.add_child(raiz)
+	var columnas := VBoxContainer.new()
+	columnas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	columnas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	columnas.add_theme_constant_override("separation", 0)
+	raiz.add_child(columnas)
 
-	var panel := PanelContainer.new()
-	panel.position = Vector2(12, 12)
-	capa.add_child(panel)
-	var desplazable := ScrollContainer.new()
-	desplazable.custom_minimum_size = Vector2(300, 600)
-	desplazable.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panel.add_child(desplazable)
-	var caja := VBoxContainer.new()
-	caja.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	caja.add_theme_constant_override("separation", 6)
-	desplazable.add_child(caja)
-
-	_titulo(caja, "Editor de mundos")
-	caja.add_child(_texto("Archivo (minúsculas, sin espacios):"))
-	_campo_id = LineEdit.new()
-	_campo_id.text_changed.connect(func(t: String) -> void: id_mundo = t.strip_edges().to_lower())
-	caja.add_child(_campo_id)
-	caja.add_child(_texto("Nombre visible del mundo:"))
-	_campo_nombre = LineEdit.new()
-	_campo_nombre.text_changed.connect(func(t: String) -> void:
-		if colab.activa:
-			_reloj_nombre.start()  # en una sesión, se envía al dejar de escribir
-		else:
-			datos["nombre"] = t
-		_actualizar_titulo())
-	caja.add_child(_campo_nombre)
-
-	_titulo(caja, "Herramienta")
-	var rejilla := GridContainer.new()
-	rejilla.columns = 2
-	caja.add_child(rejilla)
+	# --- Barra de herramientas -------------------------------------------------
+	var panel_barra := PanelContainer.new()
+	columnas.add_child(panel_barra)
+	# Si no cabe en una línea (pantallas angostas), sigue en la siguiente.
+	var barra := HFlowContainer.new()
+	barra.add_theme_constant_override("h_separation", 6)
+	barra.add_theme_constant_override("v_separation", 4)
+	panel_barra.add_child(barra)
+	var archivo := MenuButton.new()
+	archivo.text = "Archivo"
+	archivo.flat = false
+	barra.add_child(archivo)
+	_menu_archivo = archivo.get_popup()
+	_menu_archivo.add_item("Nuevo mundo vacío", 0)
+	var plantillas := Kit.plantillas()
+	for i in plantillas.size():
+		_menu_archivo.add_item("Nuevo desde la plantilla «%s»" % plantillas[i], 100 + i)
+	_menu_archivo.add_separator()
+	_menu_abrir = PopupMenu.new()
+	_menu_abrir.name = "Abrir"
+	_menu_archivo.add_child(_menu_abrir)
+	_menu_archivo.add_submenu_node_item("Abrir", _menu_abrir, 1)
+	_menu_archivo.add_item("Guardar  (Ctrl+S)", 2)
+	_menu_archivo.add_separator()
+	_menu_archivo.add_item("Salir al inicio", 3)
+	_menu_archivo.about_to_popup.connect(func() -> void:
+		_menu_abrir.clear()
+		for nombre in Mundo.listar():
+			_menu_abrir.add_item(nombre))
+	_menu_abrir.index_pressed.connect(func(i: int) -> void: abrir_mundo(_menu_abrir.get_item_text(i)))
+	_menu_archivo.id_pressed.connect(_al_elegir_archivo.bind(plantillas))
+	var deshacer_boton := Button.new()
+	deshacer_boton.text = "↶ Deshacer"
+	deshacer_boton.tooltip_text = "Ctrl+Z"
+	deshacer_boton.focus_mode = Control.FOCUS_NONE
+	deshacer_boton.pressed.connect(func() -> void: poner_estado("Deshecho." if deshacer() else "No hay nada que deshacer."))
+	barra.add_child(deshacer_boton)
+	var rehacer_boton := Button.new()
+	rehacer_boton.text = "↷ Rehacer"
+	rehacer_boton.tooltip_text = "Ctrl+Y"
+	rehacer_boton.focus_mode = Control.FOCUS_NONE
+	rehacer_boton.pressed.connect(func() -> void: poner_estado("Rehecho." if rehacer() else "No hay nada que rehacer."))
+	barra.add_child(rehacer_boton)
+	barra.add_child(VSeparator.new())
 	var grupo := ButtonGroup.new()
 	for i in NOMBRES_HERRAMIENTA.size():
 		var boton := Button.new()
 		boton.text = NOMBRES_HERRAMIENTA[i]
+		boton.tooltip_text = "Tecla %d — %s" % [i + 1, AYUDA_HERRAMIENTA[i]]
 		boton.toggle_mode = true
 		boton.button_group = grupo
 		boton.focus_mode = Control.FOCUS_NONE
 		boton.pressed.connect(_elegir_herramienta.bind(i))
-		rejilla.add_child(boton)
+		barra.add_child(boton)
 		_botones_herramienta.append(boton)
+	barra.add_child(VSeparator.new())
+	var grupo_gizmo := ButtonGroup.new()
+	for par in [["mover", "↔ Mover", "M"], ["girar", "⟳ Girar", "G"], ["escalar", "⤢ Tamaño", "T"]]:
+		var boton := Button.new()
+		boton.text = par[1]
+		boton.tooltip_text = "Tecla %s — flechas 3D sobre lo seleccionado" % par[2]
+		boton.toggle_mode = true
+		boton.button_group = grupo_gizmo
+		boton.button_pressed = par[0] == "mover"
+		boton.focus_mode = Control.FOCUS_NONE
+		boton.pressed.connect(poner_modo_gizmo.bind(par[0]))
+		barra.add_child(boton)
+		_botones_gizmo[par[0]] = boton
+	barra.add_child(VSeparator.new())
+	for par in [["▶ Probar", _on_probar, "Guarda y juega tu mundo. F5 vuelve aquí."],
+			["Juego del mundo…", _abrir_panel_juego, "NPC, misiones, objetos, enemigos, reglas y eventos"],
+			["Editar en grupo…", func() -> void: _ventana_sesion.popup_centered(), "Edita este mundo con otras personas en red"]]:
+		var boton := Button.new()
+		boton.text = par[0]
+		boton.tooltip_text = par[2]
+		boton.focus_mode = Control.FOCUS_NONE
+		boton.pressed.connect(par[1])
+		barra.add_child(boton)
+		_botones_archivo[par[0]] = boton
+	_botones_archivo["Probar"] = _botones_archivo["▶ Probar"]
+
+	# --- Jerarquía · vista · Inspector -----------------------------------------
+	var medio := HBoxContainer.new()
+	medio.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	medio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	medio.add_theme_constant_override("separation", 0)
+	columnas.add_child(medio)
+	var izquierda := PanelContainer.new()
+	izquierda.custom_minimum_size.x = 250
+	medio.add_child(izquierda)
+	_jerarquia = Jerarquia.new()
+	_jerarquia.editor = self
+	izquierda.add_child(_jerarquia)
+	var vista := Control.new()  # aquí se ve el mundo: deja pasar el ratón
+	vista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vista.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	medio.add_child(vista)
+	var derecha := PanelContainer.new()
+	derecha.custom_minimum_size.x = 320
+	medio.add_child(derecha)
+	var desplazable := ScrollContainer.new()
+	desplazable.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	derecha.add_child(desplazable)
+	var caja := VBoxContainer.new()
+	caja.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	caja.add_theme_constant_override("separation", 6)
+	desplazable.add_child(caja)
+	_crear_seccion_herramienta(caja)
+	_inspector = Inspector.new()
+	_inspector.editor = self
+	caja.add_child(_inspector)
+	_crear_seccion_mundo(caja)
+	seleccion_cambiada.connect(func() -> void: _seccion_mundo.visible = seleccion.is_empty())
+
+	# --- Biblioteca y barra de estado ------------------------------------------
+	var abajo := PanelContainer.new()
+	columnas.add_child(abajo)
+	var caja_abajo := VBoxContainer.new()
+	abajo.add_child(caja_abajo)
+	_biblioteca = Biblioteca.new()
+	_biblioteca.editor = self
+	caja_abajo.add_child(_biblioteca)
+	var fila_estado := HBoxContainer.new()
+	caja_abajo.add_child(fila_estado)
+	_estado = _texto("")
+	_estado.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_estado.clip_text = true
+	fila_estado.add_child(_estado)
+	var atajos := _texto("Vista: clic derecho + arrastrar gira · rueda acerca · botón del medio desplaza · WASD/QE mueve (Shift rápido)")
+	atajos.modulate = Color(1, 1, 1, 0.55)
+	fila_estado.add_child(atajos)
+
+	# --- Editar en grupo (ventana aparte) --------------------------------------
+	_ventana_sesion = Window.new()
+	_ventana_sesion.title = "Editar en grupo"
+	_ventana_sesion.size = Vector2i(460, 300)
+	_ventana_sesion.visible = false
+	_ventana_sesion.close_requested.connect(func() -> void: _ventana_sesion.hide())
+	_ventana_sesion.theme = raiz.theme
+	add_child(_ventana_sesion)
+	var fondo := PanelContainer.new()
+	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ventana_sesion.add_child(fondo)
+	var caja_sesion := VBoxContainer.new()
+	fondo.add_child(caja_sesion)
+	_crear_interfaz_sesion(caja_sesion, raiz)
+
+
+## Aspecto del editor: el del inicio, con paneles pegados a los bordes.
+func _tema() -> Theme:
+	var t := Tema.tema()
+	t.default_font_size = 15
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color(0.11, 0.13, 0.16)
+	panel.border_color = Color(0.22, 0.3, 0.27)
+	panel.set_border_width_all(1)
+	panel.set_content_margin_all(8)
+	t.set_stylebox("panel", "PanelContainer", panel)
+	return t
+
+
+## Opciones de la herramienta que coloca cosas (tamaño y color del bloque, tipo de enemigo...).
+func _crear_seccion_herramienta(caja: VBoxContainer) -> void:
+	_seccion_herramienta = VBoxContainer.new()
+	caja.add_child(_seccion_herramienta)
+	_titulo_herramienta = Label.new()
+	_titulo_herramienta.add_theme_font_size_override("font_size", 19)
+	_titulo_herramienta.add_theme_color_override("font_color", Color("#9fd4ff"))
+	_seccion_herramienta.add_child(_titulo_herramienta)
 
 	# Bloque
 	var seccion := VBoxContainer.new()
 	_seccion_bloque = seccion
-	caja.add_child(seccion)
+	_seccion_herramienta.add_child(seccion)
 	seccion.add_child(_texto("Tamaño (ancho, alto, fondo):"))
 	var fila := HBoxContainer.new()
 	seccion.add_child(fila)
@@ -712,7 +1859,7 @@ func _crear_interfaz() -> void:
 		spin.max_value = 200.0
 		spin.step = 0.25
 		spin.value = tamano_bloque[eje]
-		spin.custom_minimum_size.x = 90
+		spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		spin.value_changed.connect(func(v: float) -> void: tamano_bloque[eje] = v)
 		fila.add_child(spin)
 		_spin_tamano.append(spin)
@@ -732,7 +1879,7 @@ func _crear_interfaz() -> void:
 	# Enemigo
 	seccion = VBoxContainer.new()
 	_seccion_enemigo = seccion
-	caja.add_child(seccion)
+	_seccion_herramienta.add_child(seccion)
 	seccion.add_child(_texto("Tipo de enemigo:"))
 	_selector_enemigo = OptionButton.new()
 	_selector_enemigo.item_selected.connect(func(i: int) -> void: tipo_enemigo = _selector_enemigo.get_item_text(i))
@@ -741,7 +1888,7 @@ func _crear_interfaz() -> void:
 	# Portal
 	seccion = VBoxContainer.new()
 	_seccion_portal = seccion
-	caja.add_child(seccion)
+	_seccion_herramienta.add_child(seccion)
 	seccion.add_child(_texto("Mundo de destino (archivo):"))
 	_campo_destino = LineEdit.new()
 	_campo_destino.placeholder_text = "inicio"
@@ -753,23 +1900,107 @@ func _crear_interfaz() -> void:
 	_campo_nombre_portal.text_changed.connect(func(t: String) -> void: nombre_portal = t)
 	seccion.add_child(_campo_nombre_portal)
 
-	_titulo(caja, "El juego de este mundo")
-	var boton_juego := Button.new()
-	boton_juego.text = "NPC, misiones, objetos, enemigos, reglas y eventos…"
-	boton_juego.tooltip_text = "Todo lo que hace de tu mundo un juego, con el ratón (sin escribir el .seed)."
-	boton_juego.focus_mode = Control.FOCUS_NONE
-	boton_juego.pressed.connect(func() -> void:
-		panel_juego.refrescar()
-		panel_juego.popup_centered())
-	caja.add_child(boton_juego)
+	# Modelo
+	_seccion_modelo = VBoxContainer.new()
+	_seccion_herramienta.add_child(_seccion_modelo)
+	_etiqueta_modelo = _texto("")
+	_seccion_modelo.add_child(_etiqueta_modelo)
+	var fila_escala := HBoxContainer.new()
+	_seccion_modelo.add_child(fila_escala)
+	fila_escala.add_child(_texto("Escala:"))
+	_spin_escala_modelo = SpinBox.new()
+	_spin_escala_modelo.min_value = 0.1
+	_spin_escala_modelo.max_value = 20.0
+	_spin_escala_modelo.step = 0.05
+	_spin_escala_modelo.custom_arrow_step = 0.25
+	_spin_escala_modelo.value = 1.0
+	_spin_escala_modelo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_spin_escala_modelo.value_changed.connect(func(v: float) -> void: escala_modelo = v)
+	fila_escala.add_child(_spin_escala_modelo)
+	_check_solido = CheckBox.new()
+	_check_solido.text = "Sólido (no se puede atravesar)"
+	_check_solido.button_pressed = true
+	_check_solido.toggled.connect(func(v: bool) -> void: solido_modelo = v)
+	_seccion_modelo.add_child(_check_solido)
 
-	_titulo(caja, "Cielo (arriba, horizonte, suelo)")
+	# Terreno
+	_seccion_terreno = VBoxContainer.new()
+	_seccion_herramienta.add_child(_seccion_terreno)
+	_caja_crear_terreno = VBoxContainer.new()
+	_seccion_terreno.add_child(_caja_crear_terreno)
+	var nota_terreno := _texto("Este mundo no tiene terreno. Crea uno plano y luego escúlpelo:")
+	nota_terreno.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caja_crear_terreno.add_child(nota_terreno)
+	var fila_crear := HFlowContainer.new()
+	_caja_crear_terreno.add_child(fila_crear)
+	for par in [[32, 1.0, "32 × 32 m"], [64, 1.0, "64 × 64 m"], [64, 2.0, "128 × 128 m"]]:
+		var b := Button.new()
+		b.text = par[2]
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func() -> void:
+			if crear_terreno(par[0], par[1]):
+				poner_estado("Terreno creado (%s). Mantén el clic para esculpirlo." % par[2]))
+		fila_crear.add_child(b)
+	_caja_pincel = VBoxContainer.new()
+	_seccion_terreno.add_child(_caja_pincel)
+	var fila_pincel := HFlowContainer.new()
+	_caja_pincel.add_child(fila_pincel)
+	var grupo_pincel := ButtonGroup.new()
+	for clave in PINCELES:
+		var b := Button.new()
+		b.text = PINCELES[clave]
+		b.toggle_mode = true
+		b.button_group = grupo_pincel
+		b.button_pressed = clave == pincel
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func() -> void: pincel = clave)
+		fila_pincel.add_child(b)
+	for par in [["Radio (m)", 1.0, 30.0, 0.5, "radio_pincel"], ["Fuerza", 0.2, 20.0, 0.2, "fuerza_pincel"]]:
+		var fila_ajuste := HBoxContainer.new()
+		_caja_pincel.add_child(fila_ajuste)
+		fila_ajuste.add_child(_texto(par[0]))
+		var spin := SpinBox.new()
+		spin.min_value = par[1]
+		spin.max_value = par[2]
+		spin.step = par[3]
+		spin.value = get(par[4])
+		spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spin.value_changed.connect(func(v: float) -> void: set(par[4], v))
+		fila_ajuste.add_child(spin)
+	var quitar := Button.new()
+	quitar.text = "Quitar el terreno"
+	quitar.focus_mode = Control.FOCUS_NONE
+	quitar.pressed.connect(func() -> void: poner_estado("Terreno quitado (Ctrl+Z lo devuelve)." if quitar_terreno() else "No se pudo quitar."))
+	_caja_pincel.add_child(quitar)
+	_seccion_herramienta.add_child(HSeparator.new())
+
+
+## Ajustes del mundo (se ven cuando no hay nada seleccionado).
+func _crear_seccion_mundo(caja: VBoxContainer) -> void:
+	_seccion_mundo = VBoxContainer.new()
+	caja.add_child(_seccion_mundo)
+	_titulo(_seccion_mundo, "Mundo")
+	_seccion_mundo.add_child(_texto("Nombre visible:"))
+	_campo_nombre = LineEdit.new()
+	_campo_nombre.text_changed.connect(func(t: String) -> void:
+		if colab.activa:
+			_reloj_nombre.start()  # en una sesión, se envía al dejar de escribir
+		else:
+			datos["nombre"] = t
+		_actualizar_titulo())
+	_seccion_mundo.add_child(_campo_nombre)
+	_seccion_mundo.add_child(_texto("Archivo (minúsculas, sin espacios):"))
+	_campo_id = LineEdit.new()
+	_campo_id.text_changed.connect(func(t: String) -> void: id_mundo = t.strip_edges().to_lower())
+	_seccion_mundo.add_child(_campo_id)
+	_seccion_mundo.add_child(_texto("Cielo (arriba, horizonte, suelo):"))
 	var fila_cielo := HBoxContainer.new()
-	caja.add_child(fila_cielo)
+	_seccion_mundo.add_child(fila_cielo)
 	for clave in ["arriba", "horizonte", "suelo"]:
 		var boton := ColorPickerButton.new()
 		boton.edit_alpha = false
 		boton.custom_minimum_size = Vector2(60, 28)
+		boton.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		boton.color_changed.connect(func(c: Color) -> void:
 			if not colab.activa:
 				datos["cielo"][clave] = "#" + c.to_html(false)
@@ -780,49 +2011,31 @@ func _crear_interfaz() -> void:
 				poner_cielo(clave, boton.color))
 		fila_cielo.add_child(boton)
 		_botones_cielo.append(boton)
-
-	_titulo(caja, "Archivo")
 	_check_proyecto = CheckBox.new()
 	_check_proyecto.text = "Guardar en el proyecto (res://mundos)"
 	_check_proyecto.button_pressed = OS.has_feature("editor")
 	_check_proyecto.tooltip_text = "Marcado: se guarda junto al código y se sube a git.\nDesmarcado: se guarda en la carpeta del usuario."
-	caja.add_child(_check_proyecto)
-	# Plantilla para «Nuevo» (kit del creador: acción, magia, exploración...).
-	var fila_plantilla := HBoxContainer.new()
-	caja.add_child(fila_plantilla)
-	var etiqueta_plantilla := Label.new()
-	etiqueta_plantilla.text = "Plantilla de «Nuevo»:"
-	fila_plantilla.add_child(etiqueta_plantilla)
-	_selector_plantilla = OptionButton.new()
-	_selector_plantilla.add_item("(vacío)")
-	for p in Kit.plantillas():
-		_selector_plantilla.add_item(p)
-	_selector_plantilla.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fila_plantilla.add_child(_selector_plantilla)
-	var botones := HBoxContainer.new()
-	caja.add_child(botones)
-	for par in [["Nuevo", _on_nuevo], ["Guardar", _on_guardar], ["Probar", _on_probar], ["Salir", _on_salir]]:
-		var boton := Button.new()
-		boton.text = par[0]
-		boton.focus_mode = Control.FOCUS_NONE
-		boton.pressed.connect(par[1])
-		botones.add_child(boton)
-		_botones_archivo[par[0]] = boton
+	_seccion_mundo.add_child(_check_proyecto)
+	var nota := _texto("Elige un objeto (clic, o en la Jerarquía) para cambiarlo aquí. Elige una pieza de la Biblioteca para ponerla.")
+	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nota.modulate = Color(1, 1, 1, 0.6)
+	_seccion_mundo.add_child(nota)
 
-	_crear_interfaz_sesion(caja, capa)
 
-	_estado = _texto("")
-	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	caja.add_child(_estado)
+func _al_elegir_archivo(id: int, plantillas: PackedStringArray) -> void:
+	if id == 0:
+		_on_nuevo("")
+	elif id == 2:
+		_on_guardar()
+	elif id == 3:
+		_on_salir()
+	elif id >= 100:
+		_on_nuevo(plantillas[id - 100])
 
-	var ayuda := Label.new()
-	ayuda.text = "WASD mover · Q/E bajar/subir · Shift rápido · Clic derecho + arrastrar: girar vista · Rueda: zoom\nClic izquierdo: usar herramienta · R: girar bloque 15° · Ctrl+Z: deshacer · Ctrl+S: guardar"
-	ayuda.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	ayuda.position = Vector2(330, -52)
-	ayuda.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	ayuda.add_theme_color_override("font_outline_color", Color.BLACK)
-	ayuda.add_theme_constant_override("outline_size", 6)
-	capa.add_child(ayuda)
+
+func _abrir_panel_juego() -> void:
+	panel_juego.refrescar()
+	panel_juego.popup_centered()
 
 
 func _titulo(padre: Control, texto: String) -> void:
@@ -841,11 +2054,27 @@ func _texto(texto: String) -> Label:
 
 func _elegir_herramienta(h: int) -> void:
 	herramienta = h
+	_arrastre = {}
 	if h < _botones_herramienta.size():
 		_botones_herramienta[h].button_pressed = true
 	_seccion_bloque.visible = h == Herramienta.BLOQUE
 	_seccion_enemigo.visible = h == Herramienta.ENEMIGO
 	_seccion_portal.visible = h == Herramienta.PORTAL
+	_seccion_modelo.visible = h == Herramienta.MODELO
+	_seccion_terreno.visible = h == Herramienta.TERRENO
+	_actualizar_seccion_terreno()
+	_seccion_herramienta.visible = h in [Herramienta.BLOQUE, Herramienta.ENEMIGO, Herramienta.PORTAL, Herramienta.MODELO, Herramienta.TERRENO]
+	_titulo_herramienta.text = "Poner: " + NOMBRES_HERRAMIENTA[h]
+	if is_inside_tree():
+		poner_estado(AYUDA_HERRAMIENTA[h])
+
+
+func _actualizar_seccion_terreno() -> void:
+	if _caja_crear_terreno == null:
+		return
+	var tiene := datos.get("terreno") is Dictionary
+	_caja_crear_terreno.visible = not tiene
+	_caja_pincel.visible = tiene
 
 
 func _actualizar_etiqueta_giro() -> void:
@@ -875,6 +2104,9 @@ func _sincronizar_interfaz() -> void:
 			_selector_enemigo.select(_selector_enemigo.item_count - 1)
 	if _selector_enemigo.selected >= 0:
 		tipo_enemigo = _selector_enemigo.get_item_text(_selector_enemigo.selected)
+	if _biblioteca and _biblioteca.is_inside_tree():
+		_biblioteca.refrescar()
+	_actualizar_seccion_terreno()
 	_actualizar_titulo()
 
 
@@ -892,10 +2124,8 @@ func poner_estado(texto: String) -> void:
 
 # --- Botones -----------------------------------------------------------------
 
-func _on_nuevo() -> void:
-	var plantilla := ""
-	if _selector_plantilla and _selector_plantilla.selected > 0:
-		plantilla = _selector_plantilla.get_item_text(_selector_plantilla.selected)
+func _on_nuevo(plantilla: String) -> void:
+	seleccionar("", "")
 	nuevo_mundo("mi_mundo", plantilla)
 
 
@@ -932,8 +2162,8 @@ func _on_salir() -> void:
 
 # --- Sesión de edición en red ------------------------------------------------
 
-func _crear_interfaz_sesion(caja: VBoxContainer, capa: CanvasLayer) -> void:
-	_titulo(caja, "Editar en red (con otros)")
+func _crear_interfaz_sesion(caja: VBoxContainer, capa: Control) -> void:
+	_titulo(caja, "Editar este mundo con otras personas")
 	var fila := HBoxContainer.new()
 	caja.add_child(fila)
 	fila.add_child(_texto("Tu nombre:"))
@@ -984,7 +2214,7 @@ func _crear_interfaz_sesion(caja: VBoxContainer, capa: CanvasLayer) -> void:
 	_panel_creadores = PanelContainer.new()
 	_panel_creadores.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_panel_creadores.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_panel_creadores.position += Vector2(-12, 12)
+	_panel_creadores.position += Vector2(-340, 60)  # junto al Inspector
 	capa.add_child(_panel_creadores)
 	_lista_creadores = RichTextLabel.new()
 	_lista_creadores.bbcode_enabled = true
@@ -1010,10 +2240,13 @@ func _actualizar_botones_sesion() -> void:
 	_spin_puerto.editable = not en_sesion
 	_campo_id.editable = not invitado
 	_check_proyecto.disabled = invitado
-	_botones_archivo["Nuevo"].disabled = en_sesion
+	for i in _menu_archivo.item_count:
+		var id := _menu_archivo.get_item_id(i)
+		if id == 0 or id >= 100 or id == 1:
+			_menu_archivo.set_item_disabled(i, en_sesion)  # Nuevo y Abrir
+		elif id == 2:
+			_menu_archivo.set_item_disabled(i, invitado)  # en una sesión solo guarda el anfitrión
 	_botones_archivo["Probar"].disabled = en_sesion
-	_botones_archivo["Guardar"].disabled = invitado
-	_botones_archivo["Guardar"].tooltip_text = "En una sesión solo guarda el anfitrión." if invitado else ""
 	_panel_creadores.visible = en_sesion
 	if colab.activa:
 		_lista_creadores.text = "[color=#9fd4ff]Editando en red (%d)[/color]\n%s" % [

@@ -140,6 +140,10 @@ struct Enviado {
 }
 
 pub struct Juego {
+    /// Aísla los subsistemas: si uno falla, solo ese se detiene (supervisor.rs).
+    pub supervisor: crate::supervisor::Supervisor,
+    /// --estado-supervisor=RUTA: el estado de los subsistemas, cada segundo (investigación).
+    pub estado_supervisor: Option<std::path::PathBuf>,
     pub mundo: Mundo,
     nexus: Box<dyn ServicioNexus>,
     ia: Ia,
@@ -230,6 +234,8 @@ fn color(r: f64, g: f64, b: f64) -> String {
 impl Juego {
     pub fn nuevo(mundo: Mundo, nexus: Box<dyn ServicioNexus>, ia: Ia, ip_publica: String, puerto: u16) -> Juego {
         let mut juego = Juego {
+            supervisor: crate::supervisor::Supervisor::nuevo(true, ""),
+            estado_supervisor: None,
             mundo,
             nexus,
             ia,
@@ -797,10 +803,19 @@ impl Juego {
     // --- Simulación -----------------------------------------------------------
 
     /// Un paso de simulación (60 por segundo).
+    /// Corre `f` como el subsistema `nombre`, aislado por el supervisor.
+    fn supervisado(&mut self, nombre: &'static str, f: impl FnOnce(&mut Juego)) -> bool {
+        let mut supervisor = std::mem::take(&mut self.supervisor);
+        let ahora = self.reloj;
+        let hecho = supervisor.ejecutar(nombre, ahora, || f(self));
+        self.supervisor = supervisor;
+        hecho
+    }
+
     pub fn tic(&mut self, dt: f64) {
         self.reloj += Duration::from_secs_f64(dt);
         self.atender_nexus();
-        self.atender_ia();
+        self.supervisado("ia", |j| j.atender_ia());
         let ahora = self.ahora();
         self.cumplir_pendientes(ahora);
         let ids: Vec<u32> = self.jugadores.keys().copied().collect();
@@ -822,23 +837,39 @@ impl Juego {
             self.revisar_portales(id, ahora);
         }
         self.revisar_botines(ahora);
-        self.equilibrio.tiempo(dt, self.jugadores.len());
-        if self.reloj >= self.proximo_equilibrio {
-            self.proximo_equilibrio = self.reloj + self.equilibrio_cada;
-            self.revisar_equilibrio();
-        }
-        self.atender_redacciones();
-        if self.encargos_activos && self.reloj >= self.proximo_encargo {
-            self.proximo_encargo = self.reloj + self.encargos_cada;
-            self.revisar_encargos();
-        }
+        self.supervisado("equilibrio", |j| {
+            j.equilibrio.tiempo(dt, j.jugadores.len());
+            if j.reloj >= j.proximo_equilibrio {
+                j.proximo_equilibrio = j.reloj + j.equilibrio_cada;
+                j.revisar_equilibrio();
+            }
+        });
+        self.supervisado("encargos", |j| {
+            j.atender_redacciones();
+            if j.encargos_activos && j.reloj >= j.proximo_encargo {
+                j.proximo_encargo = j.reloj + j.encargos_cada;
+                j.revisar_encargos();
+            }
+        });
         if self.reloj >= self.proxima_revision {
             self.proxima_revision = self.reloj + Duration::from_secs(1);
-            self.revisar_integridad();
+            self.supervisado("vigilancia", |j| j.revisar_integridad());
+            self.escribir_estado_supervisor();
         }
-        self.tic_eventos(ahora);
-        self.enviar_recursos(ahora);
-        self.enviar_avatares(ahora);
+        self.supervisado("eventos", |j| j.tic_eventos(ahora));
+        self.supervisado("archivos", |j| {
+            j.enviar_recursos(ahora);
+            j.enviar_avatares(ahora);
+        });
+    }
+
+    fn escribir_estado_supervisor(&self) {
+        if let Some(ruta) = &self.estado_supervisor {
+            let mut estado = self.supervisor.informe(self.reloj);
+            estado["segundos"] = json!((self.reloj.as_secs_f64() * 10.0).round() / 10.0);
+            estado["jugadores"] = json!(self.jugadores.len());
+            let _ = std::fs::write(ruta, estado.to_string());
+        }
     }
 
     // --- Vigilancia: el segundo núcleo del Cardinal -------------------------------
@@ -1119,7 +1150,7 @@ impl Juego {
         }
         j.cuerpo.vel.x = j.entrada.0 * velocidad;
         j.cuerpo.vel.z = j.entrada.1 * velocidad;
-        j.cuerpo.mover(dt, &self.mundo.bloques);
+        j.cuerpo.mover_en(dt, &self.mundo.bloques, self.mundo.terreno.as_ref());
         let (x, z) = j.entrada;
         if (x * x + z * z).sqrt() > 0.1 {
             j.orientacion = (-x).atan2(-z);
@@ -1202,7 +1233,7 @@ impl Juego {
         if !e.cuerpo.en_suelo {
             e.cuerpo.vel.y -= GRAVEDAD * dt;
         }
-        e.cuerpo.mover(dt, &self.mundo.bloques);
+        e.cuerpo.mover_en(dt, &self.mundo.bloques, self.mundo.terreno.as_ref());
         if let Some(jid) = atacar {
             self.efecto(Destino::Todos, "ataque", id, json!({}));
             let danio = {
@@ -1432,7 +1463,13 @@ impl Juego {
     // --- Lo que pide el jugador --------------------------------------------------
 
     /// Un mensaje de un cliente (ya comprobado que es un objeto con "t").
+    /// Un mensaje de un jugador. Si atenderlo falla, se descarta (y se cuenta) sin
+    /// afectar a los demás.
     pub fn mensaje(&mut self, id: u32, m: &Map<String, Value>) {
+        self.supervisado("mensajes", |j| j.atender_mensaje(id, m));
+    }
+
+    fn atender_mensaje(&mut self, id: u32, m: &Map<String, Value>) {
         let texto = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let numero = |k: &str| m.get(k).and_then(Value::as_u64).unwrap_or(0) as usize;
         // Los avatares se ofrecen al conectarse, antes de que el Nexus conteste.

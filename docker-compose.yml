@@ -4,17 +4,23 @@
 #   1. Copia .env.ejemplo a .env y cambia NEXUS_CLAVE (y IP_PUBLICA si otros
 #      jugadores se conectan desde otras PCs: pon la IP de esta máquina).
 #   2. docker compose up -d --build
-#   3. Da a los jugadores el certificado de los mundos (es público):
-#        docker compose cp inicio:/home/semilla/certificados/mundo.crt .
-#      Lo copian a su carpeta de la Semilla como tls/confianza.crt (o usan
-#      --cert-servidor=mundo.crt) y se unen a IP_PUBLICA:7777 (pradera); el
-#      portal los lleva al desierto.
+#   3. Los jugadores entran con «Jugar → Avanzado», IP_PUBLICA y el puerto 7777
+#      (pradera); la primera vez el juego les muestra la huella del mundo y les
+#      pregunta si confían. Para que puedan compararla, publica la huella:
+#        docker compose logs inicio | grep huella
+#      El portal los lleva al desierto.
 #
 # El Nexus no se publica fuera: solo los mundos hablan con él (red interna de Docker).
 # Cifrado (Fase E): el servicio "certificados" crea una sola vez, en el volumen
 # "certificados", el certificado de los mundos (TLS con los jugadores; los dos
 # mundos usan el mismo para que los jugadores viajen sin cambiar nada) y el del
 # Nexus (HTTPS con los mundos). Las llaves (.key) no salen de ese volumen.
+# IA de Cardinal (opcional): las claves de .env pasan a los mundos, y solo a ellos.
+x-ia: &ia
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
 x-certificados: &certificados
   volumes:
     - certificados:/home/semilla/certificados
@@ -46,6 +52,7 @@ services:
   inicio:
     build: .
     <<: *certificados
+    environment: *ia
     command: ["semilla-cardinal", "--mundo=mundos/inicio.seed", "--puerto=7777", "--avatares=/home/semilla/datos/avatares", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
               "--cardinal=/home/semilla/datos/cardinal-inicio",
               "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",
@@ -61,6 +68,7 @@ services:
   desierto:
     build: .
     <<: *certificados
+    environment: *ia
     command: ["semilla-cardinal", "--mundo=mundos/desierto.seed", "--puerto=7778", "--avatares=/home/semilla/datos/avatares", "--ip-publica=${IP_PUBLICA:-127.0.0.1}",
               "--cardinal=/home/semilla/datos/cardinal-desierto",
               "--cert=/home/semilla/certificados/mundo.crt", "--llave=/home/semilla/certificados/mundo.key",

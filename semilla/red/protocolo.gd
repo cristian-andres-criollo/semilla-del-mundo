@@ -113,6 +113,7 @@ const EDITOR_C_S := {
 	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["clave", T]]},
 	"pedir_operacion": {"t": "operacion", "destino": "main", "campos": [["op", J]]},
 	"pedir_deshacer": {"t": "deshacer", "destino": "main", "campos": []},
+	"pedir_rehacer": {"t": "rehacer", "destino": "main", "campos": []},
 	"pedir_mundo": {"t": "pedir_sesion", "destino": "main", "campos": []},
 	"mover_cursor": {"t": "cursor", "destino": "main", "campos": [["pos", V3]]},
 }
@@ -120,6 +121,13 @@ const EDITOR_C_S := {
 ## Nodo donde está instalada esta capa (la escena principal, o el nodo de la
 ## edición colaborativa).
 var raiz: Node
+## Servidor: certificado público del mundo (PEM). Va en la `bienvenida` para que un
+## cliente que aún no conoce el mundo pueda preguntarle a su jugador si confía en él.
+var cert_publico := ""
+## Cliente: conexión de prueba (sin verificar el certificado): al llegar la
+## `bienvenida` se avisa con `certificado_recibido` y se cierra sin presentarse.
+var sondeo := false
+signal certificado_recibido(pem: String)
 ## "juego" o "editor".
 var perfil := "juego"
 
@@ -582,7 +590,10 @@ func _poll_servidor() -> void:
 			continue
 		if c["fase"] == "ws" and listo == WebSocketPeer.STATE_OPEN:
 			c["fase"] = "hola"
-			_enviar_texto(id, _json({"t": "bienvenida", "protocolo": VERSION, "motor": MOTOR, "id": id}))
+			var bienvenida := {"t": "bienvenida", "protocolo": VERSION, "motor": MOTOR, "id": id}
+			if cert_publico != "":
+				bienvenida["cert"] = cert_publico
+			_enviar_texto(id, _json(bienvenida))
 		while ws.get_available_packet_count() > 0 and _conexiones.has(id):
 			var paquete := ws.get_packet()
 			c["rx"] = ahora
@@ -743,6 +754,12 @@ func _recibir_en_cliente(paquete: PackedByteArray) -> void:
 				push_error("[Protocolo] El servidor habla la versión %s del protocolo (esta es la %d)." % [msg.get("protocolo"), VERSION])
 				cerrar()
 				connection_failed.emit()
+				return
+			if sondeo:
+				sondeo = false
+				var pem := str(msg.get("cert", "")) if msg.get("cert") is String else ""
+				cerrar()
+				certificado_recibido.emit(pem)
 				return
 			_mi_id = int(desde_json(msg.get("id"), I))
 			_abierto = true

@@ -12,6 +12,11 @@ const RecursosRed = preload("res://red/recursos_red.gd")
 
 const PUERTO_POR_DEFECTO := 7777
 
+## Conexión de prueba a un mundo que este cliente aún no conoce (o cuyo certificado
+## ya no coincide): hay que preguntarle al jugador si confía en este certificado.
+## `cambio`: el mundo era conocido y su certificado cambió (¡cuidado!).
+signal confirmar_certificado(ip: String, puerto: int, huella: String, pem: String, cambio: bool)
+
 ## Argumentos de la línea de comandos ("--clave=valor" / "--bandera").
 var opciones := {}
 ## true después de aplicar el modo de arranque una vez (no repetir tras recargar).
@@ -73,6 +78,12 @@ func _ready() -> void:
 			continue
 		var partes := arg.trim_prefix("--").split("=", true, 1)
 		opciones[partes[0]] = partes[1] if partes.size() > 1 else true
+	# Investigación: --sonda=ARCHIVO.json registra el acoplamiento dinámico (herramientas/
+	# no va en los ejecutables publicados, así que ahí esta opción no hace nada).
+	if opciones.get("sonda") is String and ResourceLoader.exists("res://herramientas/sonda_acoplamiento.gd"):
+		var sonda: Node = load("res://herramientas/sonda_acoplamiento.gd").new()
+		sonda.ruta = opciones["sonda"]
+		add_child(sonda)
 	nombre_jugador = str(opciones.get("nombre", "Jugador%d" % randi_range(1000, 9999)))
 	ip_publica = str(opciones.get("ip-publica", "127.0.0.1"))
 	contrasena = str(opciones.get("contrasena", ""))
@@ -139,6 +150,7 @@ func iniciar_servidor(puerto: int = PUERTO_POR_DEFECTO) -> Error:
 		if par.is_empty():
 			return ERR_FILE_CANT_OPEN
 		tls = TLSOptions.server(par["llave"], par["cert"])
+		protocolo.cert_publico = FileAccess.get_file_as_string(ruta_cert)
 		detalle = "cifrado TLS, certificado %s%s, huella %s" % [ProjectSettings.globalize_path(ruta_cert),
 			" (recién creado)" if par["creado"] else "", Certificados.huella(ruta_cert)]
 	var err: Error = protocolo.servidor(puerto, tls)
@@ -154,8 +166,13 @@ func iniciar_servidor(puerto: int = PUERTO_POR_DEFECTO) -> Error:
 func unirse(ip: String, puerto: int = PUERTO_POR_DEFECTO) -> Error:
 	var tls: TLSOptions = null
 	var detalle := "sin cifrar"
+	ultimo_destino = {"ip": ip, "puerto": puerto, "conocido": false}
+	if cifrado and cert_servidor == "" and not cert_viaje.contains("BEGIN CERTIFICATE"):
+		ultimo_destino["conocido"] = Certificados.conocido(ip, puerto) != ""
+		if not ultimo_destino["conocido"] and not _es_propio(ip):
+			return sondear(ip, puerto, false)
 	if cifrado:
-		tls = _opciones_cliente()
+		tls = _opciones_cliente(ip, puerto)
 		if tls == null:
 			return ERR_FILE_CANT_OPEN
 		detalle = "cifrado TLS, verificando el certificado del servidor"
@@ -167,6 +184,43 @@ func unirse(ip: String, puerto: int = PUERTO_POR_DEFECTO) -> Error:
 		return err
 	puerto_actual = puerto
 	print("[Red] Conectando a %s:%d (%s) ..." % [ip, puerto, detalle])
+	return OK
+
+
+## Último destino al que se intentó entrar: {ip, puerto, conocido}.
+var ultimo_destino := {}
+var _al_sondear: Callable
+
+
+## ¿Es un servidor de esta misma PC con el certificado que crea el juego?
+func _es_propio(ip: String) -> bool:
+	return ip in ["127.0.0.1", "localhost", "::1"] and FileAccess.file_exists(Certificados.BASE_MUNDO + ".crt")
+
+
+## Conexión de prueba (sin verificar el certificado ni presentarse: no se manda
+## la contraseña) para conocer el certificado del mundo. Al llegar, emite
+## `confirmar_certificado` y el juego le pregunta al jugador.
+func sondear(ip: String, puerto: int, cambio: bool) -> Error:
+	var anfitrion := "[%s]" % ip if ip.contains(":") else ip
+	protocolo.sondeo = true
+	var err: Error = protocolo.cliente("wss://%s:%d/semilla" % [anfitrion, puerto], TLSOptions.client_unsafe())
+	if err != OK:
+		protocolo.sondeo = false
+		return err
+	if _al_sondear.is_valid() and protocolo.certificado_recibido.is_connected(_al_sondear):
+		protocolo.certificado_recibido.disconnect(_al_sondear)
+	_al_sondear = func(pem: String) -> void:
+		if not Certificados.es_certificado(pem):
+			push_error("[Red] El mundo %s:%d no envía su certificado (¿versión antigua?). Pídele el .crt al dueño." % [ip, puerto])
+			confirmar_certificado.emit(ip, puerto, "", "", cambio)
+			return
+		if cambio and Certificados.huella_pem(pem) == Certificados.huella_pem(Certificados.conocido(ip, puerto)):
+			# El certificado no cambió: el fallo era otra cosa.
+			confirmar_certificado.emit(ip, puerto, "", "", false)
+			return
+		confirmar_certificado.emit(ip, puerto, Certificados.huella_pem(pem), pem, cambio)
+	protocolo.certificado_recibido.connect(_al_sondear, CONNECT_ONE_SHOT)
+	print("[Red] Conociendo el mundo %s:%d (su certificado) ..." % [ip, puerto])
 	return OK
 
 
@@ -225,9 +279,14 @@ func unirse_editor(api: MultiplayerAPIExtension, ip: String, puerto: int) -> Err
 ##   - Si no, en los de user://tls/confianza.crt (puedes pegar ahí varios, uno
 ##     tras otro) y en user://tls/mundo.crt (el de los servidores de esta PC).
 ## Devuelve null si no hay ninguno.
-func _opciones_cliente() -> TLSOptions:
+func _opciones_cliente(ip := "", puerto := 0) -> TLSOptions:
 	var pem := ""
 	var rutas: Array[String] = [Certificados.CONFIANZA, Certificados.BASE_MUNDO + ".crt"]
+	if ip != "" and cert_servidor == "":
+		var recordado := Certificados.conocido(ip, puerto)
+		if recordado != "":
+			pem += recordado + "\n"
+			rutas = []  # un mundo conocido: solo su certificado recordado
 	if cert_servidor != "":
 		rutas = [cert_servidor]
 	if cert_viaje.contains("BEGIN CERTIFICATE"):

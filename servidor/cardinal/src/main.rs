@@ -22,6 +22,7 @@ mod nexus;
 mod recursos;
 mod red;
 mod reglas;
+mod supervisor;
 
 use juego::{Destino, Juego, Salida};
 use red::{Envio, Evento};
@@ -122,10 +123,8 @@ async fn main() {
         } else {
             Box::new(nexus::NexusLocal::nuevo(&PathBuf::from(&direccion_nexus)))
         };
-    let ia = ia::Ia::nueva(
-        opciones.contains_key("ia"),
-        &valor("ia").unwrap_or_else(|| ia::URL_POR_DEFECTO.into()),
-        &valor("ia-modelo").unwrap_or_else(|| ia::MODELO_POR_DEFECTO.into()),
+    let ia = ia::Ia::con_proveedores(
+        ia::proveedores_desde(&valor, |k| opciones.contains_key(k), |v| std::env::var(v).ok()),
         valor("ia-espera").and_then(|e| e.parse().ok()).unwrap_or(8.0),
     );
     let mut nexus = nexus;
@@ -140,11 +139,16 @@ async fn main() {
     juego.equilibrio_cada = minutos("equilibrio-cada", 5);
     juego.encargos_cada = minutos("encargos-cada", 10);
     juego.encargos_activos = !opciones.contains_key("sin-encargos");
+    // Un pánico atrapado (por el supervisor o por el ciclo principal) deja una sola línea.
+    std::panic::set_hook(Box::new(|info| eprintln!("ERROR: [Pánico] {info}")));
+    juego.supervisor = supervisor::Supervisor::nuevo(!opciones.contains_key("sin-supervisor"), &valor("inyectar-fallo").unwrap_or_default());
+    juego.estado_supervisor = valor("estado-supervisor").map(PathBuf::from);
     juego.usar_carpeta_cardinal(PathBuf::from(valor("cardinal").unwrap_or_else(|| "cardinal-datos".into())));
     let copias_cada = Duration::from_secs(60 * valor("copias-cada").and_then(|v| v.parse().ok()).unwrap_or(60u64));
 
     let (eventos, mut recibir) = unbounded_channel();
-    tokio::spawn(red::escuchar(oyente, tls, eventos));
+    let cert_publico = ruta_cert.as_ref().and_then(|r| std::fs::read_to_string(r).ok()).unwrap_or_default();
+    tokio::spawn(red::escuchar(oyente, tls, cert_publico, eventos));
 
     let mut conexiones: HashMap<u32, (UnboundedSender<Envio>, Arc<AtomicUsize>)> = HashMap::new();
     let dt = 1.0 / PASOS_POR_SEGUNDO as f64;
