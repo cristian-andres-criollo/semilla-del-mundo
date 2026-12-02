@@ -8,6 +8,7 @@ extends CharacterBody3D
 
 const Reglas = preload("res://core/reglas.gd")
 const Efectos = preload("res://core/efectos.gd")
+const Muneco = preload("res://core/muneco.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
 const Chat = preload("res://cliente/chat.gd")
@@ -69,7 +70,7 @@ var _invulnerable_hasta_ms := 0
 var _color: Color
 var _visual: Node3D        # todo lo que gira y se anima (no afecta la física)
 var _malla: MeshInstance3D
-var _visor: MeshInstance3D
+var _muneco: Node3D   # core/muneco.gd
 ## Avatar VRM (Fase D): lo pone red/avatares.gd. Sin avatar se ve la cápsula.
 var avatar_huella := ""
 var _avatar: Node3D
@@ -779,30 +780,11 @@ func _construir_cuerpo() -> void:
 	_visual.name = "Visual"
 	add_child(_visual)
 
-	_malla = MeshInstance3D.new()
-	var capsula := CapsuleMesh.new()
-	capsula.radius = 0.4
-	capsula.height = 1.8
-	_malla.mesh = capsula
-	_malla.position.y = 0.9
-	var material := StandardMaterial3D.new()
-	material.albedo_color = _color
-	_malla.material_override = material
-	_visual.add_child(_malla)
-
-	# Visor: marca el frente del personaje (mira hacia -Z).
-	var visor := MeshInstance3D.new()
-	_visor = visor
-	var caja := BoxMesh.new()
-	caja.size = Vector3(0.55, 0.16, 0.2)
-	visor.mesh = caja
-	visor.position = Vector3(0.0, 1.45, -0.33)
-	var material_visor := StandardMaterial3D.new()
-	material_visor.albedo_color = Color(0.08, 0.1, 0.16)
-	material_visor.metallic = 0.6
-	material_visor.roughness = 0.2
-	visor.material_override = material_visor
-	_visual.add_child(visor)
+	# Cuerpo de piezas con animación (core/muneco.gd); un avatar VRM lo reemplaza.
+	_muneco = Muneco.crear(_color, "jugador")
+	_visual.add_child(_muneco)
+	_malla = _muneco.torso
+	_animador = _muneco
 
 	var colision := CollisionShape3D.new()
 	var forma := CapsuleShape3D.new()
@@ -827,10 +809,9 @@ func poner_avatar(avatar: Node3D, huella: String) -> void:
 	if _avatar:
 		_avatar.queue_free()
 	_avatar = avatar
-	_animador = avatar.get_node_or_null("Animador") if avatar else null
+	_animador = avatar.get_node_or_null("Animador") if avatar else _muneco
 	avatar_huella = huella
-	_malla.visible = avatar == null
-	_visor.visible = avatar == null
+	_muneco.visible = avatar == null
 	if avatar:
 		_visual.add_child(avatar)
 		print("[Avatares] %s ahora usa su avatar '%s'." % [nombre, avatar.get_meta("titulo", "")])

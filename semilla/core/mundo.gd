@@ -10,6 +10,7 @@ const Eventos = preload("res://cardinal/eventos.gd")
 const Recursos = preload("res://core/recursos.gd")
 const Terreno = preload("res://core/terreno.gd")
 const Aspecto = preload("res://core/aspecto.gd")
+const Muneco = preload("res://core/muneco.gd")
 
 const FORMATO := "semilla-mundo"
 ## v2 (Fase F): el mundo puede traer sus propias "reglas" (ver core/reglas.gd).
@@ -309,7 +310,7 @@ func aplicar_recursos(recursos: Node) -> void:
 		if plantilla is Node3D:
 			var base: Node3D = _npcs_base[id]
 			for hijo in base.get_children():
-				if hijo is MeshInstance3D:
+				if hijo is MeshInstance3D or hijo.name == "Muneco":
 					hijo.visible = false
 			var modelo := (plantilla as Node3D).duplicate() as Node3D
 			modelo.scale = Vector3.ONE * float(n.get("escala", 1.0))
@@ -569,7 +570,7 @@ func _construir_portal(p: Dictionary) -> void:
 	base.add_child(etiqueta)
 
 
-## NPC: figura con sombrero, nombre y un marcador de misión encima.
+## NPC: personaje con sombrero (core/muneco.gd), nombre y un marcador de misión encima.
 ## Es solo visual (sin colisión); hablar con él lo valida Cardinal.
 func _construir_npc(n: Dictionary) -> void:
 	var color := _color(n.get("color"), Color("#d9c27a"))
@@ -579,28 +580,8 @@ func _construir_npc(n: Dictionary) -> void:
 	add_child(base)
 	_npcs_base[str(n.get("id", ""))] = base
 
-	var cuerpo := MeshInstance3D.new()
-	var capsula := CapsuleMesh.new()
-	capsula.radius = 0.42
-	capsula.height = 1.8
-	cuerpo.mesh = capsula
-	cuerpo.position.y = 0.9
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	cuerpo.material_override = material
-	base.add_child(cuerpo)
-
-	var sombrero := MeshInstance3D.new()
-	var cono := CylinderMesh.new()
-	cono.top_radius = 0.04
-	cono.bottom_radius = 0.55
-	cono.height = 0.55
-	sombrero.mesh = cono
-	sombrero.position.y = 1.95
-	var material_sombrero := StandardMaterial3D.new()
-	material_sombrero.albedo_color = color.darkened(0.45)
-	sombrero.material_override = material_sombrero
-	base.add_child(sombrero)
+	var muneco := Muneco.crear(color, "npc", Color("#d9a982"), color.darkened(0.6))
+	base.add_child(muneco)
 
 	var etiqueta := Label3D.new()
 	etiqueta.text = str(n.get("nombre", n.get("id", "")))

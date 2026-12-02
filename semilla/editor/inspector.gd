@@ -65,7 +65,7 @@ func mostrar() -> void:
 			_vector("pos", "Posición", 0.25)
 			_numero("giro", "Giro (grados)", 15.0, 0.0, 360.0)
 			_color("color", "Color", "#c9a0dc")
-			_lista_modelos("modelo", "Modelo 3D (en vez de la cápsula)", true)
+			_lista_modelos("modelo", "Modelo 3D (en vez del personaje de siempre)", true)
 			_numero("escala", "Escala del modelo", 0.25, 0.05, 20.0, 1.0)
 			_lineas("dialogo", "Diálogo (una frase por línea)")
 			_texto_largo("personalidad", "Personalidad (para conversar con IA)")

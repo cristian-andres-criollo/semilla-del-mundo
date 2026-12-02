@@ -42,6 +42,9 @@ var _gravedad: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _ultimo_ataque_ms := 0
 var _visual: Node3D
 var _malla: MeshInstance3D
+var _cuerpo: Node3D          # la figura de siempre (limo)
+var _fase := randf() * TAU
+var _pos_anterior := Vector3.ZERO
 var _etiqueta: Label3D
 
 
@@ -87,7 +90,22 @@ func _process(delta: float) -> void:
 		else:
 			position = position.lerp(pos_red, 1.0 - exp(-14.0 * delta))
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, orientacion, 1.0 - exp(-10.0 * delta))
+	_animar_cuerpo(delta)
 	_etiqueta.text = "%s\nHP %d/%d" % [nombre_visible, vida, vida_max]
+
+
+## Solo visual: saltitos al avanzar y un vaivén suave quieto.
+func _animar_cuerpo(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var paso := position - _pos_anterior
+	_pos_anterior = position
+	var rapidez := clampf(Vector2(paso.x, paso.z).length() / delta / maxf(velocidad, 0.5), 0.0, 1.0)
+	_fase = fmod(_fase + delta * (2.0 + 7.0 * rapidez), TAU)
+	var salto := absf(sin(_fase)) * rapidez
+	var meneo := sin(_fase) * (1.0 - rapidez) * 0.04
+	_cuerpo.position.y = salto * tamano * 0.25
+	_cuerpo.scale = Vector3(1.0 + meneo - salto * 0.08, 1.0 - meneo + salto * 0.12, 1.0 + meneo - salto * 0.08)
 
 
 func esta_vivo() -> bool:
@@ -186,9 +204,7 @@ func mostrar_ataque() -> void:
 func poner_modelo(nodo: Node3D) -> void:
 	if _visual.has_node("Modelo"):
 		return
-	for hijo in _visual.get_children():
-		if hijo is MeshInstance3D:
-			hijo.visible = false
+	_cuerpo.visible = false
 	nodo.name = "Modelo"
 	nodo.scale = Vector3.ONE * tamano
 	_visual.add_child(nodo)
@@ -198,21 +214,10 @@ func _construir_cuerpo() -> void:
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	add_child(_visual)
-
-	# Ojos: marcan el frente (-Z) para ver hacia dónde mira.
-	var material_ojo := StandardMaterial3D.new()
-	material_ojo.albedo_color = Color.WHITE
-	material_ojo.emission_enabled = true
-	material_ojo.emission = Color(1.0, 1.0, 0.85)
-	for lado in [-1.0, 1.0]:
-		var ojo := MeshInstance3D.new()
-		var esfera_ojo := SphereMesh.new()
-		esfera_ojo.radius = tamano * 0.08
-		esfera_ojo.height = tamano * 0.16
-		ojo.mesh = esfera_ojo
-		ojo.material_override = material_ojo
-		ojo.position = Vector3(lado * tamano * 0.15, tamano * 0.45, -tamano * 0.42)
-		_visual.add_child(ojo)
+	# Cuerpo de limo: rebota al moverse y se mece quieto (ver _animar_cuerpo).
+	_cuerpo = Node3D.new()
+	_cuerpo.name = "Cuerpo"
+	_visual.add_child(_cuerpo)
 
 	_malla = MeshInstance3D.new()
 	var esfera := SphereMesh.new()
@@ -222,8 +227,42 @@ func _construir_cuerpo() -> void:
 	_malla.position.y = tamano * 0.35
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
+	material.roughness = 0.28
+	material.clearcoat_enabled = true
+	material.clearcoat = 0.6
+	material.rim_enabled = true
+	material.rim = 0.35
+	material.rim_tint = 0.6
 	_malla.material_override = material
-	_visual.add_child(_malla)
+	_cuerpo.add_child(_malla)
+
+	# Ojos con pupila: marcan el frente (-Z) y hacia dónde mira.
+	var material_ojo := StandardMaterial3D.new()
+	material_ojo.albedo_color = Color.WHITE
+	material_ojo.roughness = 0.2
+	material_ojo.emission_enabled = true
+	material_ojo.emission = Color(1.0, 1.0, 0.9)
+	material_ojo.emission_energy_multiplier = 0.25
+	var material_pupila := StandardMaterial3D.new()
+	material_pupila.albedo_color = Color(0.05, 0.04, 0.06)
+	material_pupila.roughness = 0.1
+	for lado in [-1.0, 1.0]:
+		var ojo := MeshInstance3D.new()
+		var esfera_ojo := SphereMesh.new()
+		esfera_ojo.radius = tamano * 0.09
+		esfera_ojo.height = tamano * 0.18
+		ojo.mesh = esfera_ojo
+		ojo.material_override = material_ojo
+		ojo.position = Vector3(lado * tamano * 0.15, tamano * 0.45, -tamano * 0.4)
+		_cuerpo.add_child(ojo)
+		var pupila := MeshInstance3D.new()
+		var esfera_pupila := SphereMesh.new()
+		esfera_pupila.radius = tamano * 0.045
+		esfera_pupila.height = tamano * 0.09
+		pupila.mesh = esfera_pupila
+		pupila.material_override = material_pupila
+		pupila.position = ojo.position + Vector3(0.0, 0.0, -tamano * 0.065)
+		_cuerpo.add_child(pupila)
 
 	var colision := CollisionShape3D.new()
 	var forma := SphereShape3D.new()

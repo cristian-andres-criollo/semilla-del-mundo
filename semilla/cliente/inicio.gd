@@ -290,7 +290,7 @@ func _pagina_cuenta() -> void:
 	clave.text = Red.contrasena
 	clave.placeholder_text = "6 o más caracteres"
 	_contenido.add_child(clave)
-	_texto("Avatar: " + ("elegido" if Red.avatar != "" else "ninguno (cápsula)"))
+	_texto("Avatar: " + ("elegido" if Red.avatar != "" else "ninguno (personaje de siempre)"))
 	var etiqueta_avatar: Label = _contenido.get_child(_contenido.get_child_count() - 1)
 	var fila := HBoxContainer.new()
 	_contenido.add_child(fila)
@@ -306,7 +306,7 @@ func _pagina_cuenta() -> void:
 	_boton("Quitar avatar", func() -> void:
 		Avatares.quitar()
 		Red.avatar = ""
-		etiqueta_avatar.text = "Avatar: ninguno (cápsula)", fila)
+		etiqueta_avatar.text = "Avatar: ninguno (personaje de siempre)", fila)
 	_boton_grande("Guardar", "", func() -> void:
 		if not _poner_nombre(nombre.text):
 			return
