@@ -24,6 +24,11 @@ arrancar() {
 	timeout "$segundos" "$GODOT" --headless --path . -- "$@" >"$log" 2>&1 &
 }
 
+esperar() {  # esperar <archivo> <patrón> <segundos>: hasta que aparezca la línea (no un tiempo fijo)
+	for _ in $(seq 1 $(($3 * 2))); do grep -qE "$2" "$1" 2>/dev/null && return 0; sleep 0.5; done
+	return 1
+}
+
 comprobar() {  # comprobar <archivo> <patrón> <descripción>
 	if grep -qE "$2" "$1"; then
 		echo "  OK    $3"
@@ -54,7 +59,7 @@ arrancar "$TMP/viaje_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/ar
 arrancar "$TMP/viaje_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7903 --nexus="$N2"
 # --- 3. Persistencia: jugar, salir y volver a entrar con el mismo nombre ---------
 N3="$(ruta "$TMP/nexus3")"
-arrancar "$TMP/persistencia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7904 --nexus="$N3"
+arrancar "$TMP/persistencia_servidor.log" $((DURACION + 25)) --server --mundo=res://pruebas/arena_a.seed --puerto=7904 --nexus="$N3"
 # --- 4. Misiones: hablar con el NPC, cumplir y entregar dos misiones -------------
 N4="$(ruta "$TMP/nexus4")"
 arrancar "$TMP/misiones_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7905 --nexus="$N4"
@@ -114,7 +119,11 @@ arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 
 arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --contrasena=clave123 --bot=quieto --diagnostico
 arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --contrasena=clave123 --bot=portal --diagnostico
 arrancar "$TMP/persistencia_1.log" 20 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --bot=quieto --salir-tras=13
-( sleep 19; arrancar "$TMP/persistencia_2.log" 12 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --diagnostico --salir-tras=7 ) &
+# Vuelve a entrar cuando el servidor confirma que salió (en una máquina cargada, un tiempo
+# fijo no alcanza: antes fallaba a veces en GitHub).
+( esperar "$TMP/persistencia_servidor.log" "Persistente salió del mundo" 35 && \
+	timeout 25 "$GODOT" --headless --path . -- --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 \
+		--diagnostico --salir-tras=10 >"$TMP/persistencia_2.log" 2>&1 ) &
 sleep $((DURACION + 7))
 # Los servidores y el Ollama falso siguen unos segundos más: se espera a que terminen
 # para no dejar puertos ocupados (por ejemplo, si se corre la prueba dos veces seguidas).

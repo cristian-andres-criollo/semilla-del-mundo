@@ -14,7 +14,7 @@
 		"limo": {
 			"nombre": "Limo de evento", "color": "#4fc36a",
 			"vida": 12, "ataque": 1, "defensa": 0,
-			"velocidad": 0, "vision": 5, "experiencia": 5, "reaparicion": 2
+			"velocidad": 1.5, "vision": 6, "experiencia": 5, "reaparicion": 2
 		}
 	},
 	"enemigos": [ { "tipo": "limo", "pos": [0.8, 1, 0.8] } ],
