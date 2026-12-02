@@ -7,6 +7,19 @@ después **quitar barreras**, luego **facilitar la creación**, y al final **ren
 
 Ritmo: una beta cerrada cada 4 a 6 semanas (v0.2.x con correcciones, v0.3, v0.4…).
 
+## 0. Pulido antes de la primera beta cerrada (hecho)
+
+- **Mundo**: cielo y niebla del color del horizonte (el borde del mundo se funde), película (tonemap), brillo, sombras
+  suaves, oclusión ambiental en calidad alta; bloques y terreno con textura y relieve generados por código
+  (`core/aspecto.gd`).
+- **Personajes**: jugadores y NPC con cuerpo de piezas animado (caminar, respirar, golpear; `core/muneco.gd`);
+  enemigos (limos) brillantes, con pupilas, que rebotan al moverse.
+- **Menú**: un mundo vivo de fondo (cámara que gira, personajes paseando), panel a la izquierda, botones con
+  descripción, logo y versión.
+- **Sonido y efectos**: golpes, ataques, recoger, misión, subir de nivel, derrota y clics, sintetizados sin archivos
+  (`core/sonidos.gd`); chispas al golpear y columna de luz al subir de nivel.
+- **Ajustes**: calidad gráfica (Baja/Media/Alta), pantalla completa y volumen de efectos.
+
 ## 1. Beta cerrada de la v0.2.0 (semanas 1 a 3)
 
 | Quién | Qué |

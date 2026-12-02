@@ -8,6 +8,7 @@ extends CharacterBody3D
 
 const Reglas = preload("res://core/reglas.gd")
 const Efectos = preload("res://core/efectos.gd")
+const Sonidos = preload("res://core/sonidos.gd")
 const Muneco = preload("res://core/muneco.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
@@ -740,6 +741,8 @@ func usar_objeto(id: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func mostrar_texto(texto: String, color: Color) -> void:
 	Efectos.numero(self, texto, color)
+	if texto.begins_with("+"):
+		Sonidos.tocar("recoger", self)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -747,6 +750,8 @@ func mostrar_golpe(cantidad: int) -> void:
 	Efectos.numero(self, "-%d" % cantidad, Color(1.0, 0.35, 0.35))
 	Efectos.parpadeo(_malla, _color)
 	Efectos.aplastar(_visual)
+	Efectos.chispas(self, Color(1.0, 0.4, 0.35))
+	Sonidos.tocar("dano", self)
 	if _animador:
 		_animador.golpe()
 
@@ -755,6 +760,7 @@ func mostrar_golpe(cantidad: int) -> void:
 func mostrar_habilidad(texto: String, color: Color, radio: float) -> void:
 	Efectos.numero(self, texto, color)
 	Efectos.onda(self, radio, color)
+	Sonidos.tocar("ataque", self, 1.25)
 	if _animador:
 		_animador.atacar()
 
@@ -763,6 +769,7 @@ func mostrar_habilidad(texto: String, color: Color, radio: float) -> void:
 func mostrar_ataque() -> void:
 	Efectos.onda(self, reglas.alcance_ataque(), _color)
 	Efectos.embestida(_visual)
+	Sonidos.tocar("ataque", self)
 	if _animador:
 		_animador.atacar()
 
@@ -771,6 +778,8 @@ func mostrar_ataque() -> void:
 func mostrar_subida(nuevo_nivel: int) -> void:
 	Efectos.numero(self, "¡Nivel %d!" % nuevo_nivel, Color(1.0, 0.85, 0.2))
 	Efectos.onda(self, 3.5, Color(1.0, 0.85, 0.2))
+	Efectos.columna(self, Color(1.0, 0.85, 0.3))
+	Sonidos.tocar("nivel", self)
 
 
 # --- Construcción ------------------------------------------------------------
@@ -1070,6 +1079,8 @@ func mostrar_dialogo(titulo: String, lineas: PackedStringArray, texto_mision: St
 	print("[Diálogo] %s: %s | %s" % [titulo, " / ".join(lineas), texto_mision.replace("\n", " — ")])
 	if _panel_dialogo == null:
 		return
+	if texto_mision.begins_with("¡Misión completada"):
+		Sonidos.tocar("mision")
 	_titulo_dialogo.text = titulo
 	_cuerpo_dialogo.text = "\n".join(lineas)
 	_cuerpo_dialogo.visible = not lineas.is_empty()

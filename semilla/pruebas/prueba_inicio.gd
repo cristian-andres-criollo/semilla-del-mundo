@@ -5,6 +5,8 @@ extends SceneTree
 const Kit = preload("res://core/kit.gd")
 const Controles = preload("res://cliente/controles.gd")
 const Aspecto = preload("res://core/aspecto.gd")
+const Sonidos = preload("res://core/sonidos.gd")
+const Muneco = preload("res://core/muneco.gd")
 
 var _fallos := 0
 
@@ -39,6 +41,32 @@ func _init() -> void:
 	var m := Aspecto.material(Color.RED)
 	_comprobar(m.albedo_texture != null and m.uv1_world_triplanar and m.normal_texture != null, "material con textura y relieve")
 	Aspecto.guardar_calidad(antes)
+	# Sonidos sintetizados: cada uno existe, dura poco y no satura.
+	for nombre in Sonidos.NOMBRES:
+		var w := Sonidos.sonido(nombre)
+		var duracion := w.data.size() / 2.0 / Sonidos.TASA if w else 0.0
+		var pico := 0
+		if w:
+			for i in range(0, w.data.size(), 2):
+				pico = maxi(pico, absi(w.data.decode_s16(i)))
+		_comprobar(w != null and duracion > 0.02 and duracion < 1.0 and pico > 3000 and pico < 32001,
+			"sonido «%s» (%.2f s)" % [nombre, duracion])
+	_comprobar(Sonidos.sonido("no_existe") == null, "un sonido que no existe no rompe nada")
+	var vol := Sonidos.volumen()
+	Sonidos.guardar_volumen(140)
+	_comprobar(Sonidos.volumen() == 100, "el volumen se limita a 100")
+	Sonidos.guardar_volumen(vol)
+	# Personaje de piezas: anima sin romperse y obedece velocidad/ataque.
+	var p := Muneco.crear(Color.RED, "npc")
+	p.velocidad = 5.0
+	for i in 20:
+		p._animar(0.05)
+	_comprobar(absf(p._piernas[0].rotation.x) > 0.05 or absf(p._piernas[1].rotation.x) > 0.05, "el personaje camina (piernas en movimiento)")
+	p.atacar()
+	p._animar(0.1)
+	_comprobar(p._brazos[1].rotation.x > 1.0, "al atacar levanta el brazo")
+	_comprobar(p.torso is MeshInstance3D and p.torso.material_override is StandardMaterial3D, "el torso tiene material (para el destello)")
+	p.free()
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(0 if _fallos == 0 else 1)
 

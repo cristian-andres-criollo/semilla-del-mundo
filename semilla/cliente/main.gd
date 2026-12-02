@@ -36,6 +36,7 @@ const Jugador = preload("res://core/jugador.gd")
 const Cardinal = preload("res://cardinal/cardinal.gd")
 const Mundo = preload("res://core/mundo.gd")
 const Enemigo = preload("res://core/enemigo.gd")
+const Sonidos = preload("res://core/sonidos.gd")
 const Efectos = preload("res://core/efectos.gd")
 const Botin = preload("res://core/botin.gd")
 const ServicioNexus = preload("res://nexus/servicio.gd")
@@ -401,6 +402,7 @@ func mostrar_mensaje(texto: String) -> void:
 @rpc("authority", "call_local", "unreliable")
 func mostrar_estallido(posicion: Vector3, color: Color) -> void:
 	Efectos.estallido(self, posicion, color)
+	Sonidos.tocar("derrota")
 
 
 ## Servidor → cliente: "ve a este otro servidor" (portal entre mundos).

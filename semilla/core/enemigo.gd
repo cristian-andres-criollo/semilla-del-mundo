@@ -9,6 +9,7 @@ extends CharacterBody3D
 
 const Reglas = preload("res://core/reglas.gd")
 const Efectos = preload("res://core/efectos.gd")
+const Sonidos = preload("res://core/sonidos.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 
 signal murio(enemigo: Node, atacante: Node)
@@ -191,11 +192,14 @@ func mostrar_golpe(cantidad: int) -> void:
 	Efectos.numero(self, "-%d" % cantidad, Color(1.0, 1.0, 1.0))
 	Efectos.parpadeo(_malla, color)
 	Efectos.aplastar(_visual)
+	Efectos.chispas(self, color, tamano * 0.5)
+	Sonidos.tocar("golpe", self)
 
 
 @rpc("authority", "call_local", "unreliable")
 func mostrar_ataque() -> void:
 	Efectos.embestida(_visual)
+	Sonidos.tocar("ataque", self, 0.75)
 
 
 # --- Construcción ------------------------------------------------------------

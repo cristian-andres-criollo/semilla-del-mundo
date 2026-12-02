@@ -12,6 +12,7 @@ const Controles = preload("res://cliente/controles.gd")
 const ClavesIa = preload("res://cardinal/claves_ia.gd")
 const Tema = preload("res://cliente/tema.gd")
 const Aspecto = preload("res://core/aspecto.gd")
+const Sonidos = preload("res://core/sonidos.gd")
 const FondoMenu = preload("res://cliente/fondo_menu.gd")
 
 const ARCHIVO := "user://inicio.cfg"
@@ -389,6 +390,26 @@ func _pagina_ajustes() -> void:
 		cfg.save(ARCHIVO)
 		_aplicar_pantalla())
 	_contenido.add_child(completa)
+	_seccion("Sonido")
+	var fila_volumen := HBoxContainer.new()
+	_contenido.add_child(fila_volumen)
+	var etiqueta_volumen := Label.new()
+	etiqueta_volumen.text = "Efectos: %d%%" % Sonidos.volumen()
+	etiqueta_volumen.custom_minimum_size.x = 130
+	fila_volumen.add_child(etiqueta_volumen)
+	var volumen := HSlider.new()
+	volumen.min_value = 0
+	volumen.max_value = 100
+	volumen.step = 5
+	volumen.value = Sonidos.volumen()
+	volumen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	volumen.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	volumen.value_changed.connect(func(v: float) -> void:
+		etiqueta_volumen.text = "Efectos: %d%%" % int(v))
+	volumen.drag_ended.connect(func(_cambio: bool) -> void:
+		Sonidos.guardar_volumen(int(volumen.value))
+		Sonidos.tocar("recoger"))
+	fila_volumen.add_child(volumen)
 	_seccion("Teclas")
 	_texto("Pulsa una acción y luego la tecla nueva. Las flechas siempre sirven para moverse.")
 	var rejilla := GridContainer.new()
@@ -562,6 +583,7 @@ func _separador() -> void:
 func _boton(texto: String, al_pulsar: Callable, padre: Control = null) -> Button:
 	var b := Button.new()
 	b.text = texto
+	b.pressed.connect(Sonidos.tocar.bind("clic", null, 1.0))
 	b.pressed.connect(al_pulsar)
 	(padre if padre else _contenido).add_child(b)
 	return b
@@ -570,6 +592,7 @@ func _boton(texto: String, al_pulsar: Callable, padre: Control = null) -> Button
 func _boton_grande(texto: String, descripcion: String, al_pulsar: Callable) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(ANCHO - 20, 70 if descripcion != "" else 50)
+	b.pressed.connect(Sonidos.tocar.bind("clic", null, 1.0))
 	b.pressed.connect(al_pulsar)
 	b.tooltip_text = descripcion
 	_contenido.add_child(b)
