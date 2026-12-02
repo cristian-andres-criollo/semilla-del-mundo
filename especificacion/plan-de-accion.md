@@ -20,6 +20,16 @@ Ritmo: una beta cerrada cada 4 a 6 semanas (v0.2.x con correcciones, v0.3, v0.4�
   (`core/sonidos.gd`); chispas al golpear y columna de luz al subir de nivel.
 - **Ajustes**: calidad gráfica (Baja/Media/Alta), pantalla completa y volumen de efectos.
 
+## 0b. Crear desde cero con el tipo de juego (hecho)
+
+- **Tipo de juego** por mundo: 2D, 2.5D o 3D; cámaras; mapa abierto o cerrado; un jugador, cooperativo, MMORPG o
+  JcJ; gravedad, doble salto, control en el aire; día y noche (`core/tipo_juego.gd` y `tipo_juego.rs`, mismas cuentas).
+- **Mecánicas** en bloques: agua, lava, hielo, trampolín, viento, gravedad, escalera, curación.
+- **Crear → Desde cero**: un asistente arma el mundo base según lo elegido; el editor trae las piezas de mecánica, el
+  campo Mecánica en el Inspector y la pestaña «Tipo de juego».
+- Las pruebas que fallaban a veces en GitHub (puerta de eventos y persistencia) esperan ahora a que el servidor
+  confirme cada paso, en vez de un tiempo fijo.
+
 ## 1. Beta cerrada de la v0.2.0 (semanas 1 a 3)
 
 | Quién | Qué |

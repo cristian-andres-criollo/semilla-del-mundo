@@ -7,6 +7,43 @@ y, si quieres, una carpeta con tus modelos, texturas y sonidos.
 Los comandos se escriben en una terminal **dentro de la carpeta `semilla`**. Si usas los ejecutables, cambia
 `godot --path .` por `Semilla.exe` (Windows) o `./Semilla.x86_64` (Linux).
 
+## 0. O empieza desde cero, eligiendo el tipo de juego
+
+En **Crear → Desde cero** eliges qué clase de juego quieres y la Semilla arma un mundo base:
+
+| Opción | Puedes elegir |
+|---|---|
+| Tipo de juego | **3D** (te mueves en todas las direcciones), **2.5D** (mundo 3D visto en diagonal desde arriba), **2D** (de lado, como un juego de plataformas) |
+| Cámara (3D) | Tercera persona, primera persona, isométrica o cenital (desde arriba). En 2D siempre es de lado |
+| Modo | **Un jugador**, **cooperativo** (hasta 8 contra los enemigos), **MMORPG** (muchos a la vez) o **jugador contra jugador** |
+| Mapa | **Abierto** (sin muros; si te caes, reapareces) o **cerrado** (muros invisibles en el borde) |
+| Tamaño | Pequeño (40 m), mediano (120 m) o grande (400 m) |
+| Suelo (3D) | Plano, o **colinas** que luego esculpes con la herramienta Terreno |
+| Gravedad | Normal (Tierra), baja (Luna), media (Marte) o alta |
+| Luz | Día, atardecer, noche, o **día y noche** que cambia sola |
+| Extras | Doble salto, agua para nadar, un guía y enemigos de ejemplo |
+
+Todo se puede cambiar después en el editor: **Juego del mundo → Tipo de juego**.
+
+### Mecánicas: agua, lava, hielo, viento...
+
+En la Biblioteca del editor, el grupo **Mecánicas** trae piezas que cambian cómo se mueve quien las toca. Con una
+pieza elegida en el mundo, el Inspector muestra su **Mecánica** y sus números:
+
+| Pieza | Qué hace |
+|---|---|
+| Agua | Se nada: caes despacio, con salto subes, avanzas más lento |
+| Lava | Como el agua, pero quita vida cada segundo (tú eliges cuánta) |
+| Hielo | Resbala: cuesta frenar y girar |
+| Trampolín | Al caer encima, rebotas hacia arriba (tú eliges la fuerza) |
+| Viento | Empuja: hacia arriba (corriente para subir) o hacia un lado |
+| Gravedad | Cambia la gravedad dentro: 0,25 = luna, 2 = pesada, negativa = flotas hacia arriba |
+| Escalera | Se trepa con salto o avanzando; sin pulsar, bajas despacio |
+| Curación | Recupera vida cada segundo (una zona segura) |
+
+Las mecánicas funcionan igual en los dos servidores (el de Godot y el de Rust). Los detalles exactos están en
+`especificacion/mundo.md`, «Tipo de juego y mecánicas».
+
 ## 1. Empieza desde una plantilla
 
 | Plantilla | Para qué sirve |

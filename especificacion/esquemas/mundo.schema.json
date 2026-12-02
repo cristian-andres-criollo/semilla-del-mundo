@@ -25,6 +25,7 @@
 		"limite_caida": { "type": "number" },
 		"jugador": { "$ref": "#/$defs/jugador_v1" },
 		"reglas": { "$ref": "#/$defs/reglas" },
+		"juego": { "$ref": "#/$defs/juego" },
 		"bloques": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/bloque" } },
 		"terreno": {
 			"description": "Terreno esculpido: rejilla de (celdas+1)² alturas, fila por fila (semilla/core/terreno.gd)",
@@ -126,7 +127,47 @@
 			"properties": {
 				"pos": { "$ref": "#/$defs/v3" }, "tam": { "$ref": "#/$defs/v3" }, "color": { "$ref": "#/$defs/color" },
 				"giro": { "type": "number" }, "id": { "$ref": "#/$defs/nombre" },
-				"textura": { "type": "string" }, "escala_textura": { "type": "number", "exclusiveMinimum": 0 }
+				"textura": { "type": "string" }, "escala_textura": { "type": "number", "exclusiveMinimum": 0 },
+				"mecanica": { "enum": ["agua", "lava", "hielo", "trampolin", "viento", "gravedad", "escalera", "curacion"] },
+				"danio": { "type": "number", "minimum": 0, "maximum": 1000 },
+				"fuerza": { "type": "number", "minimum": 1, "maximum": 60 },
+				"factor": { "type": "number", "minimum": -2, "maximum": 4 },
+				"cura": { "type": "number", "minimum": 0, "maximum": 1000 },
+				"empuje": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": -60, "maximum": 60 } }
+			}
+		},
+		"juego": {
+			"description": "Tipo de juego: vista, cámara, mapa, modo, física y luz (semilla/core/tipo_juego.gd)",
+			"type": "object",
+			"properties": {
+				"vista": { "enum": ["3d", "2.5d", "2d"] },
+				"camara": { "enum": ["tercera_persona", "primera_persona", "isometrica", "cenital", "lateral"] },
+				"mapa": {
+					"type": "object",
+					"properties": {
+						"tipo": { "enum": ["abierto", "cerrado"] },
+						"tamano": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+						"centro": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }
+					}
+				},
+				"modo": { "enum": ["un_jugador", "cooperativo", "mmorpg", "jcj"] },
+				"max_jugadores": { "type": "integer", "minimum": 1, "maximum": 500 },
+				"fisica": {
+					"type": "object",
+					"properties": {
+						"gravedad": { "type": "number", "minimum": 0.5, "maximum": 40 },
+						"doble_salto": { "type": "boolean" },
+						"control_aire": { "type": "number", "minimum": 0, "maximum": 1 }
+					}
+				},
+				"luz": {
+					"type": "object",
+					"properties": {
+						"ciclo": { "type": "boolean" },
+						"duracion": { "type": "number", "minimum": 30, "maximum": 86400 },
+						"hora": { "type": "number", "minimum": 0, "maximum": 24 }
+					}
+				}
 			}
 		},
 		"portal": {

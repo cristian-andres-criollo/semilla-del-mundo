@@ -363,6 +363,16 @@ y comprueba que el ejecutable de Linux arranca un mundo. Se ejecuta a mano desde
 versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta instalar Godot:
 `Semilla.exe -- --join=IP --nombre=TuNombre --contrasena=TuClave` (o sin opciones para ver el menú).
 
+## Tipo de juego y mecánicas
+
+Cada mundo elige qué clase de juego es (sección `"juego"` del `.seed`): **2D, 2.5D o 3D**; cámara en tercera o
+primera persona, isométrica, cenital o lateral; **mapa abierto o cerrado**; **un jugador, cooperativo, MMORPG o
+jugador contra jugador**; gravedad, doble salto, control en el aire y **día y noche**. Los bloques pueden tener una
+**mecánica**: agua, lava, hielo, trampolín, viento, gravedad, escalera o curación. Se eligen al **crear desde cero**
+(Crear → Desde cero), en la Biblioteca y el Inspector del editor, y en **Juego del mundo → Tipo de juego**. Ver la
+[guía del creador](GUIA_DEL_CREADOR.md) y `especificacion/mundo.md`. Pruebas: `pruebas/prueba_tipo_juego.gd` (los
+mismos casos que en Rust) y `pruebas/prueba_mecanicas.sh` (un juego 2D real en los dos servidores).
+
 ## Editor de mundos (estilo Unity)
 Ábrelo desde el inicio (**Crear**) o con `--editor=NOMBRE`. La ventana se parece a la de Unity:
 

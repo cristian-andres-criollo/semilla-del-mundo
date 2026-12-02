@@ -94,6 +94,38 @@ con el personaje.
   acciones por segundo, 50 enemigos creados por eventos vivos a la vez (no reaparecen solos).
 - `inicio` se dispara al arrancar el mundo; `cada`, cada `segundos` (≥ 1) desde el arranque.
 
+## Tipo de juego y mecánicas
+
+`juego` (opcional) dice qué clase de juego es el mundo. Los dos servidores (Godot y Rust) aplican **las mismas
+cuentas** (`semilla/core/tipo_juego.gd` y `servidor/cardinal/src/tipo_juego.rs`, con las mismas pruebas).
+
+| Campo | Valores | Por defecto | Qué hace |
+|---|---|---|---|
+| `vista` | `3d`, `2.5d`, `2d` | `3d` | En 2D todos se mueven solo en x (y saltan) en el plano z del punto de aparición |
+| `camara` | `tercera_persona`, `primera_persona`, `isometrica`, `cenital`, `lateral` | según la vista | En 2D siempre `lateral`; en 2.5D, `isometrica`. Solo cambia lo que ve cada jugador |
+| `mapa.tipo` | `abierto`, `cerrado` | `abierto` | Cerrado: muros invisibles en `centro ± tamano/2` (por defecto `[0, 0]` y `[200, 200]`) |
+| `modo` | `un_jugador`, `cooperativo`, `mmorpg`, `jcj` | `mmorpg` | Cupo 1, 8, 200 y 32 (o `max_jugadores`, de 1 a 500). En `jcj` el ataque básico también golpea a otros jugadores |
+| `fisica.gravedad` | 0,5 a 40 m/s² | 9,8 | |
+| `fisica.doble_salto` | sí/no | no | Un segundo salto en el aire (al volver a pulsar) |
+| `fisica.control_aire` | 0 a 1 | 1 | Menos de 1: en el aire cuesta cambiar de dirección |
+| `luz.ciclo`, `luz.duracion`, `luz.hora` | sí/no; 30 a 86400 s; 0 a 24 | no; 600; 12 | Día y noche. La hora sale del reloj (`hora + (unix mod duracion)/duracion × 24`): todos ven la misma sin que el servidor la mande |
+
+Un **bloque** con `mecanica` es una zona. Las sólidas (`hielo`, `trampolin`) se pisan; las demás se atraviesan.
+Se mide en los pies + 0,5 m, en la caja del bloque (girada en y); la superficie, a ±0,15 m de la cara de arriba.
+
+| `mecanica` | Parámetro (por defecto, rango) | Efecto |
+|---|---|---|
+| `agua` | | Fluido: gravedad × 0,25, se hunde a 2,5 m/s como máximo, salto = subir a 3,5 m/s, avanza al 55 % |
+| `lava` | `danio` (12; 0-1000) por segundo | Fluido y quita vida |
+| `hielo` | | Al pisarlo, la velocidad se acerca a la deseada con agarre 1,5 (resbala) |
+| `trampolin` | `fuerza` (14; 1-60) | Al caer encima, sale hacia arriba a esa velocidad |
+| `viento` | `empuje` (`[0, 14, 0]`; cada eje −60 a 60) | La parte horizontal se suma a la velocidad; la vertical es una aceleración |
+| `gravedad` | `factor` (0,25; −2 a 4) | Multiplica la gravedad dentro (negativa: hacia arriba) |
+| `escalera` | | Sin gravedad: sube a 3 m/s pulsando salto o una dirección; si no, baja a 1 m/s |
+| `curacion` | `cura` (10; 0-1000) por segundo | Recupera vida |
+
+Las zonas no se mueven ni se ocultan con los eventos (los eventos mueven el bloque que se ve, no la zona).
+
 ## Terreno
 
 `terreno` (opcional) es un suelo esculpido: una rejilla de alturas.
