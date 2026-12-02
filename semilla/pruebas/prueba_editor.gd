@@ -93,6 +93,7 @@ func _probar() -> void:
 	await _probar_gizmo()
 	await _probar_varios()
 	await _probar_terreno()
+	await _probar_mecanicas()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -545,3 +546,44 @@ func _probar_operaciones() -> void:
 	_comprobar(errores == 0, "el invitado aplica los %d cambios repartidos sin errores" % repartidas.size())
 	_comprobar(Operaciones.huella(invitado) == Operaciones.huella(motor.datos), "anfitrión e invitado terminan con el mismo mundo")
 	_comprobar(Operaciones.texto_seed(invitado) == Operaciones.texto_seed(motor.datos), "y guardarían el mismo archivo")
+
+
+## Mecánicas en el editor: piezas de la Biblioteca, el Inspector y «Tipo de juego».
+func _probar_mecanicas() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_mecanicas")
+	var antes: int = editor.datos["bloques"].size()
+	editor.usar_pieza({"herramienta": "bloque", "tam": Vector3(4, 2, 4), "color": Color("#3a8fd9"), "mecanica": "agua"})
+	_comprobar(editor.colocar_bloque(Vector3(20, 1, 20)), "poner una pieza de agua de la Biblioteca")
+	var agua: Dictionary = editor.datos["bloques"][antes]
+	_comprobar(agua.get("mecanica") == "agua", "el bloque guarda su mecánica")
+	editor.usar_pieza({"herramienta": "bloque", "tam": Vector3(2, 1, 2), "color": Color.WHITE})
+	editor.colocar_bloque(Vector3(30, 1, 30))
+	_comprobar(not editor.datos["bloques"][antes + 1].has("mecanica"), "una pieza normal no tiene mecánica")
+	editor.seleccionar("bloques", str(agua["_id"]))
+	_comprobar(editor.cambiar_seleccion({"mecanica": "lava", "danio": 25}), "cambiar a lava con su daño")
+	_comprobar(not editor.cambiar_seleccion({"mecanica": "lava", "danio": 99999}), "rechaza un daño fuera de rango")
+	_comprobar(not editor.cambiar_seleccion({"mecanica": "magma"}), "rechaza una mecánica que no existe")
+	_comprobar(editor.cambiar_seleccion({"mecanica": "viento", "danio": null, "empuje": [0, 20, 0]}), "cambiar a viento con su empuje")
+	_comprobar(editor.cambiar_seleccion({"mecanica": null, "empuje": null}) and not editor.elemento_seleccionado().has("mecanica"),
+		"quitar la mecánica (vuelve a ser un bloque normal)")
+	_comprobar(editor.deshacer() and editor.elemento_seleccionado().get("mecanica") == "viento", "Ctrl+Z devuelve la mecánica")
+	# Pestaña «Tipo de juego».
+	var panel: Node = editor.panel_juego
+	panel.refrescar()
+	var vista: OptionButton = panel._juego["vista"]
+	for i in vista.item_count:
+		if vista.get_item_metadata(i) == "2d":
+			vista.select(i)
+	panel._juego["gravedad"].value = 3.7
+	panel._juego["doble_salto"].button_pressed = true
+	panel._juego["ciclo"].button_pressed = true
+	_comprobar(panel.guardar_tipo_juego(), "guardar el tipo de juego desde el panel")
+	var j: Dictionary = editor.datos.get("juego", {})
+	_comprobar(j.get("vista") == "2d" and j.get("camara") == "lateral" and is_equal_approx(float(j["fisica"]["gravedad"]), 3.7)
+		and j["fisica"]["doble_salto"] and j["luz"]["ciclo"], "el mundo queda 2D, cámara lateral, gravedad 3.7, doble salto y día y noche")
+	_comprobar(editor.deshacer() and not editor.datos.has("juego"), "Ctrl+Z deshace el cambio de tipo de juego")
+	_comprobar(not editor.poner_seccion("juego", {"vista": "4d"}), "rechaza un tipo de juego inválido")
+	await process_frame

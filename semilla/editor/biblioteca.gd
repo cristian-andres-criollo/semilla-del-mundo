@@ -5,6 +5,7 @@ extends VBoxContainer
 
 const Operaciones = preload("res://editor/operaciones.gd")
 const ModelosBiblioteca = preload("res://editor/modelos_biblioteca.gd")
+const TipoJuego = preload("res://core/tipo_juego.gd")
 
 ## Piezas de construcción: [nombre, tamaño, color]
 const BLOQUES := [
@@ -15,9 +16,18 @@ const BLOQUES := [
 	["Escalón", Vector3(2, 0.5, 1), "#9a7f66"],
 	["Plataforma", Vector3(4, 0.5, 4), "#6f7f99"],
 	["Caja", Vector3(1, 1, 1), "#a0703c"],
-	["Agua", Vector3(8, 0.2, 8), "#3f7fd0"],
-	["Lava", Vector3(4, 0.2, 4), "#e0502a"],
 	["Techo", Vector3(6, 0.3, 6), "#7a3b2e"],
+]
+## Piezas con mecánica (core/tipo_juego.gd): [nombre, tamaño, mecánica]. El color sale de la mecánica.
+const MECANICAS := [
+	["Agua", Vector3(8, 2, 8), "agua"],
+	["Lava", Vector3(4, 1, 4), "lava"],
+	["Hielo", Vector3(6, 0.3, 6), "hielo"],
+	["Trampolín", Vector3(2, 0.4, 2), "trampolin"],
+	["Viento", Vector3(3, 10, 3), "viento"],
+	["Gravedad", Vector3(8, 8, 8), "gravedad"],
+	["Escalera", Vector3(1, 6, 0.4), "escalera"],
+	["Curación", Vector3(4, 3, 4), "curacion"],
 ]
 
 var editor: Node
@@ -63,6 +73,13 @@ func refrescar() -> void:
 	_grupo("Construir")
 	for b in BLOQUES:
 		_pieza(b[0], Color(b[2]), func() -> void: editor.usar_pieza({"herramienta": "bloque", "tam": b[1], "color": Color(b[2])}))
+	_grupo("Mecánicas")
+	for m in MECANICAS:
+		var color := Color(TipoJuego.MECANICAS[m[2]]["color"])
+		var boton := _pieza(m[0], color, func() -> void:
+			editor.usar_pieza({"herramienta": "bloque", "tam": m[1], "color": color, "mecanica": m[2]}))
+		if boton:
+			boton.tooltip_text = str(TipoJuego.MECANICAS[m[2]]["ayuda"])
 	_grupo("Modelos")
 	for id in ModelosBiblioteca.CATALOGO:
 		var m: Array = ModelosBiblioteca.CATALOGO[id]
@@ -98,7 +115,7 @@ func _grupo(texto: String) -> void:
 
 
 ## Un botón con una muestra de color y el nombre de la pieza.
-func _pieza(texto: String, color: Color, al_pulsar: Callable) -> void:
+func _pieza(texto: String, color: Color, al_pulsar: Callable) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(86, 64)
 	b.focus_mode = Control.FOCUS_NONE
@@ -124,3 +141,4 @@ func _pieza(texto: String, color: Color, al_pulsar: Callable) -> void:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caja.add_child(l)
 	_filas.add_child(b)
+	return b

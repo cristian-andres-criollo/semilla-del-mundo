@@ -562,6 +562,13 @@ func _process(_delta: float) -> void:
 	aplicar_hora(TipoJuego.hora(tipo, Time.get_unix_time_from_system()))
 
 
+## Cámaras lejanas (isométrica, cenital): la niebla empieza más lejos, si no taparía todo.
+func alejar_niebla(metros: float) -> void:
+	if _entorno:
+		_entorno.fog_depth_begin += metros
+		_entorno.fog_depth_end += metros
+
+
 ## 0-24. A las 6 sale el sol, a las 12 está arriba, a las 18 se pone.
 func aplicar_hora(h: float) -> void:
 	if _sol == null or _entorno == null:
@@ -571,17 +578,18 @@ func aplicar_hora(h: float) -> void:
 	var ocaso := clampf(1.0 - absf(altura) * 3.0, 0.0, 1.0) * dia
 	_sol.rotation_degrees = Vector3(-maxf(4.0, rad_to_deg(asin(clampf(altura, -1.0, 1.0)))) if altura > 0.0 else -25.0,
 		_sol_base["rotacion"].y + (h - 12.0) * 7.5, 0.0)
-	_sol.light_energy = lerpf(0.12, _sol_base["energia"], dia)
+	_sol.light_energy = lerpf(0.35, _sol_base["energia"], dia)   # de noche, luz de luna (se sigue viendo)
 	_sol.light_color = Color(0.55, 0.65, 1.0).lerp(_sol_base["color"].lerp(Color(1.0, 0.6, 0.35), ocaso), dia)
-	var noche_arriba := Color(0.02, 0.03, 0.08)
-	var noche_horizonte := Color(0.06, 0.08, 0.16)
+	var noche_arriba := Color(0.03, 0.05, 0.13)
+	var noche_horizonte := Color(0.13, 0.17, 0.3)
 	var cielo := _entorno.sky.sky_material as ProceduralSkyMaterial
 	cielo.sky_top_color = noche_arriba.lerp(_colores_cielo[0], dia)
 	var horizonte: Color = noche_horizonte.lerp(_colores_cielo[1].lerp(Color(1.0, 0.55, 0.3), ocaso * 0.7), dia)
 	cielo.sky_horizon_color = horizonte
 	cielo.ground_horizon_color = horizonte
+	cielo.ground_bottom_color = _colores_cielo[2].lerp(horizonte, 0.7).lerp(noche_horizonte * 0.6, 1.0 - dia)
 	_entorno.fog_light_color = horizonte
-	_entorno.ambient_light_energy = lerpf(0.25, 0.9, dia)
+	_entorno.ambient_light_energy = lerpf(0.55, 0.9, dia)
 
 
 ## Portal: un anillo brillante con el nombre del mundo de destino.

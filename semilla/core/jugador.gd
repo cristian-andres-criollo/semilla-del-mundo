@@ -907,15 +907,17 @@ func _ajustar_camara() -> void:
 			_camara.projection = Camera3D.PROJECTION_ORTHOGONAL
 			_camara.size = 18.0
 			_camara.far = 300.0
+			mundo.alejar_niebla(40.0)
 		"cenital":
 			_yaw_camara = 0.0
 			_pitch_camara = -80.0
 			_brazo.spring_length = 16.0
 			_brazo.collision_mask = 0
+			mundo.alejar_niebla(16.0)
 		"lateral":
 			_yaw_camara = 0.0
-			_pitch_camara = -6.0
-			_brazo.spring_length = 14.0
+			_pitch_camara = -8.0
+			_brazo.spring_length = 11.0
 			_brazo.collision_mask = 0
 			_pivote_camara.position.y = 2.0
 

@@ -22,6 +22,16 @@ const MAPAS := ["abierto", "cerrado"]
 const MODOS := ["un_jugador", "cooperativo", "mmorpg", "jcj"]
 const MAX_POR_MODO := {"un_jugador": 1, "cooperativo": 8, "mmorpg": 200, "jcj": 32}
 const GRAVEDAD := 9.8
+## Nombres para mostrar (asistente «Crear desde cero» y pestaña «Tipo de juego» del editor).
+const NOMBRES := {
+	"3d": "3D: te mueves en todas las direcciones", "2.5d": "2.5D: mundo 3D visto desde arriba en diagonal",
+	"2d": "2D: de lado, como un juego de plataformas",
+	"tercera_persona": "Tercera persona (detrás del personaje)", "primera_persona": "Primera persona (desde sus ojos)",
+	"isometrica": "Isométrica (fija, en diagonal)", "cenital": "Cenital (desde arriba)", "lateral": "Lateral (de lado)",
+	"abierto": "Abierto: sin muros (si te caes, reapareces)", "cerrado": "Cerrado: muros invisibles en el borde",
+	"un_jugador": "Un jugador", "cooperativo": "Cooperativo (hasta 8, contra los enemigos)",
+	"mmorpg": "MMORPG (muchos jugadores a la vez)", "jcj": "Jugador contra jugador (JcJ)",
+}
 
 ## Mecánicas de zona. "solida": se choca con ella (las demás se atraviesan).
 ## Parámetros con su valor por defecto y su rango permitido.

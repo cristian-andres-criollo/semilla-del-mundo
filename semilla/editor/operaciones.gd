@@ -16,12 +16,13 @@ extends RefCounted
 ## portal lleva un identificador "_id" mientras se edita. No se guarda en el .seed.
 
 const Mundo = preload("res://core/mundo.gd")
+const TipoJuego = preload("res://core/tipo_juego.gd")
 
 const LISTAS := ["bloques", "enemigos", "portales", "modelos"]
 ## Secciones del juego que se cambian enteras con la operación "seccion" (el panel
 ## «Juego» del editor): NPC, misiones, objetos, enemigos, reglas, eventos...
 ## Las que son listas; las demás son objetos { }.
-const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables", "recursos", "terreno"]
+const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables", "recursos", "terreno", "juego"]
 const MAX_ALTURAS := 3000  # puntos del terreno en una operación «alturas» (un trazo del pincel)
 const SECCIONES_LISTA := ["npcs", "eventos"]
 const MAX_SECCION := 60000  # caracteres de JSON (cabe en un mensaje de la red)
@@ -429,6 +430,19 @@ static func sanear_elemento(lista: String, e: Variant) -> Dictionary:
 				var escala: Variant = e.get("escala_textura", 1.0)
 				if (escala is float or escala is int) and is_finite(escala) and escala > 0.0 and escala != 1.0:
 					limpio["escala_textura"] = clampf(float(escala), 0.01, 100.0)
+			# Mecánica (agua, lava, hielo...) y sus parámetros, revisados como en el juego.
+			var mecanica := str(e.get("mecanica", "")) if e.get("mecanica") != null else ""
+			if mecanica != "":
+				if not TipoJuego.MECANICAS.has(mecanica):
+					return {"error": "mecánica desconocida '%s'" % mecanica}
+				limpio["mecanica"] = mecanica
+				var def: Dictionary = TipoJuego.MECANICAS[mecanica]
+				for p in def:
+					if def[p] is Array and e.has(p) and e[p] != null:
+						limpio[p] = e[p]
+				var error := TipoJuego.validar({"bloques": [limpio]})
+				if error != "":
+					return {"error": error.trim_prefix("el bloque 0: ").trim_prefix("el bloque 0 ")}
 		"enemigos":
 			var tipo := str(e.get("tipo", ""))
 			if _regex_id.search(tipo) == null:

@@ -12,6 +12,7 @@ const Controles = preload("res://cliente/controles.gd")
 const ClavesIa = preload("res://cardinal/claves_ia.gd")
 const Tema = preload("res://cliente/tema.gd")
 const Aspecto = preload("res://core/aspecto.gd")
+const TipoJuego = preload("res://core/tipo_juego.gd")
 const Sonidos = preload("res://core/sonidos.gd")
 const FondoMenu = preload("res://cliente/fondo_menu.gd")
 
@@ -239,7 +240,74 @@ func _pagina_jugar() -> void:
 func _pagina_crear() -> void:
 	_volver()
 	_titulo("Crear")
-	_texto("Un mundo nuevo, desde una plantilla:")
+	_seccion("Desde cero")
+	_texto("Elige qué clase de juego quieres; todo se puede cambiar después en el editor («Juego del mundo → Tipo de juego»).")
+	var nombre_cero := LineEdit.new()
+	nombre_cero.placeholder_text = "Nombre del mundo (por ejemplo: Reino de las Nubes)"
+	_contenido.add_child(nombre_cero)
+	var rejilla := GridContainer.new()
+	rejilla.columns = 2
+	_contenido.add_child(rejilla)
+	var opciones := {}
+	var elegir := func(clave: String, texto: String, valores: Array) -> void:
+		var l := Label.new()
+		l.text = texto
+		rejilla.add_child(l)
+		var o := OptionButton.new()
+		o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		o.fit_to_longest_item = false
+		for v in valores:
+			o.add_item(str(v[1]))
+			o.set_item_metadata(o.item_count - 1, v[0])
+		rejilla.add_child(o)
+		opciones[clave] = o
+	var nombres := func(lista: Array) -> Array:
+		return lista.map(func(v: String) -> Array: return [v, TipoJuego.NOMBRES.get(v, v)])
+	elegir.call("vista", "Tipo de juego", nombres.call(TipoJuego.VISTAS))
+	elegir.call("camara", "Cámara (3D)", nombres.call(["tercera_persona", "primera_persona", "isometrica", "cenital"]))
+	elegir.call("modo", "Modo", nombres.call(TipoJuego.MODOS))
+	(opciones["modo"] as OptionButton).select(2)
+	elegir.call("mapa", "Mapa", nombres.call(TipoJuego.MAPAS))
+	elegir.call("tamano", "Tamaño", [["pequeno", "Pequeño (40 m)"], ["mediano", "Mediano (120 m)"], ["grande", "Grande (400 m)"]])
+	(opciones["tamano"] as OptionButton).select(1)
+	elegir.call("suelo", "Suelo (3D)", [["plano", "Plano"], ["terreno", "Colinas (para esculpir)"]])
+	elegir.call("gravedad", "Gravedad", [[9.8, "Normal (Tierra)"], [1.6, "Baja (Luna)"], [3.7, "Media (Marte)"], [20.0, "Alta (pesada)"]])
+	elegir.call("hora", "Luz", [[12.0, "Día"], [18.5, "Atardecer"], [0.0, "Noche"], [-1.0, "Día y noche (cambia sola)"]])
+	var casillas := HFlowContainer.new()
+	_contenido.add_child(casillas)
+	var casilla := func(texto: String, marcada: bool) -> CheckBox:
+		var c := CheckBox.new()
+		c.text = texto
+		c.button_pressed = marcada
+		casillas.add_child(c)
+		return c
+	var doble := casilla.call("Doble salto", false) as CheckBox
+	var lago := casilla.call("Con agua para nadar", true) as CheckBox
+	var ejemplos := casilla.call("Con un guía y enemigos de ejemplo", true) as CheckBox
+	_boton_grande("Crear desde cero y abrir el editor", "", func() -> void:
+		var visible := nombre_cero.text.strip_edges()
+		var id := Kit.id_desde_nombre(visible)
+		if id == "":
+			poner_estado("Escribe un nombre para tu mundo.")
+			return
+		var op := {}
+		for k in opciones:
+			var o: OptionButton = opciones[k]
+			op[k] = o.get_item_metadata(o.selected)
+		if float(op["hora"]) < 0.0:
+			op["ciclo"] = true
+			op["hora"] = 8.0
+		op["doble_salto"] = doble.button_pressed
+		op["lago"] = lago.button_pressed
+		op["ejemplos"] = ejemplos.button_pressed
+		var r := Kit.crear_desde_cero(id, visible, op)
+		if not r["ok"]:
+			poner_estado(str(r["motivo"]))
+			return
+		principal._abrir_editor(id))
+
+	_seccion("Desde una plantilla")
+	_texto("Un mundo de ejemplo para copiar y cambiar:")
 	var nombre := LineEdit.new()
 	nombre.placeholder_text = "Nombre del mundo (por ejemplo: El Valle Perdido)"
 	_contenido.add_child(nombre)
@@ -263,7 +331,7 @@ func _pagina_crear() -> void:
 			return
 		principal._abrir_editor(id), fila)
 
-	_separador()
+	_seccion("Mis mundos")
 	_texto("Seguir editando un mundo que ya tienes:")
 	var fila_editar := HBoxContainer.new()
 	_contenido.add_child(fila_editar)
@@ -271,7 +339,7 @@ func _pagina_crear() -> void:
 	_boton("Abrir en el editor", func() -> void:
 		principal._abrir_editor(selector.get_item_text(selector.selected)), fila_editar)
 
-	_separador()
+	_seccion("Recibido")
 	_texto("¿Te compartieron un mundo (archivo .semilla)?")
 	var dialogo := _dialogo_archivo("*.semilla ; Mundo de la Semilla", "Elige el mundo que te compartieron")
 	dialogo.file_selected.connect(func(ruta: String) -> void:
