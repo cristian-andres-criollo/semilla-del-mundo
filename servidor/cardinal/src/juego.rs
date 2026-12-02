@@ -9,7 +9,8 @@
 use crate::equilibrio::Equilibrio;
 use crate::eventos::Accion;
 use crate::ia::Ia;
-use crate::fisica::{Cuerpo, GRAVEDAD, V3};
+use crate::fisica::{Cuerpo, V3};
+use crate::tipo_juego::{self, EstadoFisica};
 use crate::moderacion::{Medida, Moderacion};
 use crate::mundo::{Mundo, num, v3};
 use crate::nexus::{Respuesta, ServicioNexus};
@@ -83,6 +84,10 @@ struct Jugador {
     viajando: bool,
     /// El servidor de destino mientras el Nexus confirma el viaje.
     viaje: Option<Map<String, Value>>,
+    /// Doble salto y viento entre pasos (tipo_juego.rs).
+    fisica: EstadoFisica,
+    /// Lava y curación: fracción de punto de vida acumulada.
+    zona_acumulada: f64,
 }
 
 struct Enemigo {
@@ -444,6 +449,11 @@ impl Juego {
         if self.jugadores.values().any(|j| j.nombre.to_lowercase() == nombre.to_lowercase()) {
             return self.rechazar(id, &format!("'{nombre}' ya está conectado en este mundo."));
         }
+        // Cupo según el modo del mundo (un jugador, cooperativo, MMORPG, JcJ).
+        let maximo = self.mundo.tipo.max_jugadores;
+        if self.jugadores.len() >= maximo {
+            return self.rechazar(id, &format!("Este mundo está lleno (máximo {maximo} jugador{}).", if maximo == 1 { "" } else { "es" }));
+        }
         let mut personaje = r["personaje"].as_object().cloned().unwrap_or_default();
         let es_nuevo = r["nuevo"] == json!(true);
         let venia_de = personaje.remove("viene_de").and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
@@ -575,6 +585,8 @@ impl Juego {
             llegada: self.ahora(),
             viajando: false,
             viaje: None,
+            fisica: EstadoFisica::default(),
+            zona_acumulada: 0.0,
         };
         self.aplicar_reglas(&mut j);
         j.vida = j.vida_max;
@@ -1141,19 +1153,29 @@ impl Juego {
     }
 
     fn simular_jugador(&mut self, id: u32, dt: f64) {
+        // Física de reglas del mundo: gravedad, doble salto, agua, hielo, viento... (tipo_juego.rs)
         let (velocidad, salto) = (self.mundo.reglas.velocidad, self.mundo.reglas.salto);
+        let t = &self.mundo.tipo;
         let j = self.jugadores.get_mut(&id).unwrap();
-        if !j.cuerpo.en_suelo {
-            j.cuerpo.vel.y -= GRAVEDAD * dt;
-        } else if j.saltar {
-            j.cuerpo.vel.y = salto;
-        }
-        j.cuerpo.vel.x = j.entrada.0 * velocidad;
-        j.cuerpo.vel.z = j.entrada.1 * velocidad;
+        let s = tipo_juego::sentir(&self.mundo.zonas, j.cuerpo.pos, j.cuerpo.radio);
+        j.cuerpo.vel = tipo_juego::velocidad_jugador(t, &s, j.cuerpo.vel, j.cuerpo.en_suelo, j.entrada, j.saltar,
+            &mut j.fisica, velocidad, salto, dt);
         j.cuerpo.mover_en(dt, &self.mundo.bloques, self.mundo.terreno.as_ref());
-        let (x, z) = j.entrada;
+        j.cuerpo.pos = t.limitar(j.cuerpo.pos, j.cuerpo.radio);
+        let (x, z) = if t.es_2d() { (j.entrada.0, 0.0) } else { j.entrada };
         if (x * x + z * z).sqrt() > 0.1 {
             j.orientacion = (-x).atan2(-z);
+        }
+        // Lava y zonas de curación: vida por segundo (se acumula hasta tener un punto entero).
+        j.zona_acumulada += (s.cura - s.danio) * dt;
+        if j.zona_acumulada.abs() >= 1.0 {
+            let puntos = j.zona_acumulada.trunc() as i64;
+            j.zona_acumulada -= puntos as f64;
+            if puntos < 0 {
+                self.danio_a_jugador(id, -puntos);
+            } else if j.vida > 0 && j.vida < j.vida_max {
+                j.vida = (j.vida + puntos).min(j.vida_max);
+            }
         }
     }
 
@@ -1212,7 +1234,10 @@ impl Juego {
             }
         }
         let destino = objetivo.map(|o| o.1).unwrap_or(e.casa);
-        let (hx, hz) = (destino.x - pos.x, destino.z - pos.z);
+        let (hx, mut hz) = (destino.x - pos.x, destino.z - pos.z);
+        if self.mundo.tipo.es_2d() {
+            hz = 0.0;
+        }
         let largo = (hx * hx + hz * hz).sqrt();
         let e = self.enemigos.get_mut(&id).unwrap();
         e.cuerpo.vel.x = 0.0;
@@ -1230,10 +1255,10 @@ impl Juego {
             e.cuerpo.vel.x = hx / largo * e.velocidad;
             e.cuerpo.vel.z = hz / largo * e.velocidad;
         }
-        if !e.cuerpo.en_suelo {
-            e.cuerpo.vel.y -= GRAVEDAD * dt;
-        }
+        let s = tipo_juego::sentir(&self.mundo.zonas, e.cuerpo.pos, e.tamano * 0.4);
+        e.cuerpo.vel = tipo_juego::velocidad_enemigo(&self.mundo.tipo, &s, e.cuerpo.vel, e.cuerpo.en_suelo, dt);
         e.cuerpo.mover_en(dt, &self.mundo.bloques, self.mundo.terreno.as_ref());
+        e.cuerpo.pos = self.mundo.tipo.limitar(e.cuerpo.pos, e.tamano * 0.4);
         if let Some(jid) = atacar {
             self.efecto(Destino::Todos, "ataque", id, json!({}));
             let danio = {
@@ -1275,6 +1300,7 @@ impl Juego {
         llenar_recursos(j);
         j.cuerpo.pos = p;
         j.cuerpo.vel = V3::ZERO;
+        j.fisica = EstadoFisica::default();
     }
 
     fn danio_a_enemigo(&mut self, id: u32, cantidad: i64, atacante: u32) {
@@ -1539,6 +1565,19 @@ impl Juego {
             let Some(e) = self.enemigos.get(&eid) else { continue };
             let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_enemigo(e, &self.mundo), None);
             self.danio_a_enemigo(eid, danio, id);
+        }
+        // Jugador contra jugador ("juego.modo": "jcj"): también se golpea a los demás jugadores.
+        if self.mundo.tipo.jcj {
+            let otros: Vec<u32> = self
+                .jugadores
+                .iter()
+                .filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando && o.cuerpo.pos.distancia(&pos) <= alcance)
+                .map(|(k, _)| *k)
+                .collect();
+            for oid in otros {
+                let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_jugador(&self.jugadores[&oid]), None);
+                self.danio_a_jugador(oid, danio);
+            }
         }
     }
 

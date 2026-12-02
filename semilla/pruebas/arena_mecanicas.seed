@@ -1,0 +1,22 @@
+{
+	"formato": "semilla-mundo",
+	"version": 2,
+	"nombre": "Arena de mecánicas",
+	"descripcion": "Juego 2D de mapa cerrado para las pruebas: lava, curación, viento y un muro invisible al final.",
+	"juego": {
+		"vista": "2d",
+		"modo": "cooperativo",
+		"mapa": { "tipo": "cerrado", "tamano": [40, 10] },
+		"fisica": { "gravedad": 9.8, "doble_salto": true }
+	},
+	"aparicion": { "centro": [-16, 1, 0], "radio": 0 },
+	"limite_caida": -20,
+	"jugador": { "vida": 100, "ataque": 10, "defensa": 2 },
+	"bloques": [
+		{ "pos": [0, -0.5, 0], "tam": [40, 1, 10], "color": "#6a8a5a" },
+		{ "pos": [-8, 0.5, 0], "tam": [4, 1, 10], "mecanica": "lava", "danio": 30 },
+		{ "pos": [0, 1, 0], "tam": [4, 2, 10], "mecanica": "curacion", "cura": 20 },
+		{ "pos": [10, 6, 0], "tam": [4, 12, 10], "mecanica": "viento", "empuje": [0, 25, 0] },
+		{ "pos": [16, 0.1, 0], "tam": [3, 0.2, 10], "mecanica": "hielo" }
+	]
+}

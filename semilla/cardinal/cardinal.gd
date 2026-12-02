@@ -167,6 +167,11 @@ func presentar_jugador(id: int, nombre: String, contrasena: String) -> void:
 		if str(otro["nombre"]).to_lower() == nombre.to_lower():
 			_rechazar(id, "'%s' ya está conectado en este mundo." % nombre)
 			return
+	# Cupo según el modo del mundo ("juego.modo": un jugador, cooperativo, MMORPG, JcJ).
+	var maximo := int(_mundo.tipo.get("max_jugadores", 200))
+	if _personajes.size() >= maximo:
+		_rechazar(id, "Este mundo está lleno (máximo %d jugador%s)." % [maximo, "" if maximo == 1 else "es"])
+		return
 	var personaje: Dictionary = r["personaje"]
 	var es_nuevo := bool(r.get("nuevo", false))
 	var venia_de := str(personaje.get("viene_de", ""))

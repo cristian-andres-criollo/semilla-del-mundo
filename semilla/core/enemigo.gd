@@ -10,6 +10,7 @@ extends CharacterBody3D
 const Reglas = preload("res://core/reglas.gd")
 const Efectos = preload("res://core/efectos.gd")
 const Sonidos = preload("res://core/sonidos.gd")
+const TipoJuego = preload("res://core/tipo_juego.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 
 signal murio(enemigo: Node, atacante: Node)
@@ -122,6 +123,10 @@ func _physics_process(delta: float) -> void:
 	var destino := objetivo.position if objetivo else casa
 	var hacia := destino - position
 	hacia.y = 0.0
+	var mundo := get_tree().get_first_node_in_group("mundo_actual")
+	var t: Dictionary = mundo.tipo if mundo else TipoJuego.leer({})
+	if t["vista"] == "2d":
+		hacia.z = 0.0
 
 	velocity.x = 0.0
 	velocity.z = 0.0
@@ -133,9 +138,10 @@ func _physics_process(delta: float) -> void:
 		var dir := hacia.normalized()
 		velocity.x = dir.x * velocidad
 		velocity.z = dir.z * velocidad
-	if not is_on_floor():
-		velocity.y -= _gravedad * delta
+	var sentido := TipoJuego.sentir(mundo.zonas if mundo else [], position, tamano * 0.4)
+	velocity = TipoJuego.velocidad_enemigo(t, sentido, velocity, is_on_floor(), delta)
 	move_and_slide()
+	position = TipoJuego.limitar(t, position, t["plano_z"], tamano * 0.4)
 	pos_red = position
 
 

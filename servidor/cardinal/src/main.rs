@@ -23,6 +23,7 @@ mod recursos;
 mod red;
 mod reglas;
 mod supervisor;
+mod tipo_juego;
 
 use juego::{Destino, Juego, Salida};
 use red::{Envio, Evento};
@@ -108,6 +109,9 @@ async fn main() {
     };
     println!("[Red] Servidor escuchando en el puerto {puerto} (protocolo Semilla {} sobre WebSocket, {detalle}) — Cardinal sin Godot, Rust", red::PROTOCOLO);
     println!("[Mundo] Construido '{}' con {} bloques.", mundo.nombre(), mundo.bloques.len());
+    let t = &mundo.tipo;
+    println!("[Mundo] Tipo de juego: {}, cámara {}, mapa {}, modo {} (hasta {} jugadores), gravedad {}, {} zonas con mecánica.",
+        t.vista.to_uppercase(), t.camara, if t.cerrado { "cerrado" } else { "abierto" }, t.modo, t.max_jugadores, t.gravedad, mundo.zonas.len());
 
     let nexus: Box<dyn nexus::ServicioNexus> =
         if direccion_nexus.starts_with("http://") || direccion_nexus.starts_with("https://") {

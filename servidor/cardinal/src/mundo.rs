@@ -5,6 +5,7 @@ use crate::eventos::{self, Eventos};
 use crate::fisica::{Bloque, Terreno, V3};
 use crate::recursos::{self, Recurso};
 use crate::reglas::Reglas;
+use crate::tipo_juego::{self, TipoJuego, Zona};
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
@@ -22,6 +23,9 @@ pub struct Mundo {
     pub eventos: Eventos,
     /// Contenido propio ya leído y revisado (vacío hasta `cargar`).
     pub recursos: Vec<(String, Recurso)>,
+    /// Tipo de juego (vista, mapa, modo, física) y zonas con mecánica (agua, lava...).
+    pub tipo: TipoJuego,
+    pub zonas: Vec<Zona>,
 }
 
 /// Los objetos que todos los mundos entienden (`semilla/core/objetos.gd`).
@@ -123,6 +127,7 @@ impl Mundo {
             return Err("demasiados bloques (máximo 5000)".into());
         }
         let reglas = Reglas::desde_mundo(&datos)?;
+        tipo_juego::validar(&datos)?;
         let mut catalogo = catalogo_base();
         if let Some(Value::Object(propios)) = datos.get("objetos") {
             for (id, def) in propios {
@@ -156,6 +161,10 @@ impl Mundo {
         let mut bloques = vec![];
         let mut ids_bloques = vec![];
         for b in lista {
+            // Los volúmenes (agua, viento...) se atraviesan: son zonas, no bloques que chocan.
+            if !tipo_juego::es_solido(b) {
+                continue;
+            }
             if let Some(id) = b.get("id").and_then(Value::as_str) {
                 ids_bloques.push((id.to_string(), bloques.len()));
             }
@@ -169,7 +178,8 @@ impl Mundo {
             Some(t) => Some(Terreno::desde(t)?),
             None => None,
         };
-        Ok(Mundo { id, datos, reglas, catalogo, bloques, terreno, ids_bloques, eventos, recursos: vec![] })
+        let (tipo, zonas) = (TipoJuego::leer(&datos), tipo_juego::zonas(&datos));
+        Ok(Mundo { id, datos, reglas, catalogo, bloques, terreno, ids_bloques, eventos, recursos: vec![], tipo, zonas })
     }
 
     pub fn nombre(&self) -> String {

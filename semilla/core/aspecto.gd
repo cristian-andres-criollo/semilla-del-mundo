@@ -178,3 +178,38 @@ static func _imagen_ruido() -> Image:
 			img.set_pixel(x, y, Color(k, k, k))
 	img.generate_mipmaps()
 	return img
+
+
+## Cómo se ve cada mecánica: el agua transparente, la lava brillante, el viento casi invisible...
+static func vestir_mecanica(m: StandardMaterial3D, mecanica: String) -> void:
+	var alfa := {"agua": 0.55, "lava": 0.92, "viento": 0.12, "gravedad": 0.18, "escalera": 0.85, "curacion": 0.22}
+	if alfa.has(mecanica):
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color.a = alfa[mecanica]
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.shadow_to_opacity = false
+	match mecanica:
+		"agua":
+			m.roughness = 0.05
+			m.metallic_specular = 0.9
+			m.normal_scale = 0.3
+		"lava":
+			m.emission_enabled = true
+			m.emission = m.albedo_color
+			m.emission_energy_multiplier = 2.2
+			m.emission_texture = ruido()
+		"hielo":
+			m.roughness = 0.08
+			m.metallic_specular = 0.9
+			m.clearcoat_enabled = true
+		"trampolin":
+			m.roughness = 0.35
+			m.emission_enabled = true
+			m.emission = m.albedo_color
+			m.emission_energy_multiplier = 0.35
+		"viento", "gravedad", "curacion":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.emission_enabled = true
+			m.emission = m.albedo_color
+		"escalera":
+			m.uv1_scale = Vector3(0.6, 2.5, 0.6)  # franjas: parece de peldaños
