@@ -82,6 +82,14 @@ en el README, sección «Reglas del mundo».
 
 ## 4. Programa lo que pasa (sin código)
 
+En el editor, **Juego del mundo → Lógica**: arrastra un bloque amarillo **«Cuando…»** (un jugador entra en una zona,
+derrota a un enemigo, recoge un objeto, habla con un NPC, cada X segundos...) y suelta encima bloques verdes
+**«Hacer…»** (mostrar un mensaje, dar un objeto, abrir una puerta, hacer aparecer enemigos, dar un logro...). Un
+bloque azul **«Solo si…»** pone una condición (por ejemplo `jugador.nivel >= 3`). Los bloques se reordenan
+arrastrándolos o con ▲ ▼. «Guardar lógica» lo revisa con las mismas reglas del juego. (La pestaña «Eventos» muestra
+lo mismo como formulario.) La primera vez que abres el editor, un **tutorial** te guía paso a paso (y está en
+**Archivo → Tutorial**).
+
 Con `"eventos"` haces puertas que se abren, trampas, tesoros, enemigos que aparecen, temporizadores y misiones a tu
 medida: «**cuando** pasa algo, **si** se cumple algo, **haz** esto». La plantilla `exploracion` es un buen ejemplo
 para copiar. Guía completa: README, sección «Eventos».

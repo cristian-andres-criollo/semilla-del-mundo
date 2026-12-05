@@ -128,6 +128,9 @@ func _ready() -> void:
 	], "Los enemigos se colocan con la herramienta «Enemigo».")
 	_crear_tipo_juego()
 	_crear_reglas()
+	_logica = load("res://editor/logica_bloques.gd").new()
+	_logica.panel = self
+	_pestanas.add_child(_logica)
 	_crear_eventos()
 	_crear_coleccion("zonas", "Zonas", false, [
 		_campo("centro", "Centro (x, y, z)", "texto", Callable(), 0, 0,
@@ -270,6 +273,8 @@ func refrescar() -> void:
 		_mostrar(clave)
 	_mostrar_reglas()
 	_mostrar_tipo_juego()
+	if _logica:
+		_logica.cargar(editor.datos.get("eventos", []))
 	_refrescar_eventos()
 
 
@@ -635,6 +640,7 @@ func _crear_reglas() -> void:
 # =============================================================================
 
 var _juego := {}   # clave -> control
+var _logica: Control   # editor/logica_bloques.gd: los eventos con bloques
 
 
 func _crear_tipo_juego() -> void:
@@ -725,6 +731,11 @@ func juego_del_formulario() -> Dictionary:
 			"control_aire": _juego["control_aire"].value},
 		"luz": {"ciclo": _juego["ciclo"].button_pressed, "duracion": _juego["duracion"].value * 60.0, "hora": _juego["hora"].value},
 	}
+
+
+## «Lógica» con bloques: guarda la lista de eventos entera.
+func poner_logica(eventos: Array) -> bool:
+	return _poner("eventos", eventos, "Lógica guardada.")
 
 
 func guardar_tipo_juego() -> bool:

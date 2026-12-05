@@ -96,6 +96,7 @@ func _probar() -> void:
 	await _probar_mecanicas()
 	await _probar_autoguardado()
 	await _probar_tutorial()
+	await _probar_logica()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -654,5 +655,45 @@ func _probar_tutorial() -> void:
 	cfg.load("user://inicio.cfg")
 	_comprobar(not t.activo() and bool(cfg.get_value("editor", "tutorial_visto", false)), "al terminar no vuelve a salir solo")
 	_comprobar(not t.iniciar(), "la segunda vez no empieza solo")
+	editor.queue_free()
+	await process_frame
+
+
+## Lógica con bloques: cuando → solo si → hacer, arrastrando, y se guarda como eventos válidos.
+func _probar_logica() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_logica")
+	editor.colocar_enemigo("limo", Vector3(3, 1, 3))
+	var panel: Node = editor.panel_juego
+	panel.refrescar()
+	var l: Node = panel._logica
+	_comprobar(l != null and l.programas.is_empty(), "la pestaña «Lógica» empieza vacía en un mundo nuevo")
+	l._soltar_lienzo(Vector2.ZERO, {"clase": "cuando", "tipo": "derrotar"})   # arrastrar «Cuando…» al lienzo
+	_comprobar(l.programas.size() == 1 and l.programas[0]["cuando"] == "derrotar" and l.programas[0].get("enemigo") == "limo",
+		"soltar «Cuando derrota a» crea un evento (con el enemigo del mundo ya elegido)")
+	l._soltar_programa(Vector2(0, 999), {"clase": "hacer", "tipo": "mensaje"}, 0)
+	l._soltar_programa(Vector2(0, 999), {"clase": "hacer", "tipo": "dar_experiencia"}, 0)
+	l.poner_accion(0, 0, "¡Bien hecho, {jugador}!", "")
+	_comprobar(l.programas[0]["hacer"].size() == 2 and l.programas[0]["hacer"][0].get("mensaje") == "¡Bien hecho, {jugador}!",
+		"soltar bloques «Hacer…» los agrega en orden, con lo que se escribe")
+	l.mover_accion(0, 1, 0)
+	_comprobar(l.programas[0]["hacer"][0].has("dar_experiencia"), "los bloques se reordenan (▲ ▼ o arrastrando)")
+	l._soltar_programa(Vector2.ZERO, {"clase": "si", "tipo": "si"}, 0)
+	l.poner_condicion(0, "jugador.nivel >= 2")
+	_comprobar(l.programas[0].get("si") == "jugador.nivel >= 2", "un bloque «Solo si…» pone la condición")
+	_comprobar(l.guardar(), "guardar la lógica")
+	var ev: Dictionary = editor.datos["eventos"][0]
+	_comprobar(ev["cuando"] == "derrotar" and ev["enemigo"] == "limo" and ev["si"] == "jugador.nivel >= 2"
+		and ev["hacer"][1]["mensaje"] == "¡Bien hecho, {jugador}!", "queda en el mundo como un evento del .seed")
+	_comprobar(Mundo.validar(editor.datos) == "", "y el mundo sigue siendo válido")
+	l.nuevo_programa("cada")
+	_comprobar(not l.guardar(), "un «Cuando…» sin bloques «Hacer…» no se guarda")
+	l._usar("hacer", "esperar", 1)
+	l.poner_condicion(1, "esto no es una formula (")
+	_comprobar(not l.guardar() and editor.datos["eventos"].size() == 1, "una condición mal escrita se rechaza (con las reglas del juego)")
+	l.quitar_programa(1)
+	_comprobar(editor.deshacer() and editor.datos.get("eventos", []).is_empty(), "Ctrl+Z deshace la lógica guardada")
 	editor.queue_free()
 	await process_frame
