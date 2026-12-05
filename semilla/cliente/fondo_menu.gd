@@ -20,6 +20,13 @@ var _paseantes := []   # [muñeco, centro, radio, velocidad angular, ángulo]
 static func crear(nombre_mundo := "inicio") -> Control:
 	if DisplayServer.get_name() == "headless":
 		return null
+	# Si el programa arranca directo en un mundo, el editor, en realidad virtual o como bot de
+	# prueba, el menú no se ve: dibujar otro mundo detrás solo gastaría la tarjeta gráfica.
+	var args := OS.get_cmdline_args() + OS.get_cmdline_user_args()
+	for a in args:
+		for directo in ["--join", "--host", "--server", "--editor", "--bot", "--publicar", "--xr-mode"]:
+			if a.begins_with(directo):
+				return null
 	var datos: Dictionary = Mundo.cargar(nombre_mundo)
 	if datos.is_empty() or Mundo.validar(datos) != "":
 		return null
@@ -66,7 +73,11 @@ func _armar(datos: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
-	_mover(delta)
+	# Oculto (ya se está jugando o editando): no se dibuja ni se mueve.
+	var se_ve := is_visible_in_tree()
+	_vista.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if se_ve else SubViewport.UPDATE_DISABLED
+	if se_ve:
+		_mover(delta)
 
 
 func _mover(delta: float) -> void:
