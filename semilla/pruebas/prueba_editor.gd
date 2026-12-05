@@ -95,6 +95,7 @@ func _probar() -> void:
 	await _probar_terreno()
 	await _probar_mecanicas()
 	await _probar_autoguardado()
+	await _probar_tutorial()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -619,4 +620,39 @@ func _probar_autoguardado() -> void:
 	_comprobar(otro.hay_recuperacion().is_empty(), "descartar borra la copia")
 	DirAccess.remove_absolute(Mundo.ruta_de(id))
 	otro.queue_free()
+	await process_frame
+
+
+## Tutorial: avanza solo cuando el creador hace lo que pide cada paso.
+func _probar_tutorial() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_tutorial")
+	var t: Node = editor.tutorial
+	_comprobar(t.iniciar(true) and t.paso == 0, "el tutorial empieza en el primer paso")
+	t._ir(2)   # «Elige una pieza»
+	_comprobar(not t.cumplido(), "sin elegir una pieza, no avanza")
+	editor.usar_pieza({"herramienta": "bloque", "tam": Vector3(2, 1, 2), "color": Color.WHITE})
+	t._process(0.0)
+	_comprobar(t.paso == 3, "al elegir una pieza de la Biblioteca, pasa a «Ponla en el mundo»")
+	editor.colocar_bloque(Vector3(4, 1, 4))
+	t._process(0.0)
+	_comprobar(t.paso == 4, "al ponerla, pasa a «Elige y mueve»")
+	var b: Dictionary = editor.datos["bloques"][editor.datos["bloques"].size() - 1]
+	editor.seleccionar("bloques", str(b["_id"]))
+	t._process(0.0)
+	_comprobar(t.paso == 5, "al elegirla, pasa a «Cámbiala»")
+	t._ir(6)
+	editor.usar_pieza({"herramienta": "bloque", "tam": Vector3(4, 2, 4), "color": Color.BLUE, "mecanica": "agua"})
+	editor.colocar_bloque(Vector3(-6, 1, -6))
+	t._process(0.0)
+	_comprobar(t.paso == 7, "al poner una pieza con mecánica, pasa al paso de la lógica")
+	_comprobar(t.zona_tutorial_valida() if t.has_method("zona_tutorial_valida") else editor.zona_tutorial("biblioteca") != null, "cada paso resalta una parte del editor")
+	t.terminar()
+	var cfg := ConfigFile.new()
+	cfg.load("user://inicio.cfg")
+	_comprobar(not t.activo() and bool(cfg.get_value("editor", "tutorial_visto", false)), "al terminar no vuelve a salir solo")
+	_comprobar(not t.iniciar(), "la segunda vez no empieza solo")
+	editor.queue_free()
 	await process_frame

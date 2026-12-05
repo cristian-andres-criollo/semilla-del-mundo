@@ -63,6 +63,9 @@ var _dialogo_recuperar: ConfirmationDialog
 var ultimo_error := ""
 ## Panel «Juego del mundo»: NPC, misiones, objetos, enemigos, reglas y eventos.
 var panel_juego: Window
+var tutorial: Node   # editor/tutorial.gd
+var _barra_herramientas: Control
+var _zona_vista: Control
 var herramienta: int = Herramienta.SELECCIONAR
 var tamano_bloque := Vector3(2.0, 1.0, 2.0)
 var color_bloque := Color("#9a7f66")
@@ -189,6 +192,9 @@ func _ready() -> void:
 	panel_juego = PanelJuego.new()
 	panel_juego.editor = self
 	add_child(panel_juego)
+	tutorial = load("res://editor/tutorial.gd").new()
+	tutorial.editor = self
+	add_child(tutorial)
 
 	var red := get_node_or_null("/root/Red")
 	var opciones: Dictionary = red.opciones if red else {}
@@ -206,6 +212,22 @@ func _ready() -> void:
 	if sesion_por_argumentos:
 		red.set_meta("sesion_edicion_hecha", true)
 		_iniciar_sesion_por_argumentos(opciones)
+	elif DisplayServer.get_name() != "headless" and not opciones.has("sin-tutorial"):
+		tutorial.iniciar.call_deferred()   # la primera vez que se abre el editor
+
+
+## Lo que resalta el tutorial en cada paso.
+func zona_tutorial(que: String) -> Control:
+	match que:
+		"biblioteca":
+			return _biblioteca
+		"inspector":
+			return _inspector
+		"barra":
+			return _barra_herramientas
+		"vista":
+			return _zona_vista
+	return null
 
 
 ## --editor-servidor=MUNDO abre una sesión; --editor-unirse=IP se une a una.
@@ -1782,6 +1804,7 @@ func _crear_interfaz() -> void:
 	columnas.add_child(panel_barra)
 	# Si no cabe en una línea (pantallas angostas), sigue en la siguiente.
 	var barra := HFlowContainer.new()
+	_barra_herramientas = barra
 	barra.add_theme_constant_override("h_separation", 6)
 	barra.add_theme_constant_override("v_separation", 4)
 	panel_barra.add_child(barra)
@@ -1801,6 +1824,7 @@ func _crear_interfaz() -> void:
 	_menu_archivo.add_submenu_node_item("Abrir", _menu_abrir, 1)
 	_menu_archivo.add_item("Guardar  (Ctrl+S)", 2)
 	_menu_archivo.add_separator()
+	_menu_archivo.add_item("Tutorial paso a paso", 4)
 	_menu_archivo.add_item("Salir al inicio", 3)
 	_menu_archivo.about_to_popup.connect(func() -> void:
 		_menu_abrir.clear()
@@ -1871,6 +1895,7 @@ func _crear_interfaz() -> void:
 	_jerarquia.editor = self
 	izquierda.add_child(_jerarquia)
 	var vista := Control.new()  # aquí se ve el mundo: deja pasar el ratón
+	_zona_vista = vista
 	vista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vista.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	medio.add_child(vista)
@@ -2130,6 +2155,8 @@ func _al_elegir_archivo(id: int, plantillas: PackedStringArray) -> void:
 		_on_guardar()
 	elif id == 3:
 		_on_salir()
+	elif id == 4:
+		tutorial.iniciar(true)
 	elif id >= 100:
 		_on_nuevo(plantillas[id - 100])
 
