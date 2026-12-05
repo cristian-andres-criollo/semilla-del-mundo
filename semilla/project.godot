@@ -6,7 +6,7 @@ config_version=5
 [application]
 
 config/name="Semilla del Mundo"
-config/version="0.2.0"
+config/version="0.2.1"
 config/description="Framework inspirado en La Semilla de SAO: mundos como datos, servidor autoritativo (Cardinal) y Nexus compartido."
 run/main_scene="res://main.tscn"
 config/icon="res://icono.svg"

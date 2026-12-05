@@ -1,0 +1,60 @@
+name: Reportar un error
+description: Algo falló, se cerró o no hizo lo que esperabas.
+title: "[Error] "
+labels: ["error", "beta"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ¡Gracias por probar la Semilla! Con estos datos podemos repetir el problema y corregirlo.
+        **No escribas contraseñas ni claves de IA aquí.**
+  - type: input
+    id: version
+    attributes:
+      label: Versión
+      description: Sale en la pantalla de inicio, debajo del nombre (por ejemplo, v0.2.1).
+      placeholder: v0.2.1
+    validations:
+      required: true
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Sistema
+      options: [Windows, Linux, macOS]
+    validations:
+      required: true
+  - type: dropdown
+    id: donde
+    attributes:
+      label: ¿Dónde pasó?
+      options: [Instalar, Inicio y menús, Jugar, Editor de mundos, Crear desde cero, Publicar, Entrar al mundo de otra persona, IA de Cardinal, Otro]
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Qué hiciste (paso a paso)
+      placeholder: |
+        1. Abrí Crear → Desde cero
+        2. Elegí 2D y mapa cerrado
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué esperabas y qué pasó
+    validations:
+      required: true
+  - type: textarea
+    id: informe
+    attributes:
+      label: Informe y capturas
+      description: |
+        En el programa, pulsa F1 → «Guardar informe para reportar un error». Se crea un .zip en tu Escritorio
+        (sin contraseñas ni claves). Arrástralo aquí, junto con capturas si las tienes.
+  - type: dropdown
+    id: frecuencia
+    attributes:
+      label: ¿Pasa siempre?
+      options: [Siempre, A veces, Solo una vez]

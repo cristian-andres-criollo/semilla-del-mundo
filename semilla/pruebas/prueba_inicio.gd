@@ -67,6 +67,37 @@ func _init() -> void:
 	_comprobar(p._brazos[1].rotation.x > 1.0, "al atacar levanta el brazo")
 	_comprobar(p.torso is MeshInstance3D and p.torso.material_override is StandardMaterial3D, "el torso tiene material (para el destello)")
 	p.free()
+	# «Guardar informe»: los registros van, las claves y contraseñas no.
+	const Informe = preload("res://cliente/informe.gd")
+	var sucio := "GROQ gsk_abcdefghijklmnop y sk-or-v1-1234567890abcd y AIzaSyA1234567890\n" + \
+		"--contrasena=clave123 password: \"hunter22\" token=xyz\n-----BEGIN PRIVATE KEY-----\nMIIEv\n-----END PRIVATE KEY-----\nNormal"
+	var limpio := Informe.tapar(sucio)
+	_comprobar(not limpio.contains("gsk_abc") and not limpio.contains("sk-or-v1") and not limpio.contains("AIzaSy")
+		and not limpio.contains("clave123") and not limpio.contains("hunter22") and not limpio.contains("xyz")
+		and not limpio.contains("MIIEv") and limpio.contains("contrasena=***") and limpio.contains("Normal"), "el informe tapa claves y contraseñas")
+	DirAccess.make_dir_recursive_absolute("user://logs")
+	var reg := FileAccess.open("user://logs/prueba_informe.log", FileAccess.WRITE)
+	reg.store_string("[Cardinal] algo pasó --contrasena=secreta99\n")
+	reg.close()
+	var carpeta := ProjectSettings.globalize_path("user://prueba_informe")
+	DirAccess.make_dir_recursive_absolute(carpeta)
+	var r := Informe.guardar(carpeta)
+	var zip := ZIPReader.new()
+	var abierto: bool = r["ok"] and zip.open(r["ruta"]) == OK
+	var archivos := zip.get_files() if abierto else PackedStringArray()
+	_comprobar(archivos.has("informe/sistema.txt") and archivos.has("informe/registros/prueba_informe.log"), "el informe trae el sistema y los registros")
+	var todo := ""
+	for f in archivos:
+		todo += zip.read_file(f).get_string_from_utf8()
+	_comprobar(todo.contains("algo pasó") and not todo.contains("secreta99") and todo.contains("Semilla del Mundo"),
+		"dentro del .zip tampoco hay contraseñas")
+	_comprobar(not Array(archivos).any(func(f: String) -> bool: return f.contains("ia.cfg") or f.contains("tls") or f.ends_with(".key")),
+		"no lleva claves de IA ni llaves de certificados")
+	if abierto:
+		zip.close()
+	DirAccess.remove_absolute(r.get("ruta", ""))
+	DirAccess.remove_absolute(carpeta)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://logs/prueba_informe.log"))
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(0 if _fallos == 0 else 1)
 

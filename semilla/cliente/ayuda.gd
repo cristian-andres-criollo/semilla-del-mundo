@@ -3,10 +3,12 @@ extends CanvasLayer
 ## qué hace cada parte de la Semilla y los controles actuales.
 
 const Controles = preload("res://cliente/controles.gd")
+const Informe = preload("res://cliente/informe.gd")
 
 var _panel: PanelContainer
 var _oscuro: ColorRect
 var _texto: RichTextLabel
+var _estado: Label
 
 
 func _ready() -> void:
@@ -33,10 +35,26 @@ func _ready() -> void:
 	_texto.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_texto.add_theme_font_size_override("normal_font_size", 17)
 	caja.add_child(_texto)
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 8)
+	caja.add_child(fila)
+	# Beta: un .zip con los registros (sin contraseñas ni claves) para adjuntar a un reporte.
+	var informe := Button.new()
+	informe.text = "Guardar informe para reportar un error"
+	informe.tooltip_text = "Crea un .zip con los registros y datos del equipo, sin contraseñas ni claves."
+	informe.pressed.connect(func() -> void:
+		var r := Informe.guardar()
+		_estado.text = ("Informe guardado en %s. Adjúntalo al reporte en GitHub." % r["ruta"]) if r["ok"] else str(r["motivo"]))
+	fila.add_child(informe)
 	var cerrar := Button.new()
 	cerrar.text = "Cerrar (F1)"
+	cerrar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cerrar.pressed.connect(alternar)
-	caja.add_child(cerrar)
+	fila.add_child(cerrar)
+	_estado = Label.new()
+	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_estado.add_theme_color_override("font_color", Color(0.6, 0.9, 0.7))
+	caja.add_child(_estado)
 
 
 func _input(event: InputEvent) -> void:

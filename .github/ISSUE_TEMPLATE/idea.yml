@@ -1,0 +1,20 @@
+name: Idea o algo confuso
+description: Algo que no se entiende, falta o se podría hacer mejor.
+title: "[Idea] "
+labels: ["idea", "beta"]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: ¿Qué te confundió o qué te gustaría?
+    validations:
+      required: true
+  - type: textarea
+    id: para
+    attributes:
+      label: ¿Para qué te serviría?
+  - type: input
+    id: version
+    attributes:
+      label: Versión
+      placeholder: v0.2.1

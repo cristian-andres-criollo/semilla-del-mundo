@@ -35,7 +35,7 @@ Ritmo: una beta cerrada cada 4 a 6 semanas (v0.2.x con correcciones, v0.3, v0.4�
 | Quién | Qué |
 |---|---|
 | Dueño del proyecto | Instalar la v0.2.0 en Windows y recorrer la lista de prueba de abajo. Invitar a 3 a 5 personas y pedirles que anoten todo lo que confunda o falle. |
-| Desarrollo | Plantilla de reporte de errores en GitHub. «Ayuda → Guardar informe»: un `.zip` con los registros (sin contraseñas ni claves) para adjuntar. Corregir lo reportado → v0.2.1, v0.2.2. Volver estables las pruebas que fallan a veces en GitHub por los tiempos (eventos y persistencia con el Nexus en Rust). |
+| Desarrollo | ✅ Plantillas «Reportar un error» e «Idea o algo confuso» en GitHub. ✅ «F1 → Guardar informe»: un `.zip` en el Escritorio con los registros (sin contraseñas ni claves) para adjuntar. Corregir lo reportado → v0.2.1, v0.2.2. Volver estables las pruebas que fallan a veces en GitHub por los tiempos (eventos y persistencia con el Nexus en Rust). |
 
 **Lista de prueba (Windows):** instalar · primera vez (bienvenida, nombre) · F1 · cambiar una tecla · Jugar en mi
 computador · hablar con un NPC y aceptar una misión · Crear un mundo desde plantilla · editor: poner piezas y modelos,

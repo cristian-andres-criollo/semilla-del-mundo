@@ -44,6 +44,16 @@ jobs:
       - name: Descargar el motor propio «Semilla», sus plantillas y su editor para Windows
         run: bash .github/scripts/descargar_motor.sh plantillas editor-windows
 
+      - name: Poner la versión en el programa (la que se ve en el inicio y en el informe)
+        working-directory: semilla
+        env:
+          VERSION: ${{ inputs.version || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
+        run: |
+          if [ -n "$VERSION" ]; then
+            sed -i "s/^config\/version=.*/config\/version=\"${VERSION#v}\"/" project.godot
+          fi
+          grep '^config/version' project.godot
+
       - name: Importar el proyecto
         working-directory: semilla
         run: timeout 180 "$GODOT" --headless --path . --import
