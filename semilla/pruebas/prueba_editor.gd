@@ -94,6 +94,7 @@ func _probar() -> void:
 	await _probar_varios()
 	await _probar_terreno()
 	await _probar_mecanicas()
+	await _probar_autoguardado()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -586,4 +587,36 @@ func _probar_mecanicas() -> void:
 		and j["fisica"]["doble_salto"] and j["luz"]["ciclo"], "el mundo queda 2D, cámara lateral, gravedad 3.7, doble salto y día y noche")
 	_comprobar(editor.deshacer() and not editor.datos.has("juego"), "Ctrl+Z deshace el cambio de tipo de juego")
 	_comprobar(not editor.poner_seccion("juego", {"vista": "4d"}), "rechaza un tipo de juego inválido")
+	await process_frame
+
+
+## Autoguardado: copia con cambios, se ofrece al reabrir, se borra al guardar.
+func _probar_autoguardado() -> void:
+	var id := "autoguardado_" + str(Time.get_ticks_usec() % 100000)
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo(id)
+	_comprobar(not editor.autoguardar(), "sin cambios no se autoguarda")
+	editor.colocar_bloque(Vector3(3, 1, 3))
+	_comprobar(editor.autoguardar() and FileAccess.file_exists(editor.ruta_autoguardado()), "con cambios se guarda una copia automática")
+	var bloques: int = editor.datos["bloques"].size()
+	editor.queue_free()   # «el programa se cierra de golpe» sin guardar
+	await process_frame
+	var otro := Editor.new()
+	root.add_child(otro)
+	await process_frame
+	otro.nuevo_mundo(id)
+	_comprobar(not otro.hay_recuperacion().is_empty(), "al volver a abrir, se ofrece recuperar")
+	_comprobar(otro.recuperar() and otro.datos["bloques"].size() == bloques and otro.cambios_sin_guardar > 0,
+		"recuperar trae los cambios (como cambios sin guardar)")
+	_comprobar(otro.guardar(false) == "" and not FileAccess.file_exists(otro.ruta_autoguardado()), "al guardar se borra la copia")
+	otro.colocar_bloque(Vector3(5, 1, 5))
+	otro.autoguardar()
+	_comprobar(otro.abrir_mundo(id) and not otro.hay_recuperacion(Mundo.ruta_de(id)).is_empty(),
+		"una copia más nueva que el archivo guardado se ofrece al abrir")
+	otro.descartar_recuperacion()
+	_comprobar(otro.hay_recuperacion().is_empty(), "descartar borra la copia")
+	DirAccess.remove_absolute(Mundo.ruta_de(id))
+	otro.queue_free()
 	await process_frame

@@ -51,6 +51,14 @@ const Tema = preload("res://cliente/tema.gd")
 
 var datos: Dictionary = {}
 var id_mundo := ""
+## Autoguardado: una copia de lo que se está editando cada AUTOGUARDADO_S segundos (si hubo
+## cambios). Al guardar se borra; si el programa se cierra de golpe, al volver a abrir el mundo
+## se ofrece recuperarla.
+const CARPETA_AUTOGUARDADO := "user://autoguardado"
+const AUTOGUARDADO_S := 30.0
+var cambios_sin_guardar := 0
+var _desde_autoguardado := 0.0
+var _dialogo_recuperar: ConfirmationDialog
 ## El motivo del último cambio rechazado (lo muestra el panel «Juego del mundo»).
 var ultimo_error := ""
 ## Panel «Juego del mundo»: NPC, misiones, objetos, enemigos, reglas y eventos.
@@ -258,6 +266,8 @@ func nuevo_mundo(id: String, plantilla := "") -> void:
 		"bloques": [{"pos": [0, -0.5, 0], "tam": [30, 1, 30], "color": "#5f8f52"}],
 	})
 	poner_estado("Mundo nuevo. Coloca bloques con clic izquierdo.")
+	cambios_sin_guardar = 0
+	_ofrecer_recuperacion("")
 
 
 func abrir_mundo(nombre: String) -> bool:
@@ -271,8 +281,87 @@ func abrir_mundo(nombre: String) -> bool:
 		return false
 	id_mundo = nombre.get_file().trim_suffix(".seed")
 	_poner_datos(d)
+	cambios_sin_guardar = 0
 	poner_estado("Editando '%s' (%s)." % [datos["nombre"], Mundo.ruta_de(nombre)])
+	_ofrecer_recuperacion(Mundo.ruta_de(nombre))
 	return true
+
+
+# --- Autoguardado ----------------------------------------------------------------
+
+func ruta_autoguardado(id := "") -> String:
+	return "%s/%s.seed" % [CARPETA_AUTOGUARDADO, id if id != "" else id_mundo]
+
+
+## Guarda una copia si hay cambios sin guardar. Devuelve si escribió algo.
+func autoguardar() -> bool:
+	if cambios_sin_guardar == 0 or _regex_id.search(id_mundo) == null or (colab.activa and not colab.es_anfitrion):
+		return false
+	DirAccess.make_dir_recursive_absolute(CARPETA_AUTOGUARDADO)
+	var f := FileAccess.open(ruta_autoguardado(), FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(Operaciones.texto_seed(datos))
+	f.close()
+	return true
+
+
+func _borrar_autoguardado() -> void:
+	if id_mundo != "" and FileAccess.file_exists(ruta_autoguardado()):
+		DirAccess.remove_absolute(ruta_autoguardado())
+
+
+## {ruta, fecha} si hay una copia automática más nueva que el mundo guardado; si no, {}.
+func hay_recuperacion(ruta_guardado := "") -> Dictionary:
+	var copia := ruta_autoguardado()
+	if id_mundo == "" or not FileAccess.file_exists(copia):
+		return {}
+	var t_copia := FileAccess.get_modified_time(copia)
+	if ruta_guardado != "" and FileAccess.file_exists(ruta_guardado) and FileAccess.get_modified_time(ruta_guardado) > t_copia:
+		return {}
+	return {"ruta": copia, "fecha": Time.get_datetime_string_from_unix_time(t_copia, true).replace("T", " ")}
+
+
+## Pone en el editor la copia automática (queda como cambios sin guardar).
+func recuperar() -> bool:
+	var info := hay_recuperacion()
+	if info.is_empty():
+		return false
+	var d := Mundo.desde_texto(FileAccess.get_file_as_string(info["ruta"]))
+	if d.is_empty():
+		_borrar_autoguardado()
+		poner_estado("La copia automática estaba dañada y se descartó.")
+		return false
+	_poner_datos(d)
+	cambios_sin_guardar = 1
+	poner_estado("Recuperados los cambios del %s. Guarda (Ctrl+S) para conservarlos." % info["fecha"])
+	return true
+
+
+func descartar_recuperacion() -> void:
+	_borrar_autoguardado()
+	poner_estado("Copia automática descartada.")
+
+
+func _ofrecer_recuperacion(ruta_guardado: String) -> void:
+	var info := hay_recuperacion(ruta_guardado)
+	if info.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	if _dialogo_recuperar == null:
+		_dialogo_recuperar = ConfirmationDialog.new()
+		_dialogo_recuperar.title = "Recuperar cambios"
+		_dialogo_recuperar.ok_button_text = "Recuperar"
+		_dialogo_recuperar.cancel_button_text = "Descartar"
+		_dialogo_recuperar.confirmed.connect(func() -> void: recuperar())
+		_dialogo_recuperar.canceled.connect(descartar_recuperacion)
+		add_child(_dialogo_recuperar)
+	_dialogo_recuperar.dialog_text = "Este mundo tiene cambios sin guardar del %s\n(el programa se cerró antes de guardar). ¿Quieres recuperarlos?" % info["fecha"]
+	_dialogo_recuperar.popup_centered()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		autoguardar()   # al cerrar la ventana sin guardar, queda la copia
 
 
 func _poner_datos(d: Dictionary) -> void:
@@ -986,6 +1075,8 @@ func guardar(en_proyecto: bool) -> String:
 	if en_proyecto and FileAccess.file_exists(copia_usuario):
 		DirAccess.remove_absolute(copia_usuario)
 	print("[Editor] Guardado %s (huella %s)" % [ProjectSettings.globalize_path(ruta), texto.md5_text()])
+	cambios_sin_guardar = 0
+	_borrar_autoguardado()
 	colab.avisar_guardado(id_mundo, texto.md5_text())
 	return ""
 
@@ -994,6 +1085,7 @@ func guardar(en_proyecto: bool) -> String:
 
 ## Una operación ya aplicada a `datos` (por esta PC o por el anfitrión).
 func al_aplicar_operacion(op: Dictionary, autor: int) -> void:
+	cambios_sin_guardar += 1
 	if autor == AUTOR_LOCAL and not colab.activa:
 		_reconstruir()
 	else:
@@ -1112,6 +1204,10 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_desde_autoguardado += delta
+	if _desde_autoguardado >= AUTOGUARDADO_S:
+		_desde_autoguardado = 0.0
+		autoguardar()
 	if _reconstruir_pendiente:
 		_reconstruir_pendiente = false
 		_reconstruir()
