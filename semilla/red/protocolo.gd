@@ -82,7 +82,7 @@ const S_C := {
 
 ## Cliente → servidor.
 const C_S := {
-	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["contrasena", T], ["pase", T]]},
+	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["contrasena", T], ["pase", T], ["cuenta", T]]},
 	"recibir_entrada": {"t": "entrada", "destino": "propio", "campos": [["dir", V2], ["salto", B]]},
 	"pedir_ataque": {"t": "atacar", "destino": "propio", "campos": []},
 	"usar_habilidad": {"t": "habilidad", "destino": "propio", "campos": [["id", T]]},

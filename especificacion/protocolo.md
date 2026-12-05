@@ -40,7 +40,7 @@ cliente                                         servidor
 | Mensaje | Dirección | Campos |
 |---|---|---|
 | `bienvenida` | S→C | `protocolo` (1), `motor` ("semilla"), `id`: tu número en este servidor. Tu jugador será la entidad con ese `id`. `cert` (opcional, PEM): el certificado público del mundo, para la confianza al primer uso (abajo) |
-| `hola` | C→S | `protocolo`, `nombre` (3-16 `[A-Za-z0-9_]`), `contrasena` (6-64), `pase` (opcional: el del último `viajar`; con él no hace falta la contraseña) |
+| `hola` | C→S | `protocolo`, `nombre` (3-16 `[A-Za-z0-9_]`), `contrasena` (6-64), `pase` (opcional: el del último `viajar`; con él no hace falta la contraseña), `cuenta` (opcional, texto JSON hasta 400: cambiar o recuperar la contraseña, ver [nexus.md](nexus.md)) |
 | `mundo` | S→C | `datos`: el mundo (`.seed`, ver `mundo.md`) con `_recursos` = `{nombre: {tipo, extension, huella, tamano}}` |
 
 - El cliente debe enviar `hola` en **10 s**; si no, se cierra la conexión.
@@ -132,7 +132,7 @@ Límites: un avatar ≤ 32 MB (VRM 0.x o 1.0, ver `semilla/core/avatar.gd`); has
 
 ```json
 {"t":"bienvenida","protocolo":1,"motor":"semilla","id":2}
-{"t":"hola","protocolo":1,"nombre":"Kirito","contrasena":"secreto1"}
+{"t":"hola","protocolo":1,"nombre":"Kirito","contrasena":"secreto1","cuenta":""}
 {"t":"aparecer","id":2,"clase":"jugador","pos":[0,1,0],"giro":0,"nombre":"Kirito","tono":0.42,"mundo":"valle","nivel":7,"vida":160,"vida_max":160, "...": "..."}
 {"t":"entrada","dir":[1,0],"salto":false}
 {"t":"estado","tic":81234,"e":[[2,0.1,1,0,1.571],[1000,3,1,2,0]]}

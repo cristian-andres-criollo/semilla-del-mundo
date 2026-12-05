@@ -189,9 +189,9 @@ async fn main() {
             // Lo que llegó de la red desde el paso anterior, en orden.
             while let Ok(evento) = recibir.try_recv() {
                 match evento {
-                    Evento::Hola { id, nombre, contrasena, pase, envio, pendientes } => {
+                    Evento::Hola { id, nombre, contrasena, pase, cuenta, envio, pendientes } => {
                         conexiones.insert(id, (envio, pendientes));
-                        juego.hola(id, &nombre, &contrasena, &pase);
+                        juego.hola_cuenta(id, &nombre, &contrasena, &pase, &cuenta);
                     }
                     Evento::Mensaje { id, mensaje } => juego.mensaje(id, &mensaje),
                     Evento::Fin { id } => {

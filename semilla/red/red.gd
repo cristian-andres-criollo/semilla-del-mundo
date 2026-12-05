@@ -20,6 +20,24 @@ signal confirmar_certificado(ip: String, puerto: int, huella: String, pem: Strin
 
 ## Argumentos de la línea de comandos ("--clave=valor" / "--bandera").
 var opciones := {}
+## Lo que se le pide a la cuenta al entrar (JSON): {"nueva": …} o {"recuperacion": …}.
+## Se manda una vez y se borra (cliente/main.gd). Nunca se escribe en disco.
+var cuenta_pedido := ""
+## La contraseña que queda si el Nexus confirma el cambio («Contraseña cambiada.»).
+var contrasena_pendiente := ""
+
+
+## La próxima vez que entre a un mundo, la contraseña `actual` se cambia por `nueva`.
+func pedir_cambio_contrasena(actual: String, nueva: String) -> void:
+	contrasena = actual
+	contrasena_pendiente = nueva
+	cuenta_pedido = JSON.stringify({"nueva": nueva})
+
+
+## Olvidó la contraseña: la próxima vez que entre, con el código pone `nueva`.
+func pedir_recuperacion(codigo: String, nueva: String) -> void:
+	contrasena = nueva
+	cuenta_pedido = JSON.stringify({"recuperacion": codigo})
 ## true después de aplicar el modo de arranque una vez (no repetir tras recargar).
 var arranque_hecho := false
 ## Nombre con el que este cliente se presenta ante los mundos.
@@ -88,6 +106,12 @@ func _ready() -> void:
 	nombre_jugador = str(opciones.get("nombre", "Jugador%d" % randi_range(1000, 9999)))
 	ip_publica = str(opciones.get("ip-publica", "127.0.0.1"))
 	contrasena = str(opciones.get("contrasena", ""))
+	# --contrasena-nueva=X: la cambia al entrar (con la actual en --contrasena).
+	# --recuperar=CODIGO: olvidó la contraseña; --contrasena pasa a ser la nueva.
+	if opciones.get("recuperar") is String:
+		cuenta_pedido = JSON.stringify({"recuperacion": opciones["recuperar"]})
+	elif opciones.get("contrasena-nueva") is String:
+		pedir_cambio_contrasena(contrasena, opciones["contrasena-nueva"])
 	var nexus: Variant = opciones.get("nexus")
 	if nexus is String and (nexus.begins_with("http://") or nexus.begins_with("https://")):
 		nexus_url = nexus

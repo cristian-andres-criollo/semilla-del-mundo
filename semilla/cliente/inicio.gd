@@ -488,6 +488,42 @@ func _pagina_cuenta() -> void:
 		Avatares.quitar()
 		Red.avatar = ""
 		etiqueta_avatar.text = "Avatar: ninguno (personaje de siempre)", fila)
+	_seccion("Seguridad")
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	var guardado := str(cfg.get_value("cuenta", "recuperacion_" + Red.nombre_jugador.to_lower(), ""))
+	_texto(("Tu último código de recuperación: %s (sirve una vez si olvidas la contraseña)." % guardado) if guardado != ""
+		else "Al crear tu personaje recibes un código de recuperación: anótalo, sirve si olvidas la contraseña.")
+	var avanzado := _avanzado()
+	_texto("Cambiar la contraseña (se aplica la próxima vez que entres a un mundo):", false, avanzado)
+	var actual := LineEdit.new()
+	actual.secret = true
+	actual.placeholder_text = "Contraseña actual"
+	avanzado.add_child(actual)
+	var nueva := LineEdit.new()
+	nueva.secret = true
+	nueva.placeholder_text = "Contraseña nueva (6 o más)"
+	avanzado.add_child(nueva)
+	_boton("Cambiar contraseña", func() -> void:
+		if nueva.text.length() < 6:
+			poner_estado("La contraseña nueva debe tener 6 o más caracteres.")
+			return
+		Red.pedir_cambio_contrasena(actual.text, nueva.text)
+		poner_estado("Listo: se cambiará al entrar a un mundo (el Nexus comprueba la actual)."), avanzado)
+	_texto("¿Olvidaste la contraseña? Escribe tu código de recuperación y una contraseña nueva:", false, avanzado)
+	var codigo := LineEdit.new()
+	codigo.placeholder_text = "XXXX-XXXX-XXXX"
+	avanzado.add_child(codigo)
+	var otra := LineEdit.new()
+	otra.secret = true
+	otra.placeholder_text = "Contraseña nueva (6 o más)"
+	avanzado.add_child(otra)
+	_boton("Recuperar", func() -> void:
+		if otra.text.length() < 6 or codigo.text.strip_edges().length() < 12:
+			poner_estado("Escribe el código completo y una contraseña nueva de 6 o más caracteres.")
+			return
+		Red.pedir_recuperacion(codigo.text.strip_edges(), otra.text)
+		poner_estado("Listo: entra a un mundo con tu nombre y se pondrá la contraseña nueva."), avanzado)
 	_boton_grande("Guardar", "", func() -> void:
 		if not _poner_nombre(nombre.text):
 			return

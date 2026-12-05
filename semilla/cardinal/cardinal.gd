@@ -145,7 +145,7 @@ func _verificar_presentacion(id: int) -> void:
 ## El cliente dice quién es y da su contraseña. El Nexus la comprueba y
 ## devuelve su personaje (o lo crea). El anfitrión entra sin contraseña:
 ## su PC es el propio servidor del mundo.
-func presentar_jugador(id: int, nombre: String, contrasena: String) -> void:
+func presentar_jugador(id: int, nombre: String, contrasena: String, cuenta := "") -> void:
 	if _personajes.has(id) or _presentando.has(id):
 		return
 	nombre = nombre.strip_edges()
@@ -154,7 +154,7 @@ func presentar_jugador(id: int, nombre: String, contrasena: String) -> void:
 		return
 	_presentando[id] = nombre
 	var anfitrion := id == multiplayer.get_unique_id()
-	var r: Dictionary = await _nexus.entrar(nombre, contrasena, anfitrion)
+	var r: Dictionary = await _nexus.entrar(nombre, contrasena, anfitrion, cuenta)
 	_presentando.erase(id)
 	if not anfitrion and not id in multiplayer.get_peers():
 		return  # se desconectó mientras esperaba
@@ -200,6 +200,15 @@ func presentar_jugador(id: int, nombre: String, contrasena: String) -> void:
 		texto = "Bienvenido de vuelta a %s, %s (nivel %d)." % [_mundo.nombre(), nombre, nivel]
 	print("[Cardinal] " + texto)
 	_main.mostrar_mensaje.rpc_id(id, texto)
+	_avisos_de_cuenta(id, r)
+
+
+## Lo que dijo el Nexus de la cuenta: contraseña cambiada, código de recuperación nuevo.
+func _avisos_de_cuenta(id: int, r: Dictionary) -> void:
+	if r.get("aviso") is String:
+		_main.mostrar_mensaje.rpc_id(id, str(r["aviso"]))
+	if r.get("recuperacion") is String:
+		_main.mostrar_mensaje.rpc_id(id, "Tu código de recuperación es %s. Guárdalo: si olvidas la contraseña, ponlo en «Mi cuenta → Recuperar»." % r["recuperacion"])
 
 
 func _rechazar(id: int, motivo: String) -> void:
@@ -301,6 +310,8 @@ func _on_quiere_chatear(jugador: Node, texto: String) -> void:
 		_decir(jugador, limpio.substr(comando.length()))
 	elif comando == "/pasaporte":
 		_aviso_chat(jugador, _texto_pasaporte(jugador))
+	elif comando == "/perfil":
+		_perfil(jugador, limpio.substr(comando.length()).strip_edges())
 	else:
 		_social.recibir(jugador, texto)
 
@@ -392,6 +403,31 @@ func _texto_pasaporte(jugador: Node) -> String:
 	return "Pasaporte de %s — nivel %d. Mundos visitados: %s. Logros (%d): %s." % [
 		jugador.nombre, jugador.nivel, ", ".join(mundos) if not mundos.is_empty() else "ninguno",
 		logros.size(), ", ".join(logros) if not logros.is_empty() else "ninguno todavía"]
+
+
+## /perfil (el tuyo), /perfil Nombre (de alguien de este mundo) o /perfil frase (pone tu frase).
+func _perfil(jugador: Node, resto: String) -> void:
+	var otro: Node = null
+	if Nexus.nombre_valido(resto):
+		for j in _jugadores.get_children():
+			if str(j.nombre).to_lower() == resto.to_lower():
+				otro = j
+	if resto != "" and otro == null:
+		if resto.length() > 120:
+			_aviso_chat(jugador, "Tu frase puede tener hasta 120 caracteres.")
+			return
+		var personaje: Dictionary = _personajes[jugador.peer_id]
+		personaje["perfil"] = {"lema": resto}
+		personaje.merge(Nexus.sanear(personaje.duplicate(true)), true)
+		_guardar(jugador.peer_id)
+		_aviso_chat(jugador, "Tu frase quedó en tu perfil: «%s»." % str(personaje.get("perfil", {}).get("lema", "")))
+		return
+	var quien: Node = otro if otro else jugador
+	var p := _actualizar_personaje(quien.peer_id)
+	var lema := str(p.get("perfil", {}).get("lema", "")) if p.get("perfil") is Dictionary else ""
+	_aviso_chat(jugador, "Perfil de %s — nivel %d%s. Mundos visitados: %d. Logros: %d. Desde %s." % [
+		quien.nombre, quien.nivel, (" · «%s»" % lema) if lema != "" else "", p.get("visitados", {}).size(),
+		p.get("logros", {}).size(), str(p.get("creado", "?")).left(10)])
 
 
 func _aviso_chat(jugador: Node, texto: String) -> void:

@@ -28,7 +28,7 @@ const MAX_POR_OBJETO: i64 = 99;
 const MAX_CHAT: usize = 140;
 const MAX_FICHAS: f64 = 4.0;
 const RECARGA_FICHA_MS: f64 = 800.0;
-const AYUDA: &str = "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /reportar Nombre motivo · /bloquear Nombre · /desbloquear Nombre · /bloqueados";
+const AYUDA: &str = "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /perfil [Nombre | tu frase] · /reportar Nombre motivo · /bloquear Nombre · /desbloquear Nombre · /bloqueados";
 const MAX_BLOQUEADOS: usize = 100;
 /// Más lejos que esto del centro, una posición no tiene sentido (el Cardinal la corrige).
 const LIMITE_MUNDO: f64 = 100_000.0;
@@ -37,10 +37,10 @@ const RADIO_EXP_GRUPO: f64 = 25.0;
 const EXTRA_POR_MIEMBRO: f64 = 0.2;
 const DISTANCIA_HABLAR: f64 = 3.5 + 0.5;
 
-/// A quién va un mensaje.
 /// Campos de un jugador que solo recibe él mismo.
 const PRIVADOS: &[&str] = &["experiencia", "stats", "recursos", "inventario", "equipo", "misiones"];
 
+/// A quién va un mensaje.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Destino {
     Todos,
@@ -460,6 +460,11 @@ impl Juego {
     /// Una conexión se presentó (mensaje `hola`): recibe el mundo y lo que hay en él,
     /// y el Nexus decide si entra.
     pub fn hola(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str) {
+        self.hola_cuenta(id, nombre, contrasena, pase, "");
+    }
+
+    /// Como `hola`, con un pedido para la cuenta (cambiar o recuperar la contraseña) que va al Nexus.
+    pub fn hola_cuenta(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str, cuenta: &str) {
         if self.conexiones.contains_key(&id) {
             return;
         }
@@ -477,10 +482,10 @@ impl Juego {
         for (bloque, visible, pos) in self.estado_bloques.clone() {
             self.enviar(Destino::Uno(id), json!({"t": "bloque", "id": bloque, "visible": visible, "pos": vec_json(pos), "duracion": 0.0}));
         }
-        self.presentar(id, nombre, contrasena, pase);
+        self.presentar(id, nombre, contrasena, pase, cuenta);
     }
 
-    fn presentar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str) {
+    fn presentar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str, cuenta: &str) {
         let nombre: String = nombre.trim().chars().take(32).collect();
         if !semilla_nexus::datos::nombre_valido(&nombre) {
             return self.rechazar(id, "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes).");
@@ -496,7 +501,7 @@ impl Juego {
         self.presentando.insert(id, nombre.clone());
         let mundo = self.mundo.id.clone();
         let pase: String = pase.chars().take(64).collect();
-        self.nexus.entrar(id, &nombre, &contrasena, &pase, &mundo);
+        self.nexus.entrar(id, &nombre, &contrasena, &pase, &mundo, cuenta);
     }
 
     /// El Nexus contestó a un pedido anterior (entrar o viajar).
@@ -555,6 +560,13 @@ impl Juego {
         };
         println!("[Cardinal] {texto}");
         self.aviso(id, &texto);
+        // Lo que dijo el Nexus de la cuenta: contraseña cambiada, código de recuperación nuevo.
+        if let Some(a) = r.get("aviso").and_then(Value::as_str) {
+            self.aviso(id, a);
+        }
+        if let Some(c) = r.get("recuperacion").and_then(Value::as_str) {
+            self.aviso(id, &format!("Tu código de recuperación es {c}. Guárdalo: si olvidas la contraseña, ponlo en «Mi cuenta → Recuperar»."));
+        }
         self.disparar("entrar_mundo", Some(id), "");
     }
 
@@ -1965,6 +1977,10 @@ impl Juego {
                 let t = self.texto_pasaporte(id);
                 self.sistema(id, &t);
             }
+            "/perfil" => {
+                let resto = limpio[comando.len()..].trim().to_string();
+                self.perfil(id, &resto);
+            }
             "/reportar" => {
                 if partes.len() < 2 {
                     return self.sistema(id, "Uso: /reportar Nombre motivo (el dueño del mundo lo verá con sus últimas frases)");
@@ -2207,6 +2223,31 @@ impl Juego {
         let total = experiencia as f64 * (1.0 + EXTRA_POR_MIEMBRO * (cerca.len() - 1) as f64);
         let cada_uno = (total / cerca.len() as f64).ceil() as i64;
         (cerca, cada_uno)
+    }
+
+    /// /perfil (el tuyo), /perfil Nombre (de alguien de este mundo) o /perfil frase (pone tu frase).
+    fn perfil(&mut self, id: u32, resto: &str) {
+        let otro = if semilla_nexus::datos::nombre_valido(resto) { self.buscar(resto) } else { None };
+        if !resto.is_empty() && otro.is_none() {
+            if resto.chars().count() > 120 {
+                return self.sistema(id, "Tu frase puede tener hasta 120 caracteres.");
+            }
+            let lema: String = resto.chars().filter(|c| !c.is_control()).collect();
+            if let Some(j) = self.jugadores.get_mut(&id) {
+                j.personaje.insert("perfil".into(), json!({"lema": lema.trim()}));
+            }
+            self.guardar(id);
+            return self.sistema(id, &format!("Tu frase quedó en tu perfil: «{}».", lema.trim()));
+        }
+        let quien = otro.unwrap_or(id);
+        let p = self.actualizar_personaje(quien);
+        let j = &self.jugadores[&quien];
+        let lema = p.get("perfil").and_then(|x| x.get("lema")).and_then(Value::as_str).unwrap_or("");
+        let cuenta = |k: &str| p.get(k).and_then(Value::as_object).map(|o| o.len()).unwrap_or(0);
+        let creado: String = p.get("creado").and_then(Value::as_str).unwrap_or("?").chars().take(10).collect();
+        let t = format!("Perfil de {} — nivel {}{}. Mundos visitados: {}. Logros: {}. Desde {creado}.", j.nombre, j.nivel,
+            if lema.is_empty() { String::new() } else { format!(" · «{lema}»") }, cuenta("visitados"), cuenta("logros"));
+        self.sistema(id, &t);
     }
 
     fn texto_pasaporte(&self, id: u32) -> String {

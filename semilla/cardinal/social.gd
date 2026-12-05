@@ -27,7 +27,7 @@ const MAX_GRUPO := 4
 const RADIO_EXP_GRUPO := 25.0      # distancia para compartir experiencia
 const EXTRA_POR_MIEMBRO := 0.2     # +20 % de EXP total por cada compañero extra
 
-const AYUDA := "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros)"
+const AYUDA := "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /perfil [Nombre | tu frase]"
 
 var _jugadores: Node
 var _grupos := {}         # id de grupo -> Array de peer_id (el primero es el líder)

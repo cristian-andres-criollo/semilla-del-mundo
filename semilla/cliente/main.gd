@@ -303,7 +303,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_conectado() -> void:
 	print("[Cliente] Conectado como '%s' (id %d)." % [Red.nombre_jugador, multiplayer.get_unique_id()])
-	presentarse.rpc_id(1, Red.nombre_jugador, Red.contrasena, Red.pase_viaje)
+	presentarse.rpc_id(1, Red.nombre_jugador, Red.contrasena, Red.pase_viaje, Red.cuenta_pedido)
+	Red.cuenta_pedido = ""   # cambiar la contraseña o recuperarla: se pide una sola vez
 	Red.pase_viaje = ""  # se usa una sola vez
 	$Avatares.ofrecer_mio(Red.avatar)
 	_ocultar_menu()
@@ -378,9 +379,23 @@ func _on_servidor_perdido() -> void:
 ## Cliente → servidor: "soy este personaje" (con su contraseña, o el pase de un viaje).
 ## El servidor de referencia (Godot) no usa el pase: lo usan los servidores de Rust.
 @rpc("any_peer", "call_remote", "reliable")
-func presentarse(nombre: String, contrasena: String, _pase := "") -> void:
+func presentarse(nombre: String, contrasena: String, _pase := "", cuenta := "") -> void:
 	if multiplayer.is_server() and _cardinal:
-		_cardinal.presentar_jugador(multiplayer.get_remote_sender_id(), nombre.left(32), contrasena.left(128))
+		_cardinal.presentar_jugador(multiplayer.get_remote_sender_id(), nombre.left(32), contrasena.left(128), cuenta.left(400))
+
+
+## El código de recuperación queda anotado en este computador (se muestra en «Mi cuenta»).
+func _recordar_codigo(texto: String) -> void:
+	if texto == "Contraseña cambiada." and Red.contrasena_pendiente != "":
+		Red.contrasena = Red.contrasena_pendiente   # para los viajes y el próximo ingreso
+		Red.contrasena_pendiente = ""
+	var m := RegEx.create_from_string("código de recuperación es ([2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4})").search(texto)
+	if m == null:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load("user://inicio.cfg")
+	cfg.set_value("cuenta", "recuperacion_" + Red.nombre_jugador.to_lower(), m.get_string(1))
+	cfg.save("user://inicio.cfg")
 
 
 ## Servidor → cliente: aviso en pantalla.
@@ -388,6 +403,7 @@ func presentarse(nombre: String, contrasena: String, _pase := "") -> void:
 func mostrar_mensaje(texto: String) -> void:
 	print("[Aviso] " + texto)
 	Red.ultimo_aviso = texto
+	_recordar_codigo(texto)
 	if _aviso == null:
 		return
 	_aviso.text = texto

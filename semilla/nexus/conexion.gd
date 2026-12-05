@@ -62,10 +62,10 @@ func descripcion() -> String:
 
 
 ## Un jugador quiere entrar. Devuelve {ok, personaje, nuevo} o {ok: false, motivo}.
-func entrar(nombre: String, contrasena: String, confiar := false) -> Dictionary:
+func entrar(nombre: String, contrasena: String, confiar := false, cuenta := "") -> Dictionary:
 	if not es_remoto():
-		return Nexus.entrar(nombre, contrasena, confiar, _id_mundo)
-	var r := await _pedir("/entrar", {"nombre": nombre, "contrasena": contrasena, "confiar": confiar, "mundo": _id_mundo})
+		return Nexus.entrar(nombre, contrasena, confiar, _id_mundo, cuenta)
+	var r := await _pedir("/entrar", {"nombre": nombre, "contrasena": contrasena, "confiar": confiar, "mundo": _id_mundo, "cuenta": cuenta})
 	if r.get("ok", false):
 		var personaje := Nexus.sanear(r.get("personaje", {}) if r.get("personaje") is Dictionary else {})
 		if personaje.is_empty():

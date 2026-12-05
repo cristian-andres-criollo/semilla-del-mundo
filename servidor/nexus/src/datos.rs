@@ -143,6 +143,29 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// SHA-256 aplicado 10 000 veces a "sal:contraseña" (en hexadecimal).
+/// Código de recuperación: 3 grupos de 4 (sin 0/O ni 1/I/L), p. ej. «K7QM-2XPA-9HTB».
+const LETRAS_CODIGO: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
+/// Un código nuevo: guarda su hash en la cuenta y lo devuelve (en claro, una vez).
+fn poner_recuperacion(cuenta: &mut serde_json::Map<String, Value>) -> String {
+    let bytes = aleatorio(12);
+    let mut codigo = String::new();
+    for (i, b) in bytes.iter().enumerate() {
+        codigo.push(LETRAS_CODIGO[*b as usize % LETRAS_CODIGO.len()] as char);
+        if i == 3 || i == 7 {
+            codigo.push('-');
+        }
+    }
+    let sal = cuenta.get("sal").and_then(Value::as_str).unwrap_or("").to_string();
+    cuenta.insert("recuperacion".into(), json!(hash(&sal, &normalizar_codigo(&codigo))));
+    codigo
+}
+
+/// «k7qm 2xpa-9htb» → «K7QM2XPA9HTB».
+pub fn normalizar_codigo(codigo: &str) -> String {
+    codigo.to_uppercase().chars().filter(|c| *c != '-' && !c.is_whitespace()).collect()
+}
+
 pub fn hash(sal: &str, contrasena: &str) -> String {
     let mut datos = format!("{sal}:{contrasena}").into_bytes();
     for _ in 0..ITERACIONES_HASH {
@@ -233,6 +256,14 @@ pub fn sanear(mut d: Map<String, Value>) -> Option<Map<String, Value>> {
         }
     }
     d.insert("bloqueados".into(), json!(bloqueados));
+    // Perfil: una frase propia (hasta 120 caracteres, sin saltos ni caracteres de control).
+    let lema: String = d.get("perfil").and_then(|p| p.get("lema")).and_then(Value::as_str).unwrap_or("")
+        .chars().filter(|c| !c.is_control()).take(120).collect();
+    if lema.trim().is_empty() {
+        d.remove("perfil");
+    } else {
+        d.insert("perfil".into(), json!({"lema": lema.trim()}));
+    }
     // Federación: de qué Semilla viene un visitante, y a cuál viajó uno propio.
     for k in ["origen", "de_viaje"] {
         let v = texto(d.get(k), "");
@@ -485,6 +516,19 @@ impl Nexus {
 
     /// Como `entrar`, pero también con un pase de viaje (en lugar de la contraseña).
     pub fn entrar_con_pase(&mut self, nombre: &str, contrasena: &str, pase: &str, confiar: bool, mundo: &str) -> Value {
+        self.entrar_cuenta(nombre, contrasena, pase, confiar, mundo, "")
+    }
+
+    /// Como `entrar_con_pase`, con un pedido para la cuenta (JSON, como `semilla/nexus/nexus.gd`):
+    /// `{"nueva": …}` cambia la contraseña (con la actual en `contrasena`); `{"recuperacion": …}`
+    /// pone `contrasena` como nueva si el código es el de la cuenta. La respuesta puede traer
+    /// `recuperacion` (un código nuevo, se muestra una vez) y `aviso`.
+    pub fn entrar_cuenta(&mut self, nombre: &str, contrasena: &str, pase: &str, confiar: bool, mundo: &str, cuenta: &str) -> Value {
+        let pedido: serde_json::Map<String, Value> = serde_json::from_str(cuenta).ok().and_then(|v: Value| v.as_object().cloned()).unwrap_or_default();
+        let recuperar = normalizar_codigo(&texto(pedido.get("recuperacion"), ""));
+        let nueva = texto(pedido.get("nueva"), "");
+        let mut codigo_nuevo = String::new();
+        let mut aviso = String::new();
         let nombre = nombre.trim();
         let con_pase = !pase.is_empty() && nombre_valido(nombre) && !mundo.is_empty() && self.usar_pase(nombre, mundo, pase);
         if !pase.is_empty() && !con_pase && contrasena.is_empty() {
@@ -516,17 +560,45 @@ impl Nexus {
                 return json!({"ok": false, "motivo": format!(
                     "La contraseña debe tener de {MIN_CONTRASENA} a {MAX_CONTRASENA} caracteres.")});
             }
-            match personaje.get("cuenta") {
+            match personaje.get_mut("cuenta") {
                 Some(Value::Object(c)) if c.contains_key("sal") && c.contains_key("hash") => {
-                    if hash(&texto(c.get("sal"), ""), contrasena) != texto(c.get("hash"), "") {
+                    let sal = texto(c.get("sal"), "");
+                    if !recuperar.is_empty() {
+                        // Olvidó la contraseña: el código de recuperación pone `contrasena` como la nueva.
+                        if texto(c.get("recuperacion"), "").is_empty() || hash(&sal, &recuperar) != texto(c.get("recuperacion"), "") {
+                            self.fallos.insert(clave_fallos, (fallos + 1, Instant::now()));
+                            return json!({"ok": false, "motivo": format!("El código de recuperación no es el de '{nombre}'.")});
+                        }
+                        c.insert("hash".into(), json!(hash(&sal, contrasena)));
+                        codigo_nuevo = poner_recuperacion(c); // el código se gasta: hay uno nuevo
+                        aviso = "Contraseña cambiada con tu código de recuperación.".into();
+                        escribir = true;
+                    } else if hash(&sal, contrasena) != texto(c.get("hash"), "") {
                         self.fallos.insert(clave_fallos, (fallos + 1, Instant::now()));
                         return json!({"ok": false, "motivo": format!("Contraseña incorrecta para '{nombre}'.")});
+                    } else if !nueva.is_empty() {
+                        let largo = nueva.chars().count();
+                        if !(MIN_CONTRASENA..=MAX_CONTRASENA).contains(&largo) {
+                            return json!({"ok": false, "motivo": format!(
+                                "La contraseña nueva debe tener de {MIN_CONTRASENA} a {MAX_CONTRASENA} caracteres.")});
+                        }
+                        c.insert("hash".into(), json!(hash(&sal, &nueva)));
+                        aviso = "Contraseña cambiada.".into();
+                        escribir = true;
+                    }
+                    if !c.contains_key("recuperacion") {
+                        codigo_nuevo = poner_recuperacion(c); // cuentas de antes: reciben su código
+                        escribir = true;
                     }
                 }
                 _ => {
                     let sal = hex(&aleatorio(16));
                     let h = hash(&sal, contrasena);
-                    personaje.insert("cuenta".into(), json!({"sal": sal, "hash": h}));
+                    let mut c = serde_json::Map::new();
+                    c.insert("sal".into(), json!(sal));
+                    c.insert("hash".into(), json!(h));
+                    codigo_nuevo = poner_recuperacion(&mut c);
+                    personaje.insert("cuenta".into(), Value::Object(c));
                     escribir = true;
                 }
             }
@@ -546,7 +618,14 @@ impl Nexus {
             self.escribir(&self.ruta_personaje(nombre), &personaje);
         }
         personaje.remove("cuenta");
-        json!({"ok": true, "personaje": personaje, "nuevo": nuevo})
+        let mut r = json!({"ok": true, "personaje": personaje, "nuevo": nuevo});
+        if !codigo_nuevo.is_empty() {
+            r["recuperacion"] = json!(codigo_nuevo);
+        }
+        if !aviso.is_empty() {
+            r["aviso"] = json!(aviso);
+        }
+        r
     }
 
     // --- Mundos en línea ------------------------------------------------------------
@@ -630,6 +709,36 @@ mod pruebas {
         let c = std::env::temp_dir().join(format!("nexus_prueba_{nombre}_{}", std::process::id()));
         let _ = fs::remove_dir_all(&c);
         c
+    }
+
+    #[test]
+    fn recuperacion_y_cambio_de_contrasena() {
+        // Los mismos casos que semilla/pruebas/prueba_nexus.gd (_probar_recuperacion).
+        let raiz = carpeta("recuperacion");
+        let mut n = Nexus::new(&raiz);
+        let r = n.entrar("Lisbeth", "martillo1", false, "");
+        let codigo = r["recuperacion"].as_str().unwrap().to_string();
+        assert_eq!(codigo.len(), 14);
+        let guardado = std::fs::read_to_string(n.ruta_personaje("Lisbeth")).unwrap();
+        assert!(!guardado.contains(&codigo) && !guardado.contains(&normalizar_codigo(&codigo)));
+        assert!(n.entrar("Lisbeth", "martillo1", false, "").get("recuperacion").is_none());
+        let mal = n.entrar_cuenta("Lisbeth", "olvidada-nueva", "", false, "", r#"{"recuperacion":"AAAA-BBBB-CCCC"}"#);
+        assert_eq!(mal["ok"], json!(false));
+        let pedido = json!({"recuperacion": codigo.to_lowercase().replace('-', " ")}).to_string();
+        let r = n.entrar_cuenta("Lisbeth", "olvidada-nueva", "", false, "", &pedido);
+        assert_eq!(r["ok"], json!(true));
+        let codigo2 = r["recuperacion"].as_str().unwrap().to_string();
+        assert!(codigo2 != codigo && r["aviso"].as_str().unwrap().contains("cambiada"));
+        assert_eq!(n.entrar("Lisbeth", "martillo1", false, "")["ok"], json!(false));
+        assert_eq!(n.entrar("Lisbeth", "olvidada-nueva", false, "")["ok"], json!(true));
+        let otra_vez = json!({"recuperacion": codigo}).to_string();
+        assert_eq!(n.entrar_cuenta("Lisbeth", "otra-mas", "", false, "", &otra_vez)["ok"], json!(false));
+        assert_eq!(n.entrar_cuenta("Lisbeth", "olvidada-nueva", "", false, "", r#"{"nueva":"123"}"#)["ok"], json!(false));
+        let r = n.entrar_cuenta("Lisbeth", "olvidada-nueva", "", false, "", r#"{"nueva":"mas-segura-77"}"#);
+        assert_eq!(r["aviso"], json!("Contraseña cambiada."));
+        assert_eq!(n.entrar("Lisbeth", "mas-segura-77", false, "")["ok"], json!(true));
+        assert_eq!(n.entrar_cuenta("Lisbeth", "equivocada", "", false, "", r#"{"nueva":"hackeada-1"}"#)["ok"], json!(false));
+        assert_eq!(n.entrar("Lisbeth", "hackeada-1", false, "")["ok"], json!(false));
     }
 
     #[test]

@@ -144,7 +144,7 @@ func _atender(p: Dictionary) -> Array:
 	match p["ruta"]:
 		"/entrar":
 			var r := Nexus.entrar(str(d.get("nombre", "")), str(d.get("contrasena", "")), bool(d.get("confiar", false)),
-				_mundo_pedido(d))
+				_mundo_pedido(d), str(d.get("cuenta", "")).left(400))
 			print("[Nexus] Entrada de '%s': %s" % [d.get("nombre", ""), "aceptada" if r["ok"] else r["motivo"]])
 			return [200, r]
 		"/guardar", "/salir":
