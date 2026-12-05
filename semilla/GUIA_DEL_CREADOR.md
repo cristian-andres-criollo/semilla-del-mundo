@@ -69,6 +69,15 @@ Coloca bloques, enemigos, portales y el punto de aparición con el ratón; cambi
 jugarlo al instante (F5 vuelve al editor) y **Guardar**. Puedes editar con amigos a la vez (ver
 «Editar entre varios» en el README).
 
+### La Biblioteca
+
+- **Construir**: piezas con su **acabado** (piedra, ladrillo, madera, baldosa, metal, césped, arena, nieve). En el
+  Inspector puedes cambiar el acabado de cualquier bloque.
+- **Mecánicas**: agua, lava, hielo, trampolín, viento, gravedad, escalera, curación.
+- **Modelos**: 28 modelos libres (árboles, palmeras, cactus, hongos, cristales, casas, torres, arcos, estatuas,
+  fuentes, tiendas, puentes, mesas, sillas, hogueras, lápidas...), o los tuyos (.glb).
+- **NPC**: en el Inspector, su **estilo**: aldeano, mago (túnica y bastón), guardia (casco y lanza) o comerciante.
+
 ## 3. Cambia las reglas del juego
 
 Abre `mi_mundo.seed` con cualquier editor de texto y busca la sección `"reglas"`. Ahí decides:

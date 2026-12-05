@@ -22,7 +22,9 @@ var _golpe := 0.0
 var _tiempo := randf() * 10.0  # para que dos personajes quietos no respiren a la vez
 
 
-## color: la ropa. estilo: "jugador" (pelo y cinturón), "npc" (sombrero de ala) o "sombrero_punta".
+## color: la ropa. estilo: "jugador" (pelo y cinturón), "npc" (sombrero de ala), "sombrero_punta",
+## "mago" (túnica y bastón), "guardia" (casco, peto y lanza) o "comerciante" (delantal y gorro).
+const ESTILOS_NPC := {"npc": "Aldeano", "mago": "Mago", "guardia": "Guardia", "comerciante": "Comerciante"}
 static func crear(color: Color, estilo := "jugador", piel := Color("#e0b48f"), pelo := Color("#3b2a20")) -> Node3D:
 	var m: Node3D = load("res://core/muneco.gd").new()
 	m.name = "Muneco"
@@ -96,10 +98,29 @@ func _armar(color: Color, estilo: String, piel: Color, pelo: Color) -> void:
 			var sombrero := _material(color.darkened(0.45), 0.85)
 			_pieza(_cabeza, _cilindro(0.3, 0.3, 0.03), sombrero, Vector3(0, 0.33, 0))
 			_pieza(_cabeza, _cilindro(0.13, 0.17, 0.18), sombrero, Vector3(0, 0.42, 0))
-		"sombrero_punta":
+		"sombrero_punta", "mago":
 			var sombrero := _material(color.darkened(0.45), 0.85)
 			_pieza(_cabeza, _cilindro(0.3, 0.3, 0.03), sombrero, Vector3(0, 0.33, 0))
 			_pieza(_cabeza, _cilindro(0.02, 0.19, 0.42), sombrero, Vector3(0, 0.55, 0.03))
+			if estilo == "mago":
+				# Túnica larga y bastón con una piedra que brilla.
+				_pieza(_cadera, _cilindro(0.2, 0.34, 0.8), ropa, Vector3(0, -0.38, 0))
+				_pieza(_brazos[1], _cilindro(0.025, 0.025, 1.6), _material(Color("#6b4423"), 0.8), Vector3(0, -0.45, -0.08))
+				var piedra := _material(Color("#7fd4ff"), 0.2)
+				piedra.emission_enabled = true
+				piedra.emission = Color("#7fd4ff")
+				_pieza(_brazos[1], _esfera(0.07), piedra, Vector3(0, 0.37, -0.08))
+		"guardia":
+			var metal := _material(Color("#9aa4b0"), 0.35, 0.8)
+			_pieza(_cabeza, _esfera(0.19), metal, Vector3(0, 0.24, 0), Vector3(1.0, 0.85, 1.0))      # casco
+			_pieza(_cabeza, _caja(Vector3(0.04, 0.12, 0.04)), metal, Vector3(0, 0.16, -0.17))        # protector de nariz
+			_pieza(_pecho, _caja(Vector3(0.44, 0.42, 0.3)), metal, Vector3(0, 0.36, 0))              # peto
+			_pieza(_brazos[1], _cilindro(0.025, 0.025, 2.0), _material(Color("#6b4423"), 0.8), Vector3(0, -0.4, -0.08))
+			_pieza(_brazos[1], _cilindro(0.0, 0.06, 0.25), metal, Vector3(0, 0.7, -0.08))            # punta de la lanza
+		"comerciante":
+			_pieza(_cabeza, _esfera(0.18), mat_pelo, Vector3(0, 0.25, 0.03), Vector3(1.0, 0.85, 1.0))
+			_pieza(_pecho, _caja(Vector3(0.36, 0.55, 0.04)), _material(Color("#efe6d2"), 0.9), Vector3(0, 0.15, -0.16))  # delantal
+			_pieza(_cabeza, _cilindro(0.21, 0.21, 0.12), _material(color.darkened(0.3), 0.9), Vector3(0, 0.36, 0))   # gorro
 	_animar(0.0)
 
 

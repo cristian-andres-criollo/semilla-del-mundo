@@ -116,6 +116,8 @@ static func validar(d: Dictionary) -> String:
 			return "el bloque %d no es un objeto { }" % i
 		if not _es_v3(b.get("pos")) or not _es_v3(b.get("tam")):
 			return "el bloque %d necesita 'pos' y 'tam' como [x, y, z]" % i
+		if b.has("acabado") and not Aspecto.ACABADOS.has(str(b["acabado"])):
+			return "el bloque %d tiene un acabado desconocido '%s' (hay: %s)" % [i, b["acabado"], ", ".join(Aspecto.ACABADOS.keys())]
 
 	var error_juego := TipoJuego.validar(d)
 	if error_juego != "":
@@ -191,6 +193,8 @@ static func validar(d: Dictionary) -> String:
 		return "eventos: " + error_eventos
 	# "personalidad" (opcional): quién es el NPC, para conversar con IA (cardinal/ia.gd).
 	for n in d.get("npcs", []):
+		if n is Dictionary and n.has("estilo") and not Muneco.ESTILOS_NPC.has(str(n["estilo"])):
+			return "el NPC '%s' tiene un estilo desconocido '%s' (hay: %s)" % [n.get("id", ""), n["estilo"], ", ".join(Muneco.ESTILOS_NPC.keys())]
 		if n.has("personalidad"):
 			var personalidad: Variant = n["personalidad"]
 			if not personalidad is String:
@@ -636,7 +640,8 @@ func _construir_npc(n: Dictionary) -> void:
 	add_child(base)
 	_npcs_base[str(n.get("id", ""))] = base
 
-	var muneco := Muneco.crear(color, "npc", Color("#d9a982"), color.darkened(0.6))
+	var estilo := str(n.get("estilo", "npc"))
+	var muneco := Muneco.crear(color, estilo if Muneco.ESTILOS_NPC.has(estilo) else "npc", Color("#d9a982"), color.darkened(0.6))
 	base.add_child(muneco)
 
 	var etiqueta := Label3D.new()
@@ -687,7 +692,7 @@ func _construir_bloque(b: Dictionary, indice: int) -> void:
 	caja.size = tamano
 	malla.mesh = caja
 	var color_defecto := Color(TipoJuego.MECANICAS[mecanica]["color"]) if TipoJuego.MECANICAS.has(mecanica) else Color(0.6, 0.6, 0.6)
-	var material := Aspecto.material(_color(b.get("color"), color_defecto))
+	var material := Aspecto.material_acabado(_color(b.get("color"), color_defecto), str(b.get("acabado", "")))
 	if TipoJuego.MECANICAS.has(mecanica):
 		Aspecto.vestir_mecanica(material, mecanica)
 		if not TipoJuego.es_solido(b):

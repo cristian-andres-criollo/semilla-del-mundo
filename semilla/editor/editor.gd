@@ -71,6 +71,8 @@ var tamano_bloque := Vector3(2.0, 1.0, 2.0)
 var color_bloque := Color("#9a7f66")
 ## Mecánica de los bloques que se ponen ("" = bloque normal; ver core/tipo_juego.gd).
 var mecanica_bloque := ""
+## Acabado de los bloques que se ponen (piedra, madera...; "" = el de siempre).
+var acabado_bloque := ""
 var giro := 0.0
 var tipo_enemigo := "limo"
 var destino_portal := ""
@@ -401,6 +403,8 @@ func colocar_bloque(centro: Vector3) -> bool:
 		bloque["giro"] = giro
 	if mecanica_bloque != "":
 		bloque["mecanica"] = mecanica_bloque
+	if acabado_bloque != "":
+		bloque["acabado"] = acabado_bloque
 	return _enviar({"op": "agregar", "lista": "bloques", "elemento": bloque})
 
 
@@ -1463,6 +1467,7 @@ func usar_pieza(pieza: Dictionary) -> void:
 			tamano_bloque = pieza["tam"]
 			color_bloque = pieza["color"]
 			mecanica_bloque = str(pieza.get("mecanica", ""))
+			acabado_bloque = str(pieza.get("acabado", ""))
 			for eje in 3:
 				_spin_tamano[eje].set_value_no_signal(tamano_bloque[eje])
 			_boton_color.color = color_bloque

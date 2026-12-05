@@ -23,7 +23,8 @@ Las explicaciones para creadores, con ejemplos, están en `semilla/README.md` y 
 | Enemigos | `enemigos[].tipo` existe en `tipos_enemigo` |
 | Objetos | El catálogo del mundo es el **catálogo base** (abajo) más `objetos`; `botin[].objeto`, `objetos_en_suelo[].objeto`, recompensas, `dar_objeto`, `quitar_objeto`, `recoger.objeto` deben existir en él. Un objeto **propio** debe tener `tipo` = `consumible` o una de `reglas.ranuras` |
 | Misiones | `derrotar` → `objetivo` en `tipos_enemigo`; `recolectar` → objeto del catálogo. `npcs[].misiones` existen en `misiones`. Ids de NPC únicos |
-| Bloques | `id` únicos. `textura` es un recurso de tipo `textura` |
+| Bloques | `id` únicos. `textura` es un recurso de tipo `textura`. `acabado` (opcional): `piedra`, `ladrillo`, `madera`, `baldosa`, `metal`, `cesped`, `arena` o `nieve` (texturas generadas por el motor que se multiplican por el color) |
+| NPC | `estilo` (opcional): `npc` (aldeano), `mago`, `guardia` o `comerciante` |
 | Recursos | `modelos[].recurso`, `tipos_enemigo[].modelo` y `npcs[].modelo` son de tipo `modelo`; `musica` y la acción `sonido`, de tipo `sonido`. `archivo` es solo un nombre (sin carpetas ni `..`) con extensión acorde: modelo `glb`; textura `png`, `jpg`, `jpeg`; sonido `ogg`, `wav`, `mp3` |
 | Eventos | `zona` existe en `zonas`; `enemigo` en `tipos_enemigo`; `objeto` en el catálogo; `npc` en `npcs`; `variable` declarada en `variables`; `*_bloque` es un `id` de bloque; `aparecer_enemigo` un tipo. Las acciones de jugador (`dar_objeto`, `quitar_objeto`, `dar_experiencia`, `restaurar`, `danio`, `teletransportar`, `marca`, `logro`) no valen en `inicio` ni `cada` |
 | Reglas | Ver «Reglas de juego» |

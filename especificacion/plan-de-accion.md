@@ -43,6 +43,17 @@ seleccionar, flechas 3D, Ctrl+Z/Ctrl+Y, varios a la vez, copiar/pegar, terreno �
 Publicar · que otra persona entre por IP (en la misma red) y confirme la huella · poner una clave de Groq y conversar
 con un NPC · desinstalar.
 
+## Avance de los puntos 2, 3 y 4 (hecho)
+
+- **2.** UPnP propio al publicar (abre el puerto y muestra la IP pública); **relevo** con código corto
+  (`semilla-relevo`, TLS de punta a punta) y **lista de mundos públicos** del relevo. Falta: montar un relevo
+  oficial en un servidor (decisión de costo del dueño).
+- **3.** **Lógica con bloques** (Juego del mundo → Lógica); **tutorial** del editor la primera vez; **autoguardado**
+  con recuperación; **biblioteca**: 8 acabados, 28 modelos, 4 estilos de NPC.
+- **4.** **Prueba de carga** (150 bots en Rust); **interés por zonas** en los dos servidores (−73 % de tráfico con
+  100 jugadores) y sin datos privados de otros; cupo de conexiones según el modo; **cuentas**: código de
+  recuperación, cambiar la contraseña, perfil.
+
 ## 2. Publicar sin abrir puertos (meses 1 y 2)
 
 Hoy, para que entren desde internet hay que abrir un puerto en el router: es la barrera más grande.

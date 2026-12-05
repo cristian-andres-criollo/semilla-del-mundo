@@ -164,6 +164,24 @@ pub fn validar(d: &Map<String, Value>) -> Result<(), String> {
             }
         }
     }
+    // Biblioteca: acabados de los bloques y estilos de los NPC (como semilla/core/mundo.gd).
+    const ACABADOS: [&str; 8] = ["piedra", "ladrillo", "madera", "baldosa", "metal", "cesped", "arena", "nieve"];
+    const ESTILOS: [&str; 4] = ["npc", "mago", "guardia", "comerciante"];
+    for (i, b) in d.get("bloques").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        if let Some(a) = b.get("acabado") {
+            if !a.as_str().is_some_and(|a| ACABADOS.contains(&a)) {
+                return Err(format!("el bloque {i} tiene un acabado desconocido '{}' (hay: {})", a.as_str().unwrap_or("?"), ACABADOS.join(", ")));
+            }
+        }
+    }
+    for n in d.get("npcs").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(e) = n.get("estilo") {
+            if !e.as_str().is_some_and(|e| ESTILOS.contains(&e)) {
+                return Err(format!("el NPC '{}' tiene un estilo desconocido '{}' (hay: {})",
+                    n.get("id").and_then(Value::as_str).unwrap_or(""), e.as_str().unwrap_or("?"), ESTILOS.join(", ")));
+            }
+        }
+    }
     for (i, b) in d.get("bloques").and_then(Value::as_array).into_iter().flatten().enumerate() {
         let Some(m) = b.get("mecanica") else { continue };
         let m = m.as_str().unwrap_or("");
@@ -414,6 +432,10 @@ mod pruebas {
         let arena: Value = serde_json::from_str(include_str!("../../../semilla/pruebas/arena_mecanicas.seed")).unwrap();
         assert!(validar(arena.as_object().unwrap()).is_ok());
         assert!(!es_solido(&json!({"mecanica": "agua"})) && es_solido(&json!({"mecanica": "hielo"})) && es_solido(&json!({})));
+        assert!(validar(&mapa(json!({"bloques": [{"pos": [0, 0, 0], "tam": [1, 1, 1], "acabado": "ladrillo"}],
+            "npcs": [{"id": "g", "estilo": "guardia"}]}))).is_ok());
+        assert!(validar(&mapa(json!({"bloques": [{"pos": [0, 0, 0], "tam": [1, 1, 1], "acabado": "oro"}]}))).unwrap_err().contains("acabado desconocido"));
+        assert!(validar(&mapa(json!({"npcs": [{"id": "g", "estilo": "dragon"}]}))).unwrap_err().contains("estilo desconocido"));
     }
 
     #[test]

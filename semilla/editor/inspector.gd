@@ -7,6 +7,7 @@ extends VBoxContainer
 const Operaciones = preload("res://editor/operaciones.gd")
 const Mundo = preload("res://core/mundo.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
+const Aspecto = preload("res://core/aspecto.gd")
 
 var editor: Node
 ## Para refrescar los valores sin volver a crear los campos: clave -> Callable(valor)
@@ -47,6 +48,7 @@ func mostrar() -> void:
 			_numero("giro", "Giro (grados)", 15.0, 0.0, 360.0)
 			_color("color", "Color")
 			_texto_campo("textura", "Textura (archivo del mundo)", "ninguna", "Una imagen de la carpeta del mundo, por ejemplo piedra.png.")
+			_acabado()
 			_mecanica()
 		"enemigos":
 			_titulo("Enemigo")
@@ -67,6 +69,7 @@ func mostrar() -> void:
 			_vector("pos", "Posición", 0.25)
 			_numero("giro", "Giro (grados)", 15.0, 0.0, 360.0)
 			_color("color", "Color", "#c9a0dc")
+			_estilo_npc()
 			_lista_modelos("modelo", "Modelo 3D (en vez del personaje de siempre)", true)
 			_numero("escala", "Escala del modelo", 0.25, 0.05, 20.0, 1.0)
 			_lineas("dialogo", "Diálogo (una frase por línea)")
@@ -310,6 +313,41 @@ func _lista_modelos(clave: String, texto: String, con_ninguno: bool) -> void:
 			if selector.get_item_metadata(i) == str(e.get(clave, "")):
 				selector.select(i)
 	_poner[clave].call(editor.elemento_seleccionado())
+
+
+## Cómo se ve un NPC: aldeano, mago, guardia, comerciante.
+func _estilo_npc() -> void:
+	_etiqueta("Estilo")
+	var selector := OptionButton.new()
+	add_child(selector)
+	var actual := str(editor.elemento_seleccionado().get("estilo", "npc"))
+	var Muneco := preload("res://core/muneco.gd")
+	for k in Muneco.ESTILOS_NPC:
+		selector.add_item(Muneco.ESTILOS_NPC[k])
+		selector.set_item_metadata(selector.item_count - 1, k)
+		if k == actual:
+			selector.select(selector.item_count - 1)
+	selector.item_selected.connect(func(i: int) -> void:
+		var v: String = selector.get_item_metadata(i)
+		_cambiar({"estilo": v if v != "npc" else null}))
+
+
+## Acabado del bloque: piedra, ladrillo, madera, metal...
+func _acabado() -> void:
+	_etiqueta("Acabado")
+	var selector := OptionButton.new()
+	add_child(selector)
+	selector.add_item("(el de siempre)")
+	selector.set_item_metadata(0, "")
+	var actual := str(editor.elemento_seleccionado().get("acabado", ""))
+	for k in Aspecto.ACABADOS:
+		selector.add_item(str(Aspecto.ACABADOS[k][0]))
+		selector.set_item_metadata(selector.item_count - 1, k)
+		if k == actual:
+			selector.select(selector.item_count - 1)
+	selector.item_selected.connect(func(i: int) -> void:
+		var v: String = selector.get_item_metadata(i)
+		_cambiar({"acabado": v if v != "" else null}))
 
 
 ## Mecánica del bloque (agua, lava, hielo...) y sus parámetros.

@@ -17,6 +17,7 @@ extends RefCounted
 
 const Mundo = preload("res://core/mundo.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
+const Aspecto = preload("res://core/aspecto.gd")
 
 const LISTAS := ["bloques", "enemigos", "portales", "modelos"]
 ## Secciones del juego que se cambian enteras con la operación "seccion" (el panel
@@ -430,6 +431,11 @@ static func sanear_elemento(lista: String, e: Variant) -> Dictionary:
 				var escala: Variant = e.get("escala_textura", 1.0)
 				if (escala is float or escala is int) and is_finite(escala) and escala > 0.0 and escala != 1.0:
 					limpio["escala_textura"] = clampf(float(escala), 0.01, 100.0)
+			var acabado := str(e.get("acabado", "")) if e.get("acabado") != null else ""
+			if acabado != "":
+				if not Aspecto.ACABADOS.has(acabado):
+					return {"error": "acabado desconocido '%s'" % acabado}
+				limpio["acabado"] = acabado
 			# Mecánica (agua, lava, hielo...) y sus parámetros, revisados como en el juego.
 			var mecanica := str(e.get("mecanica", "")) if e.get("mecanica") != null else ""
 			if mecanica != "":

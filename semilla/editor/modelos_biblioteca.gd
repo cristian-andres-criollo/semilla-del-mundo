@@ -23,6 +23,18 @@ const CATALOGO := {
 	"farola": ["Farola", "Objetos", "#ffd76a", true],
 	"cartel": ["Cartel", "Objetos", "#b08850", false],
 	"banco": ["Banco", "Objetos", "#9a7046", true],
+	"palmera": ["Palmera", "Naturaleza", "#3f9a4a", true],
+	"cactus": ["Cactus", "Naturaleza", "#4f8f3a", true],
+	"hongo": ["Hongo gigante", "Naturaleza", "#d24a3a", true],
+	"cristal": ["Cristal", "Naturaleza", "#7fd4ff", true],
+	"arco": ["Arco de piedra", "Construcción", "#9a958a", true],
+	"estatua": ["Estatua", "Construcción", "#c9c2b0", true],
+	"fuente": ["Fuente", "Construcción", "#a7a39a", true],
+	"tienda": ["Tienda de mercado", "Construcción", "#d24a3a", true],
+	"mesa": ["Mesa", "Objetos", "#9a7046", true],
+	"silla": ["Silla", "Objetos", "#9a7046", true],
+	"hoguera": ["Hoguera", "Objetos", "#ff8a3a", false],
+	"lapida": ["Lápida", "Objetos", "#8a8a85", true],
 }
 
 
@@ -119,6 +131,88 @@ static func construir(id: String) -> Node3D:
 			_caja(raiz, Vector3(1.8, 0.4, 0.08), Vector3(0, 0.75, -0.22), "#9a7046")
 			for x in [-0.75, 0.75]:
 				_caja(raiz, Vector3(0.1, 0.45, 0.45), Vector3(x, 0.22, 0), "#3d3d3d")
+		"palmera":
+			for i in 6:
+				var inclinado := Vector3(i * 0.06, i * 0.6 + 0.3, 0)
+				_parte(raiz, _cilindro(0.16 - i * 0.012, 0.18 - i * 0.012, 0.62, 8), ["#8a6a45", "#7d5e3c"][i % 2], inclinado)
+			for i in 6:
+				var a := i * TAU / 6.0
+				_caja(raiz, Vector3(1.8, 0.06, 0.45), Vector3(0.36 + cos(a) * 0.8, 3.75, sin(a) * 0.8), "#3f9a4a")
+				raiz.get_child(raiz.get_child_count() - 1).rotation = Vector3(0, -a, -0.35)
+			_esfera(raiz, 0.16, Vector3(0.36, 3.55, 0.15), "#6b4423")
+		"cactus":
+			_parte(raiz, _cilindro(0.28, 0.32, 2.2, 10), "#4f8f3a", Vector3(0, 1.1, 0))
+			_esfera(raiz, 0.28, Vector3(0, 2.2, 0), "#4f8f3a")
+			for lado in [-1, 1]:
+				_parte(raiz, _cilindro(0.16, 0.16, 0.5, 8), "#4f8f3a", Vector3(lado * 0.42, 1.0, 0), Vector3(0, 0, 90))
+				_parte(raiz, _cilindro(0.16, 0.16, 0.7, 8), "#4f8f3a", Vector3(lado * 0.62, 1.3, 0))
+		"hongo":
+			_parte(raiz, _cilindro(0.3, 0.38, 1.6, 10), "#e8dcc0", Vector3(0, 0.8, 0))
+			var sombrero := SphereMesh.new()
+			sombrero.radius = 1.1
+			sombrero.height = 1.1
+			sombrero.is_hemisphere = true
+			_parte(raiz, sombrero, "#d24a3a", Vector3(0, 1.55, 0))
+			for i in 5:
+				var a := i * TAU / 5.0
+				_esfera(raiz, 0.13, Vector3(cos(a) * 0.65, 1.95, sin(a) * 0.65), "#f2ead8")
+		"cristal":
+			for i in 4:
+				var a := i * TAU / 4.0 + 0.4
+				var alto := 1.6 - i * 0.25
+				_parte(raiz, _cilindro(0.0, 0.25, alto, 6), "#7fd4ff", Vector3(cos(a) * 0.3, alto / 2.0, sin(a) * 0.3), Vector3(cos(a) * 12, 0, sin(a) * 12), true)
+		"arco":
+			for x in [-1.5, 1.5]:
+				_caja(raiz, Vector3(0.7, 3.2, 0.8), Vector3(x, 1.6, 0), "#9a958a")
+			_caja(raiz, Vector3(3.9, 0.7, 0.9), Vector3(0, 3.55, 0), "#8a8578")
+			_caja(raiz, Vector3(1.0, 0.5, 0.95), Vector3(0, 4.1, 0), "#a7a39a")
+		"estatua":
+			_caja(raiz, Vector3(1.2, 1.0, 1.2), Vector3(0, 0.5, 0), "#8a8578")
+			_parte(raiz, _cilindro(0.3, 0.38, 1.4, 10), "#c9c2b0", Vector3(0, 1.7, 0))
+			_esfera(raiz, 0.28, Vector3(0, 2.65, 0), "#c9c2b0")
+			_parte(raiz, _cilindro(0.08, 0.08, 1.2, 6), "#c9c2b0", Vector3(0.45, 2.2, 0), Vector3(0, 0, -25))
+		"fuente":
+			_parte(raiz, _cilindro(1.6, 1.7, 0.6, 16), "#a7a39a", Vector3(0, 0.3, 0))
+			_parte(raiz, _cilindro(1.4, 1.4, 0.05, 16), "#3f8fd9", Vector3(0, 0.55, 0), Vector3.ZERO, true)
+			_parte(raiz, _cilindro(0.2, 0.25, 1.4, 10), "#a7a39a", Vector3(0, 1.0, 0))
+			_parte(raiz, _cilindro(0.7, 0.5, 0.25, 14), "#a7a39a", Vector3(0, 1.75, 0))
+			_esfera(raiz, 0.25, Vector3(0, 2.05, 0), "#7fc4ff", true)
+		"tienda":
+			for x in [-1.2, 1.2]:
+				for z in [-0.9, 0.9]:
+					_caja(raiz, Vector3(0.12, 2.2, 0.12), Vector3(x, 1.1, z), "#7a5232")
+			_caja(raiz, Vector3(2.4, 0.9, 1.0), Vector3(0, 0.45, 0.6), "#a0703c")
+			var toldo := PrismMesh.new()
+			toldo.size = Vector3(2.8, 0.7, 2.2)
+			_parte(raiz, toldo, "#d24a3a", Vector3(0, 2.5, 0))
+			for i in 3:
+				_esfera(raiz, 0.16, Vector3(-0.6 + i * 0.6, 1.05, 0.6), ["#e0503a", "#f2d14b", "#5aab48"][i])
+		"mesa":
+			_caja(raiz, Vector3(1.6, 0.1, 0.9), Vector3(0, 0.8, 0), "#9a7046")
+			for x in [-0.7, 0.7]:
+				for z in [-0.35, 0.35]:
+					_caja(raiz, Vector3(0.1, 0.8, 0.1), Vector3(x, 0.4, z), "#7a5232")
+		"silla":
+			_caja(raiz, Vector3(0.5, 0.08, 0.5), Vector3(0, 0.48, 0), "#9a7046")
+			_caja(raiz, Vector3(0.5, 0.55, 0.07), Vector3(0, 0.78, -0.22), "#9a7046")
+			for x in [-0.2, 0.2]:
+				for z in [-0.2, 0.2]:
+					_caja(raiz, Vector3(0.06, 0.48, 0.06), Vector3(x, 0.24, z), "#7a5232")
+		"hoguera":
+			for i in 5:
+				var a := i * TAU / 5.0
+				_parte(raiz, _cilindro(0.08, 0.08, 0.9, 6), "#6b4423", Vector3(cos(a) * 0.25, 0.25, sin(a) * 0.25), Vector3(cos(a) * 50, 0, sin(a) * 50))
+			for i in 5:
+				var a := i * TAU / 5.0
+				_roca(raiz, Vector3(0.3, 0.2, 0.3), Vector3(cos(a) * 0.6, 0.08, sin(a) * 0.6), "#7c7c77")
+			_cono(raiz, 0.3, 0.8, Vector3(0, 0.55, 0), "#ff8a3a")
+			raiz.get_child(raiz.get_child_count() - 1).get("mesh").surface_set_material(0, _material("#ff8a3a", true))
+			_cono(raiz, 0.18, 0.6, Vector3(0.08, 0.6, 0.05), "#ffd76a")
+			raiz.get_child(raiz.get_child_count() - 1).get("mesh").surface_set_material(0, _material("#ffd76a", true))
+		"lapida":
+			_caja(raiz, Vector3(0.8, 1.0, 0.2), Vector3(0, 0.5, 0), "#8a8a85")
+			_parte(raiz, _cilindro(0.4, 0.4, 0.2, 12), "#8a8a85", Vector3(0, 1.0, 0), Vector3(90, 0, 0))
+			_caja(raiz, Vector3(1.0, 0.12, 0.5), Vector3(0, 0.06, 0.1), "#6b6b66")
 	return raiz
 
 

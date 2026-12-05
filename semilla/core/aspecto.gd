@@ -219,3 +219,89 @@ static func vestir_mecanica(m: StandardMaterial3D, mecanica: String) -> void:
 			m.emission = m.albedo_color
 		"escalera":
 			m.uv1_scale = Vector3(0.6, 2.5, 0.6)  # franjas: parece de peldaños
+
+
+# --- Acabados: texturas propias por material (bloques con "acabado") -------------------
+
+## acabado -> [nombre, escala (repeticiones por metro), rugosidad, metal]
+const ACABADOS := {
+	"piedra": ["Piedra", 0.35, 0.92, 0.0], "ladrillo": ["Ladrillo", 0.5, 0.9, 0.0],
+	"madera": ["Madera", 0.4, 0.8, 0.0], "baldosa": ["Baldosa", 0.5, 0.55, 0.0],
+	"metal": ["Metal", 0.3, 0.35, 0.85], "cesped": ["Césped", 0.45, 0.95, 0.0],
+	"arena": ["Arena", 0.6, 0.98, 0.0], "nieve": ["Nieve", 0.35, 0.7, 0.0],
+}
+static var _acabados := {}   # acabado -> [textura, relieve]
+
+
+## Un material con el acabado (la textura multiplica al color del bloque).
+static func material_acabado(color: Color, acabado: String) -> StandardMaterial3D:
+	var m := material(color)
+	if not ACABADOS.has(acabado) or DisplayServer.get_name() == "headless":
+		return m
+	var def: Array = ACABADOS[acabado]
+	var texturas := texturas_acabado(acabado)
+	m.albedo_texture = texturas[0]
+	m.uv1_scale = Vector3.ONE * float(def[1])
+	m.roughness = float(def[2])
+	m.metallic = float(def[3])
+	if calidad() != "baja":
+		m.normal_texture = texturas[1]
+		m.normal_scale = 0.9
+	return m
+
+
+## [textura, relieve] del acabado (se calculan una vez y se guardan en caché en el disco).
+static func texturas_acabado(acabado: String) -> Array:
+	if _acabados.has(acabado):
+		return _acabados[acabado]
+	var ruta := "user://cache/acabado-%s-v1.png" % acabado
+	var img: Image = Image.load_from_file(ruta) if FileAccess.file_exists(ruta) else null
+	if img == null or img.get_size() != Vector2i(128, 128):
+		img = imagen_acabado(acabado)
+		DirAccess.make_dir_recursive_absolute(ruta.get_base_dir())
+		img.save_png(ruta)
+	var alto := img.duplicate() as Image
+	alto.bump_map_to_normal_map(4.0)
+	alto.generate_mipmaps()
+	var color := img.duplicate() as Image
+	color.generate_mipmaps()
+	_acabados[acabado] = [ImageTexture.create_from_image(color), ImageTexture.create_from_image(alto)]
+	return _acabados[acabado]
+
+
+## La imagen gris (128 × 128, se repite sin cortes) de cada acabado, con ruido propio.
+static func imagen_acabado(acabado: String) -> Image:
+	const L := 128
+	var img := Image.create(L, L, false, Image.FORMAT_RGB8)
+	for y in L:
+		for x in L:
+			var n := Ruido.fractal(x, y, 8.0 / L, 11, 4, 8) * 0.5 + 0.5        # ruido suave
+			var g := Ruido.fractal(x, y, 32.0 / L, 23, 2, 32) * 0.5 + 0.5      # grano fino
+			var v := 0.85
+			match acabado:
+				"ladrillo":
+					var fila := y / 16
+					var xx := (x + (8 if fila % 2 == 1 else 0)) % 32
+					var junta := y % 16 < 2 or xx < 2
+					v = 0.55 if junta else 0.78 + 0.18 * n + 0.06 * g
+				"baldosa":
+					var junta := x % 32 < 1 or y % 32 < 1
+					v = 0.6 if junta else 0.9 + 0.08 * n
+				"madera":
+					var veta := sin((x + Ruido.fractal(x, y, 4.0 / L, 5, 3, 4) * 24.0) / L * TAU * 6.0) * 0.5 + 0.5
+					v = 0.7 + 0.2 * veta + 0.06 * g
+					if y % 32 < 1:
+						v = 0.55   # tablas
+				"piedra":
+					var grieta := absf(Ruido.fractal(x, y, 6.0 / L, 31, 3, 6))
+					v = 0.66 + 0.26 * n + 0.08 * g - (0.22 if grieta < 0.03 else 0.0)
+				"metal":
+					v = 0.82 + 0.1 * (Ruido.fractal(0.0, y, 32.0 / L, 41, 2, 32) * 0.5 + 0.5) + 0.04 * n   # rayas de pulido
+				"cesped":
+					v = 0.7 + 0.15 * n + 0.18 * g
+				"arena":
+					v = 0.86 + 0.06 * n + 0.1 * g
+				"nieve":
+					v = 0.93 + 0.05 * n + 0.03 * g
+			img.set_pixel(x, y, Color(v, v, v))
+	return img

@@ -142,6 +142,22 @@ func _init() -> void:
 	var ciclo := T.leer({"juego": {"luz": {"ciclo": true, "duracion": 100, "hora": 6}}})
 	_comprobar(is_equal_approx(T.hora(ciclo, 1050.0), 18.0), "con ciclo: la mitad del día después, 18 h")
 
+	# Biblioteca: acabados de los bloques y estilos de los NPC (se revisan como el resto del mundo).
+	var base_mundo := {"formato": "semilla-mundo", "version": 2, "nombre": "x", "bloques": [{"pos": [0, 0, 0], "tam": [1, 1, 1], "acabado": "ladrillo"}],
+		"npcs": [{"id": "g", "nombre": "Guardia", "pos": [0, 0, 0], "estilo": "guardia", "dialogo": ["¡Alto!"]}]}
+	_comprobar(Mundo.validar(base_mundo) == "", "un bloque de ladrillo y un NPC guardia son válidos")
+	var malo := base_mundo.duplicate(true)
+	malo["bloques"][0]["acabado"] = "oro"
+	_comprobar(Mundo.validar(malo).contains("acabado desconocido"), "un acabado que no existe se explica")
+	malo = base_mundo.duplicate(true)
+	malo["npcs"][0]["estilo"] = "dragon"
+	_comprobar(Mundo.validar(malo).contains("estilo desconocido"), "un estilo de NPC que no existe se explica")
+	const Aspecto = preload("res://core/aspecto.gd")
+	for a in Aspecto.ACABADOS:
+		var img: Image = Aspecto.imagen_acabado(a)
+		if img.get_width() != 128 or absf(img.get_pixel(0, 64).r - img.get_pixel(127, 64).r) > 0.25:
+			_comprobar(false, "la textura de «%s» se genera y se repite" % a)
+	_comprobar(true, "las %d texturas de acabado se generan (sin archivos)" % Aspecto.ACABADOS.size())
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(0 if _fallos == 0 else 1)
 

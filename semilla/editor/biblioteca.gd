@@ -7,16 +7,20 @@ const Operaciones = preload("res://editor/operaciones.gd")
 const ModelosBiblioteca = preload("res://editor/modelos_biblioteca.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
 
-## Piezas de construcción: [nombre, tamaño, color]
+## Piezas de construcción: [nombre, tamaño, color, acabado]
 const BLOQUES := [
-	["Suelo", Vector3(10, 1, 10), "#5f8f52"],
-	["Camino", Vector3(2, 0.25, 6), "#b59b6a"],
-	["Muro", Vector3(6, 3, 0.5), "#8a8578"],
-	["Columna", Vector3(1, 4, 1), "#c9c2b0"],
-	["Escalón", Vector3(2, 0.5, 1), "#9a7f66"],
-	["Plataforma", Vector3(4, 0.5, 4), "#6f7f99"],
-	["Caja", Vector3(1, 1, 1), "#a0703c"],
-	["Techo", Vector3(6, 0.3, 6), "#7a3b2e"],
+	["Suelo", Vector3(10, 1, 10), "#5f8f52", "cesped"],
+	["Camino", Vector3(2, 0.25, 6), "#b59b6a", "arena"],
+	["Muro", Vector3(6, 3, 0.5), "#8a8578", "piedra"],
+	["Muro de ladrillo", Vector3(6, 3, 0.5), "#b0553a", "ladrillo"],
+	["Columna", Vector3(1, 4, 1), "#c9c2b0", "piedra"],
+	["Escalón", Vector3(2, 0.5, 1), "#9a7f66", "piedra"],
+	["Plataforma", Vector3(4, 0.5, 4), "#6f7f99", "metal"],
+	["Piso", Vector3(6, 0.2, 6), "#d8d2c4", "baldosa"],
+	["Tablas", Vector3(4, 0.2, 4), "#a0703c", "madera"],
+	["Caja", Vector3(1, 1, 1), "#a0703c", "madera"],
+	["Techo", Vector3(6, 0.3, 6), "#7a3b2e", "baldosa"],
+	["Nieve", Vector3(10, 1, 10), "#f2f6fa", "nieve"],
 ]
 ## Piezas con mecánica (core/tipo_juego.gd): [nombre, tamaño, mecánica]. El color sale de la mecánica.
 const MECANICAS := [
@@ -72,7 +76,7 @@ func refrescar() -> void:
 		hijo.queue_free()
 	_grupo("Construir")
 	for b in BLOQUES:
-		_pieza(b[0], Color(b[2]), func() -> void: editor.usar_pieza({"herramienta": "bloque", "tam": b[1], "color": Color(b[2])}))
+		_pieza(b[0], Color(b[2]), func() -> void: editor.usar_pieza({"herramienta": "bloque", "tam": b[1], "color": Color(b[2]), "acabado": b[3]}))
 	_grupo("Mecánicas")
 	for m in MECANICAS:
 		var color := Color(TipoJuego.MECANICAS[m[2]]["color"])
