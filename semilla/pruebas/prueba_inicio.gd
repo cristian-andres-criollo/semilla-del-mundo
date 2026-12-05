@@ -39,7 +39,17 @@ func _init() -> void:
 	Aspecto.guardar_calidad("ultra")
 	_comprobar(Aspecto.calidad() == "alta", "una calidad que no existe se ignora")
 	var m := Aspecto.material(Color.RED)
-	_comprobar(m.albedo_texture != null and m.uv1_world_triplanar and m.normal_texture != null, "material con textura y relieve")
+	# Sin pantalla (servidor o prueba) el material va sin textura; la textura se prueba aparte.
+	_comprobar(m.albedo_color == Color.RED and (DisplayServer.get_name() == "headless" or m.albedo_texture != null), "material del color pedido")
+	var tex := Aspecto.ruido()
+	var img := tex.get_image() if tex else null
+	_comprobar(img != null and img.get_width() == 256 and Aspecto.relieve() != null, "textura de ruido y relieve (ruido propio, sin módulo noise)")
+	if img:
+		img.clear_mipmaps()
+		var borde := 0.0
+		for y in 256:
+			borde = maxf(borde, absf(img.get_pixel(0, y).r - img.get_pixel(255, y).r))
+		_comprobar(borde < 0.05, "la textura se repite sin cortes (diferencia en el borde %.3f)" % borde)
 	Aspecto.guardar_calidad(antes)
 	# Sonidos sintetizados: cada uno existe, dura poco y no satura.
 	for nombre in Sonidos.NOMBRES:

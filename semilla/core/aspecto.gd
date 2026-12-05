@@ -131,6 +131,8 @@ static func sol(rotacion: Vector3, color: Color, energia: float) -> DirectionalL
 static func material(color: Color, escala := 0.15) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
+	if DisplayServer.get_name() == "headless":
+		return m   # un servidor no dibuja: no hace falta calcular texturas
 	m.albedo_texture = ruido()
 	m.roughness = 0.88
 	m.uv1_triplanar = true
