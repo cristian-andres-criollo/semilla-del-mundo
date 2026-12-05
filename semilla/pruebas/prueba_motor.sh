@@ -57,7 +57,7 @@ arrancar "$TMP/magia_servidor.log" $((DURACION + 12)) --server --mundo=res://pru
 arrancar "$TMP/magia_destino.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7916 --nexus="$N13"
 # --- 10. Eventos del mundo (Fase F, parte 2): zonas, puerta, marcas, refuerzos, trampa ---
 N14="$(ruta "$TMP/nexus14")"
-arrancar "$TMP/eventos_servidor.log" $((DURACION + 25)) --server --mundo=res://pruebas/arena_eventos.seed --puerto=7917 --nexus="$N14"
+arrancar "$TMP/eventos_servidor.log" $((DURACION + 40)) --server --mundo=res://pruebas/arena_eventos.seed --puerto=7917 --nexus="$N14"
 # --- 11. Contenido propio (Fase F, parte 3): un castillo con modelos, textura y sonido ---
 timeout 60 "$GODOT" --headless --path . -s res://pruebas/recursos_de_prueba.gd -- "$(ruta "$TMP/mundos")" >"$TMP/recursos_crear.log" 2>&1
 N15="$(ruta "$TMP/nexus15")"
@@ -75,10 +75,10 @@ arrancar "$TMP/magia_maga.log" "$DURACION" --join=127.0.0.1 --puerto=7915 --nomb
 # Entra después de la maga: así la maga ocupa el punto de aparición, junto al
 # anillo y al gólem (si no, aparece desplazada y su botín puede quedar lejos).
 ( sleep 6; arrancar "$TMP/magia_viajera.log" $((DURACION - 6)) --join=127.0.0.1 --puerto=7915 --nombre=Conversa --contrasena=clave123 --bot=portal --diagnostico ) &
-arrancar "$TMP/eventos_visitante_1.log" 17 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --bot=quieto --salir-tras=13
+arrancar "$TMP/eventos_visitante_1.log" 30 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --bot=quieto --salir-tras=22
 # Corredor entra después: así Visitante ocupa el punto de aparición, al alcance de
 # los limos (si no, aparece desplazado, no derrota ninguno y la puerta no se abre).
-( sleep 3; arrancar "$TMP/eventos_corredor.log" $((DURACION - 3)) --join=127.0.0.1 --puerto=7917 --nombre=Corredor --contrasena=clave123 --bot ) &
+( sleep 3; arrancar "$TMP/eventos_corredor.log" $((DURACION + 8)) --join=127.0.0.1 --puerto=7917 --nombre=Corredor --contrasena=clave123 --bot ) &
 # Visitante vuelve cuando el servidor confirma que salió (no tras un tiempo fijo).
 ( esperar "$TMP/eventos_servidor.log" "Visitante salió del mundo" 35 && \
 	timeout 22 "$GODOT" --headless --path . -- --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 \

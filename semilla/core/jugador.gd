@@ -1111,8 +1111,10 @@ func _bot_social(delta: float) -> void:
 	if _bot_tiempo > 2.5 and not _bot_pasos.has("nadie"):
 		_bot_pasos["nadie"] = true
 		enviar_chat.rpc_id(1, "/p Fantasma hola?")
-	# El de nombre "menor" prueba también el límite anti-spam (una ráfaga larga).
-	if _bot_tiempo > 12.0 and otro != "" and nombre < otro and not _bot_pasos.has("spam"):
+	# El de nombre "menor" prueba también el límite anti-spam (una ráfaga larga), cuando el
+	# grupo ya charló (si no, la ráfaga gastaría las fichas de esos mensajes).
+	if _bot_pasos.has("grupo") and _bot_tiempo > float(_bot_pasos["grupo"]) + 4.0 and otro != "" and nombre < otro \
+			and not _bot_pasos.has("spam"):
 		_bot_pasos["spam"] = true
 		for i in 8:
 			enviar_chat.rpc_id(1, "spam %d" % i)
@@ -1121,7 +1123,7 @@ func _bot_social(delta: float) -> void:
 		_bot_invitado = true
 		enviar_chat.rpc_id(1, "/invitar " + otro)
 	if not _grupo.is_empty() and not _bot_pasos.has("grupo"):
-		_bot_pasos["grupo"] = true
+		_bot_pasos["grupo"] = _bot_tiempo
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:
 			enviar_chat.rpc_id(1, "/g Listos para cazar"))
 		get_tree().create_timer(2.0).timeout.connect(func() -> void:

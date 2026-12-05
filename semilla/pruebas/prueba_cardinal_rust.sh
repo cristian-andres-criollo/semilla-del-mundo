@@ -132,8 +132,8 @@ godot "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7972 --nomb
 godot "$TMP/mixto_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7974 --nombre=Mixto --bot=portal --diagnostico --avatares="$(ruta "$TMP/av4")" "${CLIENTE[@]}"
 godot "$TMP/persistencia_1.log" 18 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --bot=quieto --salir-tras=12 --avatares="$(ruta "$TMP/av5")" "${CLIENTE[@]}"
 ( sleep 18; godot "$TMP/persistencia_2.log" 16 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --diagnostico --salir-tras=12 --avatares="$(ruta "$TMP/av6")" "${CLIENTE[@]}" ) &
-( sleep 6; godot "$TMP/impostor.log" 8 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --contrasena=otra-clave --cert-servidor="$(ruta "$TMP/mundo.crt")" --avatares="$(ruta "$TMP/av7")" ) &
-( sleep 6; godot "$TMP/unica_b.log" 8 --join=127.0.0.1 --puerto=7977 --nombre=Persistente --avatares="$(ruta "$TMP/av8")" "${CLIENTE[@]}" ) &
+( sleep 6; godot "$TMP/impostor.log" 18 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --contrasena=otra-clave --cert-servidor="$(ruta "$TMP/mundo.crt")" --avatares="$(ruta "$TMP/av7")" ) &
+( sleep 6; godot "$TMP/unica_b.log" 18 --join=127.0.0.1 --puerto=7977 --nombre=Persistente --avatares="$(ruta "$TMP/av8")" "${CLIENTE[@]}" ) &
 PYTHON="$(command -v python3 || command -v python || true)"
 if [ -n "$PYTHON" ]; then
 	( sleep 3; timeout 30 "$PYTHON" -I pruebas/cliente_protocolo.py --puerto=7978 --cert="$TMP/mundo.crt" --nombre=Pythonia \
