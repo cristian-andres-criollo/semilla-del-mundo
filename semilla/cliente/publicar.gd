@@ -19,11 +19,14 @@ signal listo(info: Dictionary)
 const Certificados = preload("res://red/certificados.gd")
 const ClavesIa = preload("res://cardinal/claves_ia.gd")
 const CARPETA := "user://publicar"
+const Upnp = preload("res://red/upnp.gd")
 
 var _proceso := {}   # {pid, stdio, stderr} del servidor en marcha
 var _info := {}
 var _esperando := false
 var _resto := ""
+var _opciones := {}
+var _upnp: Node    # red/upnp.gd: abre el puerto en el router de casa
 
 
 func en_marcha() -> bool:
@@ -89,6 +92,7 @@ func publicar(nombre: String, puerto: int, opciones: Dictionary) -> String:
 	if _proceso.is_empty():
 		return "No se pudo arrancar el servidor (%s)." % cardinal
 	_info = {"ip": ip, "puerto": puerto, "cert": cert, "carpeta": base.path_join("tls"), "nombre": id}
+	_opciones = opciones
 	_esperando = true
 	print("[Publicar] Arrancando el servidor de '%s' en el puerto %d (%s)." % [id, puerto, cardinal])
 	estado.emit("Arrancando el servidor de '%s'..." % id)
@@ -127,6 +131,28 @@ func _linea(texto: String) -> void:
 		print("[Publicar] Tu mundo '%s' está publicado en %s:%d. Para que otros entren: tu IP y el puerto (la primera vez confirman la huella %s)." % [
 			_info["nombre"], _info["ip"], _info["puerto"], Certificados.huella(_info["cert"])])
 		listo.emit(_info)
+		_abrir_puerto()
+
+
+## UPnP: pide al router que abra el puerto, para que entren desde internet sin tocar nada.
+func _abrir_puerto() -> void:
+	if _opciones.has("sin-upnp"):
+		return
+	if _upnp == null:
+		_upnp = Upnp.new()
+		add_child(_upnp)
+		_upnp.terminado.connect(func(r: Dictionary) -> void:
+			if r.get("ok", false):
+				_info["ip_publica"] = r["ip_publica"]
+				print("[Publicar] Desde internet entran con %s:%d (el router abrió el puerto solo)." % [r["ip_publica"], r["puerto"]])
+				estado.emit("Listo: desde internet entran con %s:%d." % [r["ip_publica"], r["puerto"]])
+			else:
+				print("[Publicar] Desde internet: %s. Usa el relevo (código corto) o abre el puerto %d en el router." % [r["motivo"], _info["puerto"]])
+				estado.emit("Tus amigos de la misma red entran con %s:%d. Para internet: abre el puerto %d en el router." % [
+					_info["ip"], _info["puerto"], _info["puerto"]]))
+	if _opciones.get("upnp-ssdp") is String:
+		_upnp.destino_ssdp = _opciones["upnp-ssdp"]
+	_upnp.abrir(int(_info["puerto"]))
 
 
 ## Detiene el servidor en orden (guarda a todos antes de salir).
@@ -140,6 +166,8 @@ func detener() -> void:
 		OS.execute("kill", ["-TERM", str(pid)])
 	print("[Publicar] Servidor detenido.")
 	_proceso = {}
+	if _upnp:
+		_upnp.cerrar()
 
 
 func _notification(que: int) -> void:

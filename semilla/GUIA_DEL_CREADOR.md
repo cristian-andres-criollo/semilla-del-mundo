@@ -127,6 +127,13 @@ nombre, no se reemplaza salvo que lo pidas (`--reemplazar`).
 
 ## 8. Ábrelo a otros jugadores
 
+Lo más fácil: en el programa, **Publicar**. Tu computador queda como servidor y la Semilla le pide al router de
+tu casa que abra el puerto (**UPnP**, sin configurar nada) y te dice la IP pública para compartir. Si el router no
+lo permite (UPnP apagado), te lo dice: tus amigos de la misma red igual entran con tu IP de casa. Con `--sin-upnp`
+no se intenta.
+
+A mano, como servidor dedicado:
+
 ```
 godot --path . --headless -- --server --mundo=mi_mundo --puerto=7780
 ```
