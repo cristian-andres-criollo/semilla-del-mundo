@@ -72,6 +72,11 @@ Campos de cada clase en `aparecer` (los marcados con * pueden llegar después en
 - **enemigo**: `tipo` (de `tipos_enemigo` del mundo), `vida`*, `vida_max`*.
 - **botin**: `objeto` (del catálogo del mundo).
 
+**Interés por zonas.** Cada cliente conoce solo las entidades a menos de `juego.interes` metros de su jugador (en el
+plano; por defecto 80, `0` = todas): le llega `aparecer` cuando entran en ese radio y `desaparecer` cuando se alejan a
+más de 1,15 veces el radio. `estado`, `cambio` y los `efecto` de una entidad solo van a quien la conoce. De **otro**
+jugador no llegan `experiencia`, `stats`, `recursos`, `inventario`, `equipo` ni `misiones`: solo los recibe su dueño.
+
 Las reglas, el catálogo de objetos, los tipos de enemigo y las misiones **salen del mundo**: no viajan con cada
 entidad. El cliente **interpola** hacia la posición oficial (o salta si está a más de 4 m). Nunca decide
 posiciones, daño ni inventario: solo muestra lo que dice el servidor.

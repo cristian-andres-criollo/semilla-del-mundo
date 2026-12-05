@@ -22,6 +22,7 @@ const MAPAS := ["abierto", "cerrado"]
 const MODOS := ["un_jugador", "cooperativo", "mmorpg", "jcj"]
 const MAX_POR_MODO := {"un_jugador": 1, "cooperativo": 8, "mmorpg": 200, "jcj": 32}
 const GRAVEDAD := 9.8
+const RADIO_INTERES := 80.0
 ## Nombres para mostrar (asistente «Crear desde cero» y pestaña «Tipo de juego» del editor).
 const NOMBRES := {
 	"3d": "3D: te mueves en todas las direcciones", "2.5d": "2.5D: mundo 3D visto desde arriba en diagonal",
@@ -95,6 +96,8 @@ static func leer(d: Dictionary) -> Dictionary:
 		"plano_z": float(d["aparicion"]["centro"][2]) if d.get("aparicion") is Dictionary and d["aparicion"].get("centro") is Array and d["aparicion"]["centro"].size() == 3 else 0.0,
 		"max_jugadores": clampi(int(j.get("max_jugadores", MAX_POR_MODO[modo])), 1, 500),
 		"jcj": modo == "jcj",
+		# Interés por zonas: cada jugador recibe solo lo que está a menos de esto (0 = todo).
+		"interes": 0.0 if float(j.get("interes", RADIO_INTERES)) <= 0.0 else clampf(float(j.get("interes", RADIO_INTERES)), 10.0, 2000.0),
 		"gravedad": clampf(float(fisica.get("gravedad", GRAVEDAD)), 0.5, 40.0),
 		"doble_salto": bool(fisica.get("doble_salto", false)),
 		"control_aire": clampf(float(fisica.get("control_aire", 1.0)), 0.0, 1.0),
@@ -129,6 +132,10 @@ static func validar(d: Dictionary) -> String:
 		for seccion in ["fisica", "luz"]:
 			if j.has(seccion) and not j[seccion] is Dictionary:
 				return "juego: '%s' debe ser un objeto { }" % seccion
+		if j.has("interes"):
+			var r: Variant = j["interes"]
+			if not (r is float or r is int) or (float(r) != 0.0 and (float(r) < 10.0 or float(r) > 2000.0)):
+				return "juego: 'interes' debe ser 0 (todo) o de 10 a 2000 metros"
 		if j.get("fisica") is Dictionary and j["fisica"].has("gravedad"):
 			var g: Variant = j["fisica"]["gravedad"]
 			if not (g is float or g is int) or float(g) < 0.5 or float(g) > 40.0:

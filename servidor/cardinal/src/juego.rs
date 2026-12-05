@@ -38,6 +38,9 @@ const EXTRA_POR_MIEMBRO: f64 = 0.2;
 const DISTANCIA_HABLAR: f64 = 3.5 + 0.5;
 
 /// A quién va un mensaje.
+/// Campos de un jugador que solo recibe él mismo.
+const PRIVADOS: &[&str] = &["experiencia", "stats", "recursos", "inventario", "equipo", "misiones"];
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Destino {
     Todos,
@@ -161,6 +164,9 @@ pub struct Juego {
     enemigos: BTreeMap<u32, Enemigo>,
     botines: BTreeMap<u32, Botin>,
     enviado: HashMap<u32, Enviado>,
+    /// Interés por zonas: por cada conexión, las entidades que ya conoce (le apareció y no le
+    /// desapareció). Cada una recibe solo lo que tiene cerca (`mundo.tipo.interes`).
+    vistas: HashMap<u32, HashSet<u32>>,
     siguiente_entidad: u32,
     // Grupos (como semilla/cardinal/social.gd): id -> miembros (el primero es el líder).
     grupos: BTreeMap<u32, Vec<u32>>,
@@ -252,6 +258,7 @@ impl Juego {
             enemigos: BTreeMap::new(),
             botines: BTreeMap::new(),
             enviado: HashMap::new(),
+            vistas: HashMap::new(),
             siguiente_entidad: 1000,
             grupos: BTreeMap::new(),
             grupo_de: HashMap::new(),
@@ -370,7 +377,78 @@ impl Juego {
         m.insert("t".into(), json!("efecto"));
         m.insert("tipo".into(), json!(tipo));
         m.insert("id".into(), json!(id));
-        self.enviar(a, extra);
+        match a {
+            // Un efecto sobre una entidad: solo a quien la tiene cerca.
+            Destino::Todos => {
+                let texto = extra.to_string();
+                for c in self.quienes_ven(id) {
+                    self.salida.push(Salida::Texto { a: Destino::Uno(c), texto: texto.clone(), descartable: false });
+                }
+            }
+            uno => self.enviar(uno, extra),
+        }
+    }
+
+    // --- Interés por zonas -------------------------------------------------------
+
+    /// Desde dónde mira una conexión: su jugador, o el punto de aparición si aún no tiene.
+    fn centro_de(&self, c: u32) -> V3 {
+        self.jugadores.get(&c).map(|j| j.cuerpo.pos).unwrap_or_else(|| crate::mundo::v3(
+            self.mundo.datos.get("aparicion").and_then(|a| a.get("centro")), V3::new(0.0, 1.0, 0.0)))
+    }
+
+    fn pos_entidad(&self, id: u32) -> Option<V3> {
+        self.posicion(id).map(|(p, _)| p).or_else(|| self.botines.get(&id).map(|b| b.pos))
+    }
+
+    /// Si la conexión `c` debe conocer la entidad `e` (con `margen` para no parpadear en el borde).
+    fn le_interesa(&self, c: u32, e: u32, margen: f64) -> bool {
+        let r = self.mundo.tipo.interes;
+        if r <= 0.0 || c == e {
+            return true;
+        }
+        match self.pos_entidad(e) {
+            Some(p) => p.distancia_plana(&self.centro_de(c)) <= r * margen,
+            None => false,
+        }
+    }
+
+    /// Las conexiones que conocen la entidad.
+    fn quienes_ven(&self, e: u32) -> Vec<u32> {
+        self.conexiones.keys().copied().filter(|c| self.vistas.get(c).is_some_and(|v| v.contains(&e)) || *c == e).collect()
+    }
+
+    /// Lo que un jugador ve de otro: sin su inventario, equipo, misiones ni estadísticas
+    /// (son suyos; además ahorra ancho de banda).
+    fn solo_publico(c: u32, e: u32, mut m: Value) -> Value {
+        if c != e {
+            if let Some(o) = m.as_object_mut() {
+                for k in PRIVADOS {
+                    o.remove(*k);
+                }
+            }
+        }
+        m
+    }
+
+    /// Le aparece a `c` lo que ahora tiene cerca y le desaparece lo que quedó lejos.
+    fn mostrar_cercanos(&mut self, c: u32) {
+        let todas: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).copied().collect();
+        let conocidas = self.vistas.get(&c).cloned().unwrap_or_default();
+        for e in &todas {
+            if !conocidas.contains(e) && self.le_interesa(c, *e, 1.0) {
+                if let Some(m) = self.aparecer(*e) {
+                    self.vistas.entry(c).or_default().insert(*e);
+                    self.enviar(Destino::Uno(c), Self::solo_publico(c, *e, m));
+                }
+            }
+        }
+        for e in conocidas {
+            if !self.le_interesa(c, e, 1.15) {
+                self.vistas.entry(c).or_default().remove(&e);
+                self.enviar(Destino::Uno(c), json!({"t": "desaparecer", "id": e}));
+            }
+        }
     }
 
     fn chat(&mut self, id: u32, canal: &str, autor: &str, texto: &str) {
@@ -390,13 +468,9 @@ impl Juego {
         let mut datos = self.mundo.datos.clone();
         datos.insert("_recursos".into(), crate::recursos::anuncio(&self.mundo.recursos));
         self.enviar(Destino::Uno(id), json!({"t": "mundo", "datos": datos}));
-        let entidades: Vec<u32> =
-            self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).copied().collect();
-        for e in entidades {
-            if let Some(m) = self.aparecer(e) {
-                self.enviar(Destino::Uno(id), m);
-            }
-        }
+        // Lo que hay en el mundo le aparece en el siguiente paso, solo lo que tiene cerca (replicar).
+        self.vistas.insert(id, HashSet::new());
+        self.mostrar_cercanos(id);
         let mapa: Map<String, Value> = self.avatares.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
         self.enviar(Destino::Uno(id), json!({"t": "avatares", "mapa": mapa}));
         // Puertas abiertas, bloques movidos...
@@ -508,6 +582,7 @@ impl Juego {
             self.quitar_entidad(id);
         }
         self.conexiones.remove(&id);
+        self.vistas.remove(&id);
         self.presentando.remove(&id);
         self.envios.retain(|(c, _), _| *c != id);
         self.envios_avatar.retain(|(c, _), _| *c != id);
@@ -690,13 +765,23 @@ impl Juego {
         if let Some(m) = self.aparecer(id) {
             let enviado = Enviado { pos: self.posicion(id), campos: self.campos(id) };
             self.enviado.insert(id, enviado);
-            self.enviar(Destino::Todos, m);
+            let (completo, publico) = (m.to_string(), Self::solo_publico(0, id, m).to_string());
+            let cerca: Vec<u32> = self.conexiones.keys().copied().filter(|c| self.vistas.contains_key(c) && self.le_interesa(*c, id, 1.0)).collect();
+            for c in cerca {
+                self.vistas.entry(c).or_default().insert(id);
+                let texto = if c == id { completo.clone() } else { publico.clone() };
+                self.salida.push(Salida::Texto { a: Destino::Uno(c), texto, descartable: false });
+            }
         }
     }
 
     fn quitar_entidad(&mut self, id: u32) {
         self.enviado.remove(&id);
-        self.enviar(Destino::Todos, json!({"t": "desaparecer", "id": id}));
+        let texto = json!({"t": "desaparecer", "id": id}).to_string();
+        for c in self.quienes_ven(id) {
+            self.vistas.entry(c).or_default().remove(&id);
+            self.salida.push(Salida::Texto { a: Destino::Uno(c), texto: texto.clone(), descartable: false });
+        }
     }
 
     fn posicion(&self, id: u32) -> Option<(V3, f64)> {
@@ -784,13 +869,36 @@ impl Juego {
                 cambios.push(Value::Object(cambio));
             }
         }
-        if !filas.is_empty() {
-            let tic = self.reloj.as_millis() as u64;
-            let texto = json!({"t": "estado", "tic": tic, "e": filas}).to_string();
-            self.salida.push(Salida::Texto { a: Destino::Todos, texto, descartable: true });
-        }
-        for c in cambios {
-            self.enviar(Destino::Todos, c);
+        // Cada conexión: primero lo que le aparece o desaparece; luego solo lo que conoce.
+        let conexiones: Vec<u32> = self.vistas.keys().copied().collect();
+        let tic = self.reloj.as_millis() as u64;
+        let todo = self.mundo.tipo.interes <= 0.0;
+        let texto_todo = (!filas.is_empty() && todo).then(|| json!({"t": "estado", "tic": tic, "e": filas}).to_string());
+        for c in conexiones {
+            self.mostrar_cercanos(c);
+            let Some(conoce) = self.vistas.get(&c) else { continue };
+            let texto = if let Some(t) = &texto_todo {
+                Some(t.clone())
+            } else {
+                let mias: Vec<&Value> = filas.iter().filter(|f| f[0].as_u64().is_some_and(|id| conoce.contains(&(id as u32)))).collect();
+                (!mias.is_empty()).then(|| json!({"t": "estado", "tic": tic, "e": mias}).to_string())
+            };
+            let suyos: Vec<String> = cambios
+                .iter()
+                .filter(|m| m["id"].as_u64().is_some_and(|id| todo || conoce.contains(&(id as u32))))
+                .filter_map(|m| {
+                    let e = m["id"].as_u64().unwrap_or(0) as u32;
+                    let m = Self::solo_publico(c, e, m.clone());
+                    // Si solo cambió algo privado de otro, no hay nada que mandar.
+                    (m.as_object().is_some_and(|o| o.len() > 2)).then(|| m.to_string())
+                })
+                .collect();
+            if let Some(texto) = texto {
+                self.salida.push(Salida::Texto { a: Destino::Uno(c), texto, descartable: true });
+            }
+            for texto in suyos {
+                self.salida.push(Salida::Texto { a: Destino::Uno(c), texto, descartable: false });
+            }
         }
     }
 

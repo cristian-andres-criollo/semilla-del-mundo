@@ -159,6 +159,11 @@ var _ultima_entrada_ms := 0
 # Entidades: id -> nodo, y lo último enviado de cada una (servidor).
 var _entidades := {}
 var _enviado := {}
+## Interés por zonas (como servidor/cardinal/src/juego.rs): por cada conexión, las entidades
+## que ya conoce. Cada una recibe solo lo que tiene cerca («juego.interes» del mundo).
+var _vistas := {}
+## Campos de un jugador que solo recibe él mismo.
+const PRIVADOS := ["experiencia", "stats", "recursos", "inventario", "equipo", "misiones"]
 var _aparecedores := {}  # clase -> aparecedor (red/aparecedor.gd)
 var _siguiente_entidad := 1000
 var _ultimo_envio_ms := 0
@@ -629,6 +634,7 @@ func _quitar_conexion(id: int) -> void:
 	if c.is_empty():
 		return
 	_conexiones.erase(id)
+	_vistas.erase(id)
 	if c.get("ws"):
 		(c["ws"] as WebSocketPeer).close()
 	elif c.get("tls"):
@@ -697,14 +703,75 @@ func _enviar_texto(id: int, texto: String) -> void:
 		_conexiones[id]["tx"] = Time.get_ticks_msec()
 
 
-## El mundo va como objeto JSON dentro del mensaje; detrás, todo lo que ya hay en él.
+## El mundo va como objeto JSON dentro del mensaje; detrás, lo que hay cerca en él.
 func _enviar_mundo(peer: int, texto_mundo: String) -> void:
 	for destino in _destinos(peer):
 		_enviar_texto(destino, "{\"t\":\"mundo\",\"datos\":" + texto_mundo + "}")
-		for id in _entidades:
-			var nodo: Node = _entidades[id]
-			if is_instance_valid(nodo) and not nodo.is_queued_for_deletion():
-				_enviar_texto(destino, _json(_aparecer(id, nodo)))
+		_vistas[destino] = {}
+		_mostrar_cercanos(destino)
+
+
+# --- Interés por zonas --------------------------------------------------------------
+
+func _radio_interes() -> float:
+	var mundo := raiz.get_node_or_null("Mundo") if raiz else null
+	return float(mundo.tipo.get("interes", 0.0)) if mundo and mundo.get("tipo") is Dictionary else 0.0
+
+
+func _pos_entidad(nodo: Node) -> Variant:
+	var p: Variant = nodo.get("pos_red")
+	if p is Vector3:
+		return p
+	return (nodo as Node3D).position if nodo is Node3D else null
+
+
+## Desde dónde mira una conexión: su jugador, o el punto de aparición si aún no tiene.
+func _centro_de(destino: int) -> Vector3:
+	var propio: Node = _entidades.get(destino)
+	if propio and is_instance_valid(propio):
+		var p: Variant = _pos_entidad(propio)
+		if p is Vector3:
+			return p
+	var mundo := raiz.get_node_or_null("Mundo") if raiz else null
+	return mundo.punto_aparicion() if mundo else Vector3.ZERO
+
+
+func _le_interesa(destino: int, id: int, margen: float, radio: float, centro: Vector3) -> bool:
+	if radio <= 0.0 or destino == id:
+		return true
+	var nodo: Node = _entidades.get(id)
+	if nodo == null or not is_instance_valid(nodo):
+		return false
+	var p: Variant = _pos_entidad(nodo)
+	return p is Vector3 and Vector2(p.x - centro.x, p.z - centro.z).length() <= radio * margen
+
+
+## Le aparece a `destino` lo que ahora tiene cerca y le desaparece lo que quedó lejos.
+func _mostrar_cercanos(destino: int) -> void:
+	if not _vistas.has(destino):
+		return
+	var conoce: Dictionary = _vistas[destino]
+	var radio := _radio_interes()
+	var centro := _centro_de(destino)
+	for id in _entidades:
+		var nodo: Node = _entidades[id]
+		if conoce.has(id) or not is_instance_valid(nodo) or nodo.is_queued_for_deletion():
+			continue
+		if _le_interesa(destino, id, 1.0, radio, centro):
+			conoce[id] = true
+			_enviar_texto(destino, _json(_solo_publico(destino, id, _aparecer(id, nodo))))
+	for id in conoce.keys():
+		if not _entidades.has(id) or not _le_interesa(destino, id, 1.15, radio, centro):
+			conoce.erase(id)
+			_enviar_texto(destino, _json({"t": "desaparecer", "id": id}))
+
+
+## Lo que un jugador ve de otro: sin su inventario, equipo, misiones ni estadísticas.
+func _solo_publico(destino: int, id: int, msg: Dictionary) -> Dictionary:
+	if destino != id:
+		for k in PRIVADOS:
+			msg.erase(k)
+	return msg
 
 
 # --- Cliente --------------------------------------------------------------------
@@ -833,9 +900,14 @@ func registrar_entidad(nodo: Node, clase: String, datos: Dictionary) -> void:
 	_enviado[id] = _foto(nodo)
 	nodo.tree_exiting.connect(_quitar_entidad.bind(id, nodo), CONNECT_ONE_SHOT)
 	if _modo == "servidor":
-		var texto := _json(_aparecer(id, nodo))
+		var msg := _aparecer(id, nodo)
+		var completo := _json(msg)
+		var publico := _json(_solo_publico(0, id, msg.duplicate()))
+		var radio := _radio_interes()
 		for destino in _destinos(0):
-			_enviar_texto(destino, texto)
+			if _vistas.has(destino) and _le_interesa(destino, id, 1.0, radio, _centro_de(destino)):
+				_vistas[destino][id] = true
+				_enviar_texto(destino, completo if destino == id else publico)
 
 
 func _quitar_entidad(id: int, nodo: Node) -> void:
@@ -846,7 +918,9 @@ func _quitar_entidad(id: int, nodo: Node) -> void:
 	if _modo == "servidor":
 		var texto := _json({"t": "desaparecer", "id": id})
 		for destino in _destinos(0):
-			_enviar_texto(destino, texto)
+			if _vistas.has(destino) and _vistas[destino].has(id):
+				_vistas[destino].erase(id)
+				_enviar_texto(destino, texto)
 
 
 func _aparecer(id: int, nodo: Node) -> Dictionary:
@@ -927,20 +1001,32 @@ func _replicar() -> void:
 				antes[campo] = v.duplicate(true) if v is Dictionary or v is Array else v
 				cambio[campo] = a_json(v)
 		if not cambio.is_empty():
-			cambio["t"] = "cambio"
 			cambio["id"] = id
-			cambios.append(_json(cambio))
+			cambios.append(cambio)
 	if destinos.is_empty():
 		return
-	var estado := _json({"t": "estado", "tic": ahora, "e": filas}) if not filas.is_empty() else ""
+	var radio := _radio_interes()
+	var estado_todo := _json({"t": "estado", "tic": ahora, "e": filas}) if not filas.is_empty() and radio <= 0.0 else ""
 	for destino in destinos:
+		_mostrar_cercanos(destino)
+		var conoce: Dictionary = _vistas.get(destino, {})
 		var ws: WebSocketPeer = _conexiones[destino]["ws"]
+		var estado := estado_todo
+		if radio > 0.0:
+			var mias := filas.filter(func(f: Array) -> bool: return conoce.has(int(f[0])))
+			estado = _json({"t": "estado", "tic": ahora, "e": mias}) if not mias.is_empty() else ""
 		# Un cliente lento no recibe posiciones hasta ponerse al día (le llegan
 		# las siguientes); los cambios sí, porque no se repiten.
 		if estado != "" and ws.get_current_outbound_buffered_amount() < MAX_PENDIENTE:
 			_enviar_texto(destino, estado)
-		for texto in cambios:
-			_enviar_texto(destino, texto)
+		for cambio in cambios:
+			var id_c := int(cambio["id"])
+			if radio > 0.0 and not conoce.has(id_c):
+				continue
+			var suyo: Dictionary = _solo_publico(destino, id_c, cambio.duplicate())
+			if suyo.size() > 1:
+				suyo["t"] = "cambio"
+				_enviar_texto(destino, _json(suyo))
 
 
 ## Lo que el resto del código ve como "multiplayer.multiplayer_peer": sirve para

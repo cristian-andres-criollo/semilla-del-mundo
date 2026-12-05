@@ -108,6 +108,7 @@ cuentas** (`semilla/core/tipo_juego.gd` y `servidor/cardinal/src/tipo_juego.rs`,
 | `fisica.gravedad` | 0,5 a 40 m/s² | 9,8 | |
 | `fisica.doble_salto` | sí/no | no | Un segundo salto en el aire (al volver a pulsar) |
 | `fisica.control_aire` | 0 a 1 | 1 | Menos de 1: en el aire cuesta cambiar de dirección |
+| `interes` | 0 o 10 a 2000 m | 80 | Cada jugador recibe solo lo que está a menos de esto (ver `protocolo.md`); 0 = todo el mundo |
 | `luz.ciclo`, `luz.duracion`, `luz.hora` | sí/no; 30 a 86400 s; 0 a 24 | no; 600; 12 | Día y noche. La hora sale del reloj (`hora + (unix mod duracion)/duracion × 24`): todos ven la misma sin que el servidor la mande |
 
 Un **bloque** con `mecanica` es una zona. Las sólidas (`hielo`, `trampolin`) se pisan; las demás se atraviesan.

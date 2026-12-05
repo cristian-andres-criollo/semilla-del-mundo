@@ -18,6 +18,8 @@ const HIELO_AGARRE: f64 = 1.5;
 const ESCALERA_SUBIR: f64 = 3.0;
 const ESCALERA_BAJAR: f64 = -1.0;
 const AIRE_AGARRE: f64 = 12.0;
+/// Radio de interés por defecto (m): más allá, un jugador no recibe posiciones ni cambios.
+pub const RADIO_INTERES: f64 = 80.0;
 
 #[derive(Debug, Clone)]
 pub struct TipoJuego {
@@ -33,6 +35,8 @@ pub struct TipoJuego {
     pub doble_salto: bool,
     pub control_aire: f64,
     pub plano_z: f64,
+    /// Radio de interés: cada jugador recibe solo lo que está a menos de esto (0 = todo el mundo).
+    pub interes: f64,
 }
 
 fn par(v: Option<&Value>) -> Option<(f64, f64)> {
@@ -82,6 +86,7 @@ impl TipoJuego {
             doble_salto: fisica.get("doble_salto").and_then(Value::as_bool).unwrap_or(false),
             control_aire: fisica.get("control_aire").and_then(Value::as_f64).unwrap_or(1.0).clamp(0.0, 1.0),
             plano_z,
+            interes: j.get("interes").and_then(Value::as_f64).map(|r| if r <= 0.0 { 0.0 } else { r.clamp(10.0, 2000.0) }).unwrap_or(RADIO_INTERES),
         }
     }
 
@@ -146,6 +151,11 @@ pub fn validar(d: &Map<String, Value>) -> Result<(), String> {
         for s in ["fisica", "luz"] {
             if j.get(s).is_some_and(|v| !v.is_object()) {
                 return Err(format!("juego: '{s}' debe ser un objeto {{ }}"));
+            }
+        }
+        if let Some(r) = j.get("interes") {
+            if !r.as_f64().is_some_and(|r| r == 0.0 || (10.0..=2000.0).contains(&r)) {
+                return Err("juego: 'interes' debe ser 0 (todo) o de 10 a 2000 metros".into());
             }
         }
         if let Some(g) = j.get("fisica").and_then(|f| f.get("gravedad")) {

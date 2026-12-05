@@ -152,6 +152,7 @@
 				},
 				"modo": { "enum": ["un_jugador", "cooperativo", "mmorpg", "jcj"] },
 				"max_jugadores": { "type": "integer", "minimum": 1, "maximum": 500 },
+				"interes": { "type": "number", "minimum": 0, "maximum": 2000 },
 				"fisica": {
 					"type": "object",
 					"properties": {
