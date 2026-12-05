@@ -20,6 +20,7 @@ const Certificados = preload("res://red/certificados.gd")
 const ClavesIa = preload("res://cardinal/claves_ia.gd")
 const CARPETA := "user://publicar"
 const Upnp = preload("res://red/upnp.gd")
+const Relevo = preload("res://red/relevo.gd")
 
 var _proceso := {}   # {pid, stdio, stderr} del servidor en marcha
 var _info := {}
@@ -27,6 +28,9 @@ var _esperando := false
 var _resto := ""
 var _opciones := {}
 var _upnp: Node    # red/upnp.gd: abre el puerto en el router de casa
+var _relevo: Node  # red/relevo.gd: el código corto para entrar sin abrir puertos
+## El código del relevo (SEMILLA-XXXX) cuando lo hay.
+var codigo := ""
 
 
 func en_marcha() -> bool:
@@ -132,6 +136,23 @@ func _linea(texto: String) -> void:
 			_info["nombre"], _info["ip"], _info["puerto"], Certificados.huella(_info["cert"])])
 		listo.emit(_info)
 		_abrir_puerto()
+		_registrar_en_relevo()
+
+
+## Relevo: un código corto para que entren sin IP ni puertos (si hay servidor de relevo).
+func _registrar_en_relevo() -> void:
+	var relevo: String = Red.direccion_relevo() if is_inside_tree() and get_node_or_null("/root/Red") else ""
+	if relevo == "" or _opciones.has("sin-relevo"):
+		return
+	_relevo = Relevo.new()
+	add_child(_relevo)
+	_relevo.registrado.connect(func(c: String) -> void:
+		codigo = c
+		_info["codigo"] = c
+		estado.emit("Código para entrar: %s (sin IP ni puertos)." % c))
+	_relevo.fallo.connect(func(m: String) -> void: print("[Relevo] %s" % m))
+	var nombre: String = load("res://core/mundo.gd").cargar(_info["nombre"]).get("nombre", _info["nombre"])
+	_relevo.abrir_anfitrion(relevo, int(_info["puerto"]), nombre, _opciones.has("publico"))
 
 
 ## UPnP: pide al router que abra el puerto, para que entren desde internet sin tocar nada.
@@ -168,6 +189,10 @@ func detener() -> void:
 	_proceso = {}
 	if _upnp:
 		_upnp.cerrar()
+	if _relevo:
+		_relevo.queue_free()
+		_relevo = null
+		codigo = ""
 
 
 func _notification(que: int) -> void:

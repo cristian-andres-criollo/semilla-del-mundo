@@ -578,6 +578,10 @@ func _al_publicar(info: Dictionary) -> void:
 	_poner_estado(texto)
 	await get_tree().create_timer(5.0).timeout
 	if is_instance_valid(self):
+		var codigo: String = Red.publicador.codigo
+		if codigo != "":
+			texto = "Tu mundo está publicado. Tus amigos entran con «Jugar → Con un código»: %s (la primera vez confirman la huella %s)." % [
+				codigo, Certificados.huella(info["cert"]).left(23) + "…"]
 		mostrar_mensaje(texto)
 
 

@@ -1,0 +1,12 @@
+[package]
+name = "semilla-relevo"
+version = "0.1.0"
+publish = false
+edition = "2024"
+rust-version = "1.85"
+description = "Relevo de la Semilla: entrar a un mundo con un código corto, sin abrir puertos (especificacion/relevo.md)"
+
+[dependencies]
+rand = "0.8"
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util", "signal"] }

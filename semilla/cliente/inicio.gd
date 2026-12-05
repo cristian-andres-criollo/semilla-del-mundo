@@ -13,6 +13,7 @@ const ClavesIa = preload("res://cardinal/claves_ia.gd")
 const Tema = preload("res://cliente/tema.gd")
 const Aspecto = preload("res://core/aspecto.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
+const Relevo = preload("res://red/relevo.gd")
 const Sonidos = preload("res://core/sonidos.gd")
 const FondoMenu = preload("res://cliente/fondo_menu.gd")
 
@@ -28,6 +29,7 @@ var principal: Node
 var estado: Label
 var _desplazar: ScrollContainer
 var lista_mundos: VBoxContainer
+var lista_publicos: VBoxContainer
 var pagina := ""
 var _contenido: VBoxContainer
 var _mundo_elegido := ""
@@ -194,7 +196,29 @@ func _pagina_jugar() -> void:
 		if _listo_para_jugar():
 			principal._iniciar_servidor(true, selector.get_item_text(selector.selected)), fila)
 
-	_separador()
+	_seccion("Con un código")
+	_texto("Si un amigo te pasó un código (por ejemplo SEMILLA-4F7K), escríbelo aquí: no hace falta IP ni abrir puertos.")
+	var fila_codigo := HBoxContainer.new()
+	_contenido.add_child(fila_codigo)
+	var campo_codigo := LineEdit.new()
+	campo_codigo.placeholder_text = "SEMILLA-XXXX"
+	campo_codigo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila_codigo.add_child(campo_codigo)
+	_boton("Entrar", func() -> void:
+		var c := campo_codigo.text.strip_edges().to_upper()
+		if not Relevo.es_codigo(c):
+			poner_estado("Ese código no tiene la forma SEMILLA-XXXX (4 letras o números).")
+			return
+		if Red.direccion_relevo() == "":
+			poner_estado("Falta el servidor de relevo: ponlo en Ajustes → Relevo (te lo da quien publica el mundo).")
+			return
+		if _listo_para_jugar():
+			principal._unirse(c), fila_codigo)
+	_boton("Mundos públicos", _buscar_publicos, fila_codigo)
+	lista_publicos = VBoxContainer.new()
+	_contenido.add_child(lista_publicos)
+
+	_seccion("Directorio de una Semilla")
 	_texto("Mundos en internet:")
 	var fila_dir := HBoxContainer.new()
 	_contenido.add_child(fila_dir)
@@ -360,9 +384,17 @@ func _pagina_publicar() -> void:
 	var fila := HBoxContainer.new()
 	_contenido.add_child(fila)
 	var selector := _selector_mundos(fila)
+	var publico := CheckBox.new()
+	publico.text = "Mostrarlo en la lista de mundos públicos (del relevo)"
 	_boton("Publicar", func() -> void:
 		if _listo_para_jugar():
+			if publico.button_pressed:
+				Red.opciones["publico"] = true
+			else:
+				Red.opciones.erase("publico")
 			principal._publicar(selector.get_item_text(selector.selected)), fila)
+	_contenido.add_child(publico)
+	_texto("La Semilla le pide a tu router que abra el puerto (UPnP) y, si hay servidor de relevo (Ajustes), te da un código corto para compartir.")
 	_separador()
 	_texto("IA de Cardinal (opcional, gratis): con una clave, los personajes conversan con IA. "
 		+ "Si un servicio se queda sin cupo, Cardinal usa el siguiente; sin ninguno, los personajes usan su diálogo fijo. "
@@ -389,7 +421,41 @@ func _pagina_publicar() -> void:
 		poner_estado("Claves guardadas. Se usan la próxima vez que publiques o juegues en tu computador." if ClavesIa.hay_alguna()
 			else "Sin claves: los personajes usarán su diálogo fijo."))
 	var avanzado := _avanzado()
-	_texto("Para que entren desde internet (no solo desde tu casa), el computador debe aceptar conexiones en el puerto del mundo (%d), o puedes publicarlo en un servidor en la nube: mira «Publicar en internet» en el README." % principal._puerto, false, avanzado)
+	_texto("Si el router no deja abrir el puerto del mundo (%d) y no hay relevo, puedes abrirlo a mano en el router o publicarlo en un servidor en la nube: mira «Publicar en internet» en el README." % principal._puerto, false, avanzado)
+
+
+## La lista de mundos públicos del relevo: un botón por mundo (entra con su código).
+func _buscar_publicos() -> void:
+	var relevo := Red.direccion_relevo()
+	if relevo == "":
+		poner_estado("Falta el servidor de relevo: ponlo en Ajustes → Relevo.")
+		return
+	var http := HTTPRequest.new()
+	http.timeout = 8.0
+	add_child(http)
+	http.request_completed.connect(func(resultado: int, codigo_http: int, _c: PackedStringArray, cuerpo: PackedByteArray) -> void:
+		http.queue_free()
+		if lista_publicos == null or not is_instance_valid(lista_publicos):
+			return
+		for h in lista_publicos.get_children():
+			h.queue_free()
+		var datos: Variant = JSON.parse_string(cuerpo.get_string_from_utf8()) if resultado == OK and codigo_http == 200 else null
+		if not datos is Dictionary or not datos.get("mundos") is Array:
+			poner_estado("El relevo no respondió (%s)." % relevo)
+			return
+		if datos["mundos"].is_empty():
+			poner_estado("Ahora no hay mundos públicos en el relevo.")
+		for m in datos["mundos"].slice(0, 50):
+			if not m is Dictionary or not Relevo.es_codigo(str(m.get("codigo", ""))):
+				continue
+			var c := str(m["codigo"])
+			_boton("%s  ·  %s  ·  %d conectados" % [str(m.get("nombre", "?")).left(40), c, int(m.get("conexiones", 0))], func() -> void:
+				if _listo_para_jugar():
+					principal._unirse(c), lista_publicos))
+	var dir := Relevo.separar(relevo)
+	if http.request("http://%s:%d/mundos" % [dir[0], dir[1]]) != OK:
+		http.queue_free()
+		poner_estado("No se pudo preguntar al relevo.")
 
 
 func _pagina_cuenta() -> void:
@@ -478,6 +544,21 @@ func _pagina_ajustes() -> void:
 		Sonidos.guardar_volumen(int(volumen.value))
 		Sonidos.tocar("recoger"))
 	fila_volumen.add_child(volumen)
+	_seccion("Relevo")
+	_texto("Servidor de relevo (para entrar y publicar con un código corto, sin abrir puertos). Te lo da quien lo administra.")
+	var fila_relevo := HBoxContainer.new()
+	_contenido.add_child(fila_relevo)
+	var campo_relevo := LineEdit.new()
+	campo_relevo.placeholder_text = "IP o nombre:7790"
+	campo_relevo.text = Red.direccion_relevo()
+	campo_relevo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila_relevo.add_child(campo_relevo)
+	_boton("Guardar", func() -> void:
+		var cfg := ConfigFile.new()
+		cfg.load(ARCHIVO)
+		cfg.set_value("ajustes", "relevo", campo_relevo.text.strip_edges())
+		cfg.save(ARCHIVO)
+		poner_estado("Relevo guardado." if campo_relevo.text.strip_edges() != "" else "Sin relevo."), fila_relevo)
 	_seccion("Teclas")
 	_texto("Pulsa una acción y luego la tecla nueva. Las flechas siempre sirven para moverse.")
 	var rejilla := GridContainer.new()

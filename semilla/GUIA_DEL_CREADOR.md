@@ -132,6 +132,11 @@ tu casa que abra el puerto (**UPnP**, sin configurar nada) y te dice la IP públ
 lo permite (UPnP apagado), te lo dice: tus amigos de la misma red igual entran con tu IP de casa. Con `--sin-upnp`
 no se intenta.
 
+Si tienes un **servidor de relevo** (Ajustes → Relevo; se monta con `docker compose up relevo`), al publicar te da
+un **código corto** como `SEMILLA-4F7K`: tus amigos lo escriben en **Jugar → Con un código** y entran sin IP ni
+puertos, aunque el router no deje abrirlos. Marca «Mostrarlo en la lista de mundos públicos» para que aparezca en
+**Jugar → Mundos públicos**.
+
 A mano, como servidor dedicado:
 
 ```

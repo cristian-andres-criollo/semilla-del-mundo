@@ -9,6 +9,7 @@ const Nexus = preload("res://nexus/nexus.gd")
 const Certificados = preload("res://red/certificados.gd")
 const Avatares = preload("res://red/avatares.gd")
 const RecursosRed = preload("res://red/recursos_red.gd")
+const Relevo = preload("res://red/relevo.gd")
 
 const PUERTO_POR_DEFECTO := 7777
 
@@ -163,9 +164,40 @@ func iniciar_servidor(puerto: int = PUERTO_POR_DEFECTO) -> Error:
 	return OK
 
 
+## Servidor de relevo (host:puerto) para entrar con un código: --relevo= o Ajustes.
+func direccion_relevo() -> String:
+	if opciones.get("relevo") is String:
+		return opciones["relevo"]
+	var cfg := ConfigFile.new()
+	cfg.load("user://inicio.cfg")
+	return str(cfg.get_value("ajustes", "relevo", ""))
+
+
+## Con un código (SEMILLA-4F7K) se entra por un puente local hacia el relevo; con una IP,
+## directo. Devuelve [ip, puerto] a los que se conecta el WebSocket ([] si falla).
+func _direccion_real(ip: String, puerto: int) -> Array:
+	if not Relevo.es_codigo(ip):
+		return [ip, puerto]
+	var relevo := direccion_relevo()
+	if relevo == "":
+		push_error("[Red] Para entrar con un código hace falta un servidor de relevo (Ajustes → Relevo, o --relevo=IP:PUERTO).")
+		return []
+	var puente: Node = Relevo.new()
+	add_child(puente)
+	var local: int = puente.abrir_jugador(relevo, ip)
+	if local == 0:
+		puente.queue_free()
+		return []
+	puente.fallo.connect(func(motivo: String) -> void: print("[Relevo] No se pudo entrar con el código %s: %s" % [ip.to_upper(), motivo]))
+	return ["127.0.0.1", local]
+
+
 func unirse(ip: String, puerto: int = PUERTO_POR_DEFECTO) -> Error:
 	var tls: TLSOptions = null
 	var detalle := "sin cifrar"
+	if Relevo.es_codigo(ip):
+		ip = ip.strip_edges().to_upper()
+		puerto = 0   # con código, el certificado se recuerda por el código (no hay IP ni puerto)
 	ultimo_destino = {"ip": ip, "puerto": puerto, "conocido": false}
 	if cifrado and cert_servidor == "" and not cert_viaje.contains("BEGIN CERTIFICATE"):
 		ultimo_destino["conocido"] = Certificados.conocido(ip, puerto) != ""
@@ -176,14 +208,20 @@ func unirse(ip: String, puerto: int = PUERTO_POR_DEFECTO) -> Error:
 		if tls == null:
 			return ERR_FILE_CANT_OPEN
 		detalle = "cifrado TLS, verificando el certificado del servidor"
-	var anfitrion := "[%s]" % ip if ip.contains(":") else ip
-	var url := "%s://%s:%d/semilla" % ["wss" if cifrado else "ws", anfitrion, puerto]
+	var real := _direccion_real(ip, puerto)
+	if real.is_empty():
+		return ERR_CANT_CONNECT
+	var anfitrion := "[%s]" % real[0] if str(real[0]).contains(":") else str(real[0])
+	var url := "%s://%s:%d/semilla" % ["wss" if cifrado else "ws", anfitrion, real[1]]
 	var err: Error = protocolo.cliente(url, tls)
 	if err != OK:
 		push_error("[Red] No se pudo crear el cliente hacia %s:%d (error %d)" % [ip, puerto, err])
 		return err
 	puerto_actual = puerto
-	print("[Red] Conectando a %s:%d (%s) ..." % [ip, puerto, detalle])
+	if puerto == 0:
+		print("[Red] Conectando con el código %s por el relevo %s (%s) ..." % [ip, direccion_relevo(), detalle])
+	else:
+		print("[Red] Conectando a %s:%d (%s) ..." % [ip, puerto, detalle])
 	return OK
 
 
@@ -201,9 +239,12 @@ func _es_propio(ip: String) -> bool:
 ## la contraseña) para conocer el certificado del mundo. Al llegar, emite
 ## `confirmar_certificado` y el juego le pregunta al jugador.
 func sondear(ip: String, puerto: int, cambio: bool) -> Error:
-	var anfitrion := "[%s]" % ip if ip.contains(":") else ip
+	var real := _direccion_real(ip, puerto)
+	if real.is_empty():
+		return ERR_CANT_CONNECT
+	var anfitrion := "[%s]" % real[0] if str(real[0]).contains(":") else str(real[0])
 	protocolo.sondeo = true
-	var err: Error = protocolo.cliente("wss://%s:%d/semilla" % [anfitrion, puerto], TLSOptions.client_unsafe())
+	var err: Error = protocolo.cliente("wss://%s:%d/semilla" % [anfitrion, real[1]], TLSOptions.client_unsafe())
 	if err != OK:
 		protocolo.sondeo = false
 		return err
