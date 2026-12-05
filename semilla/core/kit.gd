@@ -18,6 +18,7 @@ const Recursos = preload("res://core/recursos.gd")
 const Glb = preload("res://core/glb.gd")
 const Operaciones = preload("res://editor/operaciones.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
+const Ruido = preload("res://core/ruido.gd")
 const TAMANOS := {"pequeno": 40.0, "mediano": 120.0, "grande": 400.0}
 
 const CARPETA_PLANTILLAS := "res://plantillas"
@@ -152,16 +153,14 @@ static func mundo_desde_cero(nombre: String, op: Dictionary) -> Dictionary:
 	elif str(op.get("suelo", "plano")) == "terreno":
 		var paso := maxf(1.0, ceilf(lado / 128.0))
 		var celdas := int(clampf(lado / paso, 2, 128))
-		var ruido := FastNoiseLite.new()
-		ruido.seed = randi()
-		ruido.frequency = 0.035 / paso
+		var semilla := randi() % 100000
 		var alturas := []
 		var n := celdas + 1
 		for j in n:
 			for i in n:
 				var px := (i - celdas * 0.5) * paso
 				var pz := (j - celdas * 0.5) * paso
-				var h := (ruido.get_noise_2d(px, pz) + 0.35) * 6.0
+				var h := (Ruido.fractal(px, pz, 0.03, semilla, 4) + 0.2) * 6.0
 				var cerca := clampf(Vector2(px, pz).length() / 10.0, 0.0, 1.0)
 				h *= cerca  # plano cerca del punto de aparición
 				if lago and Vector2(px - lado * 0.22, pz - lado * 0.22).length() < lado * 0.12:

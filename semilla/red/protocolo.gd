@@ -582,6 +582,9 @@ func _poll_servidor() -> void:
 		ws.poll()
 		var listo := ws.get_ready_state()
 		if listo == WebSocketPeer.STATE_CLOSED:
+			# Lo último que mandó el cliente antes de cerrar también cuenta.
+			while ws.get_available_packet_count() > 0 and _conexiones.has(id) and not c.get("cerrando", false):
+				_recibir_en_servidor(id, ws.get_packet())
 			_quitar_conexion(id)
 			continue
 		if c.get("cerrando", false):
@@ -712,6 +715,13 @@ func _poll_cliente() -> void:
 	_ws.poll()
 	var ahora := Time.get_ticks_msec()
 	var estado := _ws.get_ready_state()
+	# Primero lo que ya llegó: si el servidor manda un mensaje (por ejemplo, el motivo de un
+	# rechazo) y cierra enseguida, los dos pueden llegar en la misma vuelta.
+	while _ws and _ws.get_available_packet_count() > 0:
+		_rx_ms = ahora
+		_recibir_en_cliente(_ws.get_packet())
+	if _ws == null:
+		return
 	if estado == WebSocketPeer.STATE_CLOSED:
 		var abierto := _abierto
 		cerrar()
@@ -720,10 +730,7 @@ func _poll_cliente() -> void:
 		else:
 			connection_failed.emit()
 		return
-	while _ws and _ws.get_available_packet_count() > 0:
-		_rx_ms = ahora
-		_recibir_en_cliente(_ws.get_packet())
-	if _ws == null or estado != WebSocketPeer.STATE_OPEN:
+	if estado != WebSocketPeer.STATE_OPEN:
 		return
 	if ahora - _rx_ms > PERDIDA_MS:
 		print("[Protocolo] El servidor no responde: se da la conexión por perdida.")

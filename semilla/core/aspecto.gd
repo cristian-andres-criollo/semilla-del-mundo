@@ -7,9 +7,12 @@ extends RefCounted
 
 const ARCHIVO := "user://inicio.cfg"
 const CALIDADES := ["baja", "media", "alta"]
+const Ruido = preload("res://core/ruido.gd")
+const CACHE_RUIDO := "user://cache/ruido-v1.png"
 
 static var _calidad := ""
 static var _ruido: Texture2D
+static var _base: Image
 static var _relieve: Texture2D
 
 
@@ -161,21 +164,22 @@ static func relieve() -> Texture2D:
 
 
 static func _imagen_ruido() -> Image:
-	var n := FastNoiseLite.new()
-	n.seed = 7
-	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n.frequency = 0.018
-	n.fractal_type = FastNoiseLite.FRACTAL_FBM
-	n.fractal_octaves = 6
-	n.fractal_gain = 0.55
-	var img := n.get_seamless_image(256, 256, false, false, 0.1, true)
-	img.convert(Image.FORMAT_RGB8)
-	# Contraste bajo: realza el color del bloque en vez de ensuciarlo.
-	for y in img.get_height():
-		for x in img.get_width():
-			var v := img.get_pixel(x, y).r
-			var k := 0.84 + 0.16 * smoothstep(0.1, 0.9, v)
-			img.set_pixel(x, y, Color(k, k, k))
+	# Se calcula una sola vez (ruido propio: core/ruido.gd) y se copia para cada uso.
+	if _base == null and FileAccess.file_exists(CACHE_RUIDO):
+		_base = Image.load_from_file(CACHE_RUIDO)   # ya calculado en otra sesión (se ahorra ~0,4 s)
+		if _base and _base.get_size() != Vector2i(256, 256):
+			_base = null
+	if _base == null:
+		_base = Ruido.imagen(256, 5, 7, 5)
+		# Contraste bajo: realza el color del bloque en vez de ensuciarlo.
+		for y in _base.get_height():
+			for x in _base.get_width():
+				var v := _base.get_pixel(x, y).r
+				var k := 0.84 + 0.16 * smoothstep(0.1, 0.9, v)
+				_base.set_pixel(x, y, Color(k, k, k))
+		DirAccess.make_dir_recursive_absolute(CACHE_RUIDO.get_base_dir())
+		_base.save_png(CACHE_RUIDO)
+	var img: Image = _base.duplicate()
 	img.generate_mipmaps()
 	return img
 
