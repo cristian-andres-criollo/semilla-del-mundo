@@ -188,6 +188,8 @@ pub struct Juego {
     estado_bloques: Vec<(String, bool, V3)>,
     /// Bloques moviéndose: (índice, desde, hasta, inicio, duración).
     movimientos: Vec<(usize, V3, V3, Instant, f64)>,
+    /// Zonas con mecánica moviéndose: (índice en mundo.zonas, desde, hasta, inicio, duración).
+    movimientos_zonas: Vec<(usize, V3, V3, Instant, f64)>,
     /// Recursos enviándose: (conexión, huella) -> (trozos enviados, confirmados, último avance).
     envios: BTreeMap<(u32, String), (usize, usize, Instant)>,
     // Avatares (como semilla/red/avatares.gd).
@@ -276,6 +278,7 @@ impl Juego {
             inicio_pendiente: true,
             estado_bloques: vec![],
             movimientos: vec![],
+            movimientos_zonas: vec![],
             envios: BTreeMap::new(),
             carpeta_avatares: std::path::PathBuf::from("avatares"),
             avatares: BTreeMap::new(),
@@ -459,6 +462,7 @@ impl Juego {
 
     /// Una conexión se presentó (mensaje `hola`): recibe el mundo y lo que hay en él,
     /// y el Nexus decide si entra.
+    #[allow(dead_code)] // lo usan las pruebas
     pub fn hola(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str) {
         self.hola_cuenta(id, nombre, contrasena, pase, "");
     }
@@ -2751,6 +2755,12 @@ impl Juego {
         for (id, i) in &self.mundo.ids_bloques {
             self.estado_bloques.push((id.clone(), true, self.mundo.bloques[*i].centro));
         }
+        // Las zonas con mecánica que tienen "id" (agua, viento...): también las cambian los eventos.
+        for z in &self.mundo.zonas {
+            if !z.id.is_empty() && !self.estado_bloques.iter().any(|(n, _, _)| *n == z.id) {
+                self.estado_bloques.push((z.id.clone(), true, z.centro));
+            }
+        }
         let e = &self.mundo.eventos;
         if !e.eventos.is_empty() {
             println!("[Eventos] {} eventos, {} zonas y {} variables en este mundo.", e.eventos.len(), e.zonas.len(), e.variables.len());
@@ -2854,6 +2864,12 @@ impl Juego {
             let t = (ahora.duration_since(*inicio).as_secs_f64() / duracion.max(1e-6)).min(1.0);
             let suave = 0.5 - 0.5 * (std::f64::consts::PI * t).cos(); // como TRANS_SINE / EASE_IN_OUT
             self.mundo.bloques[*i].centro = *desde + (*hasta - *desde) * suave;
+            t < 1.0
+        });
+        self.movimientos_zonas.retain(|(i, desde, hasta, inicio, duracion)| {
+            let t = (ahora.duration_since(*inicio).as_secs_f64() / duracion.max(1e-6)).min(1.0);
+            let suave = 0.5 - 0.5 * (std::f64::consts::PI * t).cos();
+            self.mundo.zonas[*i].centro = *desde + (*hasta - *desde) * suave;
             t < 1.0
         });
         self.avanzar_secuencias();
@@ -3005,21 +3021,36 @@ impl Juego {
 
     /// Muestra, oculta o mueve un bloque con "id" (en el servidor y en todos los clientes).
     fn cambiar_bloque(&mut self, id: &str, visible: Option<bool>, pos: Option<V3>, duracion: f64) {
-        let Some(indice) = self.mundo.indice_bloque(id) else { return };
+        let indice = self.mundo.indice_bloque(id);
+        let zona = self.mundo.zonas.iter().position(|z| z.id == id);
         let Some(estado) = self.estado_bloques.iter_mut().find(|(n, _, _)| n == id) else { return };
         if let Some(v) = visible {
             estado.1 = v;
-            self.mundo.bloques[indice].activo = v;
+            if let Some(i) = indice {
+                self.mundo.bloques[i].activo = v;
+            }
+            if let Some(z) = zona {
+                self.mundo.zonas[z].activo = v;
+            }
         }
         if let Some(p) = pos {
             estado.2 = p;
-            self.movimientos.retain(|(i, ..)| *i != indice);
-            if duracion <= 0.0 {
-                self.mundo.bloques[indice].centro = p;
-            } else {
-                let desde = self.mundo.bloques[indice].centro;
-                let ahora = self.inicio + self.reloj;
-                self.movimientos.push((indice, desde, p, ahora, duracion));
+            let ahora = self.inicio + self.reloj;
+            if let Some(i) = indice {
+                self.movimientos.retain(|(k, ..)| *k != i);
+                if duracion <= 0.0 {
+                    self.mundo.bloques[i].centro = p;
+                } else {
+                    self.movimientos.push((i, self.mundo.bloques[i].centro, p, ahora, duracion));
+                }
+            }
+            if let Some(z) = zona {
+                self.movimientos_zonas.retain(|(k, ..)| *k != z);
+                if duracion <= 0.0 {
+                    self.mundo.zonas[z].centro = p;
+                } else {
+                    self.movimientos_zonas.push((z, self.mundo.zonas[z].centro, p, ahora, duracion));
+                }
             }
         }
         let (visible, pos) = (estado.1, estado.2);

@@ -210,7 +210,10 @@ pub fn validar(d: &Map<String, Value>) -> Result<(), String> {
 #[derive(Debug, Clone)]
 pub struct Zona {
     pub mecanica: String,
-    centro: V3,
+    /// El "id" del bloque (si tiene): los eventos lo ocultan, muestran o mueven, y la zona con él.
+    pub id: String,
+    pub activo: bool,
+    pub centro: V3,
     medio: V3,
     seno: f64,
     coseno: f64,
@@ -236,6 +239,8 @@ pub fn zonas(d: &Map<String, Value>) -> Vec<Zona> {
         let valor = parametros(m).first().map(|(p, def, min, max)| crate::mundo::num(b.get(*p), *def).clamp(*min, *max)).unwrap_or(0.0);
         lista.push(Zona {
             mecanica: m.to_string(),
+            id: b.get("id").and_then(Value::as_str).unwrap_or("").to_string(),
+            activo: true,
             centro: crate::mundo::v3(b.get("pos"), V3::ZERO),
             medio: V3::new(t.x.abs() * 0.5, t.y.abs() * 0.5, t.z.abs() * 0.5),
             seno: giro.sin(),
@@ -263,7 +268,7 @@ pub struct Sentido {
 pub fn sentir(zs: &[Zona], pos: V3, radio: f64) -> Sentido {
     let mut r = Sentido { fluido: false, empuje: V3::ZERO, factor: 1.0, escalera: false, danio: 0.0, cura: 0.0, superficie: "", fuerza: 0.0 };
     let centro = pos + V3::new(0.0, 0.5, 0.0);
-    for z in zs {
+    for z in zs.iter().filter(|z| z.activo) {
         match z.mecanica.as_str() {
             m @ ("hielo" | "trampolin") => {
                 let arriba = z.centro.y + z.medio.y;

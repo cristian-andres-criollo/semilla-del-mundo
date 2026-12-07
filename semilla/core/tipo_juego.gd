@@ -184,7 +184,8 @@ static func zonas(d: Dictionary) -> Array:
 			var giro := deg_to_rad(float(b.get("giro", 0.0)))
 			var p: Array = b["pos"]
 			var t: Array = b["tam"]
-			lista.append({"mecanica": str(b["mecanica"]), "centro": Vector3(float(p[0]), float(p[1]), float(p[2])),
+			lista.append({"mecanica": str(b["mecanica"]), "id": str(b.get("id", "")), "activo": true,
+				"centro": Vector3(float(p[0]), float(p[1]), float(p[2])),
 				"medio": Vector3(absf(float(t[0])), absf(float(t[1])), absf(float(t[2]))) * 0.5,
 				"seno": sin(giro), "coseno": cos(giro), "bloque": b})
 	return lista
@@ -207,6 +208,8 @@ static func sentir(zs: Array, pos: Vector3, radio: float) -> Dictionary:
 		"danio": 0.0, "cura": 0.0, "superficie": "", "fuerza": 0.0}
 	var centro := pos + Vector3(0.0, 0.5, 0.0)
 	for z in zs:
+		if not z.get("activo", true):
+			continue   # un evento la ocultó
 		var m: String = z["mecanica"]
 		if m == "hielo" or m == "trampolin":
 			var arriba: float = z["centro"].y + z["medio"].y

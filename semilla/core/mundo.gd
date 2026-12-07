@@ -434,6 +434,15 @@ func reproducir_sonido(nombre_recurso: String) -> void:
 
 ## Eventos: muestra u oculta (con su colisión) y mueve un bloque con "id".
 func aplicar_estado_bloque(id: String, visible: bool, posicion: Vector3, duracion: float) -> void:
+	# La zona con mecánica del bloque (agua, viento...) se oculta y se mueve con él.
+	for z in zonas:
+		if z.get("id", "") == id:
+			z["activo"] = visible
+			if duracion <= 0.0 or not is_inside_tree():
+				z["centro"] = posicion
+			else:
+				create_tween().tween_method(func(p: Vector3) -> void: z["centro"] = p, z["centro"], posicion, duracion) \
+					.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	var cuerpo: StaticBody3D = _bloques_por_id.get(id)
 	if cuerpo == null or not is_instance_valid(cuerpo):
 		return
