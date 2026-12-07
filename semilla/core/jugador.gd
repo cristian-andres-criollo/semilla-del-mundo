@@ -506,9 +506,12 @@ func usar_habilidad(id: String) -> void:
 	var objetivos := []
 	if h["objetivo"] != "propio":
 		var mas_cerca := float(h["alcance"])
-		for enemigo in get_tree().get_nodes_in_group("enemigos"):
-			if not enemigo.esta_vivo():
-				continue
+		var candidatos := get_tree().get_nodes_in_group("enemigos").filter(func(e: Node) -> bool: return e.esta_vivo())
+		# Jugador contra jugador: las habilidades también alcanzan a los otros jugadores.
+		var mundo := _mundo()
+		if mundo and bool(mundo.tipo.get("jcj", false)):
+			candidatos += get_tree().get_nodes_in_group("jugadores").filter(func(j: Node) -> bool: return j != self and j.vida > 0)
+		for enemigo in candidatos:
 			var distancia: float = enemigo.position.distance_to(position)
 			if distancia > float(h["alcance"]):
 				continue

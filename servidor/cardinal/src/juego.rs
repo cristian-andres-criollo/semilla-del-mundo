@@ -1725,16 +1725,22 @@ impl Juego {
         let mut objetivos = vec![];
         if h.objetivo != "propio" {
             let mut mas_cerca = h.alcance;
-            for (eid, e) in &self.enemigos {
-                let d = e.cuerpo.pos.distancia(&j.cuerpo.pos);
-                if e.vida <= 0 || d > h.alcance {
+            let mut candidatos: Vec<(u32, f64)> = self.enemigos.iter().filter(|(_, e)| e.vida > 0)
+                .map(|(k, e)| (*k, e.cuerpo.pos.distancia(&j.cuerpo.pos))).collect();
+            // Jugador contra jugador: las habilidades también alcanzan a los otros jugadores.
+            if self.mundo.tipo.jcj {
+                candidatos.extend(self.jugadores.iter().filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando)
+                    .map(|(k, o)| (*k, o.cuerpo.pos.distancia(&j.cuerpo.pos))));
+            }
+            for (eid, d) in candidatos {
+                if d > h.alcance {
                     continue;
                 }
                 if h.objetivo == "area" {
-                    objetivos.push(*eid);
+                    objetivos.push(eid);
                 } else if d <= mas_cerca {
                     mas_cerca = d;
-                    objetivos = vec![*eid];
+                    objetivos = vec![eid];
                 }
             }
             if objetivos.is_empty() {
@@ -1776,9 +1782,13 @@ impl Juego {
         }
         println!("[Cardinal] {nombre} usó {nombre_h} sobre {} enemigo(s).", objetivos.len());
         for eid in objetivos {
-            let Some(e) = self.enemigos.get(&eid) else { continue };
-            let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_enemigo(e, &self.mundo), danio_h.as_ref());
-            self.danio_a_enemigo(eid, danio, id);
+            if let Some(e) = self.enemigos.get(&eid) {
+                let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_enemigo(e, &self.mundo), danio_h.as_ref());
+                self.danio_a_enemigo(eid, danio, id);
+            } else if let Some(o) = self.jugadores.get(&eid) {
+                let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_jugador(o), danio_h.as_ref());
+                self.danio_a_jugador(eid, danio);
+            }
         }
     }
 

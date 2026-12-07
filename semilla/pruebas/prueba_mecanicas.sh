@@ -48,6 +48,9 @@ import json, sys
 m = json.load(open("pruebas/arena_mecanicas.seed"))
 m["juego"]["modo"] = "jcj"
 m["bloques"] = m["bloques"][:1]
+# Un hechizo de área sin coste: en JcJ también alcanza a los otros jugadores.
+m["version"] = 2
+m["reglas"] = {"habilidades": {"onda": {"nombre": "Onda", "objetivo": "area", "alcance": 4, "espera": 1.0, "coste": {}, "danio": "3", "color": "#a060ff"}}}
 json.dump(m, open(sys.argv[1], "w"))
 PY
 modos() {  # modos <puerto solo> <puerto jcj> <prefijo> [opciones del cliente]
@@ -71,6 +74,7 @@ fi
 revisar_modos() {  # revisar_modos <prefijo>
 	comprobar "$TMP/$1_solo2.log" "lleno \(máximo 1 jugador\)" "un jugador: el segundo no puede entrar"
 	comprobar "$TMP/$1_jcj1.log" "Duelista [^|]*HP[0-9]{1,2}/100" "JcJ: los jugadores se quitan vida"
+	comprobar "$TMP/$1_jcj.log" "(Duelista|Rival) usó Onda sobre 1 enemigo" "JcJ: las habilidades también alcanzan al otro jugador"
 }
 
 # Zonas que cambian con eventos (pruebas/arena_zonas.seed): al empezar, un evento oculta la

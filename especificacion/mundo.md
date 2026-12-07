@@ -105,7 +105,7 @@ cuentas** (`semilla/core/tipo_juego.gd` y `servidor/cardinal/src/tipo_juego.rs`,
 | `vista` | `3d`, `2.5d`, `2d` | `3d` | En 2D todos se mueven solo en x (y saltan) en el plano z del punto de aparición |
 | `camara` | `tercera_persona`, `primera_persona`, `isometrica`, `cenital`, `lateral` | según la vista | En 2D siempre `lateral`; en 2.5D, `isometrica`. Solo cambia lo que ve cada jugador |
 | `mapa.tipo` | `abierto`, `cerrado` | `abierto` | Cerrado: muros invisibles en `centro ± tamano/2` (por defecto `[0, 0]` y `[200, 200]`) |
-| `modo` | `un_jugador`, `cooperativo`, `mmorpg`, `jcj` | `mmorpg` | Cupo 1, 8, 200 y 32 (o `max_jugadores`, de 1 a 500). En `jcj` el ataque básico también golpea a otros jugadores |
+| `modo` | `un_jugador`, `cooperativo`, `mmorpg`, `jcj` | `mmorpg` | Cupo 1, 8, 200 y 32 (o `max_jugadores`, de 1 a 500). En `jcj` el ataque básico y las habilidades también golpean a otros jugadores |
 | `fisica.gravedad` | 0,5 a 40 m/s² | 9,8 | |
 | `fisica.doble_salto` | sí/no | no | Un segundo salto en el aire (al volver a pulsar) |
 | `fisica.control_aire` | 0 a 1 | 1 | Menos de 1: en el aire cuesta cambiar de dirección |
@@ -126,7 +126,7 @@ Se mide en los pies + 0,5 m, en la caja del bloque (girada en y); la superficie,
 | `escalera` | | Sin gravedad: sube a 3 m/s pulsando salto o una dirección; si no, baja a 1 m/s |
 | `curacion` | `cura` (10; 0-1000) por segundo | Recupera vida |
 
-Las zonas no se mueven ni se ocultan con los eventos (los eventos mueven el bloque que se ve, no la zona).
+Si el bloque tiene `id`, los eventos `ocultar_bloque`, `mostrar_bloque` y `mover_bloque` también apagan, encienden y mueven su zona.
 
 ## Terreno
 
