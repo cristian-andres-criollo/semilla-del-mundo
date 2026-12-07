@@ -296,7 +296,8 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
             let nombre = texto(d.get("nombre"), "");
             let confiar = matches!(d.get("confiar"), Some(Value::Bool(true)));
             let pase = izquierda(&texto(d.get("pase"), ""), 64);
-            let r = nexus.entrar_con_pase(&nombre, &texto(d.get("contrasena"), ""), &pase, confiar, &mundo_pedido(&d));
+            let cuenta = izquierda(&texto(d.get("cuenta"), ""), 400);
+            let r = nexus.entrar_cuenta(&nombre, &texto(d.get("contrasena"), ""), &pase, confiar, &mundo_pedido(&d), &cuenta);
             let estado = if r["ok"] == json!(true) { "aceptada".to_string() } else { texto(r.get("motivo"), "") };
             println!("[Nexus] Entrada de '{nombre}': {estado}");
             (200, r)

@@ -4,6 +4,7 @@ extends RefCounted
 ##
 ##   plantillas()            mundos de ejemplo para empezar (res://plantillas)
 ##   crear_desde_plantilla() copia una plantilla como mundo nuevo del usuario
+##   crear_desde_cero()      un mundo nuevo según el tipo de juego elegido (2D/3D, mapa, modo...)
 ##   revisar()               informe de errores y avisos antes de publicar
 ##   empaquetar()            un mundo y sus archivos en un solo ".semilla"
 ##   instalar()              revisa un ".semilla" recibido y lo instala
@@ -16,6 +17,9 @@ const Mundo = preload("res://core/mundo.gd")
 const Recursos = preload("res://core/recursos.gd")
 const Glb = preload("res://core/glb.gd")
 const Operaciones = preload("res://editor/operaciones.gd")
+const TipoJuego = preload("res://core/tipo_juego.gd")
+const Ruido = preload("res://core/ruido.gd")
+const TAMANOS := {"pequeno": 40.0, "mediano": 120.0, "grande": 400.0}
 
 const CARPETA_PLANTILLAS := "res://plantillas"
 const CARPETA_PAQUETES := "user://paquetes"
@@ -74,6 +78,118 @@ static func crear_desde_plantilla(id: String, nombre_plantilla: String, nombre_v
 	if _escribir_seed(ruta, datos) != OK:
 		return _error("No se pudo guardar %s." % ProjectSettings.globalize_path(ruta))
 	return {"ok": true, "ruta": ruta}
+
+
+## Un mundo nuevo desde cero, con el tipo de juego elegido. `op` (todo opcional):
+##   vista "3d"|"2.5d"|"2d", camara, mapa "abierto"|"cerrado", tamano "pequeno"|"mediano"|"grande",
+##   modo, max_jugadores, gravedad, doble_salto, control_aire, ciclo (día y noche), hora,
+##   suelo "plano"|"terreno" (colinas para esculpir; solo 3D), lago (agua para nadar),
+##   ejemplos (un guía y unos enemigos para empezar a probar).
+static func crear_desde_cero(id: String, nombre_visible: String, op: Dictionary) -> Dictionary:
+	if not _regex_id.search(id):
+		return _error("El nombre del archivo del mundo debe usar minúsculas, números o _ (por ejemplo: mi_mundo).")
+	var ruta := "%s/%s.seed" % [Mundo.CARPETA_USUARIO, id]
+	if FileAccess.file_exists(ruta):
+		return _error("Ya existe un mundo '%s': elige otro nombre." % id)
+	var datos := mundo_desde_cero(nombre_visible if nombre_visible != "" else id.capitalize(), op)
+	var error := Mundo.validar(datos)
+	if error != "":
+		return _error("El mundo creado no es válido: " + error)
+	if _escribir_seed(ruta, datos) != OK:
+		return _error("No se pudo guardar %s." % ProjectSettings.globalize_path(ruta))
+	return {"ok": true, "ruta": ruta}
+
+
+static func mundo_desde_cero(nombre: String, op: Dictionary) -> Dictionary:
+	var vista := str(op.get("vista", "3d"))
+	var es_2d := vista == "2d"
+	var lado: float = TAMANOS.get(str(op.get("tamano", "mediano")), 120.0)
+	var ancho := lado
+	var largo := 10.0 if es_2d else lado
+	var juego := {
+		"vista": vista,
+		"mapa": {"tipo": str(op.get("mapa", "cerrado" if es_2d else "abierto")), "tamano": [ancho, largo]},
+		"modo": str(op.get("modo", "mmorpg")),
+		"fisica": {"gravedad": float(op.get("gravedad", 9.8)), "doble_salto": bool(op.get("doble_salto", es_2d)),
+			"control_aire": float(op.get("control_aire", 1.0))},
+		"luz": {"ciclo": bool(op.get("ciclo", false)), "duracion": float(op.get("duracion", 900.0)), "hora": float(op.get("hora", 12.0))},
+	}
+	if op.has("camara") and not es_2d:
+		juego["camara"] = str(op["camara"])
+	if op.has("max_jugadores"):
+		juego["max_jugadores"] = int(op["max_jugadores"])
+	var d := {
+		"formato": Mundo.FORMATO, "version": 2, "nombre": nombre,
+		"descripcion": "Creado desde cero: %s." % TipoJuego.NOMBRES.get(vista, vista),
+		"juego": juego,
+		"cielo": {"arriba": "#3a6fb5", "horizonte": "#b9d4ee", "suelo": "#3b4a2f"},
+		"sol": {"rotacion": [-50, -30, 0], "color": "#fff4e0", "energia": 1.1},
+		"aparicion": {"centro": [0, 2, 0], "radio": 0 if es_2d else 2},
+		"limite_caida": -30,
+		"bloques": [],
+	}
+	var bloques: Array = d["bloques"]
+	var lago := bool(op.get("lago", false))
+	if es_2d:
+		d["aparicion"]["centro"] = [-ancho * 0.5 + 4.0, 2, 0]
+		if lago:
+			# Un foso con agua en el medio: hay que nadar (o saltar) para cruzarlo.
+			var tramo := ancho * 0.5 - 5.0
+			bloques.append({"pos": [-5.0 - tramo * 0.5, -0.5, 0], "tam": [tramo, 1, largo], "color": "#5f8f52"})
+			bloques.append({"pos": [5.0 + tramo * 0.5, -0.5, 0], "tam": [tramo, 1, largo], "color": "#5f8f52"})
+			bloques.append({"pos": [0, -4.5, 0], "tam": [10, 1, largo], "color": "#6b5a45"})
+			bloques.append({"pos": [0, -2, 0], "tam": [10, 4, largo], "mecanica": "agua", "color": "#3a8fd9"})
+		else:
+			bloques.append({"pos": [0, -0.5, 0], "tam": [ancho, 1, largo], "color": "#5f8f52"})
+		# Unas plataformas para empezar a saltar.
+		var x := -ancho * 0.5 + 12.0
+		var alturas := [1.5, 3.0, 2.0, 4.0, 2.5]
+		var k := 0
+		while x < ancho * 0.5 - 6.0 and k < 12:
+			if absf(x) > 7.0 or not lago:
+				bloques.append({"pos": [x, alturas[k % alturas.size()], 0], "tam": [3, 0.5, 4], "color": "#6f7f99"})
+			x += 8.0
+			k += 1
+	elif str(op.get("suelo", "plano")) == "terreno":
+		var paso := maxf(1.0, ceilf(lado / 128.0))
+		var celdas := int(clampf(lado / paso, 2, 128))
+		var semilla := randi() % 100000
+		var alturas := []
+		var n := celdas + 1
+		for j in n:
+			for i in n:
+				var px := (i - celdas * 0.5) * paso
+				var pz := (j - celdas * 0.5) * paso
+				var h := (Ruido.fractal(px, pz, 0.03, semilla, 4) + 0.2) * 6.0
+				var cerca := clampf(Vector2(px, pz).length() / 10.0, 0.0, 1.0)
+				h *= cerca  # plano cerca del punto de aparición
+				if lago and Vector2(px - lado * 0.22, pz - lado * 0.22).length() < lado * 0.12:
+					h = minf(h, -3.0)
+				alturas.append(snappedf(h, 0.01))
+		d["terreno"] = {"celdas": celdas, "paso": paso, "centro": [0, 0, 0], "alturas": alturas}
+		d["aparicion"]["centro"] = [0, 4, 0]
+		if lago:
+			bloques.append({"pos": [lado * 0.22, -1.5, lado * 0.22], "tam": [lado * 0.24, 3, lado * 0.24], "mecanica": "agua", "color": "#3a8fd9"})
+	else:
+		bloques.append({"pos": [0, -0.5, 0], "tam": [ancho, 1, largo], "color": "#5f8f52"})
+		if lago:
+			var c := Vector2(lado * 0.2, lado * 0.2)
+			var l := clampf(lado * 0.15, 6.0, 30.0)
+			bloques.append({"pos": [c.x, 0.6, c.y], "tam": [l, 1.2, l], "mecanica": "agua", "color": "#3a8fd9"})
+			for borde in [[0, l * 0.5 + 0.25, l + 1, 0.5], [0, -l * 0.5 - 0.25, l + 1, 0.5], [l * 0.5 + 0.25, 0, 0.5, l], [-l * 0.5 - 0.25, 0, 0.5, l]]:
+				bloques.append({"pos": [c.x + borde[0], 0.7, c.y + borde[1]], "tam": [borde[2], 1.4, borde[3]], "color": "#8a8578"})
+	if bool(op.get("ejemplos", true)):
+		d["tipos_enemigo"] = {"limo": Operaciones.CATALOGO_ENEMIGOS["limo"].duplicate()}
+		var a: Array = d["aparicion"]["centro"]
+		var enemigos := []
+		for i in 3:
+			var p := Vector3(float(a[0]) + 12.0 + i * 4.0, 1.0, 0.0 if es_2d else float(a[2]) + 8.0 + i * 3.0)
+			enemigos.append({"tipo": "limo", "pos": [p.x, 8 if d.has("terreno") else 1, p.z]})
+		d["enemigos"] = enemigos
+		d["npcs"] = [{"id": "guia", "nombre": "Guía", "color": "#c9a0dc",
+			"pos": [float(a[0]) + 3.0, 0, 0.0 if es_2d else float(a[2]) - 3.0], "giro": 200,
+			"dialogo": ["¡Bienvenido a %s!" % nombre, "Este mundo está recién creado: cámbialo en el editor como quieras."]}]
+	return d
 
 
 ## Revisa un mundo como lo haría el servidor y añade avisos útiles.

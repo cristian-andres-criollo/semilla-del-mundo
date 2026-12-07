@@ -6,6 +6,7 @@
 
 use std::ops::{Add, Mul, Sub};
 
+#[cfg(test)]
 pub const GRAVEDAD: f64 = 9.8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

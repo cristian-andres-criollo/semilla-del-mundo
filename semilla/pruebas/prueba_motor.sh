@@ -26,6 +26,11 @@ arrancar() {
 	timeout "$segundos" "$GODOT" --headless --path . -- "$@" >"$log" 2>&1 &
 }
 
+esperar() {  # esperar <archivo> <patrón> <segundos>: hasta que aparezca la línea (no un tiempo fijo)
+	for _ in $(seq 1 $(($3 * 2))); do grep -qE "$2" "$1" 2>/dev/null && return 0; sleep 0.5; done
+	return 1
+}
+
 comprobar() {  # comprobar <archivo> <patrón> <descripción>
 	if grep -qE "$2" "$1"; then
 		echo "  OK    $3"
@@ -52,7 +57,7 @@ arrancar "$TMP/magia_servidor.log" $((DURACION + 12)) --server --mundo=res://pru
 arrancar "$TMP/magia_destino.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7916 --nexus="$N13"
 # --- 10. Eventos del mundo (Fase F, parte 2): zonas, puerta, marcas, refuerzos, trampa ---
 N14="$(ruta "$TMP/nexus14")"
-arrancar "$TMP/eventos_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_eventos.seed --puerto=7917 --nexus="$N14"
+arrancar "$TMP/eventos_servidor.log" $((DURACION + 40)) --server --mundo=res://pruebas/arena_eventos.seed --puerto=7917 --nexus="$N14"
 # --- 11. Contenido propio (Fase F, parte 3): un castillo con modelos, textura y sonido ---
 timeout 60 "$GODOT" --headless --path . -s res://pruebas/recursos_de_prueba.gd -- "$(ruta "$TMP/mundos")" >"$TMP/recursos_crear.log" 2>&1
 N15="$(ruta "$TMP/nexus15")"
@@ -70,11 +75,14 @@ arrancar "$TMP/magia_maga.log" "$DURACION" --join=127.0.0.1 --puerto=7915 --nomb
 # Entra después de la maga: así la maga ocupa el punto de aparición, junto al
 # anillo y al gólem (si no, aparece desplazada y su botín puede quedar lejos).
 ( sleep 6; arrancar "$TMP/magia_viajera.log" $((DURACION - 6)) --join=127.0.0.1 --puerto=7915 --nombre=Conversa --contrasena=clave123 --bot=portal --diagnostico ) &
-arrancar "$TMP/eventos_visitante_1.log" 17 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --bot=quieto --salir-tras=13
+arrancar "$TMP/eventos_visitante_1.log" 30 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --bot=quieto --salir-tras=22
 # Corredor entra después: así Visitante ocupa el punto de aparición, al alcance de
 # los limos (si no, aparece desplazado, no derrota ninguno y la puerta no se abre).
-( sleep 3; arrancar "$TMP/eventos_corredor.log" $((DURACION - 3)) --join=127.0.0.1 --puerto=7917 --nombre=Corredor --contrasena=clave123 --bot ) &
-( sleep 19; arrancar "$TMP/eventos_visitante_2.log" 10 --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 --salir-tras=7 ) &
+( sleep 3; arrancar "$TMP/eventos_corredor.log" $((DURACION + 8)) --join=127.0.0.1 --puerto=7917 --nombre=Corredor --contrasena=clave123 --bot ) &
+# Visitante vuelve cuando el servidor confirma que salió (no tras un tiempo fijo).
+( esperar "$TMP/eventos_servidor.log" "Visitante salió del mundo" 35 && \
+	timeout 22 "$GODOT" --headless --path . -- --join=127.0.0.1 --puerto=7917 --nombre=Visitante --contrasena=clave123 \
+		--salir-tras=9 >"$TMP/eventos_visitante_2.log" 2>&1 ) &
 arrancar "$TMP/avatar_ana.log" "$DURACION" --join=127.0.0.1 --puerto=7914 --nombre=Ana --contrasena=clave123 --bot=quieto \
 	--avatares="$(ruta "$TMP/av_ana")" --avatar="$(ruta "$TMP/avatar_a.vrm")"
 ( sleep 4; arrancar "$TMP/avatar_beto.log" $((DURACION - 4)) --join=127.0.0.1 --puerto=7914 --nombre=Beto --contrasena=clave123 --bot=quieto \

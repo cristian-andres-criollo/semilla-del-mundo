@@ -28,7 +28,6 @@ const ESPERA_HOLA: Duration = Duration::from_secs(10);
 const LATIDO: Duration = Duration::from_secs(5);
 const PERDIDA: Duration = Duration::from_secs(15);
 const MAX_INVALIDOS: usize = 20;
-const MAX_CONEXIONES: usize = 64;
 
 /// Lo que el juego manda a una conexión.
 pub enum Envio {
@@ -38,7 +37,7 @@ pub enum Envio {
 
 /// Lo que llega de las conexiones al juego.
 pub enum Evento {
-    Hola { id: u32, nombre: String, contrasena: String, pase: String, envio: UnboundedSender<Envio>, pendientes: Arc<AtomicUsize> },
+    Hola { id: u32, nombre: String, contrasena: String, pase: String, cuenta: String, envio: UnboundedSender<Envio>, pendientes: Arc<AtomicUsize> },
     Mensaje { id: u32, mensaje: serde_json::Map<String, Value> },
     Fin { id: u32 },
 }
@@ -51,12 +50,13 @@ const DEL_CLIENTE: &[&str] = &[
 
 /// `cert_publico`: el certificado del mundo en PEM (público), que va en la `bienvenida`
 /// para que un cliente que no conoce el mundo pueda preguntarle a su jugador si confía.
-pub async fn escuchar(oyente: TcpListener, tls: Option<TlsAcceptor>, cert_publico: String, eventos: UnboundedSender<Evento>) {
+/// `max_conexiones`: el cupo del mundo (según su modo) más un margen para quien entra y sale.
+pub async fn escuchar(oyente: TcpListener, tls: Option<TlsAcceptor>, cert_publico: String, eventos: UnboundedSender<Evento>, max_conexiones: usize) {
     let siguiente = Arc::new(AtomicU32::new(2));
     let abiertas = Arc::new(AtomicUsize::new(0));
     loop {
         let Ok((tcp, _)) = oyente.accept().await else { continue };
-        if abiertas.load(Ordering::SeqCst) >= MAX_CONEXIONES {
+        if abiertas.load(Ordering::SeqCst) >= max_conexiones {
             continue;
         }
         let _ = tcp.set_nodelay(true);
@@ -146,6 +146,7 @@ async fn conversar<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(flujo: S,
         nombre: texto("nombre"),
         contrasena: texto("contrasena"),
         pase: texto("pase"),
+        cuenta: texto("cuenta").chars().take(400).collect(),
         envio: envio.clone(),
         pendientes: pendientes.clone(),
     });

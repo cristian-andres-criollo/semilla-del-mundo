@@ -6,6 +6,8 @@ extends VBoxContainer
 
 const Operaciones = preload("res://editor/operaciones.gd")
 const Mundo = preload("res://core/mundo.gd")
+const TipoJuego = preload("res://core/tipo_juego.gd")
+const Aspecto = preload("res://core/aspecto.gd")
 
 var editor: Node
 ## Para refrescar los valores sin volver a crear los campos: clave -> Callable(valor)
@@ -46,6 +48,8 @@ func mostrar() -> void:
 			_numero("giro", "Giro (grados)", 15.0, 0.0, 360.0)
 			_color("color", "Color")
 			_texto_campo("textura", "Textura (archivo del mundo)", "ninguna", "Una imagen de la carpeta del mundo, por ejemplo piedra.png.")
+			_acabado()
+			_mecanica()
 		"enemigos":
 			_titulo("Enemigo")
 			_tipo_enemigo()
@@ -65,7 +69,8 @@ func mostrar() -> void:
 			_vector("pos", "Posición", 0.25)
 			_numero("giro", "Giro (grados)", 15.0, 0.0, 360.0)
 			_color("color", "Color", "#c9a0dc")
-			_lista_modelos("modelo", "Modelo 3D (en vez de la cápsula)", true)
+			_estilo_npc()
+			_lista_modelos("modelo", "Modelo 3D (en vez del personaje de siempre)", true)
 			_numero("escala", "Escala del modelo", 0.25, 0.05, 20.0, 1.0)
 			_lineas("dialogo", "Diálogo (una frase por línea)")
 			_texto_largo("personalidad", "Personalidad (para conversar con IA)")
@@ -308,6 +313,87 @@ func _lista_modelos(clave: String, texto: String, con_ninguno: bool) -> void:
 			if selector.get_item_metadata(i) == str(e.get(clave, "")):
 				selector.select(i)
 	_poner[clave].call(editor.elemento_seleccionado())
+
+
+## Cómo se ve un NPC: aldeano, mago, guardia, comerciante.
+func _estilo_npc() -> void:
+	_etiqueta("Estilo")
+	var selector := OptionButton.new()
+	add_child(selector)
+	var actual := str(editor.elemento_seleccionado().get("estilo", "npc"))
+	var Muneco := preload("res://core/muneco.gd")
+	for k in Muneco.ESTILOS_NPC:
+		selector.add_item(Muneco.ESTILOS_NPC[k])
+		selector.set_item_metadata(selector.item_count - 1, k)
+		if k == actual:
+			selector.select(selector.item_count - 1)
+	selector.item_selected.connect(func(i: int) -> void:
+		var v: String = selector.get_item_metadata(i)
+		_cambiar({"estilo": v if v != "npc" else null}))
+
+
+## Acabado del bloque: piedra, ladrillo, madera, metal...
+func _acabado() -> void:
+	_etiqueta("Acabado")
+	var selector := OptionButton.new()
+	add_child(selector)
+	selector.add_item("(el de siempre)")
+	selector.set_item_metadata(0, "")
+	var actual := str(editor.elemento_seleccionado().get("acabado", ""))
+	for k in Aspecto.ACABADOS:
+		selector.add_item(str(Aspecto.ACABADOS[k][0]))
+		selector.set_item_metadata(selector.item_count - 1, k)
+		if k == actual:
+			selector.select(selector.item_count - 1)
+	selector.item_selected.connect(func(i: int) -> void:
+		var v: String = selector.get_item_metadata(i)
+		_cambiar({"acabado": v if v != "" else null}))
+
+
+## Mecánica del bloque (agua, lava, hielo...) y sus parámetros.
+func _mecanica() -> void:
+	_etiqueta("Mecánica")
+	var selector := OptionButton.new()
+	add_child(selector)
+	selector.add_item("(ninguna: bloque normal)")
+	selector.set_item_metadata(0, "")
+	for m in TipoJuego.MECANICAS:
+		selector.add_item(str(TipoJuego.MECANICAS[m]["nombre"]))
+		selector.set_item_metadata(selector.item_count - 1, m)
+	var e: Dictionary = editor.elemento_seleccionado()
+	var actual := str(e.get("mecanica", ""))
+	for i in selector.item_count:
+		if selector.get_item_metadata(i) == actual:
+			selector.select(i)
+	selector.item_selected.connect(func(i: int) -> void:
+		var m: String = selector.get_item_metadata(i)
+		var campos := {"mecanica": m if m != "" else null}
+		# Fuera los parámetros de la mecánica anterior; los de la nueva con su valor de siempre.
+		for otra in TipoJuego.MECANICAS:
+			for p in TipoJuego.MECANICAS[otra]:
+				if TipoJuego.MECANICAS[otra][p] is Array:
+					campos[p] = null
+		if m != "":
+			for p in TipoJuego.MECANICAS[m]:
+				var def: Variant = TipoJuego.MECANICAS[m][p]
+				if def is Array:
+					campos[p] = def[0]
+			campos["color"] = TipoJuego.MECANICAS[m]["color"]
+		_cambiar(campos)
+		mostrar.call_deferred())
+	if actual == "" or not TipoJuego.MECANICAS.has(actual):
+		return
+	var def: Dictionary = TipoJuego.MECANICAS[actual]
+	_nota(str(def["ayuda"]))
+	var nombres := {"danio": "Daño por segundo", "fuerza": "Fuerza del rebote", "factor": "Gravedad (1 = normal)",
+		"cura": "Vida por segundo", "empuje": "Empuje del viento"}
+	for p in def:
+		if not def[p] is Array:
+			continue
+		if def[p][0] is Array:
+			_vector(p, nombres.get(p, p), 1.0)
+		else:
+			_numero(p, nombres.get(p, p), 0.25 if p == "factor" else 1.0, def[p][1], def[p][2], def[p][0])
 
 
 func _tipo_enemigo() -> void:

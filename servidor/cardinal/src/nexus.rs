@@ -28,7 +28,8 @@ pub enum Respuesta {
 pub trait ServicioNexus: Send {
     fn descripcion(&self) -> String;
     /// Con `pase` (el de un viaje) no hace falta la contraseña.
-    fn entrar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str, mundo: &str);
+    /// `cuenta`: el pedido para la cuenta (JSON: cambiar o recuperar la contraseña), o "".
+    fn entrar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str, mundo: &str, cuenta: &str);
     fn guardar(&mut self, personaje: &Map<String, Value>, mundo: &str);
     /// Guarda y libera la sesión (o la pasa a `hacia`). Con `id`, avisa en `respuestas()`.
     fn salir(&mut self, personaje: &Map<String, Value>, mundo: &str, hacia: &str, id: Option<u32>);
@@ -73,8 +74,8 @@ impl ServicioNexus for NexusLocal {
         self.cert = cert;
     }
 
-    fn entrar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str, mundo: &str) {
-        let valor = self.nexus.entrar_con_pase(nombre, contrasena, pase, false, mundo);
+    fn entrar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str, mundo: &str, cuenta: &str) {
+        let valor = self.nexus.entrar_cuenta(nombre, contrasena, pase, false, mundo, cuenta);
         self.pendientes.push(Respuesta::Entrada { id, valor });
     }
 
@@ -155,9 +156,9 @@ impl ServicioNexus for NexusRemoto {
         self.cert = cert;
     }
 
-    fn entrar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str, mundo: &str) {
+    fn entrar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str, mundo: &str, cuenta: &str) {
         let enviar = self.enviar.clone();
-        let cuerpo = json!({"nombre": nombre, "contrasena": contrasena, "pase": pase, "confiar": false, "mundo": mundo});
+        let cuerpo = json!({"nombre": nombre, "contrasena": contrasena, "pase": pase, "confiar": false, "mundo": mundo, "cuenta": cuenta});
         self.pedir("/entrar", cuerpo, move |mut r| {
             if r["ok"] == json!(true) {
                 match r.get("personaje").and_then(Value::as_object).cloned().and_then(sanear) {

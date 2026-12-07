@@ -102,3 +102,73 @@ static func onda(entidad: Node3D, radio: float, color: Color) -> void:
 	tween.tween_property(disco, "scale", Vector3.ONE, 0.2)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.3)
 	tween.chain().tween_callback(disco.queue_free)
+
+
+## Chispas que saltan al recibir un golpe.
+static func chispas(entidad: Node3D, color: Color, altura := 1.0) -> void:
+	if _sin_pantalla() or not entidad.is_inside_tree():
+		return
+	var p := _particulas(entidad, 18, 0.35)
+	p.position = entidad.global_position + Vector3(0.0, altura, 0.0)
+	p.direction = Vector3.UP
+	p.spread = 80.0
+	p.initial_velocity_min = 2.5
+	p.initial_velocity_max = 5.0
+	p.gravity = Vector3(0, -9.0, 0)
+	p.scale_amount_min = 0.05
+	p.scale_amount_max = 0.1
+	p.color = color.lerp(Color.WHITE, 0.5)
+	p.emitting = true
+
+
+## Columna de luces doradas que suben al subir de nivel.
+static func columna(entidad: Node3D, color: Color) -> void:
+	if _sin_pantalla() or not entidad.is_inside_tree():
+		return
+	var p := _particulas(entidad, 60, 1.4)
+	p.one_shot = true
+	p.explosiveness = 0.2
+	p.position = entidad.global_position + Vector3(0.0, 0.1, 0.0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 0.7
+	p.emission_ring_inner_radius = 0.5
+	p.emission_ring_height = 0.1
+	p.direction = Vector3.UP
+	p.spread = 6.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 3.5
+	p.gravity = Vector3.ZERO
+	p.scale_amount_min = 0.06
+	p.scale_amount_max = 0.12
+	p.color = color
+	p.emitting = true
+
+
+static func _particulas(entidad: Node3D, cantidad: int, vida: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = cantidad
+	p.lifetime = vida
+	p.one_shot = true
+	p.explosiveness = 0.95
+	var malla := SphereMesh.new()
+	malla.radius = 0.5
+	malla.height = 1.0
+	malla.radial_segments = 6
+	malla.rings = 3
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.vertex_color_use_as_albedo = true
+	material.emission_enabled = true
+	material.emission = Color.WHITE
+	material.emission_energy_multiplier = 0.6
+	malla.material = material
+	p.mesh = malla
+	var curva := Curve.new()
+	curva.add_point(Vector2(0, 1))
+	curva.add_point(Vector2(1, 0))
+	p.scale_amount_curve = curva
+	var escena := entidad.get_tree().current_scene
+	(escena if escena else entidad.get_tree().root).add_child(p)
+	p.finished.connect(p.queue_free)
+	return p

@@ -7,6 +7,43 @@ y, si quieres, una carpeta con tus modelos, texturas y sonidos.
 Los comandos se escriben en una terminal **dentro de la carpeta `semilla`**. Si usas los ejecutables, cambia
 `godot --path .` por `Semilla.exe` (Windows) o `./Semilla.x86_64` (Linux).
 
+## 0. O empieza desde cero, eligiendo el tipo de juego
+
+En **Crear → Desde cero** eliges qué clase de juego quieres y la Semilla arma un mundo base:
+
+| Opción | Puedes elegir |
+|---|---|
+| Tipo de juego | **3D** (te mueves en todas las direcciones), **2.5D** (mundo 3D visto en diagonal desde arriba), **2D** (de lado, como un juego de plataformas) |
+| Cámara (3D) | Tercera persona, primera persona, isométrica o cenital (desde arriba). En 2D siempre es de lado |
+| Modo | **Un jugador**, **cooperativo** (hasta 8 contra los enemigos), **MMORPG** (muchos a la vez) o **jugador contra jugador** |
+| Mapa | **Abierto** (sin muros; si te caes, reapareces) o **cerrado** (muros invisibles en el borde) |
+| Tamaño | Pequeño (40 m), mediano (120 m) o grande (400 m) |
+| Suelo (3D) | Plano, o **colinas** que luego esculpes con la herramienta Terreno |
+| Gravedad | Normal (Tierra), baja (Luna), media (Marte) o alta |
+| Luz | Día, atardecer, noche, o **día y noche** que cambia sola |
+| Extras | Doble salto, agua para nadar, un guía y enemigos de ejemplo |
+
+Todo se puede cambiar después en el editor: **Juego del mundo → Tipo de juego**.
+
+### Mecánicas: agua, lava, hielo, viento...
+
+En la Biblioteca del editor, el grupo **Mecánicas** trae piezas que cambian cómo se mueve quien las toca. Con una
+pieza elegida en el mundo, el Inspector muestra su **Mecánica** y sus números:
+
+| Pieza | Qué hace |
+|---|---|
+| Agua | Se nada: caes despacio, con salto subes, avanzas más lento |
+| Lava | Como el agua, pero quita vida cada segundo (tú eliges cuánta) |
+| Hielo | Resbala: cuesta frenar y girar |
+| Trampolín | Al caer encima, rebotas hacia arriba (tú eliges la fuerza) |
+| Viento | Empuja: hacia arriba (corriente para subir) o hacia un lado |
+| Gravedad | Cambia la gravedad dentro: 0,25 = luna, 2 = pesada, negativa = flotas hacia arriba |
+| Escalera | Se trepa con salto o avanzando; sin pulsar, bajas despacio |
+| Curación | Recupera vida cada segundo (una zona segura) |
+
+Las mecánicas funcionan igual en los dos servidores (el de Godot y el de Rust). Los detalles exactos están en
+`especificacion/mundo.md`, «Tipo de juego y mecánicas».
+
 ## 1. Empieza desde una plantilla
 
 | Plantilla | Para qué sirve |
@@ -32,6 +69,15 @@ Coloca bloques, enemigos, portales y el punto de aparición con el ratón; cambi
 jugarlo al instante (F5 vuelve al editor) y **Guardar**. Puedes editar con amigos a la vez (ver
 «Editar entre varios» en el README).
 
+### La Biblioteca
+
+- **Construir**: piezas con su **acabado** (piedra, ladrillo, madera, baldosa, metal, césped, arena, nieve). En el
+  Inspector puedes cambiar el acabado de cualquier bloque.
+- **Mecánicas**: agua, lava, hielo, trampolín, viento, gravedad, escalera, curación.
+- **Modelos**: 28 modelos libres (árboles, palmeras, cactus, hongos, cristales, casas, torres, arcos, estatuas,
+  fuentes, tiendas, puentes, mesas, sillas, hogueras, lápidas...), o los tuyos (.glb).
+- **NPC**: en el Inspector, su **estilo**: aldeano, mago (túnica y bastón), guardia (casco y lanza) o comerciante.
+
 ## 3. Cambia las reglas del juego
 
 Abre `mi_mundo.seed` con cualquier editor de texto y busca la sección `"reglas"`. Ahí decides:
@@ -44,6 +90,14 @@ Las fórmulas son cuentas sencillas, por ejemplo `"max(1, atacante.poder - objet
 en el README, sección «Reglas del mundo».
 
 ## 4. Programa lo que pasa (sin código)
+
+En el editor, **Juego del mundo → Lógica**: arrastra un bloque amarillo **«Cuando…»** (un jugador entra en una zona,
+derrota a un enemigo, recoge un objeto, habla con un NPC, cada X segundos...) y suelta encima bloques verdes
+**«Hacer…»** (mostrar un mensaje, dar un objeto, abrir una puerta, hacer aparecer enemigos, dar un logro...). Un
+bloque azul **«Solo si…»** pone una condición (por ejemplo `jugador.nivel >= 3`). Los bloques se reordenan
+arrastrándolos o con ▲ ▼. «Guardar lógica» lo revisa con las mismas reglas del juego. (La pestaña «Eventos» muestra
+lo mismo como formulario.) La primera vez que abres el editor, un **tutorial** te guía paso a paso (y está en
+**Archivo → Tutorial**).
 
 Con `"eventos"` haces puertas que se abren, trampas, tesoros, enemigos que aparecen, temporizadores y misiones a tu
 medida: «**cuando** pasa algo, **si** se cumple algo, **haz** esto». La plantilla `exploracion` es un buen ejemplo
@@ -89,6 +143,18 @@ carpetas ni rutas raras, y cada archivo pasa la misma revisión que en el servid
 nombre, no se reemplaza salvo que lo pidas (`--reemplazar`).
 
 ## 8. Ábrelo a otros jugadores
+
+Lo más fácil: en el programa, **Publicar**. Tu computador queda como servidor y la Semilla le pide al router de
+tu casa que abra el puerto (**UPnP**, sin configurar nada) y te dice la IP pública para compartir. Si el router no
+lo permite (UPnP apagado), te lo dice: tus amigos de la misma red igual entran con tu IP de casa. Con `--sin-upnp`
+no se intenta.
+
+Si tienes un **servidor de relevo** (Ajustes → Relevo; se monta con `docker compose up relevo`), al publicar te da
+un **código corto** como `SEMILLA-4F7K`: tus amigos lo escriben en **Jugar → Con un código** y entran sin IP ni
+puertos, aunque el router no deje abrirlos. Marca «Mostrarlo en la lista de mundos públicos» para que aparezca en
+**Jugar → Mundos públicos**.
+
+A mano, como servidor dedicado:
 
 ```
 godot --path . --headless -- --server --mundo=mi_mundo --puerto=7780

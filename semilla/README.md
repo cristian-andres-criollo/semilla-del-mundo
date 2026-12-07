@@ -14,7 +14,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Hito 4 ✅ Viajar entre mundos (la conversión de la Semilla)**: cada mundo corre en su propio servidor. Tu personaje (nombre, nivel, experiencia) vive en el **Nexus** y viaja por **portales**. El nivel es universal, pero cada mundo lo **convierte** a sus propias estadísticas.
 - **Hito 5 ✅ Editor de mundos dentro del juego**: crea o modifica mundos con el ratón (bloques, enemigos, portales, punto de aparición, cielo), pruébalos al instante y publícalos con cualquier servidor. Sin escribir JSON ni programar.
 - **Fase 3.1 ✅ Creador estilo Unity**: Jerarquía, Inspector, Biblioteca de piezas y herramienta Seleccionar (elegir, arrastrar, duplicar, borrar y cambiar cualquier objeto ya colocado).
-- **Fase 3.2 ✅ Modelos 3D**: 16 modelos libres generados por el motor (árboles, rocas, casas, torres, vallas, cofres, farolas…) e importación de modelos `.glb` propios, revisados como en el servidor.
+- **Fase 3.2 ✅ Modelos 3D**: 28 modelos libres generados por el motor (árboles, palmeras, cactus, rocas, casas, torres, arcos, fuentes, tiendas, cofres, hogueras…), 8 acabados para los bloques y 4 estilos de NPC e importación de modelos `.glb` propios, revisados como en el servidor.
 - **Fase A ✅ Pulido**: movimiento fluido (interpolación a 30 envíos/s), cámara en tercera persona con ratón, personajes que miran hacia donde van, animaciones de ataque, golpe y derrota, y pruebas automáticas en GitHub Actions.
 - **Fase B (en curso) — Objetos e inventario ✅**: botín de enemigos y objetos en el suelo, pociones, armas y armaduras. El inventario **viaja entre mundos** y cada mundo puede **convertir** los objetos (la espada de hierro corta más en el desierto).
 - **Fase B (en curso) — NPCs y misiones ✅**: personajes con diálogo (tecla **E**) que ofrecen misiones de derrotar enemigos o recolectar objetos, con recompensas de EXP y objetos. Marcadores `!` `?` `…` sobre cada NPC y seguimiento en el HUD; el progreso se guarda en el Nexus.
@@ -22,7 +22,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Fase C ✅ Nexus en red y cuentas**: el Nexus puede ser un **servicio en red** al que se conectan mundos de varias PCs (protegido con una clave). Cada personaje tiene **contraseña** (guardada con sal y hash, con bloqueo tras varios intentos fallidos). **Imagen Docker** y `docker-compose.yml` para levantar el Nexus y los mundos, y **ejecutables** de Windows y Linux generados por GitHub Actions.
 - **Fase D (parte 1) ✅ NPCs que conversan con IA** (opcional): con Groq, OpenRouter o Gemini (gratis, en cadena) u [Ollama](https://ollama.com) en el servidor, los NPC con `personalidad` responden lo que les escribes, en personaje y sabiendo cómo van tus misiones. Sin Ollama (o si tarda o falla) responden con su diálogo fijo: el juego nunca depende de la IA.
 - **Fase D (parte 2) ✅ Edición colaborativa**: varios creadores editan el mismo mundo en vivo. El anfitrión de la sesión valida cada cambio con las reglas del juego y lo reparte a todos; se ven los cursores y nombres de los demás, cada uno deshace solo lo suyo y el anfitrión guarda un archivo idéntico a la copia de todos (ver [Editar entre varios](#editar-entre-varios-en-red)).
-- **Fase D (parte 3) ✅ Avatares VRM y realidad virtual**: cada jugador usa **su propio avatar** (archivo `.vrm`, VRM 0.x o 1.0) en lugar de la cápsula: lo sube al servidor, que lo **valida** y lo reparte a los demás, y se anima solo al caminar, atacar y recibir golpes. Se puede jugar con **visor de realidad virtual** (OpenXR) con los mandos (ver [Avatares](#avatares-vrm) y [Realidad virtual](#realidad-virtual-openxr)).
+- **Fase D (parte 3) ✅ Avatares VRM y realidad virtual**: cada jugador usa **su propio avatar** (archivo `.vrm`, VRM 0.x o 1.0) en lugar del personaje de siempre: lo sube al servidor, que lo **valida** y lo reparte a los demás, y se anima solo al caminar, atacar y recibir golpes. Se puede jugar con **visor de realidad virtual** (OpenXR) con los mandos (ver [Avatares](#avatares-vrm) y [Realidad virtual](#realidad-virtual-openxr)).
 - **Fase F (parte 1) ✅ Reglas por mundo — la Semilla como motor**: el motor deja de imponer un juego. Cada `.seed` (formato v2) define sus **estadísticas** (vida, maná, poder… lo que quiera), sus **fórmulas** de daño y de experiencia, el ataque básico, la velocidad, sus **ranuras de equipo** y sus **habilidades** (teclas 2-9). Las fórmulas las escribe el creador y Cardinal las calcula con una calculadora segura. Al viajar, el nivel universal se **convierte** a las estadísticas del mundo de destino (ver [Reglas del mundo](#reglas-del-mundo-el-juego-lo-define-cada-mundo)).
 - **Fase F (parte 2) ✅ Eventos: la lógica de cada mundo**: el creador programa su mundo **sin código**, con eventos «cuando pasa X, si se cumple Y, haz Z»: zonas, puertas que se abren, trampas, enemigos que aparecen, temporizadores, variables del mundo y marcas de cada jugador que se guardan en el Nexus (ver [Eventos](#eventos-la-lógica-de-cada-mundo)).
 - **Fase F (parte 3) ✅ Contenido propio**: cada mundo trae sus **modelos 3D** (`.glb`), **texturas** (`.png`/`.jpg`) y **sonidos** (`.ogg`/`.wav`/`.mp3`) en una carpeta junto a su `.seed`. El servidor los revisa y los reparte; cada jugador los descarga una vez. Texturas en bloques, modelos colocados (sólidos o no), modelos para enemigos y NPC, música y sonidos en los eventos (ver [Contenido propio](#contenido-propio-modelos-texturas-y-sonidos)).
@@ -117,7 +117,7 @@ Opciones extra (después de `--`):
 - `--cert=RUTA.crt --llave=RUTA.key` (servidor): certificado propio para el cifrado TLS (por defecto se crea uno en la carpeta de la Semilla, `tls/mundo.crt`).
 - `--cert-servidor=RUTA.crt` (cliente): solo se conecta a un servidor con ese certificado.
 - `--crear-certificado` o `--crear-certificado=RUTA`: crea un certificado (`RUTA.crt` y `RUTA.key`) y sale.
-- `--avatar=RUTA.vrm`: tu avatar VRM (se recuerda para la próxima vez; también con el botón «Elegir avatar» del menú). `--sin-avatar` vuelve a la cápsula.
+- `--avatar=RUTA.vrm`: tu avatar VRM (se recuerda para la próxima vez; también con el botón «Elegir avatar» del menú). `--sin-avatar` vuelve al personaje de siempre.
 - `--avatares=CARPETA`: dónde se guardan los avatares descargados (por defecto `avatares/` en la carpeta de la Semilla).
 - `--vr`: avisa si no hay visor de realidad virtual (el modo VR se activa con `--xr-mode on`, ver «Realidad virtual»).
 - `--sin-cifrado`: sin TLS (el servidor y sus jugadores deben usarlo los dos). Solo para pruebas.
@@ -248,7 +248,7 @@ godot --path . --headless -- --server --mundo=desierto --puerto=7778 --ip-public
 - **Un personaje, un mundo:** el Nexus sabe en qué mundo juega cada personaje y no deja entrar con él en otro a la vez.
 
 ## Avatares VRM
-Cada jugador puede verse con **su propio avatar 3D** en lugar de la cápsula de color. Sirve cualquier
+Cada jugador puede verse con **su propio avatar 3D** en lugar del personaje de siempre (un muñeco de piezas animado, del color del jugador). Sirve cualquier
 archivo **`.vrm`** (VRM 0.x o 1.0), por ejemplo uno creado gratis con [VRoid Studio](https://vroid.com/studio).
 
 - **Elegirlo**: botón **«Elegir avatar (.vrm)»** del menú, o `--avatar=mi_avatar.vrm`. Se recuerda para la
@@ -362,6 +362,16 @@ y comprueba que el ejecutable de Linux arranca un mundo. Se ejecuta a mano desde
 («Publicar» → *Run workflow*) o al crear una etiqueta `v*` (por ejemplo `v0.3.0`), que además crea una
 versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta instalar Godot:
 `Semilla.exe -- --join=IP --nombre=TuNombre --contrasena=TuClave` (o sin opciones para ver el menú).
+
+## Tipo de juego y mecánicas
+
+Cada mundo elige qué clase de juego es (sección `"juego"` del `.seed`): **2D, 2.5D o 3D**; cámara en tercera o
+primera persona, isométrica, cenital o lateral; **mapa abierto o cerrado**; **un jugador, cooperativo, MMORPG o
+jugador contra jugador**; gravedad, doble salto, control en el aire y **día y noche**. Los bloques pueden tener una
+**mecánica**: agua, lava, hielo, trampolín, viento, gravedad, escalera o curación. Se eligen al **crear desde cero**
+(Crear → Desde cero), en la Biblioteca y el Inspector del editor, y en **Juego del mundo → Tipo de juego**. Ver la
+[guía del creador](GUIA_DEL_CREADOR.md) y `especificacion/mundo.md`. Pruebas: `pruebas/prueba_tipo_juego.gd` (los
+mismos casos que en Rust) y `pruebas/prueba_mecanicas.sh` (un juego 2D real en los dos servidores).
 
 ## Editor de mundos (estilo Unity)
 Ábrelo desde el inicio (**Crear**) o con `--editor=NOMBRE`. La ventana se parece a la de Unity:

@@ -11,6 +11,7 @@ extends Window
 
 const Operaciones = preload("res://editor/operaciones.gd")
 const Mundo = preload("res://core/mundo.gd")
+const TipoJuego = preload("res://core/tipo_juego.gd")
 
 const CUANDO := ["entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "entrar_mundo", "morir", "inicio", "cada"]
 const TIPOS_ACCION := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar",
@@ -125,7 +126,11 @@ func _ready() -> void:
 			func(e: Dictionary) -> Variant: return _primer_botin(e)[1],
 			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_botin(e, "", float(v))),
 	], "Los enemigos se colocan con la herramienta «Enemigo».")
+	_crear_tipo_juego()
 	_crear_reglas()
+	_logica = load("res://editor/logica_bloques.gd").new()
+	_logica.panel = self
+	_pestanas.add_child(_logica)
 	_crear_eventos()
 	_crear_coleccion("zonas", "Zonas", false, [
 		_campo("centro", "Centro (x, y, z)", "texto", Callable(), 0, 0,
@@ -267,6 +272,9 @@ func refrescar() -> void:
 			lista.select(i)
 		_mostrar(clave)
 	_mostrar_reglas()
+	_mostrar_tipo_juego()
+	if _logica:
+		_logica.cargar(editor.datos.get("eventos", []))
 	_refrescar_eventos()
 
 
@@ -625,6 +633,113 @@ func _crear_reglas() -> void:
 	guardar.text = "Guardar reglas"
 	guardar.pressed.connect(guardar_reglas)
 	caja.add_child(guardar)
+
+
+# =============================================================================
+# Tipo de juego: vista, cámara, mapa, modo, física y luz (core/tipo_juego.gd)
+# =============================================================================
+
+var _juego := {}   # clave -> control
+var _logica: Control   # editor/logica_bloques.gd: los eventos con bloques
+
+
+func _crear_tipo_juego() -> void:
+	var desplazar := ScrollContainer.new()
+	desplazar.name = "Tipo de juego"
+	desplazar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_pestanas.add_child(desplazar)
+	_pestanas.move_child(desplazar, 0)
+	var caja := VBoxContainer.new()
+	caja.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desplazar.add_child(caja)
+	var ayuda := Label.new()
+	ayuda.text = "Qué clase de juego es este mundo. Se aplica a todos los que entren, en cualquiera de los dos servidores."
+	ayuda.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ayuda.modulate = Color(1, 1, 1, 0.7)
+	caja.add_child(ayuda)
+	var rejilla := GridContainer.new()
+	rejilla.columns = 2
+	caja.add_child(rejilla)
+	var fila := func(texto: String, control: Control) -> void:
+		var l := Label.new()
+		l.text = texto
+		rejilla.add_child(l)
+		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rejilla.add_child(control)
+	for par in [["vista", "Vista", TipoJuego.VISTAS], ["camara", "Cámara", TipoJuego.CAMARAS],
+			["mapa", "Mapa", TipoJuego.MAPAS], ["modo", "Modo", TipoJuego.MODOS]]:
+		var o := OptionButton.new()
+		for v in par[2]:
+			o.add_item(str(TipoJuego.NOMBRES.get(v, v)))
+			o.set_item_metadata(o.item_count - 1, v)
+		fila.call(par[1], o)
+		_juego[par[0]] = o
+	for par in [["ancho", "Ancho del mapa (m)", 4.0, 4000.0, 1.0], ["largo", "Largo del mapa (m)", 4.0, 4000.0, 1.0],
+			["max_jugadores", "Máximo de jugadores", 1.0, 500.0, 1.0], ["gravedad", "Gravedad (9.8 = Tierra, 1.6 = Luna)", 0.5, 40.0, 0.1],
+			["control_aire", "Control en el aire (0 a 1)", 0.0, 1.0, 0.05], ["duracion", "Duración de un día (minutos)", 0.5, 1440.0, 0.5],
+			["hora", "Hora (0 a 24; fija o de inicio)", 0.0, 23.99, 0.5]]:
+		var n := SpinBox.new()
+		n.min_value = par[2]
+		n.max_value = par[3]
+		n.step = par[4]
+		fila.call(par[1], n)
+		_juego[par[0]] = n
+	for par in [["doble_salto", "Doble salto"], ["ciclo", "Día y noche (el sol se mueve)"]]:
+		var c := CheckBox.new()
+		c.text = par[1]
+		caja.add_child(c)
+		_juego[par[0]] = c
+	var guardar := Button.new()
+	guardar.text = "Guardar tipo de juego"
+	guardar.pressed.connect(guardar_tipo_juego)
+	caja.add_child(guardar)
+
+
+func _mostrar_tipo_juego() -> void:
+	if _juego.is_empty():
+		return
+	var t := TipoJuego.leer(editor.datos)
+	for k in ["vista", "camara", "mapa", "modo"]:
+		var o: OptionButton = _juego[k]
+		for i in o.item_count:
+			if o.get_item_metadata(i) == t[k]:
+				o.select(i)
+	_juego["ancho"].value = t["tamano"].x
+	_juego["largo"].value = t["tamano"].y
+	_juego["max_jugadores"].value = t["max_jugadores"]
+	_juego["gravedad"].value = t["gravedad"]
+	_juego["control_aire"].value = t["control_aire"]
+	_juego["duracion"].value = t["duracion"] / 60.0
+	_juego["hora"].value = t["hora"]
+	_juego["doble_salto"].button_pressed = t["doble_salto"]
+	_juego["ciclo"].button_pressed = t["ciclo"]
+
+
+## La sección "juego" a partir del formulario.
+func juego_del_formulario() -> Dictionary:
+	var elegido := func(k: String) -> String:
+		var o: OptionButton = _juego[k]
+		return str(o.get_item_metadata(o.selected))
+	var vista: String = elegido.call("vista")
+	return {
+		"vista": vista,
+		"camara": "lateral" if vista == "2d" else elegido.call("camara"),
+		"mapa": {"tipo": elegido.call("mapa"), "tamano": [_juego["ancho"].value, _juego["largo"].value]},
+		"modo": elegido.call("modo"),
+		"max_jugadores": int(_juego["max_jugadores"].value),
+		"fisica": {"gravedad": _juego["gravedad"].value, "doble_salto": _juego["doble_salto"].button_pressed,
+			"control_aire": _juego["control_aire"].value},
+		"luz": {"ciclo": _juego["ciclo"].button_pressed, "duracion": _juego["duracion"].value * 60.0, "hora": _juego["hora"].value},
+	}
+
+
+## «Lógica» con bloques: guarda la lista de eventos entera.
+func poner_logica(eventos: Array) -> bool:
+	return _poner("eventos", eventos, "Lógica guardada.")
+
+
+func guardar_tipo_juego() -> bool:
+	return _poner("juego", juego_del_formulario(), "Tipo de juego guardado.")
 
 
 func _reglas_actuales() -> Dictionary:

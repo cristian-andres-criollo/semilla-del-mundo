@@ -81,6 +81,15 @@ services:
       - "7778:7778/tcp"
     restart: unless-stopped
 
+  # Relevo: los jugadores publican desde su casa y sus amigos entran con un código corto
+  # (SEMILLA-4F7K) aunque el router no deje abrir puertos. Ver especificacion/relevo.md.
+  relevo:
+    build: .
+    command: ["semilla-relevo", "--puerto=7790"]
+    ports:
+      - "7790:7790/tcp"
+    restart: unless-stopped
+
 volumes:
   datos-nexus:
   datos-mundos:

@@ -23,6 +23,7 @@ mod recursos;
 mod red;
 mod reglas;
 mod supervisor;
+mod tipo_juego;
 
 use juego::{Destino, Juego, Salida};
 use red::{Envio, Evento};
@@ -108,6 +109,9 @@ async fn main() {
     };
     println!("[Red] Servidor escuchando en el puerto {puerto} (protocolo Semilla {} sobre WebSocket, {detalle}) — Cardinal sin Godot, Rust", red::PROTOCOLO);
     println!("[Mundo] Construido '{}' con {} bloques.", mundo.nombre(), mundo.bloques.len());
+    let t = &mundo.tipo;
+    println!("[Mundo] Tipo de juego: {}, cámara {}, mapa {}, modo {} (hasta {} jugadores), gravedad {}, {} zonas con mecánica.",
+        t.vista.to_uppercase(), t.camara, if t.cerrado { "cerrado" } else { "abierto" }, t.modo, t.max_jugadores, t.gravedad, mundo.zonas.len());
 
     let nexus: Box<dyn nexus::ServicioNexus> =
         if direccion_nexus.starts_with("http://") || direccion_nexus.starts_with("https://") {
@@ -133,6 +137,8 @@ async fn main() {
     if let Some(ruta) = &ruta_cert {
         nexus.usar_cert(std::fs::read_to_string(ruta).unwrap_or_default());
     }
+    // Conexiones abiertas a la vez: el cupo del mundo (según su modo) más un margen (mínimo 64).
+    let max_conexiones = (mundo.tipo.max_jugadores + 16).max(64);
     let mut juego = Juego::nuevo(mundo, nexus, ia, ip_publica, puerto);
     juego.usar_carpeta_avatares(PathBuf::from(valor("avatares").unwrap_or_else(|| "avatares".into())));
     let minutos = |k: &str, defecto: u64| Duration::from_secs(60 * valor(k).and_then(|v| v.parse().ok()).unwrap_or(defecto).max(1));
@@ -148,7 +154,7 @@ async fn main() {
 
     let (eventos, mut recibir) = unbounded_channel();
     let cert_publico = ruta_cert.as_ref().and_then(|r| std::fs::read_to_string(r).ok()).unwrap_or_default();
-    tokio::spawn(red::escuchar(oyente, tls, cert_publico, eventos));
+    tokio::spawn(red::escuchar(oyente, tls, cert_publico, eventos, max_conexiones));
 
     let mut conexiones: HashMap<u32, (UnboundedSender<Envio>, Arc<AtomicUsize>)> = HashMap::new();
     let dt = 1.0 / PASOS_POR_SEGUNDO as f64;
@@ -183,9 +189,9 @@ async fn main() {
             // Lo que llegó de la red desde el paso anterior, en orden.
             while let Ok(evento) = recibir.try_recv() {
                 match evento {
-                    Evento::Hola { id, nombre, contrasena, pase, envio, pendientes } => {
+                    Evento::Hola { id, nombre, contrasena, pase, cuenta, envio, pendientes } => {
                         conexiones.insert(id, (envio, pendientes));
-                        juego.hola(id, &nombre, &contrasena, &pase);
+                        juego.hola_cuenta(id, &nombre, &contrasena, &pase, &cuenta);
                     }
                     Evento::Mensaje { id, mensaje } => juego.mensaje(id, &mensaje),
                     Evento::Fin { id } => {

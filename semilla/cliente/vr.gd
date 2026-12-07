@@ -17,7 +17,7 @@ extends Node3D
 ## En la mano izquierda llevas tus datos (nivel, vida, ataque, defensa).
 ##
 ## Solo cambia la cámara y los controles del jugador LOCAL: el servidor no
-## sabe si juegas con visor. Los demás te ven con tu avatar o tu cápsula.
+## sabe si juegas con visor. Los demás te ven con tu avatar o tu personaje de siempre.
 
 const GIRO_GRADOS := 30.0
 const ZONA_MUERTA := 0.15

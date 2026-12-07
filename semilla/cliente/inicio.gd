@@ -11,6 +11,11 @@ const Directorio = preload("res://cliente/directorio.gd")
 const Controles = preload("res://cliente/controles.gd")
 const ClavesIa = preload("res://cardinal/claves_ia.gd")
 const Tema = preload("res://cliente/tema.gd")
+const Aspecto = preload("res://core/aspecto.gd")
+const TipoJuego = preload("res://core/tipo_juego.gd")
+const Relevo = preload("res://red/relevo.gd")
+const Sonidos = preload("res://core/sonidos.gd")
+const FondoMenu = preload("res://cliente/fondo_menu.gd")
 
 const ARCHIVO := "user://inicio.cfg"
 const ANCHO := 560.0
@@ -22,7 +27,9 @@ const PLANTILLAS := {
 
 var principal: Node
 var estado: Label
+var _desplazar: ScrollContainer
 var lista_mundos: VBoxContainer
+var lista_publicos: VBoxContainer
 var pagina := ""
 var _contenido: VBoxContainer
 var _mundo_elegido := ""
@@ -33,27 +40,71 @@ var _boton_esperando: Button
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Tema.tema()
-	var fondo := ColorRect.new()
-	fondo.color = Color(0.05, 0.08, 0.1, 0.82)
+	_aplicar_pantalla()
+	# Detrás, un mundo vivo (cliente/fondo_menu.gd); encima, un velo para que se lea el menú.
+	var mundo_fondo := FondoMenu.crear()
+	if mundo_fondo:
+		add_child(mundo_fondo)
+	var fondo := TextureRect.new()
+	fondo.texture = _velo()
+	fondo.stretch_mode = TextureRect.STRETCH_SCALE
+	fondo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fondo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if not mundo_fondo:
+		var liso := ColorRect.new()
+		liso.color = Color(0.05, 0.08, 0.1, 0.82)
+		liso.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(liso)
 	add_child(fondo)
-	var centro := CenterContainer.new()
-	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(centro)
+	# El menú va a la izquierda; a la derecha se ve el mundo.
+	var lado := VBoxContainer.new()
+	lado.alignment = BoxContainer.ALIGNMENT_CENTER
+	lado.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	lado.offset_left = 48
+	lado.offset_top = 24
+	lado.offset_bottom = -24
+	add_child(lado)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.x = ANCHO
-	centro.add_child(panel)
+	lado.add_child(panel)
 	var caja := VBoxContainer.new()
 	caja.add_theme_constant_override("separation", 10)
 	panel.add_child(caja)
+	var cabecera := HBoxContainer.new()
+	cabecera.add_theme_constant_override("separation", 14)
+	caja.add_child(cabecera)
+	var logo := TextureRect.new()
+	logo.texture = load("res://icono.svg")
+	logo.custom_minimum_size = Vector2(60, 60)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cabecera.add_child(logo)
+	var nombres := VBoxContainer.new()
+	nombres.alignment = BoxContainer.ALIGNMENT_CENTER
+	nombres.add_theme_constant_override("separation", 0)
+	cabecera.add_child(nombres)
 	var titulo := Label.new()
 	titulo.text = "Semilla del Mundo"
-	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	titulo.add_theme_font_size_override("font_size", 34)
-	caja.add_child(titulo)
+	titulo.add_theme_font_size_override("font_size", 30)
+	nombres.add_child(titulo)
+	var lema := Label.new()
+	var version := str(ProjectSettings.get_setting("application/config/version", ""))
+	lema.text = "Crea mundos, compártelos y vívelos" + ("  ·  v" + version if version != "" else "")
+	lema.add_theme_font_size_override("font_size", 14)
+	lema.add_theme_color_override("font_color", Color(0.62, 0.8, 0.68))
+	nombres.add_child(lema)
+	caja.add_child(HSeparator.new())
+	# El contenido se desplaza si no cabe en la pantalla (por ejemplo, Ajustes).
+	_desplazar = ScrollContainer.new()
+	_desplazar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	caja.add_child(_desplazar)
 	_contenido = VBoxContainer.new()
 	_contenido.add_theme_constant_override("separation", 10)
-	caja.add_child(_contenido)
+	_contenido.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_desplazar.add_child(_contenido)
+	_contenido.resized.connect(_ajustar_alto)
+	get_viewport().size_changed.connect(_ajustar_alto)
 	estado = Label.new()
 	estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	estado.custom_minimum_size.x = ANCHO - 20
@@ -61,6 +112,7 @@ func _ready() -> void:
 	caja.add_child(estado)
 	var pie := Label.new()
 	pie.text = "F1: ayuda y controles"
+	pie.add_theme_font_size_override("font_size", 14)
 	pie.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pie.modulate = Color(1, 1, 1, 0.6)
 	caja.add_child(pie)
@@ -108,7 +160,7 @@ func _pagina_inicio() -> void:
 	var fila := HBoxContainer.new()
 	fila.alignment = BoxContainer.ALIGNMENT_CENTER
 	_contenido.add_child(fila)
-	_boton("Ajustes (teclas)", mostrar.bind("ajustes"), fila)
+	_boton("Ajustes", mostrar.bind("ajustes"), fila)
 	_boton("Ayuda (F1)", _abrir_ayuda, fila)
 	_boton("Salir", func() -> void: get_tree().quit(), fila)
 
@@ -144,7 +196,29 @@ func _pagina_jugar() -> void:
 		if _listo_para_jugar():
 			principal._iniciar_servidor(true, selector.get_item_text(selector.selected)), fila)
 
-	_separador()
+	_seccion("Con un código")
+	_texto("Si un amigo te pasó un código (por ejemplo SEMILLA-4F7K), escríbelo aquí: no hace falta IP ni abrir puertos.")
+	var fila_codigo := HBoxContainer.new()
+	_contenido.add_child(fila_codigo)
+	var campo_codigo := LineEdit.new()
+	campo_codigo.placeholder_text = "SEMILLA-XXXX"
+	campo_codigo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila_codigo.add_child(campo_codigo)
+	_boton("Entrar", func() -> void:
+		var c := campo_codigo.text.strip_edges().to_upper()
+		if not Relevo.es_codigo(c):
+			poner_estado("Ese código no tiene la forma SEMILLA-XXXX (4 letras o números).")
+			return
+		if Red.direccion_relevo() == "":
+			poner_estado("Falta el servidor de relevo: ponlo en Ajustes → Relevo (te lo da quien publica el mundo).")
+			return
+		if _listo_para_jugar():
+			principal._unirse(c), fila_codigo)
+	_boton("Mundos públicos", _buscar_publicos, fila_codigo)
+	lista_publicos = VBoxContainer.new()
+	_contenido.add_child(lista_publicos)
+
+	_seccion("Directorio de una Semilla")
 	_texto("Mundos en internet:")
 	var fila_dir := HBoxContainer.new()
 	_contenido.add_child(fila_dir)
@@ -190,7 +264,74 @@ func _pagina_jugar() -> void:
 func _pagina_crear() -> void:
 	_volver()
 	_titulo("Crear")
-	_texto("Un mundo nuevo, desde una plantilla:")
+	_seccion("Desde cero")
+	_texto("Elige qué clase de juego quieres; todo se puede cambiar después en el editor («Juego del mundo → Tipo de juego»).")
+	var nombre_cero := LineEdit.new()
+	nombre_cero.placeholder_text = "Nombre del mundo (por ejemplo: Reino de las Nubes)"
+	_contenido.add_child(nombre_cero)
+	var rejilla := GridContainer.new()
+	rejilla.columns = 2
+	_contenido.add_child(rejilla)
+	var opciones := {}
+	var elegir := func(clave: String, texto: String, valores: Array) -> void:
+		var l := Label.new()
+		l.text = texto
+		rejilla.add_child(l)
+		var o := OptionButton.new()
+		o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		o.fit_to_longest_item = false
+		for v in valores:
+			o.add_item(str(v[1]))
+			o.set_item_metadata(o.item_count - 1, v[0])
+		rejilla.add_child(o)
+		opciones[clave] = o
+	var nombres := func(lista: Array) -> Array:
+		return lista.map(func(v: String) -> Array: return [v, TipoJuego.NOMBRES.get(v, v)])
+	elegir.call("vista", "Tipo de juego", nombres.call(TipoJuego.VISTAS))
+	elegir.call("camara", "Cámara (3D)", nombres.call(["tercera_persona", "primera_persona", "isometrica", "cenital"]))
+	elegir.call("modo", "Modo", nombres.call(TipoJuego.MODOS))
+	(opciones["modo"] as OptionButton).select(2)
+	elegir.call("mapa", "Mapa", nombres.call(TipoJuego.MAPAS))
+	elegir.call("tamano", "Tamaño", [["pequeno", "Pequeño (40 m)"], ["mediano", "Mediano (120 m)"], ["grande", "Grande (400 m)"]])
+	(opciones["tamano"] as OptionButton).select(1)
+	elegir.call("suelo", "Suelo (3D)", [["plano", "Plano"], ["terreno", "Colinas (para esculpir)"]])
+	elegir.call("gravedad", "Gravedad", [[9.8, "Normal (Tierra)"], [1.6, "Baja (Luna)"], [3.7, "Media (Marte)"], [20.0, "Alta (pesada)"]])
+	elegir.call("hora", "Luz", [[12.0, "Día"], [18.5, "Atardecer"], [0.0, "Noche"], [-1.0, "Día y noche (cambia sola)"]])
+	var casillas := HFlowContainer.new()
+	_contenido.add_child(casillas)
+	var casilla := func(texto: String, marcada: bool) -> CheckBox:
+		var c := CheckBox.new()
+		c.text = texto
+		c.button_pressed = marcada
+		casillas.add_child(c)
+		return c
+	var doble := casilla.call("Doble salto", false) as CheckBox
+	var lago := casilla.call("Con agua para nadar", true) as CheckBox
+	var ejemplos := casilla.call("Con un guía y enemigos de ejemplo", true) as CheckBox
+	_boton_grande("Crear desde cero y abrir el editor", "", func() -> void:
+		var visible := nombre_cero.text.strip_edges()
+		var id := Kit.id_desde_nombre(visible)
+		if id == "":
+			poner_estado("Escribe un nombre para tu mundo.")
+			return
+		var op := {}
+		for k in opciones:
+			var o: OptionButton = opciones[k]
+			op[k] = o.get_item_metadata(o.selected)
+		if float(op["hora"]) < 0.0:
+			op["ciclo"] = true
+			op["hora"] = 8.0
+		op["doble_salto"] = doble.button_pressed
+		op["lago"] = lago.button_pressed
+		op["ejemplos"] = ejemplos.button_pressed
+		var r := Kit.crear_desde_cero(id, visible, op)
+		if not r["ok"]:
+			poner_estado(str(r["motivo"]))
+			return
+		principal._abrir_editor(id))
+
+	_seccion("Desde una plantilla")
+	_texto("Un mundo de ejemplo para copiar y cambiar:")
 	var nombre := LineEdit.new()
 	nombre.placeholder_text = "Nombre del mundo (por ejemplo: El Valle Perdido)"
 	_contenido.add_child(nombre)
@@ -214,7 +355,7 @@ func _pagina_crear() -> void:
 			return
 		principal._abrir_editor(id), fila)
 
-	_separador()
+	_seccion("Mis mundos")
 	_texto("Seguir editando un mundo que ya tienes:")
 	var fila_editar := HBoxContainer.new()
 	_contenido.add_child(fila_editar)
@@ -222,7 +363,7 @@ func _pagina_crear() -> void:
 	_boton("Abrir en el editor", func() -> void:
 		principal._abrir_editor(selector.get_item_text(selector.selected)), fila_editar)
 
-	_separador()
+	_seccion("Recibido")
 	_texto("¿Te compartieron un mundo (archivo .semilla)?")
 	var dialogo := _dialogo_archivo("*.semilla ; Mundo de la Semilla", "Elige el mundo que te compartieron")
 	dialogo.file_selected.connect(func(ruta: String) -> void:
@@ -243,9 +384,17 @@ func _pagina_publicar() -> void:
 	var fila := HBoxContainer.new()
 	_contenido.add_child(fila)
 	var selector := _selector_mundos(fila)
+	var publico := CheckBox.new()
+	publico.text = "Mostrarlo en la lista de mundos públicos (del relevo)"
 	_boton("Publicar", func() -> void:
 		if _listo_para_jugar():
+			if publico.button_pressed:
+				Red.opciones["publico"] = true
+			else:
+				Red.opciones.erase("publico")
 			principal._publicar(selector.get_item_text(selector.selected)), fila)
+	_contenido.add_child(publico)
+	_texto("La Semilla le pide a tu router que abra el puerto (UPnP) y, si hay servidor de relevo (Ajustes), te da un código corto para compartir.")
 	_separador()
 	_texto("IA de Cardinal (opcional, gratis): con una clave, los personajes conversan con IA. "
 		+ "Si un servicio se queda sin cupo, Cardinal usa el siguiente; sin ninguno, los personajes usan su diálogo fijo. "
@@ -272,7 +421,41 @@ func _pagina_publicar() -> void:
 		poner_estado("Claves guardadas. Se usan la próxima vez que publiques o juegues en tu computador." if ClavesIa.hay_alguna()
 			else "Sin claves: los personajes usarán su diálogo fijo."))
 	var avanzado := _avanzado()
-	_texto("Para que entren desde internet (no solo desde tu casa), el computador debe aceptar conexiones en el puerto del mundo (%d), o puedes publicarlo en un servidor en la nube: mira «Publicar en internet» en el README." % principal._puerto, false, avanzado)
+	_texto("Si el router no deja abrir el puerto del mundo (%d) y no hay relevo, puedes abrirlo a mano en el router o publicarlo en un servidor en la nube: mira «Publicar en internet» en el README." % principal._puerto, false, avanzado)
+
+
+## La lista de mundos públicos del relevo: un botón por mundo (entra con su código).
+func _buscar_publicos() -> void:
+	var relevo := Red.direccion_relevo()
+	if relevo == "":
+		poner_estado("Falta el servidor de relevo: ponlo en Ajustes → Relevo.")
+		return
+	var http := HTTPRequest.new()
+	http.timeout = 8.0
+	add_child(http)
+	http.request_completed.connect(func(resultado: int, codigo_http: int, _c: PackedStringArray, cuerpo: PackedByteArray) -> void:
+		http.queue_free()
+		if lista_publicos == null or not is_instance_valid(lista_publicos):
+			return
+		for h in lista_publicos.get_children():
+			h.queue_free()
+		var datos: Variant = JSON.parse_string(cuerpo.get_string_from_utf8()) if resultado == OK and codigo_http == 200 else null
+		if not datos is Dictionary or not datos.get("mundos") is Array:
+			poner_estado("El relevo no respondió (%s)." % relevo)
+			return
+		if datos["mundos"].is_empty():
+			poner_estado("Ahora no hay mundos públicos en el relevo.")
+		for m in datos["mundos"].slice(0, 50):
+			if not m is Dictionary or not Relevo.es_codigo(str(m.get("codigo", ""))):
+				continue
+			var c := str(m["codigo"])
+			_boton("%s  ·  %s  ·  %d conectados" % [str(m.get("nombre", "?")).left(40), c, int(m.get("conexiones", 0))], func() -> void:
+				if _listo_para_jugar():
+					principal._unirse(c), lista_publicos))
+	var dir := Relevo.separar(relevo)
+	if http.request("http://%s:%d/mundos" % [dir[0], dir[1]]) != OK:
+		http.queue_free()
+		poner_estado("No se pudo preguntar al relevo.")
 
 
 func _pagina_cuenta() -> void:
@@ -288,7 +471,7 @@ func _pagina_cuenta() -> void:
 	clave.text = Red.contrasena
 	clave.placeholder_text = "6 o más caracteres"
 	_contenido.add_child(clave)
-	_texto("Avatar: " + ("elegido" if Red.avatar != "" else "ninguno (cápsula)"))
+	_texto("Avatar: " + ("elegido" if Red.avatar != "" else "ninguno (personaje de siempre)"))
 	var etiqueta_avatar: Label = _contenido.get_child(_contenido.get_child_count() - 1)
 	var fila := HBoxContainer.new()
 	_contenido.add_child(fila)
@@ -304,7 +487,43 @@ func _pagina_cuenta() -> void:
 	_boton("Quitar avatar", func() -> void:
 		Avatares.quitar()
 		Red.avatar = ""
-		etiqueta_avatar.text = "Avatar: ninguno (cápsula)", fila)
+		etiqueta_avatar.text = "Avatar: ninguno (personaje de siempre)", fila)
+	_seccion("Seguridad")
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	var guardado := str(cfg.get_value("cuenta", "recuperacion_" + Red.nombre_jugador.to_lower(), ""))
+	_texto(("Tu último código de recuperación: %s (sirve una vez si olvidas la contraseña)." % guardado) if guardado != ""
+		else "Al crear tu personaje recibes un código de recuperación: anótalo, sirve si olvidas la contraseña.")
+	var avanzado := _avanzado()
+	_texto("Cambiar la contraseña (se aplica la próxima vez que entres a un mundo):", false, avanzado)
+	var actual := LineEdit.new()
+	actual.secret = true
+	actual.placeholder_text = "Contraseña actual"
+	avanzado.add_child(actual)
+	var nueva := LineEdit.new()
+	nueva.secret = true
+	nueva.placeholder_text = "Contraseña nueva (6 o más)"
+	avanzado.add_child(nueva)
+	_boton("Cambiar contraseña", func() -> void:
+		if nueva.text.length() < 6:
+			poner_estado("La contraseña nueva debe tener 6 o más caracteres.")
+			return
+		Red.pedir_cambio_contrasena(actual.text, nueva.text)
+		poner_estado("Listo: se cambiará al entrar a un mundo (el Nexus comprueba la actual)."), avanzado)
+	_texto("¿Olvidaste la contraseña? Escribe tu código de recuperación y una contraseña nueva:", false, avanzado)
+	var codigo := LineEdit.new()
+	codigo.placeholder_text = "XXXX-XXXX-XXXX"
+	avanzado.add_child(codigo)
+	var otra := LineEdit.new()
+	otra.secret = true
+	otra.placeholder_text = "Contraseña nueva (6 o más)"
+	avanzado.add_child(otra)
+	_boton("Recuperar", func() -> void:
+		if otra.text.length() < 6 or codigo.text.strip_edges().length() < 12:
+			poner_estado("Escribe el código completo y una contraseña nueva de 6 o más caracteres.")
+			return
+		Red.pedir_recuperacion(codigo.text.strip_edges(), otra.text)
+		poner_estado("Listo: entra a un mundo con tu nombre y se pondrá la contraseña nueva."), avanzado)
 	_boton_grande("Guardar", "", func() -> void:
 		if not _poner_nombre(nombre.text):
 			return
@@ -318,7 +537,65 @@ func _pagina_cuenta() -> void:
 
 func _pagina_ajustes() -> void:
 	_volver()
-	_titulo("Ajustes: teclas")
+	_titulo("Ajustes")
+	_seccion("Gráficos")
+	var calidades := HBoxContainer.new()
+	calidades.add_theme_constant_override("separation", 8)
+	_contenido.add_child(calidades)
+	var nombres := {"baja": "Baja (computador modesto)", "media": "Media", "alta": "Alta (sombras y luz realistas)"}
+	for c in Aspecto.CALIDADES:
+		var boton := _boton(nombres[c], func() -> void:
+			Aspecto.guardar_calidad(c)
+			mostrar("ajustes")
+			poner_estado("Calidad gráfica: %s. Se aplica al entrar a un mundo." % c), calidades)
+		boton.toggle_mode = true
+		boton.button_pressed = Aspecto.calidad() == c
+	var completa := CheckBox.new()
+	completa.text = "Pantalla completa"
+	completa.button_pressed = _pantalla_completa()
+	completa.toggled.connect(func(activa: bool) -> void:
+		var cfg := ConfigFile.new()
+		cfg.load(ARCHIVO)
+		cfg.set_value("ajustes", "pantalla_completa", activa)
+		cfg.save(ARCHIVO)
+		_aplicar_pantalla())
+	_contenido.add_child(completa)
+	_seccion("Sonido")
+	var fila_volumen := HBoxContainer.new()
+	_contenido.add_child(fila_volumen)
+	var etiqueta_volumen := Label.new()
+	etiqueta_volumen.text = "Efectos: %d%%" % Sonidos.volumen()
+	etiqueta_volumen.custom_minimum_size.x = 130
+	fila_volumen.add_child(etiqueta_volumen)
+	var volumen := HSlider.new()
+	volumen.min_value = 0
+	volumen.max_value = 100
+	volumen.step = 5
+	volumen.value = Sonidos.volumen()
+	volumen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	volumen.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	volumen.value_changed.connect(func(v: float) -> void:
+		etiqueta_volumen.text = "Efectos: %d%%" % int(v))
+	volumen.drag_ended.connect(func(_cambio: bool) -> void:
+		Sonidos.guardar_volumen(int(volumen.value))
+		Sonidos.tocar("recoger"))
+	fila_volumen.add_child(volumen)
+	_seccion("Relevo")
+	_texto("Servidor de relevo (para entrar y publicar con un código corto, sin abrir puertos). Te lo da quien lo administra.")
+	var fila_relevo := HBoxContainer.new()
+	_contenido.add_child(fila_relevo)
+	var campo_relevo := LineEdit.new()
+	campo_relevo.placeholder_text = "IP o nombre:7790"
+	campo_relevo.text = Red.direccion_relevo()
+	campo_relevo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila_relevo.add_child(campo_relevo)
+	_boton("Guardar", func() -> void:
+		var cfg := ConfigFile.new()
+		cfg.load(ARCHIVO)
+		cfg.set_value("ajustes", "relevo", campo_relevo.text.strip_edges())
+		cfg.save(ARCHIVO)
+		poner_estado("Relevo guardado." if campo_relevo.text.strip_edges() != "" else "Sin relevo."), fila_relevo)
+	_seccion("Teclas")
 	_texto("Pulsa una acción y luego la tecla nueva. Las flechas siempre sirven para moverse.")
 	var rejilla := GridContainer.new()
 	rejilla.columns = 2
@@ -339,6 +616,38 @@ func _pagina_ajustes() -> void:
 	_boton("Volver a las teclas de siempre", func() -> void:
 		Controles.restablecer()
 		mostrar("ajustes"))
+
+
+## Velo: oscuro a la izquierda (donde va el menú) y casi transparente a la derecha.
+static func _velo() -> Texture2D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	g.colors = PackedColorArray([Color(0.02, 0.04, 0.05, 0.78), Color(0.02, 0.04, 0.05, 0.4), Color(0.02, 0.04, 0.05, 0.05)])
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill_from = Vector2(0.0, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = 256
+	t.height = 4
+	return t
+
+
+static func _pantalla_completa() -> bool:
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	return bool(cfg.get_value("ajustes", "pantalla_completa", false))
+
+
+## Pantalla completa según Ajustes (no en pruebas ni sin pantalla).
+func _aplicar_pantalla() -> void:
+	if DisplayServer.get_name() == "headless" or OS.has_feature("editor_hint"):
+		return
+	var completa := _pantalla_completa()
+	var actual := DisplayServer.window_get_mode()
+	if completa and actual != DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	elif not completa and actual == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 
 
 ## Ajustes: la tecla que se pulsa después de elegir una acción.
@@ -435,6 +744,23 @@ func _texto(texto: String, destacado := false, padre: Control = null) -> void:
 	(padre if padre else _contenido).add_child(l)
 
 
+## Encabezado de sección dentro de una página.
+func _seccion(texto: String) -> void:
+	var l := Label.new()
+	l.text = texto.to_upper()
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", Color(0.55, 0.82, 0.64))
+	_contenido.add_child(l)
+
+
+## El área desplazable mide lo que su contenido, sin pasar del alto de la ventana.
+func _ajustar_alto() -> void:
+	if _desplazar == null or not is_inside_tree():
+		return
+	var libre := get_viewport_rect().size.y - 260.0
+	_desplazar.custom_minimum_size.y = clampf(_contenido.get_combined_minimum_size().y, 0.0, maxf(160.0, libre))
+
+
 func _separador() -> void:
 	_contenido.add_child(HSeparator.new())
 
@@ -442,6 +768,7 @@ func _separador() -> void:
 func _boton(texto: String, al_pulsar: Callable, padre: Control = null) -> Button:
 	var b := Button.new()
 	b.text = texto
+	b.pressed.connect(Sonidos.tocar.bind("clic", null, 1.0))
 	b.pressed.connect(al_pulsar)
 	(padre if padre else _contenido).add_child(b)
 	return b
@@ -449,11 +776,46 @@ func _boton(texto: String, al_pulsar: Callable, padre: Control = null) -> Button
 
 func _boton_grande(texto: String, descripcion: String, al_pulsar: Callable) -> Button:
 	var b := Button.new()
-	b.text = texto if descripcion == "" else "%s\n%s" % [texto, descripcion]
-	b.custom_minimum_size = Vector2(ANCHO - 20, 64 if descripcion != "" else 48)
-	b.add_theme_font_size_override("font_size", 20)
+	b.custom_minimum_size = Vector2(ANCHO - 20, 70 if descripcion != "" else 50)
+	b.pressed.connect(Sonidos.tocar.bind("clic", null, 1.0))
 	b.pressed.connect(al_pulsar)
+	b.tooltip_text = descripcion
 	_contenido.add_child(b)
+	# Título y descripción alineados a la izquierda, con una franja de color.
+	var fila := HBoxContainer.new()
+	fila.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fila.offset_left = 0
+	fila.offset_right = -14
+	fila.add_theme_constant_override("separation", 14)
+	fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(fila)
+	var franja := ColorRect.new()
+	franja.color = Color(0.36, 0.78, 0.5)
+	franja.custom_minimum_size.x = 4
+	franja.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fila.add_child(franja)
+	var textos := VBoxContainer.new()
+	textos.alignment = BoxContainer.ALIGNMENT_CENTER
+	textos.add_theme_constant_override("separation", 0)
+	textos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	textos.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fila.add_child(textos)
+	var nombre := Label.new()
+	nombre.text = texto
+	nombre.add_theme_font_size_override("font_size", 21)
+	textos.add_child(nombre)
+	if descripcion != "":
+		var detalle := Label.new()
+		detalle.text = descripcion
+		detalle.add_theme_font_size_override("font_size", 14)
+		detalle.add_theme_color_override("font_color", Color(0.72, 0.78, 0.75))
+		detalle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		textos.add_child(detalle)
+	var flecha := Label.new()
+	flecha.text = "›"
+	flecha.add_theme_font_size_override("font_size", 28)
+	flecha.add_theme_color_override("font_color", Color(0.55, 0.8, 0.62))
+	fila.add_child(flecha)
 	return b
 
 

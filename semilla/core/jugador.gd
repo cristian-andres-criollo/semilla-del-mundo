@@ -8,6 +8,9 @@ extends CharacterBody3D
 
 const Reglas = preload("res://core/reglas.gd")
 const Efectos = preload("res://core/efectos.gd")
+const Sonidos = preload("res://core/sonidos.gd")
+const Muneco = preload("res://core/muneco.gd")
+const TipoJuego = preload("res://core/tipo_juego.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
 const Chat = preload("res://cliente/chat.gd")
@@ -64,12 +67,16 @@ var _catalogo: Dictionary = {}   # objetos válidos en este mundo
 var _entrada := Vector2.ZERO
 var _saltar := false
 var _gravedad: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+const RADIO := 0.4
+var _estado_fisica := {}          # doble salto y viento entre pasos (core/tipo_juego.gd)
+var _sentido := {}                # lo que el jugador siente donde está (agua, viento...)
+var _zona_acumulada := 0.0        # lava/curación: fracción de punto de vida
 var _ultimo_ataque_ms := -100000
 var _invulnerable_hasta_ms := 0
 var _color: Color
 var _visual: Node3D        # todo lo que gira y se anima (no afecta la física)
 var _malla: MeshInstance3D
-var _visor: MeshInstance3D
+var _muneco: Node3D   # core/muneco.gd
 ## Avatar VRM (Fase D): lo pone red/avatares.gd. Sin avatar se ve la cápsula.
 var avatar_huella := ""
 var _avatar: Node3D
@@ -90,6 +97,8 @@ var _grupo := PackedStringArray()
 # Cámara (solo el jugador local)
 var _pivote_camara: Node3D
 var _brazo: SpringArm3D
+var _camara: Camera3D
+var _modo_camara := ""   # "" hasta que el mundo esté listo (ver _ajustar_camara)
 var _yaw_camara := 0.0
 var _pitch_camara := -25.0
 
@@ -235,6 +244,7 @@ func _process(delta: float) -> void:
 		_actualizar_panel_inventario()
 		_actualizar_interaccion(delta)
 	if _pivote_camara:
+		_ajustar_camara()
 		_pivote_camara.rotation_degrees = Vector3(_pitch_camara, _yaw_camara, 0.0)
 	if _vr:
 		_vr.mostrar_datos("%s · Nv %d\n%s" % [nombre, nivel, _texto_estadisticas("\n")])
@@ -413,15 +423,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				pedir_ataque.rpc_id(1)
-			MOUSE_BUTTON_WHEEL_UP:
-				if _brazo:
-					_brazo.spring_length = clampf(_brazo.spring_length - 0.6, 2.5, 16.0)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				if _brazo:
-					_brazo.spring_length = clampf(_brazo.spring_length + 0.6, 2.5, 16.0)
-	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				var paso := -0.6 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.6
+				if _modo_camara == "isometrica":
+					_camara.size = clampf(_camara.size + paso * 2.0, 8.0, 60.0)
+				elif _brazo and _modo_camara != "primera_persona":
+					_brazo.spring_length = clampf(_brazo.spring_length + paso, 2.5, 30.0)
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT and not _camara_fija():
 		_yaw_camara -= event.relative.x * SENSIBILIDAD_RATON
-		_pitch_camara = clampf(_pitch_camara - event.relative.y * SENSIBILIDAD_RATON, -75.0, 10.0)
+		_pitch_camara = clampf(_pitch_camara - event.relative.y * SENSIBILIDAD_RATON, -75.0,
+			75.0 if _modo_camara == "primera_persona" else 10.0)
 
 
 ## Tecla E (o botón B del visor): habla con el NPC cercano, o cierra el diálogo.
@@ -464,6 +475,12 @@ func pedir_ataque() -> void:
 	for enemigo in get_tree().get_nodes_in_group("enemigos"):
 		if enemigo.esta_vivo() and enemigo.position.distance_to(position) <= reglas.alcance_ataque():
 			enemigo.recibir_danio(reglas.danio(variables_combate(), enemigo.variables_combate()), self)
+	# Jugador contra jugador ("juego.modo": "jcj"): también se golpea a los demás jugadores.
+	var mundo := _mundo()
+	if mundo and bool(mundo.tipo.get("jcj", false)):
+		for otro in get_tree().get_nodes_in_group("jugadores"):
+			if otro != self and otro.vida > 0 and otro.position.distance_to(position) <= reglas.alcance_ataque():
+				otro.recibir_danio(reglas.danio(variables_combate(), otro.variables_combate()), self)
 
 
 ## Cliente → servidor: usar una habilidad del mundo. El servidor comprueba
@@ -543,6 +560,7 @@ func teletransportar(posicion: Vector3) -> void:
 	position = posicion
 	pos_red = posicion
 	velocity = Vector3.ZERO
+	_estado_fisica.clear()
 
 
 ## Servidor: suma a los recursos (y la vida) sin pasar del máximo.
@@ -591,16 +609,28 @@ func _regenerar(delta: float) -> void:
 
 
 func _simular(delta: float) -> void:
-	if not is_on_floor():
-		velocity.y -= _gravedad * delta
-	elif _saltar:
-		velocity.y = reglas.salto()
-	velocity.x = _entrada.x * reglas.velocidad()
-	velocity.z = _entrada.y * reglas.velocidad()
+	# Física de reglas del mundo: gravedad, doble salto, agua, hielo, viento... (core/tipo_juego.gd)
+	var mundo := _mundo()
+	var t: Dictionary = mundo.tipo if mundo else TipoJuego.leer({})
+	var zs: Array = mundo.zonas if mundo else []
+	_sentido = TipoJuego.sentir(zs, position, RADIO)
+	velocity = TipoJuego.velocidad_jugador(t, _sentido, velocity, is_on_floor(), _entrada, _saltar,
+		_estado_fisica, reglas.velocidad(), reglas.salto(), delta)
 	move_and_slide()
+	position = TipoJuego.limitar(t, position, t["plano_z"], RADIO)
 	pos_red = position
-	if _entrada.length() > 0.1:
-		orientacion = atan2(-_entrada.x, -_entrada.y)
+	var mirar := Vector2(_entrada.x, 0.0) if t["vista"] == "2d" else _entrada
+	if mirar.length() > 0.1:
+		orientacion = atan2(-mirar.x, -mirar.y)
+	# Lava y zonas de curación: vida por segundo (se acumula hasta tener un punto entero).
+	_zona_acumulada += (float(_sentido["cura"]) - float(_sentido["danio"])) * delta
+	if absf(_zona_acumulada) >= 1.0:
+		var puntos := int(_zona_acumulada)
+		_zona_acumulada -= puntos
+		if puntos < 0:
+			recibir_danio(-puntos, null)
+		elif vida > 0 and vida < vida_max:
+			vida = mini(vida + puntos, vida_max)
 
 
 ## Servidor: aplica daño ya calculado por las reglas de combate.
@@ -739,6 +769,8 @@ func usar_objeto(id: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func mostrar_texto(texto: String, color: Color) -> void:
 	Efectos.numero(self, texto, color)
+	if texto.begins_with("+"):
+		Sonidos.tocar("recoger", self)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -746,6 +778,8 @@ func mostrar_golpe(cantidad: int) -> void:
 	Efectos.numero(self, "-%d" % cantidad, Color(1.0, 0.35, 0.35))
 	Efectos.parpadeo(_malla, _color)
 	Efectos.aplastar(_visual)
+	Efectos.chispas(self, Color(1.0, 0.4, 0.35))
+	Sonidos.tocar("dano", self)
 	if _animador:
 		_animador.golpe()
 
@@ -754,6 +788,7 @@ func mostrar_golpe(cantidad: int) -> void:
 func mostrar_habilidad(texto: String, color: Color, radio: float) -> void:
 	Efectos.numero(self, texto, color)
 	Efectos.onda(self, radio, color)
+	Sonidos.tocar("ataque", self, 1.25)
 	if _animador:
 		_animador.atacar()
 
@@ -762,6 +797,7 @@ func mostrar_habilidad(texto: String, color: Color, radio: float) -> void:
 func mostrar_ataque() -> void:
 	Efectos.onda(self, reglas.alcance_ataque(), _color)
 	Efectos.embestida(_visual)
+	Sonidos.tocar("ataque", self)
 	if _animador:
 		_animador.atacar()
 
@@ -770,6 +806,8 @@ func mostrar_ataque() -> void:
 func mostrar_subida(nuevo_nivel: int) -> void:
 	Efectos.numero(self, "¡Nivel %d!" % nuevo_nivel, Color(1.0, 0.85, 0.2))
 	Efectos.onda(self, 3.5, Color(1.0, 0.85, 0.2))
+	Efectos.columna(self, Color(1.0, 0.85, 0.3))
+	Sonidos.tocar("nivel", self)
 
 
 # --- Construcción ------------------------------------------------------------
@@ -779,30 +817,11 @@ func _construir_cuerpo() -> void:
 	_visual.name = "Visual"
 	add_child(_visual)
 
-	_malla = MeshInstance3D.new()
-	var capsula := CapsuleMesh.new()
-	capsula.radius = 0.4
-	capsula.height = 1.8
-	_malla.mesh = capsula
-	_malla.position.y = 0.9
-	var material := StandardMaterial3D.new()
-	material.albedo_color = _color
-	_malla.material_override = material
-	_visual.add_child(_malla)
-
-	# Visor: marca el frente del personaje (mira hacia -Z).
-	var visor := MeshInstance3D.new()
-	_visor = visor
-	var caja := BoxMesh.new()
-	caja.size = Vector3(0.55, 0.16, 0.2)
-	visor.mesh = caja
-	visor.position = Vector3(0.0, 1.45, -0.33)
-	var material_visor := StandardMaterial3D.new()
-	material_visor.albedo_color = Color(0.08, 0.1, 0.16)
-	material_visor.metallic = 0.6
-	material_visor.roughness = 0.2
-	visor.material_override = material_visor
-	_visual.add_child(visor)
+	# Cuerpo de piezas con animación (core/muneco.gd); un avatar VRM lo reemplaza.
+	_muneco = Muneco.crear(_color, "jugador")
+	_visual.add_child(_muneco)
+	_malla = _muneco.torso
+	_animador = _muneco
 
 	var colision := CollisionShape3D.new()
 	var forma := CapsuleShape3D.new()
@@ -827,10 +846,9 @@ func poner_avatar(avatar: Node3D, huella: String) -> void:
 	if _avatar:
 		_avatar.queue_free()
 	_avatar = avatar
-	_animador = avatar.get_node_or_null("Animador") if avatar else null
+	_animador = avatar.get_node_or_null("Animador") if avatar else _muneco
 	avatar_huella = huella
-	_malla.visible = avatar == null
-	_visor.visible = avatar == null
+	_muneco.visible = avatar == null
 	if avatar:
 		_visual.add_child(avatar)
 		print("[Avatares] %s ahora usa su avatar '%s'." % [nombre, avatar.get_meta("titulo", "")])
@@ -862,6 +880,51 @@ func _crear_camara() -> void:
 	var camara := Camera3D.new()
 	_brazo.add_child(camara)
 	camara.make_current()
+	_camara = camara
+
+
+## La cámara según el tipo de juego del mundo ("juego.camara"). Se elige una vez, cuando
+## el mundo ya está construido.
+func _ajustar_camara() -> void:
+	if _modo_camara != "":
+		return
+	var mundo := _mundo()
+	if mundo == null or mundo.tipo.is_empty():
+		return
+	_modo_camara = str(mundo.tipo["camara"])
+	match _modo_camara:
+		"primera_persona":
+			_pivote_camara.position.y = 1.62
+			_brazo.spring_length = 0.0
+			_visual.visible = false          # tu propio cuerpo no se dibuja (lo verías por dentro)
+			_pitch_camara = 0.0
+			_camara.near = 0.05
+		"isometrica":
+			_yaw_camara = 45.0
+			_pitch_camara = -35.0
+			_brazo.spring_length = 40.0
+			_brazo.collision_mask = 0
+			_camara.projection = Camera3D.PROJECTION_ORTHOGONAL
+			_camara.size = 18.0
+			_camara.far = 300.0
+			mundo.alejar_niebla(40.0)
+		"cenital":
+			_yaw_camara = 0.0
+			_pitch_camara = -80.0
+			_brazo.spring_length = 16.0
+			_brazo.collision_mask = 0
+			mundo.alejar_niebla(16.0)
+		"lateral":
+			_yaw_camara = 0.0
+			_pitch_camara = -8.0
+			_brazo.spring_length = 11.0
+			_brazo.collision_mask = 0
+			_pivote_camara.position.y = 2.0
+
+
+## Con cámara fija (isométrica, cenital, lateral) el ratón no la gira.
+func _camara_fija() -> bool:
+	return _modo_camara in ["isometrica", "cenital", "lateral"]
 
 
 # --- Inventario (interfaz del jugador local) ---------------------------------
@@ -1048,8 +1111,10 @@ func _bot_social(delta: float) -> void:
 	if _bot_tiempo > 2.5 and not _bot_pasos.has("nadie"):
 		_bot_pasos["nadie"] = true
 		enviar_chat.rpc_id(1, "/p Fantasma hola?")
-	# El de nombre "menor" prueba también el límite anti-spam (una ráfaga larga).
-	if _bot_tiempo > 12.0 and otro != "" and nombre < otro and not _bot_pasos.has("spam"):
+	# El de nombre "menor" prueba también el límite anti-spam (una ráfaga larga), cuando el
+	# grupo ya charló (si no, la ráfaga gastaría las fichas de esos mensajes).
+	if _bot_pasos.has("grupo") and _bot_tiempo > float(_bot_pasos["grupo"]) + 4.0 and otro != "" and nombre < otro \
+			and not _bot_pasos.has("spam"):
 		_bot_pasos["spam"] = true
 		for i in 8:
 			enviar_chat.rpc_id(1, "spam %d" % i)
@@ -1058,7 +1123,7 @@ func _bot_social(delta: float) -> void:
 		_bot_invitado = true
 		enviar_chat.rpc_id(1, "/invitar " + otro)
 	if not _grupo.is_empty() and not _bot_pasos.has("grupo"):
-		_bot_pasos["grupo"] = true
+		_bot_pasos["grupo"] = _bot_tiempo
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:
 			enviar_chat.rpc_id(1, "/g Listos para cazar"))
 		get_tree().create_timer(2.0).timeout.connect(func() -> void:
@@ -1089,6 +1154,8 @@ func mostrar_dialogo(titulo: String, lineas: PackedStringArray, texto_mision: St
 	print("[Diálogo] %s: %s | %s" % [titulo, " / ".join(lineas), texto_mision.replace("\n", " — ")])
 	if _panel_dialogo == null:
 		return
+	if texto_mision.begins_with("¡Misión completada"):
+		Sonidos.tocar("mision")
 	_titulo_dialogo.text = titulo
 	_cuerpo_dialogo.text = "\n".join(lineas)
 	_cuerpo_dialogo.visible = not lineas.is_empty()

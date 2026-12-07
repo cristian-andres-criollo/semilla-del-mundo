@@ -419,6 +419,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "semilla-relevo"
+version = "0.1.0"
+dependencies = [
+ "rand",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,307 @@
+extends RefCounted
+## Aspecto visual compartido: ambiente (luz, niebla, brillo), sol y materiales con relieve.
+## Todo se genera por código (sin archivos de imagen) y depende de la calidad elegida en Ajustes:
+##   "baja"  -> sin sombras suaves, sin oclusión ambiental ni brillo (computadores modestos)
+##   "media" -> sombras suaves, brillo y niebla
+##   "alta"  -> además oclusión ambiental (SSAO) y luz indirecta en pantalla (SSIL)
+
+const ARCHIVO := "user://inicio.cfg"
+const CALIDADES := ["baja", "media", "alta"]
+const Ruido = preload("res://core/ruido.gd")
+const CACHE_RUIDO := "user://cache/ruido-v1.png"
+
+static var _calidad := ""
+static var _ruido: Texture2D
+static var _base: Image
+static var _relieve: Texture2D
+
+
+## La calidad guardada en Ajustes (por defecto "media"). --calidad=X la cambia para esta sesión.
+static func calidad() -> String:
+	if _calidad == "":
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--calidad="):
+				_calidad = a.substr(10)
+		if _calidad == "":
+			var cfg := ConfigFile.new()
+			if cfg.load(ARCHIVO) == OK:
+				_calidad = str(cfg.get_value("ajustes", "calidad", "media"))
+		if not _calidad in CALIDADES:
+			_calidad = "media"
+	return _calidad
+
+
+static func guardar_calidad(valor: String) -> void:
+	if not valor in CALIDADES:
+		return
+	_calidad = valor
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	cfg.set_value("ajustes", "calidad", valor)
+	cfg.save(ARCHIVO)
+
+
+## Cielo, niebla y efectos de cámara a partir de los colores del .seed.
+static func entorno(arriba: Color, horizonte: Color, suelo: Color) -> Environment:
+	var material := ProceduralSkyMaterial.new()
+	material.sky_top_color = arriba
+	material.sky_horizon_color = horizonte
+	material.sky_curve = 0.12
+	# Bajo el horizonte, el mismo color que la niebla: el borde del mundo se funde con el cielo.
+	material.ground_horizon_color = horizonte
+	material.ground_bottom_color = suelo.lerp(horizonte, 0.7)
+	material.ground_curve = 0.04
+	material.sun_angle_max = 20.0
+	material.sun_curve = 0.08
+	var cielo := Sky.new()
+	cielo.sky_material = material
+	cielo.radiance_size = Sky.RADIANCE_SIZE_128
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = cielo
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.9
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	# Película: contraste natural, sin blancos quemados.
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.05
+	env.tonemap_white = 6.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.08
+	# Niebla del color del horizonte: da profundidad y esconde el final del mundo.
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = horizonte
+	env.fog_sun_scatter = 0.25
+	env.fog_depth_begin = 25.0
+	env.fog_depth_end = 120.0
+	env.fog_depth_curve = 1.6
+	env.fog_density = 1.0
+	env.fog_aerial_perspective = 0.35
+	env.fog_sky_affect = 0.0
+	var c := calidad()
+	if c != "baja":
+		env.glow_enabled = true
+		env.glow_intensity = 0.55
+		env.glow_strength = 0.9
+		env.glow_bloom = 0.04
+		env.glow_hdr_threshold = 1.1
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	if c == "alta":
+		env.ssao_enabled = true
+		env.ssao_radius = 1.4
+		env.ssao_intensity = 2.2
+		env.ssao_power = 1.6
+		env.ssao_light_affect = 0.15
+		env.ssil_enabled = true
+		env.ssil_intensity = 0.6
+	return env
+
+
+## El sol con sombras suaves; la distancia de sombra depende de la calidad.
+static func sol(rotacion: Vector3, color: Color, energia: float) -> DirectionalLight3D:
+	var luz := DirectionalLight3D.new()
+	luz.rotation_degrees = rotacion
+	luz.light_color = color
+	luz.light_energy = energia
+	luz.shadow_enabled = true
+	luz.shadow_bias = 0.04
+	luz.shadow_normal_bias = 1.2
+	luz.directional_shadow_blend_splits = true
+	match calidad():
+		"baja":
+			luz.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			luz.directional_shadow_max_distance = 50.0
+		"media":
+			luz.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			luz.directional_shadow_max_distance = 80.0
+			luz.shadow_blur = 1.5
+		_:
+			luz.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			luz.directional_shadow_max_distance = 120.0
+			luz.light_angular_distance = 1.2  # penumbra real (sombras suaves según la distancia)
+			luz.shadow_blur = 1.2
+	return luz
+
+
+## Material de piedra/tierra: el color del .seed con una textura de ruido sutil, proyectada
+## en coordenadas del mundo (bloques vecinos continúan el mismo dibujo) y un poco de relieve.
+static func material(color: Color, escala := 0.15) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	if DisplayServer.get_name() == "headless":
+		return m   # un servidor no dibuja: no hace falta calcular texturas
+	m.albedo_texture = ruido()
+	m.roughness = 0.88
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_triplanar_sharpness = 4.0
+	m.uv1_scale = Vector3.ONE * escala
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if calidad() != "baja":
+		m.normal_enabled = true
+		m.normal_texture = relieve()
+		m.normal_scale = 0.6
+	return m
+
+
+## Ruido gris claro (0.84 a 1.0) que se repite sin cortes. Se crea una sola vez.
+static func ruido() -> Texture2D:
+	if _ruido == null:
+		var img := _imagen_ruido()
+		_ruido = ImageTexture.create_from_image(img)
+	return _ruido
+
+
+static func relieve() -> Texture2D:
+	if _relieve == null:
+		var img := _imagen_ruido()
+		img.clear_mipmaps()
+		img.bump_map_to_normal_map(6.0)
+		img.generate_mipmaps()
+		_relieve = ImageTexture.create_from_image(img)
+	return _relieve
+
+
+static func _imagen_ruido() -> Image:
+	# Se calcula una sola vez (ruido propio: core/ruido.gd) y se copia para cada uso.
+	if _base == null and FileAccess.file_exists(CACHE_RUIDO):
+		_base = Image.load_from_file(CACHE_RUIDO)   # ya calculado en otra sesión (se ahorra ~0,4 s)
+		if _base and _base.get_size() != Vector2i(256, 256):
+			_base = null
+	if _base == null:
+		_base = Ruido.imagen(256, 5, 7, 5)
+		# Contraste bajo: realza el color del bloque en vez de ensuciarlo.
+		for y in _base.get_height():
+			for x in _base.get_width():
+				var v := _base.get_pixel(x, y).r
+				var k := 0.84 + 0.16 * smoothstep(0.1, 0.9, v)
+				_base.set_pixel(x, y, Color(k, k, k))
+		DirAccess.make_dir_recursive_absolute(CACHE_RUIDO.get_base_dir())
+		_base.save_png(CACHE_RUIDO)
+	var img: Image = _base.duplicate()
+	img.generate_mipmaps()
+	return img
+
+
+## Cómo se ve cada mecánica: el agua transparente, la lava brillante, el viento casi invisible...
+static func vestir_mecanica(m: StandardMaterial3D, mecanica: String) -> void:
+	var alfa := {"agua": 0.55, "lava": 0.92, "viento": 0.12, "gravedad": 0.18, "escalera": 0.85, "curacion": 0.22}
+	if alfa.has(mecanica):
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color.a = alfa[mecanica]
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.shadow_to_opacity = false
+	match mecanica:
+		"agua":
+			m.roughness = 0.05
+			m.metallic_specular = 0.9
+			m.normal_scale = 0.3
+		"lava":
+			m.emission_enabled = true
+			m.emission = m.albedo_color
+			m.emission_energy_multiplier = 2.2
+			m.emission_texture = ruido()
+		"hielo":
+			m.roughness = 0.08
+			m.metallic_specular = 0.9
+			m.clearcoat_enabled = true
+		"trampolin":
+			m.roughness = 0.35
+			m.emission_enabled = true
+			m.emission = m.albedo_color
+			m.emission_energy_multiplier = 0.35
+		"viento", "gravedad", "curacion":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.emission_enabled = true
+			m.emission = m.albedo_color
+		"escalera":
+			m.uv1_scale = Vector3(0.6, 2.5, 0.6)  # franjas: parece de peldaños
+
+
+# --- Acabados: texturas propias por material (bloques con "acabado") -------------------
+
+## acabado -> [nombre, escala (repeticiones por metro), rugosidad, metal]
+const ACABADOS := {
+	"piedra": ["Piedra", 0.35, 0.92, 0.0], "ladrillo": ["Ladrillo", 0.5, 0.9, 0.0],
+	"madera": ["Madera", 0.4, 0.8, 0.0], "baldosa": ["Baldosa", 0.5, 0.55, 0.0],
+	"metal": ["Metal", 0.3, 0.35, 0.85], "cesped": ["Césped", 0.45, 0.95, 0.0],
+	"arena": ["Arena", 0.6, 0.98, 0.0], "nieve": ["Nieve", 0.35, 0.7, 0.0],
+}
+static var _acabados := {}   # acabado -> [textura, relieve]
+
+
+## Un material con el acabado (la textura multiplica al color del bloque).
+static func material_acabado(color: Color, acabado: String) -> StandardMaterial3D:
+	var m := material(color)
+	if not ACABADOS.has(acabado) or DisplayServer.get_name() == "headless":
+		return m
+	var def: Array = ACABADOS[acabado]
+	var texturas := texturas_acabado(acabado)
+	m.albedo_texture = texturas[0]
+	m.uv1_scale = Vector3.ONE * float(def[1])
+	m.roughness = float(def[2])
+	m.metallic = float(def[3])
+	if calidad() != "baja":
+		m.normal_texture = texturas[1]
+		m.normal_scale = 0.9
+	return m
+
+
+## [textura, relieve] del acabado (se calculan una vez y se guardan en caché en el disco).
+static func texturas_acabado(acabado: String) -> Array:
+	if _acabados.has(acabado):
+		return _acabados[acabado]
+	var ruta := "user://cache/acabado-%s-v1.png" % acabado
+	var img: Image = Image.load_from_file(ruta) if FileAccess.file_exists(ruta) else null
+	if img == null or img.get_size() != Vector2i(128, 128):
+		img = imagen_acabado(acabado)
+		DirAccess.make_dir_recursive_absolute(ruta.get_base_dir())
+		img.save_png(ruta)
+	var alto := img.duplicate() as Image
+	alto.bump_map_to_normal_map(4.0)
+	alto.generate_mipmaps()
+	var color := img.duplicate() as Image
+	color.generate_mipmaps()
+	_acabados[acabado] = [ImageTexture.create_from_image(color), ImageTexture.create_from_image(alto)]
+	return _acabados[acabado]
+
+
+## La imagen gris (128 × 128, se repite sin cortes) de cada acabado, con ruido propio.
+static func imagen_acabado(acabado: String) -> Image:
+	const L := 128
+	var img := Image.create(L, L, false, Image.FORMAT_RGB8)
+	for y in L:
+		for x in L:
+			var n := Ruido.fractal(x, y, 8.0 / L, 11, 4, 8) * 0.5 + 0.5        # ruido suave
+			var g := Ruido.fractal(x, y, 32.0 / L, 23, 2, 32) * 0.5 + 0.5      # grano fino
+			var v := 0.85
+			match acabado:
+				"ladrillo":
+					var fila := y / 16
+					var xx := (x + (8 if fila % 2 == 1 else 0)) % 32
+					var junta := y % 16 < 2 or xx < 2
+					v = 0.55 if junta else 0.78 + 0.18 * n + 0.06 * g
+				"baldosa":
+					var junta := x % 32 < 1 or y % 32 < 1
+					v = 0.6 if junta else 0.9 + 0.08 * n
+				"madera":
+					var veta := sin((x + Ruido.fractal(x, y, 4.0 / L, 5, 3, 4) * 24.0) / L * TAU * 6.0) * 0.5 + 0.5
+					v = 0.7 + 0.2 * veta + 0.06 * g
+					if y % 32 < 1:
+						v = 0.55   # tablas
+				"piedra":
+					var grieta := absf(Ruido.fractal(x, y, 6.0 / L, 31, 3, 6))
+					v = 0.66 + 0.26 * n + 0.08 * g - (0.22 if grieta < 0.03 else 0.0)
+				"metal":
+					v = 0.82 + 0.1 * (Ruido.fractal(0.0, y, 32.0 / L, 41, 2, 32) * 0.5 + 0.5) + 0.04 * n   # rayas de pulido
+				"cesped":
+					v = 0.7 + 0.15 * n + 0.18 * g
+				"arena":
+					v = 0.86 + 0.06 * n + 0.1 * g
+				"nieve":
+					v = 0.93 + 0.05 * n + 0.03 * g
+			img.set_pixel(x, y, Color(v, v, v))
+	return img

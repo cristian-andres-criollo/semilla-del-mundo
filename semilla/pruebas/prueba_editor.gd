@@ -93,6 +93,10 @@ func _probar() -> void:
 	await _probar_gizmo()
 	await _probar_varios()
 	await _probar_terreno()
+	await _probar_mecanicas()
+	await _probar_autoguardado()
+	await _probar_tutorial()
+	await _probar_logica()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -545,3 +549,151 @@ func _probar_operaciones() -> void:
 	_comprobar(errores == 0, "el invitado aplica los %d cambios repartidos sin errores" % repartidas.size())
 	_comprobar(Operaciones.huella(invitado) == Operaciones.huella(motor.datos), "anfitrión e invitado terminan con el mismo mundo")
 	_comprobar(Operaciones.texto_seed(invitado) == Operaciones.texto_seed(motor.datos), "y guardarían el mismo archivo")
+
+
+## Mecánicas en el editor: piezas de la Biblioteca, el Inspector y «Tipo de juego».
+func _probar_mecanicas() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_mecanicas")
+	var antes: int = editor.datos["bloques"].size()
+	editor.usar_pieza({"herramienta": "bloque", "tam": Vector3(4, 2, 4), "color": Color("#3a8fd9"), "mecanica": "agua"})
+	_comprobar(editor.colocar_bloque(Vector3(20, 1, 20)), "poner una pieza de agua de la Biblioteca")
+	var agua: Dictionary = editor.datos["bloques"][antes]
+	_comprobar(agua.get("mecanica") == "agua", "el bloque guarda su mecánica")
+	editor.usar_pieza({"herramienta": "bloque", "tam": Vector3(2, 1, 2), "color": Color.WHITE})
+	editor.colocar_bloque(Vector3(30, 1, 30))
+	_comprobar(not editor.datos["bloques"][antes + 1].has("mecanica"), "una pieza normal no tiene mecánica")
+	editor.seleccionar("bloques", str(agua["_id"]))
+	_comprobar(editor.cambiar_seleccion({"mecanica": "lava", "danio": 25}), "cambiar a lava con su daño")
+	_comprobar(not editor.cambiar_seleccion({"mecanica": "lava", "danio": 99999}), "rechaza un daño fuera de rango")
+	_comprobar(not editor.cambiar_seleccion({"mecanica": "magma"}), "rechaza una mecánica que no existe")
+	_comprobar(editor.cambiar_seleccion({"mecanica": "viento", "danio": null, "empuje": [0, 20, 0]}), "cambiar a viento con su empuje")
+	_comprobar(editor.cambiar_seleccion({"mecanica": null, "empuje": null}) and not editor.elemento_seleccionado().has("mecanica"),
+		"quitar la mecánica (vuelve a ser un bloque normal)")
+	_comprobar(editor.deshacer() and editor.elemento_seleccionado().get("mecanica") == "viento", "Ctrl+Z devuelve la mecánica")
+	# Pestaña «Tipo de juego».
+	var panel: Node = editor.panel_juego
+	panel.refrescar()
+	var vista: OptionButton = panel._juego["vista"]
+	for i in vista.item_count:
+		if vista.get_item_metadata(i) == "2d":
+			vista.select(i)
+	panel._juego["gravedad"].value = 3.7
+	panel._juego["doble_salto"].button_pressed = true
+	panel._juego["ciclo"].button_pressed = true
+	_comprobar(panel.guardar_tipo_juego(), "guardar el tipo de juego desde el panel")
+	var j: Dictionary = editor.datos.get("juego", {})
+	_comprobar(j.get("vista") == "2d" and j.get("camara") == "lateral" and is_equal_approx(float(j["fisica"]["gravedad"]), 3.7)
+		and j["fisica"]["doble_salto"] and j["luz"]["ciclo"], "el mundo queda 2D, cámara lateral, gravedad 3.7, doble salto y día y noche")
+	_comprobar(editor.deshacer() and not editor.datos.has("juego"), "Ctrl+Z deshace el cambio de tipo de juego")
+	_comprobar(not editor.poner_seccion("juego", {"vista": "4d"}), "rechaza un tipo de juego inválido")
+	await process_frame
+
+
+## Autoguardado: copia con cambios, se ofrece al reabrir, se borra al guardar.
+func _probar_autoguardado() -> void:
+	var id := "autoguardado_" + str(Time.get_ticks_usec() % 100000)
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo(id)
+	_comprobar(not editor.autoguardar(), "sin cambios no se autoguarda")
+	editor.colocar_bloque(Vector3(3, 1, 3))
+	_comprobar(editor.autoguardar() and FileAccess.file_exists(editor.ruta_autoguardado()), "con cambios se guarda una copia automática")
+	var bloques: int = editor.datos["bloques"].size()
+	editor.queue_free()   # «el programa se cierra de golpe» sin guardar
+	await process_frame
+	var otro := Editor.new()
+	root.add_child(otro)
+	await process_frame
+	otro.nuevo_mundo(id)
+	_comprobar(not otro.hay_recuperacion().is_empty(), "al volver a abrir, se ofrece recuperar")
+	_comprobar(otro.recuperar() and otro.datos["bloques"].size() == bloques and otro.cambios_sin_guardar > 0,
+		"recuperar trae los cambios (como cambios sin guardar)")
+	_comprobar(otro.guardar(false) == "" and not FileAccess.file_exists(otro.ruta_autoguardado()), "al guardar se borra la copia")
+	otro.colocar_bloque(Vector3(5, 1, 5))
+	otro.autoguardar()
+	_comprobar(otro.abrir_mundo(id) and not otro.hay_recuperacion(Mundo.ruta_de(id)).is_empty(),
+		"una copia más nueva que el archivo guardado se ofrece al abrir")
+	otro.descartar_recuperacion()
+	_comprobar(otro.hay_recuperacion().is_empty(), "descartar borra la copia")
+	DirAccess.remove_absolute(Mundo.ruta_de(id))
+	otro.queue_free()
+	await process_frame
+
+
+## Tutorial: avanza solo cuando el creador hace lo que pide cada paso.
+func _probar_tutorial() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_tutorial")
+	var t: Node = editor.tutorial
+	_comprobar(t.iniciar(true) and t.paso == 0, "el tutorial empieza en el primer paso")
+	t._ir(2)   # «Elige una pieza»
+	_comprobar(not t.cumplido(), "sin elegir una pieza, no avanza")
+	editor.usar_pieza({"herramienta": "bloque", "tam": Vector3(2, 1, 2), "color": Color.WHITE})
+	t._process(0.0)
+	_comprobar(t.paso == 3, "al elegir una pieza de la Biblioteca, pasa a «Ponla en el mundo»")
+	editor.colocar_bloque(Vector3(4, 1, 4))
+	t._process(0.0)
+	_comprobar(t.paso == 4, "al ponerla, pasa a «Elige y mueve»")
+	var b: Dictionary = editor.datos["bloques"][editor.datos["bloques"].size() - 1]
+	editor.seleccionar("bloques", str(b["_id"]))
+	t._process(0.0)
+	_comprobar(t.paso == 5, "al elegirla, pasa a «Cámbiala»")
+	t._ir(6)
+	editor.usar_pieza({"herramienta": "bloque", "tam": Vector3(4, 2, 4), "color": Color.BLUE, "mecanica": "agua"})
+	editor.colocar_bloque(Vector3(-6, 1, -6))
+	t._process(0.0)
+	_comprobar(t.paso == 7, "al poner una pieza con mecánica, pasa al paso de la lógica")
+	_comprobar(t.zona_tutorial_valida() if t.has_method("zona_tutorial_valida") else editor.zona_tutorial("biblioteca") != null, "cada paso resalta una parte del editor")
+	t.terminar()
+	var cfg := ConfigFile.new()
+	cfg.load("user://inicio.cfg")
+	_comprobar(not t.activo() and bool(cfg.get_value("editor", "tutorial_visto", false)), "al terminar no vuelve a salir solo")
+	_comprobar(not t.iniciar(), "la segunda vez no empieza solo")
+	editor.queue_free()
+	await process_frame
+
+
+## Lógica con bloques: cuando → solo si → hacer, arrastrando, y se guarda como eventos válidos.
+func _probar_logica() -> void:
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor.nuevo_mundo("prueba_logica")
+	editor.colocar_enemigo("limo", Vector3(3, 1, 3))
+	var panel: Node = editor.panel_juego
+	panel.refrescar()
+	var l: Node = panel._logica
+	_comprobar(l != null and l.programas.is_empty(), "la pestaña «Lógica» empieza vacía en un mundo nuevo")
+	l._soltar_lienzo(Vector2.ZERO, {"clase": "cuando", "tipo": "derrotar"})   # arrastrar «Cuando…» al lienzo
+	_comprobar(l.programas.size() == 1 and l.programas[0]["cuando"] == "derrotar" and l.programas[0].get("enemigo") == "limo",
+		"soltar «Cuando derrota a» crea un evento (con el enemigo del mundo ya elegido)")
+	l._soltar_programa(Vector2(0, 999), {"clase": "hacer", "tipo": "mensaje"}, 0)
+	l._soltar_programa(Vector2(0, 999), {"clase": "hacer", "tipo": "dar_experiencia"}, 0)
+	l.poner_accion(0, 0, "¡Bien hecho, {jugador}!", "")
+	_comprobar(l.programas[0]["hacer"].size() == 2 and l.programas[0]["hacer"][0].get("mensaje") == "¡Bien hecho, {jugador}!",
+		"soltar bloques «Hacer…» los agrega en orden, con lo que se escribe")
+	l.mover_accion(0, 1, 0)
+	_comprobar(l.programas[0]["hacer"][0].has("dar_experiencia"), "los bloques se reordenan (▲ ▼ o arrastrando)")
+	l._soltar_programa(Vector2.ZERO, {"clase": "si", "tipo": "si"}, 0)
+	l.poner_condicion(0, "jugador.nivel >= 2")
+	_comprobar(l.programas[0].get("si") == "jugador.nivel >= 2", "un bloque «Solo si…» pone la condición")
+	_comprobar(l.guardar(), "guardar la lógica")
+	var ev: Dictionary = editor.datos["eventos"][0]
+	_comprobar(ev["cuando"] == "derrotar" and ev["enemigo"] == "limo" and ev["si"] == "jugador.nivel >= 2"
+		and ev["hacer"][1]["mensaje"] == "¡Bien hecho, {jugador}!", "queda en el mundo como un evento del .seed")
+	_comprobar(Mundo.validar(editor.datos) == "", "y el mundo sigue siendo válido")
+	l.nuevo_programa("cada")
+	_comprobar(not l.guardar(), "un «Cuando…» sin bloques «Hacer…» no se guarda")
+	l._usar("hacer", "esperar", 1)
+	l.poner_condicion(1, "esto no es una formula (")
+	_comprobar(not l.guardar() and editor.datos["eventos"].size() == 1, "una condición mal escrita se rechaza (con las reglas del juego)")
+	l.quitar_programa(1)
+	_comprobar(editor.deshacer() and editor.datos.get("eventos", []).is_empty(), "Ctrl+Z deshace la lógica guardada")
+	editor.queue_free()
+	await process_frame

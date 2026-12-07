@@ -51,13 +51,28 @@ const Tema = preload("res://cliente/tema.gd")
 
 var datos: Dictionary = {}
 var id_mundo := ""
+## Autoguardado: una copia de lo que se está editando cada AUTOGUARDADO_S segundos (si hubo
+## cambios). Al guardar se borra; si el programa se cierra de golpe, al volver a abrir el mundo
+## se ofrece recuperarla.
+const CARPETA_AUTOGUARDADO := "user://autoguardado"
+const AUTOGUARDADO_S := 30.0
+var cambios_sin_guardar := 0
+var _desde_autoguardado := 0.0
+var _dialogo_recuperar: ConfirmationDialog
 ## El motivo del último cambio rechazado (lo muestra el panel «Juego del mundo»).
 var ultimo_error := ""
 ## Panel «Juego del mundo»: NPC, misiones, objetos, enemigos, reglas y eventos.
 var panel_juego: Window
+var tutorial: Node   # editor/tutorial.gd
+var _barra_herramientas: Control
+var _zona_vista: Control
 var herramienta: int = Herramienta.SELECCIONAR
 var tamano_bloque := Vector3(2.0, 1.0, 2.0)
 var color_bloque := Color("#9a7f66")
+## Mecánica de los bloques que se ponen ("" = bloque normal; ver core/tipo_juego.gd).
+var mecanica_bloque := ""
+## Acabado de los bloques que se ponen (piedra, madera...; "" = el de siempre).
+var acabado_bloque := ""
 var giro := 0.0
 var tipo_enemigo := "limo"
 var destino_portal := ""
@@ -179,6 +194,9 @@ func _ready() -> void:
 	panel_juego = PanelJuego.new()
 	panel_juego.editor = self
 	add_child(panel_juego)
+	tutorial = load("res://editor/tutorial.gd").new()
+	tutorial.editor = self
+	add_child(tutorial)
 
 	var red := get_node_or_null("/root/Red")
 	var opciones: Dictionary = red.opciones if red else {}
@@ -196,6 +214,22 @@ func _ready() -> void:
 	if sesion_por_argumentos:
 		red.set_meta("sesion_edicion_hecha", true)
 		_iniciar_sesion_por_argumentos(opciones)
+	elif DisplayServer.get_name() != "headless" and not opciones.has("sin-tutorial"):
+		tutorial.iniciar.call_deferred()   # la primera vez que se abre el editor
+
+
+## Lo que resalta el tutorial en cada paso.
+func zona_tutorial(que: String) -> Control:
+	match que:
+		"biblioteca":
+			return _biblioteca
+		"inspector":
+			return _inspector
+		"barra":
+			return _barra_herramientas
+		"vista":
+			return _zona_vista
+	return null
 
 
 ## --editor-servidor=MUNDO abre una sesión; --editor-unirse=IP se une a una.
@@ -256,6 +290,8 @@ func nuevo_mundo(id: String, plantilla := "") -> void:
 		"bloques": [{"pos": [0, -0.5, 0], "tam": [30, 1, 30], "color": "#5f8f52"}],
 	})
 	poner_estado("Mundo nuevo. Coloca bloques con clic izquierdo.")
+	cambios_sin_guardar = 0
+	_ofrecer_recuperacion("")
 
 
 func abrir_mundo(nombre: String) -> bool:
@@ -269,8 +305,87 @@ func abrir_mundo(nombre: String) -> bool:
 		return false
 	id_mundo = nombre.get_file().trim_suffix(".seed")
 	_poner_datos(d)
+	cambios_sin_guardar = 0
 	poner_estado("Editando '%s' (%s)." % [datos["nombre"], Mundo.ruta_de(nombre)])
+	_ofrecer_recuperacion(Mundo.ruta_de(nombre))
 	return true
+
+
+# --- Autoguardado ----------------------------------------------------------------
+
+func ruta_autoguardado(id := "") -> String:
+	return "%s/%s.seed" % [CARPETA_AUTOGUARDADO, id if id != "" else id_mundo]
+
+
+## Guarda una copia si hay cambios sin guardar. Devuelve si escribió algo.
+func autoguardar() -> bool:
+	if cambios_sin_guardar == 0 or _regex_id.search(id_mundo) == null or (colab.activa and not colab.es_anfitrion):
+		return false
+	DirAccess.make_dir_recursive_absolute(CARPETA_AUTOGUARDADO)
+	var f := FileAccess.open(ruta_autoguardado(), FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(Operaciones.texto_seed(datos))
+	f.close()
+	return true
+
+
+func _borrar_autoguardado() -> void:
+	if id_mundo != "" and FileAccess.file_exists(ruta_autoguardado()):
+		DirAccess.remove_absolute(ruta_autoguardado())
+
+
+## {ruta, fecha} si hay una copia automática más nueva que el mundo guardado; si no, {}.
+func hay_recuperacion(ruta_guardado := "") -> Dictionary:
+	var copia := ruta_autoguardado()
+	if id_mundo == "" or not FileAccess.file_exists(copia):
+		return {}
+	var t_copia := FileAccess.get_modified_time(copia)
+	if ruta_guardado != "" and FileAccess.file_exists(ruta_guardado) and FileAccess.get_modified_time(ruta_guardado) > t_copia:
+		return {}
+	return {"ruta": copia, "fecha": Time.get_datetime_string_from_unix_time(t_copia, true).replace("T", " ")}
+
+
+## Pone en el editor la copia automática (queda como cambios sin guardar).
+func recuperar() -> bool:
+	var info := hay_recuperacion()
+	if info.is_empty():
+		return false
+	var d := Mundo.desde_texto(FileAccess.get_file_as_string(info["ruta"]))
+	if d.is_empty():
+		_borrar_autoguardado()
+		poner_estado("La copia automática estaba dañada y se descartó.")
+		return false
+	_poner_datos(d)
+	cambios_sin_guardar = 1
+	poner_estado("Recuperados los cambios del %s. Guarda (Ctrl+S) para conservarlos." % info["fecha"])
+	return true
+
+
+func descartar_recuperacion() -> void:
+	_borrar_autoguardado()
+	poner_estado("Copia automática descartada.")
+
+
+func _ofrecer_recuperacion(ruta_guardado: String) -> void:
+	var info := hay_recuperacion(ruta_guardado)
+	if info.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	if _dialogo_recuperar == null:
+		_dialogo_recuperar = ConfirmationDialog.new()
+		_dialogo_recuperar.title = "Recuperar cambios"
+		_dialogo_recuperar.ok_button_text = "Recuperar"
+		_dialogo_recuperar.cancel_button_text = "Descartar"
+		_dialogo_recuperar.confirmed.connect(func() -> void: recuperar())
+		_dialogo_recuperar.canceled.connect(descartar_recuperacion)
+		add_child(_dialogo_recuperar)
+	_dialogo_recuperar.dialog_text = "Este mundo tiene cambios sin guardar del %s\n(el programa se cerró antes de guardar). ¿Quieres recuperarlos?" % info["fecha"]
+	_dialogo_recuperar.popup_centered()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		autoguardar()   # al cerrar la ventana sin guardar, queda la copia
 
 
 func _poner_datos(d: Dictionary) -> void:
@@ -286,6 +401,10 @@ func colocar_bloque(centro: Vector3) -> bool:
 	var bloque := {"pos": _a_lista(centro), "tam": _a_lista(tamano_bloque), "color": "#" + color_bloque.to_html(false)}
 	if giro != 0.0:
 		bloque["giro"] = giro
+	if mecanica_bloque != "":
+		bloque["mecanica"] = mecanica_bloque
+	if acabado_bloque != "":
+		bloque["acabado"] = acabado_bloque
 	return _enviar({"op": "agregar", "lista": "bloques", "elemento": bloque})
 
 
@@ -982,6 +1101,8 @@ func guardar(en_proyecto: bool) -> String:
 	if en_proyecto and FileAccess.file_exists(copia_usuario):
 		DirAccess.remove_absolute(copia_usuario)
 	print("[Editor] Guardado %s (huella %s)" % [ProjectSettings.globalize_path(ruta), texto.md5_text()])
+	cambios_sin_guardar = 0
+	_borrar_autoguardado()
 	colab.avisar_guardado(id_mundo, texto.md5_text())
 	return ""
 
@@ -990,6 +1111,7 @@ func guardar(en_proyecto: bool) -> String:
 
 ## Una operación ya aplicada a `datos` (por esta PC o por el anfitrión).
 func al_aplicar_operacion(op: Dictionary, autor: int) -> void:
+	cambios_sin_guardar += 1
 	if autor == AUTOR_LOCAL and not colab.activa:
 		_reconstruir()
 	else:
@@ -1108,6 +1230,10 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_desde_autoguardado += delta
+	if _desde_autoguardado >= AUTOGUARDADO_S:
+		_desde_autoguardado = 0.0
+		autoguardar()
 	if _reconstruir_pendiente:
 		_reconstruir_pendiente = false
 		_reconstruir()
@@ -1340,6 +1466,8 @@ func usar_pieza(pieza: Dictionary) -> void:
 		"bloque":
 			tamano_bloque = pieza["tam"]
 			color_bloque = pieza["color"]
+			mecanica_bloque = str(pieza.get("mecanica", ""))
+			acabado_bloque = str(pieza.get("acabado", ""))
 			for eje in 3:
 				_spin_tamano[eje].set_value_no_signal(tamano_bloque[eje])
 			_boton_color.color = color_bloque
@@ -1681,6 +1809,7 @@ func _crear_interfaz() -> void:
 	columnas.add_child(panel_barra)
 	# Si no cabe en una línea (pantallas angostas), sigue en la siguiente.
 	var barra := HFlowContainer.new()
+	_barra_herramientas = barra
 	barra.add_theme_constant_override("h_separation", 6)
 	barra.add_theme_constant_override("v_separation", 4)
 	panel_barra.add_child(barra)
@@ -1700,6 +1829,7 @@ func _crear_interfaz() -> void:
 	_menu_archivo.add_submenu_node_item("Abrir", _menu_abrir, 1)
 	_menu_archivo.add_item("Guardar  (Ctrl+S)", 2)
 	_menu_archivo.add_separator()
+	_menu_archivo.add_item("Tutorial paso a paso", 4)
 	_menu_archivo.add_item("Salir al inicio", 3)
 	_menu_archivo.about_to_popup.connect(func() -> void:
 		_menu_abrir.clear()
@@ -1770,6 +1900,7 @@ func _crear_interfaz() -> void:
 	_jerarquia.editor = self
 	izquierda.add_child(_jerarquia)
 	var vista := Control.new()  # aquí se ve el mundo: deja pasar el ratón
+	_zona_vista = vista
 	vista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vista.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	medio.add_child(vista)
@@ -2029,6 +2160,8 @@ func _al_elegir_archivo(id: int, plantillas: PackedStringArray) -> void:
 		_on_guardar()
 	elif id == 3:
 		_on_salir()
+	elif id == 4:
+		tutorial.iniciar(true)
 	elif id >= 100:
 		_on_nuevo(plantillas[id - 100])
 

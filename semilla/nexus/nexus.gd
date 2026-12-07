@@ -30,6 +30,8 @@ static var _regex_nombre := RegEx.create_from_string("^[A-Za-z0-9_]{3,16}$")
 static var _regex_mundo := RegEx.create_from_string("^[A-Za-z0-9_-]{1,40}$")
 static var _regex_ranura := RegEx.create_from_string("^[a-z_][a-z0-9_]{0,19}$")
 static var _fallos := {}  # nombre -> [intentos fallidos, ms del último]
+## Código de recuperación: 3 grupos de 4 (sin 0/O ni 1/I/L), p. ej. «K7QM-2XPA-9HTB».
+const LETRAS_CODIGO := "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 
 
 # --- Personajes --------------------------------------------------------------
@@ -126,6 +128,16 @@ static func sanear(d: Dictionary) -> Dictionary:
 					and not bloqueados.any(func(x: String) -> bool: return x.to_lower() == b.to_lower()):
 				bloqueados.append(b)
 	d["bloqueados"] = bloqueados
+	# Perfil: una frase propia (hasta 120 caracteres, sin saltos ni caracteres de control).
+	var lema := ""
+	if d.get("perfil") is Dictionary:
+		for c in str(d["perfil"].get("lema", "")):
+			if c.unicode_at(0) >= 32 and lema.length() < 120:
+				lema += c
+	if lema.strip_edges() != "":
+		d["perfil"] = {"lema": lema.strip_edges()}
+	else:
+		d.erase("perfil")
 	return d
 
 
@@ -205,7 +217,11 @@ static func _ruta_sesion(nombre: String) -> String:
 ##   mundo: el mundo que lo pide. Si se indica, el personaje queda "jugando" en
 ## ese mundo (sesión) y se rechaza si ya está jugando en otro.
 ## Devuelve {ok: true, personaje, nuevo} o {ok: false, motivo}.
-static func entrar(nombre: String, contrasena: String, confiar := false, mundo := "") -> Dictionary:
+##   cuenta (JSON, opcional): {"nueva": "otra contraseña"} la cambia (con la actual en
+## `contrasena`); {"recuperacion": "K7QM-2XPA-9HTB"} pone `contrasena` como nueva contraseña
+## si el código es el de la cuenta. La respuesta trae "recuperacion" (un código nuevo, que el
+## jugador debe guardar: se muestra una sola vez) y "aviso" cuando corresponde.
+static func entrar(nombre: String, contrasena: String, confiar := false, mundo := "", cuenta_json := "") -> Dictionary:
 	nombre = nombre.strip_edges()
 	if not nombre_valido(nombre):
 		return {"ok": false, "motivo": "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes)."}
@@ -220,17 +236,43 @@ static func entrar(nombre: String, contrasena: String, confiar := false, mundo :
 	var escribir := nuevo
 	if nuevo:
 		personaje = crear_personaje(nombre)
+	var pedido: Variant = JSON.parse_string(cuenta_json) if cuenta_json.strip_edges().begins_with("{") else {}
+	if not pedido is Dictionary:
+		pedido = {}
+	var recuperar := normalizar_codigo(str(pedido.get("recuperacion", "")))
+	var nueva := str(pedido.get("nueva", ""))
+	var codigo_nuevo := ""
+	var aviso := ""
 	if not confiar:
 		if contrasena.length() < MIN_CONTRASENA or contrasena.length() > MAX_CONTRASENA:
 			return {"ok": false, "motivo": "La contraseña debe tener de %d a %d caracteres." % [MIN_CONTRASENA, MAX_CONTRASENA]}
 		var cuenta: Variant = personaje.get("cuenta")
 		if cuenta is Dictionary and cuenta.has("sal") and cuenta.has("hash"):
-			if _hash(str(cuenta["sal"]), contrasena) != str(cuenta["hash"]):
+			if recuperar != "":
+				# Olvidó la contraseña: el código de recuperación pone `contrasena` como la nueva.
+				if not cuenta.has("recuperacion") or _hash(str(cuenta["sal"]), recuperar) != str(cuenta["recuperacion"]):
+					_fallos[clave_fallos] = [int(fallos[0]) + 1, ahora]
+					return {"ok": false, "motivo": "El código de recuperación no es el de '%s'." % nombre}
+				cuenta["hash"] = _hash(str(cuenta["sal"]), contrasena)
+				codigo_nuevo = _poner_recuperacion(cuenta)   # el código se gasta: hay uno nuevo
+				aviso = "Contraseña cambiada con tu código de recuperación."
+				escribir = true
+			elif _hash(str(cuenta["sal"]), contrasena) != str(cuenta["hash"]):
 				_fallos[clave_fallos] = [int(fallos[0]) + 1, ahora]
 				return {"ok": false, "motivo": "Contraseña incorrecta para '%s'." % nombre}
+			elif nueva != "":
+				if nueva.length() < MIN_CONTRASENA or nueva.length() > MAX_CONTRASENA:
+					return {"ok": false, "motivo": "La contraseña nueva debe tener de %d a %d caracteres." % [MIN_CONTRASENA, MAX_CONTRASENA]}
+				cuenta["hash"] = _hash(str(cuenta["sal"]), nueva)
+				aviso = "Contraseña cambiada."
+				escribir = true
+			if not cuenta.has("recuperacion"):
+				codigo_nuevo = _poner_recuperacion(cuenta)   # cuentas de antes: reciben su código
+				escribir = true
 		else:
 			var sal := Crypto.new().generate_random_bytes(16).hex_encode()
 			personaje["cuenta"] = {"sal": sal, "hash": _hash(sal, contrasena)}
+			codigo_nuevo = _poner_recuperacion(personaje["cuenta"])
 			escribir = true  # personaje nuevo o antiguo sin contraseña: queda guardada
 	_fallos.erase(clave_fallos)
 	# Se comprueba DESPUÉS de la contraseña: así nadie averigua dónde juega otro.
@@ -244,7 +286,29 @@ static func entrar(nombre: String, contrasena: String, confiar := false, mundo :
 		_escribir(_ruta_personaje(nombre), personaje)
 	var publico := personaje.duplicate(true)
 	publico.erase("cuenta")
-	return {"ok": true, "personaje": publico, "nuevo": nuevo}
+	var r := {"ok": true, "personaje": publico, "nuevo": nuevo}
+	if codigo_nuevo != "":
+		r["recuperacion"] = codigo_nuevo
+	if aviso != "":
+		r["aviso"] = aviso
+	return r
+
+
+## Un código de recuperación nuevo: guarda su hash en la cuenta y lo devuelve (en claro, una vez).
+static func _poner_recuperacion(cuenta: Dictionary) -> String:
+	var bytes := Crypto.new().generate_random_bytes(12)
+	var codigo := ""
+	for i in 12:
+		codigo += LETRAS_CODIGO[bytes[i] % LETRAS_CODIGO.length()]
+		if i == 3 or i == 7:
+			codigo += "-"
+	cuenta["recuperacion"] = _hash(str(cuenta["sal"]), normalizar_codigo(codigo))
+	return codigo
+
+
+## «k7qm 2xpa-9htb» → «K7QM2XPA9HTB» (se compara sin guiones, espacios ni minúsculas).
+static func normalizar_codigo(codigo: String) -> String:
+	return codigo.to_upper().replace("-", "").replace(" ", "").strip_edges()
 
 
 static func _hash(sal: String, contrasena: String) -> String:

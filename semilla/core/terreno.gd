@@ -135,7 +135,7 @@ static func construir(t: Dictionary) -> StaticBody3D:
 				st.add_vertex(p)
 	st.generate_normals()
 	var malla := st.commit()
-	var material := StandardMaterial3D.new()
+	var material: StandardMaterial3D = load("res://core/aspecto.gd").material(Color.WHITE, 0.35)
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true  # los colores del .seed son como los de una imagen
 	material.roughness = 0.95

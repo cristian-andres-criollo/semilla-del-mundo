@@ -4,6 +4,9 @@ extends SceneTree
 
 const Kit = preload("res://core/kit.gd")
 const Controles = preload("res://cliente/controles.gd")
+const Aspecto = preload("res://core/aspecto.gd")
+const Sonidos = preload("res://core/sonidos.gd")
+const Muneco = preload("res://core/muneco.gd")
 
 var _fallos := 0
 
@@ -22,6 +25,89 @@ func _init() -> void:
 	_comprobar(Controles.asignar("saltar", KEY_3) != "", "2-9 son de las habilidades")
 	Controles.restablecer()
 	_comprobar(Controles.tecla("adelante") == KEY_W and Controles.tecla("hablar") == KEY_E, "restablecer vuelve a lo de siempre")
+	# Calidad gráfica (Ajustes): cambia los efectos del ambiente y se recuerda.
+	var antes := Aspecto.calidad()
+	Aspecto.guardar_calidad("baja")
+	var env := Aspecto.entorno(Color.BLUE, Color.WHITE, Color.GREEN)
+	_comprobar(not env.glow_enabled and not env.ssao_enabled and env.fog_enabled, "calidad baja: sin brillo ni SSAO, con niebla")
+	Aspecto.guardar_calidad("alta")
+	env = Aspecto.entorno(Color.BLUE, Color.WHITE, Color.GREEN)
+	_comprobar(env.glow_enabled and env.ssao_enabled, "calidad alta: brillo y SSAO")
+	var cfg := ConfigFile.new()
+	cfg.load(Aspecto.ARCHIVO)
+	_comprobar(cfg.get_value("ajustes", "calidad") == "alta", "la calidad queda guardada")
+	Aspecto.guardar_calidad("ultra")
+	_comprobar(Aspecto.calidad() == "alta", "una calidad que no existe se ignora")
+	var m := Aspecto.material(Color.RED)
+	# Sin pantalla (servidor o prueba) el material va sin textura; la textura se prueba aparte.
+	_comprobar(m.albedo_color == Color.RED and (DisplayServer.get_name() == "headless" or m.albedo_texture != null), "material del color pedido")
+	var tex := Aspecto.ruido()
+	var img := tex.get_image() if tex else null
+	_comprobar(img != null and img.get_width() == 256 and Aspecto.relieve() != null, "textura de ruido y relieve (ruido propio, sin módulo noise)")
+	if img:
+		img.clear_mipmaps()
+		var borde := 0.0
+		for y in 256:
+			borde = maxf(borde, absf(img.get_pixel(0, y).r - img.get_pixel(255, y).r))
+		_comprobar(borde < 0.05, "la textura se repite sin cortes (diferencia en el borde %.3f)" % borde)
+	Aspecto.guardar_calidad(antes)
+	# Sonidos sintetizados: cada uno existe, dura poco y no satura.
+	for nombre in Sonidos.NOMBRES:
+		var w := Sonidos.sonido(nombre)
+		var duracion := w.data.size() / 2.0 / Sonidos.TASA if w else 0.0
+		var pico := 0
+		if w:
+			for i in range(0, w.data.size(), 2):
+				pico = maxi(pico, absi(w.data.decode_s16(i)))
+		_comprobar(w != null and duracion > 0.02 and duracion < 1.0 and pico > 3000 and pico < 32001,
+			"sonido «%s» (%.2f s)" % [nombre, duracion])
+	_comprobar(Sonidos.sonido("no_existe") == null, "un sonido que no existe no rompe nada")
+	var vol := Sonidos.volumen()
+	Sonidos.guardar_volumen(140)
+	_comprobar(Sonidos.volumen() == 100, "el volumen se limita a 100")
+	Sonidos.guardar_volumen(vol)
+	# Personaje de piezas: anima sin romperse y obedece velocidad/ataque.
+	var p := Muneco.crear(Color.RED, "npc")
+	p.velocidad = 5.0
+	for i in 20:
+		p._animar(0.05)
+	_comprobar(absf(p._piernas[0].rotation.x) > 0.05 or absf(p._piernas[1].rotation.x) > 0.05, "el personaje camina (piernas en movimiento)")
+	p.atacar()
+	p._animar(0.1)
+	_comprobar(p._brazos[1].rotation.x > 1.0, "al atacar levanta el brazo")
+	_comprobar(p.torso is MeshInstance3D and p.torso.material_override is StandardMaterial3D, "el torso tiene material (para el destello)")
+	p.free()
+	# «Guardar informe»: los registros van, las claves y contraseñas no.
+	const Informe = preload("res://cliente/informe.gd")
+	var sucio := "GROQ gsk_abcdefghijklmnop y sk-or-v1-1234567890abcd y AIzaSyA1234567890\n" + \
+		"--contrasena=clave123 password: \"hunter22\" token=xyz\n-----BEGIN PRIVATE KEY-----\nMIIEv\n-----END PRIVATE KEY-----\nNormal"
+	var limpio := Informe.tapar(sucio)
+	_comprobar(not limpio.contains("gsk_abc") and not limpio.contains("sk-or-v1") and not limpio.contains("AIzaSy")
+		and not limpio.contains("clave123") and not limpio.contains("hunter22") and not limpio.contains("xyz")
+		and not limpio.contains("MIIEv") and limpio.contains("contrasena=***") and limpio.contains("Normal"), "el informe tapa claves y contraseñas")
+	DirAccess.make_dir_recursive_absolute("user://logs")
+	var reg := FileAccess.open("user://logs/prueba_informe.log", FileAccess.WRITE)
+	reg.store_string("[Cardinal] algo pasó --contrasena=secreta99\n")
+	reg.close()
+	var carpeta := ProjectSettings.globalize_path("user://prueba_informe")
+	DirAccess.make_dir_recursive_absolute(carpeta)
+	var r := Informe.guardar(carpeta)
+	var zip := ZIPReader.new()
+	var abierto: bool = r["ok"] and zip.open(r["ruta"]) == OK
+	var archivos := zip.get_files() if abierto else PackedStringArray()
+	_comprobar(archivos.has("informe/sistema.txt") and archivos.has("informe/registros/prueba_informe.log"), "el informe trae el sistema y los registros")
+	var todo := ""
+	for f in archivos:
+		todo += zip.read_file(f).get_string_from_utf8()
+	_comprobar(todo.contains("algo pasó") and not todo.contains("secreta99") and todo.contains("Semilla del Mundo"),
+		"dentro del .zip tampoco hay contraseñas")
+	_comprobar(not Array(archivos).any(func(f: String) -> bool: return f.contains("ia.cfg") or f.contains("tls") or f.ends_with(".key")),
+		"no lleva claves de IA ni llaves de certificados")
+	if abierto:
+		zip.close()
+	DirAccess.remove_absolute(r.get("ruta", ""))
+	DirAccess.remove_absolute(carpeta)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://logs/prueba_informe.log"))
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(0 if _fallos == 0 else 1)
 

@@ -115,6 +115,34 @@ func _init() -> void:
 	_comprobar(not FileAccess.file_exists("%s/malo_%s.seed" % [Mundo.CARPETA_USUARIO, _sufijo]),
 		"ningún paquete rechazado dejó archivos instalados")
 
+	# Crear desde cero: cada combinación da un mundo válido con el tipo de juego pedido.
+	const TipoJuego = preload("res://core/tipo_juego.gd")
+	var combinaciones := 0
+	var validos := 0
+	for vista in ["3d", "2.5d", "2d"]:
+		for suelo in ["plano", "terreno"]:
+			for lago in [false, true]:
+				for mapa in ["abierto", "cerrado"]:
+					var d := Kit.mundo_desde_cero("Prueba", {"vista": vista, "suelo": suelo, "lago": lago, "mapa": mapa,
+						"modo": "jcj", "gravedad": 1.6, "tamano": "pequeno", "ejemplos": true})
+					combinaciones += 1
+					var t := TipoJuego.leer(d)
+					var error := Mundo.validar(d)
+					if error == "" and t["vista"] == vista and t["mapa"] == mapa and t["jcj"] and is_equal_approx(t["gravedad"], 1.6) \
+							and (lago == TipoJuego.zonas(d).any(func(z: Dictionary) -> bool: return z["mecanica"] == "agua")):
+						validos += 1
+					else:
+						print("    combinación mala: %s %s lago=%s %s → %s" % [vista, suelo, lago, mapa, error])
+	_comprobar(validos == combinaciones, "crear desde cero: las %d combinaciones dan mundos válidos con lo pedido" % combinaciones)
+	var colinas := Kit.mundo_desde_cero("Colinas", {"vista": "3d", "suelo": "terreno", "tamano": "grande"})
+	_comprobar(colinas.has("terreno") and int(colinas["terreno"]["celdas"]) <= 128, "suelo con colinas: un terreno para esculpir")
+	_comprobar(not Kit.mundo_desde_cero("Plano 2D", {"vista": "2d", "suelo": "terreno"}).has("terreno"), "en 2D el suelo es de bloques")
+	var id_cero := "cero_%s" % _sufijo
+	var r_cero := Kit.crear_desde_cero(id_cero, "Mi Juego 2D", {"vista": "2d", "modo": "un_jugador", "ciclo": true})
+	_borrar_al_final.append(id_cero)
+	_comprobar(r_cero["ok"] and Mundo.cargar(id_cero).get("juego", {}).get("vista") == "2d", "se guarda y se puede abrir")
+	_comprobar(not Kit.crear_desde_cero(id_cero, "Otra vez", {})["ok"], "no pisa un mundo que ya existe")
+
 	for mundo in _borrar_al_final:
 		_borrar_mundo(mundo)
 	_borrar(carpeta_tmp)

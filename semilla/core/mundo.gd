@@ -9,6 +9,9 @@ const Reglas = preload("res://core/reglas.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
 const Recursos = preload("res://core/recursos.gd")
 const Terreno = preload("res://core/terreno.gd")
+const Aspecto = preload("res://core/aspecto.gd")
+const Muneco = preload("res://core/muneco.gd")
+const TipoJuego = preload("res://core/tipo_juego.gd")
 
 const FORMATO := "semilla-mundo"
 ## v2 (Fase F): el mundo puede traer sus propias "reglas" (ver core/reglas.gd).
@@ -24,6 +27,13 @@ const CARPETA_USUARIO := "user://mundos"
 var datos: Dictionary = {}
 ## id de NPC -> Label3D sobre su cabeza ("!", "?", "…"); lo actualiza el jugador local.
 var marcadores_npc := {}
+## Tipo de juego ya leído (core/tipo_juego.gd) y las zonas con mecánica (agua, lava...).
+var tipo: Dictionary = {}
+var zonas: Array = []
+var _sol: DirectionalLight3D
+var _entorno: Environment
+var _colores_cielo := []          # [arriba, horizonte, suelo] de día
+var _sol_base := {}               # rotación, color y energía del .seed
 var _reglas: RefCounted  # core/reglas.gd, calculadas una vez por mundo
 var _bloques_por_id := {}  # "id" del .seed -> StaticBody3D (para los eventos)
 # Contenido propio (core/recursos.gd): se aplica cuando los archivos están listos.
@@ -106,7 +116,12 @@ static func validar(d: Dictionary) -> String:
 			return "el bloque %d no es un objeto { }" % i
 		if not _es_v3(b.get("pos")) or not _es_v3(b.get("tam")):
 			return "el bloque %d necesita 'pos' y 'tam' como [x, y, z]" % i
+		if b.has("acabado") and not Aspecto.ACABADOS.has(str(b["acabado"])):
+			return "el bloque %d tiene un acabado desconocido '%s' (hay: %s)" % [i, b["acabado"], ", ".join(Aspecto.ACABADOS.keys())]
 
+	var error_juego := TipoJuego.validar(d)
+	if error_juego != "":
+		return error_juego
 	if d.has("jugador") and not d["jugador"] is Dictionary:
 		return "'jugador' debe ser un objeto { }"
 	if d.has("terreno"):
@@ -178,6 +193,8 @@ static func validar(d: Dictionary) -> String:
 		return "eventos: " + error_eventos
 	# "personalidad" (opcional): quién es el NPC, para conversar con IA (cardinal/ia.gd).
 	for n in d.get("npcs", []):
+		if n is Dictionary and n.has("estilo") and not Muneco.ESTILOS_NPC.has(str(n["estilo"])):
+			return "el NPC '%s' tiene un estilo desconocido '%s' (hay: %s)" % [n.get("id", ""), n["estilo"], ", ".join(Muneco.ESTILOS_NPC.keys())]
 		if n.has("personalidad"):
 			var personalidad: Variant = n["personalidad"]
 			if not personalidad is String:
@@ -308,7 +325,7 @@ func aplicar_recursos(recursos: Node) -> void:
 		if plantilla is Node3D:
 			var base: Node3D = _npcs_base[id]
 			for hijo in base.get_children():
-				if hijo is MeshInstance3D:
+				if hijo is MeshInstance3D or hijo.name == "Muneco":
 					hijo.visible = false
 			var modelo := (plantilla as Node3D).duplicate() as Node3D
 			modelo.scale = Vector3.ONE * float(n.get("escala", 1.0))
@@ -504,6 +521,8 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	_recursos = null
 	_sonidos_pendientes.clear()
 	add_to_group("mundo_actual")
+	tipo = TipoJuego.leer(d)
+	zonas = TipoJuego.zonas(d)
 	_construir_cielo(d.get("cielo", {}))
 	_construir_sol(d.get("sol", {}))
 	if d.get("terreno") is Dictionary:
@@ -516,34 +535,65 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	marcadores_npc = {}
 	for n in d.get("npcs", []):
 		_construir_npc(n)
+	set_process(tipo["ciclo"] and DisplayServer.get_name() != "headless")
 	if anunciar:
 		print("[Mundo] Construido '%s' con %d bloques." % [nombre(), bloques.size()])
+		print("[Mundo] Tipo de juego: %s, cámara %s, mapa %s, modo %s (hasta %d jugadores), gravedad %s, %d zonas con mecánica." % [
+			str(tipo["vista"]).to_upper(), tipo["camara"], tipo["mapa"], tipo["modo"], tipo["max_jugadores"], tipo["gravedad"], zonas.size()])
 
 
 func _construir_cielo(c: Dictionary) -> void:
-	var material := ProceduralSkyMaterial.new()
-	material.sky_top_color = _color(c.get("arriba"), Color("#3a6fb5"))
-	material.sky_horizon_color = _color(c.get("horizonte"), Color("#a9c8e8"))
-	material.ground_horizon_color = material.sky_horizon_color
-	material.ground_bottom_color = _color(c.get("suelo"), Color("#3b4a2f"))
-	var cielo := Sky.new()
-	cielo.sky_material = material
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = cielo
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	_colores_cielo = [_color(c.get("arriba"), Color("#3a6fb5")), _color(c.get("horizonte"), Color("#a9c8e8")),
+		_color(c.get("suelo"), Color("#3b4a2f"))]
 	var entorno := WorldEnvironment.new()
-	entorno.environment = env
+	_entorno = Aspecto.entorno(_colores_cielo[0], _colores_cielo[1], _colores_cielo[2])
+	entorno.environment = _entorno
 	add_child(entorno)
 
 
 func _construir_sol(s: Dictionary) -> void:
-	var sol := DirectionalLight3D.new()
-	sol.rotation_degrees = _v3(s.get("rotacion"), Vector3(-50.0, -30.0, 0.0))
-	sol.light_color = _color(s.get("color"), Color.WHITE)
-	sol.light_energy = float(s.get("energia", 1.0))
-	sol.shadow_enabled = true
-	add_child(sol)
+	_sol_base = {"rotacion": _v3(s.get("rotacion"), Vector3(-50.0, -30.0, 0.0)),
+		"color": _color(s.get("color"), Color.WHITE), "energia": float(s.get("energia", 1.0))}
+	_sol = Aspecto.sol(_sol_base["rotacion"], _sol_base["color"], _sol_base["energia"])
+	add_child(_sol)
+
+
+## Día y noche ("luz": {"ciclo": true}): el sol da la vuelta y el cielo se oscurece de noche.
+func _process(_delta: float) -> void:
+	if tipo.is_empty() or not tipo["ciclo"]:
+		set_process(false)
+		return
+	aplicar_hora(TipoJuego.hora(tipo, Time.get_unix_time_from_system()))
+
+
+## Cámaras lejanas (isométrica, cenital): la niebla empieza más lejos, si no taparía todo.
+func alejar_niebla(metros: float) -> void:
+	if _entorno:
+		_entorno.fog_depth_begin += metros
+		_entorno.fog_depth_end += metros
+
+
+## 0-24. A las 6 sale el sol, a las 12 está arriba, a las 18 se pone.
+func aplicar_hora(h: float) -> void:
+	if _sol == null or _entorno == null:
+		return
+	var altura := sin((h - 6.0) / 24.0 * TAU)            # 1 al mediodía, -1 a medianoche
+	var dia := smoothstep(-0.15, 0.25, altura)            # 0 de noche, 1 de día
+	var ocaso := clampf(1.0 - absf(altura) * 3.0, 0.0, 1.0) * dia
+	_sol.rotation_degrees = Vector3(-maxf(4.0, rad_to_deg(asin(clampf(altura, -1.0, 1.0)))) if altura > 0.0 else -25.0,
+		_sol_base["rotacion"].y + (h - 12.0) * 7.5, 0.0)
+	_sol.light_energy = lerpf(0.35, _sol_base["energia"], dia)   # de noche, luz de luna (se sigue viendo)
+	_sol.light_color = Color(0.55, 0.65, 1.0).lerp(_sol_base["color"].lerp(Color(1.0, 0.6, 0.35), ocaso), dia)
+	var noche_arriba := Color(0.03, 0.05, 0.13)
+	var noche_horizonte := Color(0.13, 0.17, 0.3)
+	var cielo := _entorno.sky.sky_material as ProceduralSkyMaterial
+	cielo.sky_top_color = noche_arriba.lerp(_colores_cielo[0], dia)
+	var horizonte: Color = noche_horizonte.lerp(_colores_cielo[1].lerp(Color(1.0, 0.55, 0.3), ocaso * 0.7), dia)
+	cielo.sky_horizon_color = horizonte
+	cielo.ground_horizon_color = horizonte
+	cielo.ground_bottom_color = _colores_cielo[2].lerp(horizonte, 0.7).lerp(noche_horizonte * 0.6, 1.0 - dia)
+	_entorno.fog_light_color = horizonte
+	_entorno.ambient_light_energy = lerpf(0.55, 0.9, dia)
 
 
 ## Portal: un anillo brillante con el nombre del mundo de destino.
@@ -580,7 +630,7 @@ func _construir_portal(p: Dictionary) -> void:
 	base.add_child(etiqueta)
 
 
-## NPC: figura con sombrero, nombre y un marcador de misión encima.
+## NPC: personaje con sombrero (core/muneco.gd), nombre y un marcador de misión encima.
 ## Es solo visual (sin colisión); hablar con él lo valida Cardinal.
 func _construir_npc(n: Dictionary) -> void:
 	var color := _color(n.get("color"), Color("#d9c27a"))
@@ -590,28 +640,9 @@ func _construir_npc(n: Dictionary) -> void:
 	add_child(base)
 	_npcs_base[str(n.get("id", ""))] = base
 
-	var cuerpo := MeshInstance3D.new()
-	var capsula := CapsuleMesh.new()
-	capsula.radius = 0.42
-	capsula.height = 1.8
-	cuerpo.mesh = capsula
-	cuerpo.position.y = 0.9
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	cuerpo.material_override = material
-	base.add_child(cuerpo)
-
-	var sombrero := MeshInstance3D.new()
-	var cono := CylinderMesh.new()
-	cono.top_radius = 0.04
-	cono.bottom_radius = 0.55
-	cono.height = 0.55
-	sombrero.mesh = cono
-	sombrero.position.y = 1.95
-	var material_sombrero := StandardMaterial3D.new()
-	material_sombrero.albedo_color = color.darkened(0.45)
-	sombrero.material_override = material_sombrero
-	base.add_child(sombrero)
+	var estilo := str(n.get("estilo", "npc"))
+	var muneco := Muneco.crear(color, estilo if Muneco.ESTILOS_NPC.has(estilo) else "npc", Color("#d9a982"), color.darkened(0.6))
+	base.add_child(muneco)
 
 	var etiqueta := Label3D.new()
 	etiqueta.text = str(n.get("nombre", n.get("id", "")))
@@ -649,13 +680,23 @@ func _construir_bloque(b: Dictionary, indice: int) -> void:
 	forma.size = tamano
 	colision.shape = forma
 	cuerpo.add_child(colision)
+	var mecanica := str(b.get("mecanica", ""))
+	if not TipoJuego.es_solido(b):
+		# Un volumen (agua, viento...): se atraviesa. Sigue en la capa 2 para que el editor
+		# pueda elegirlo con clic, pero jugadores y enemigos (capa 1) no chocan con él.
+		cuerpo.collision_layer = 2
+		cuerpo.collision_mask = 0
 
 	var malla := MeshInstance3D.new()
 	var caja := BoxMesh.new()
 	caja.size = tamano
 	malla.mesh = caja
-	var material := StandardMaterial3D.new()
-	material.albedo_color = _color(b.get("color"), Color(0.6, 0.6, 0.6))
+	var color_defecto := Color(TipoJuego.MECANICAS[mecanica]["color"]) if TipoJuego.MECANICAS.has(mecanica) else Color(0.6, 0.6, 0.6)
+	var material := Aspecto.material_acabado(_color(b.get("color"), color_defecto), str(b.get("acabado", "")))
+	if TipoJuego.MECANICAS.has(mecanica):
+		Aspecto.vestir_mecanica(material, mecanica)
+		if not TipoJuego.es_solido(b):
+			malla.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	malla.material_override = material
 	if b.has("textura"):
 		_materiales_bloques.append({"bloque": b, "material": material})

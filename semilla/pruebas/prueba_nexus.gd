@@ -63,6 +63,7 @@ func _init() -> void:
 	_probar_pasaporte()
 	_probar_sesiones()
 	_probar_certificados()
+	_probar_recuperacion()
 
 	_borrar(Nexus.raiz)
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
@@ -139,6 +140,34 @@ func _probar_certificados() -> void:
 	_comprobar(Certificados.huella(base + ".crt").length() == 95, "la huella SHA-256 tiene el formato AB:CD:...")
 	_comprobar(Certificados.cargar_o_crear(base + "_no.crt", base + "_no.key", false).is_empty(),
 		"si se pide uno propio que no existe, falla en vez de inventarlo")
+
+
+## Código de recuperación, recuperar y cambiar la contraseña (los mismos casos en Rust).
+func _probar_recuperacion() -> void:
+	var r := Nexus.entrar("Lisbeth", "martillo1")
+	var codigo := str(r.get("recuperacion", ""))
+	_comprobar(r["ok"] and RegEx.create_from_string("^[2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4}$").search(codigo) != null,
+		"una cuenta nueva recibe su código de recuperación (%s)" % codigo)
+	var texto := FileAccess.get_file_as_string("%s/personajes/lisbeth.json" % Nexus.raiz)
+	_comprobar(not texto.contains(codigo) and not texto.contains(Nexus.normalizar_codigo(codigo)), "el código no se guarda en claro")
+	_comprobar(not Nexus.entrar("Lisbeth", "martillo1").has("recuperacion"), "al volver a entrar no se repite")
+	r = Nexus.entrar("Lisbeth", "olvidada-nueva", false, "", JSON.stringify({"recuperacion": "AAAA-BBBB-CCCC"}))
+	_comprobar(not r["ok"] and str(r["motivo"]).contains("código de recuperación"), "un código equivocado no sirve")
+	r = Nexus.entrar("Lisbeth", "olvidada-nueva", false, "", JSON.stringify({"recuperacion": codigo.to_lower().replace("-", " ")}))
+	var codigo2 := str(r.get("recuperacion", ""))
+	_comprobar(r["ok"] and codigo2 != "" and codigo2 != codigo and str(r.get("aviso", "")).contains("cambiada"),
+		"con el código (sin importar guiones ni mayúsculas) se pone otra contraseña y llega un código nuevo")
+	_comprobar(not Nexus.entrar("Lisbeth", "martillo1")["ok"] and Nexus.entrar("Lisbeth", "olvidada-nueva")["ok"],
+		"la contraseña vieja ya no entra; la nueva sí")
+	_comprobar(not Nexus.entrar("Lisbeth", "otra-mas", false, "", JSON.stringify({"recuperacion": codigo}))["ok"],
+		"el código usado ya no vale (se gasta)")
+	r = Nexus.entrar("Lisbeth", "olvidada-nueva", false, "", JSON.stringify({"nueva": "123"}))
+	_comprobar(not r["ok"], "una contraseña nueva muy corta se rechaza")
+	r = Nexus.entrar("Lisbeth", "olvidada-nueva", false, "", JSON.stringify({"nueva": "mas-segura-77"}))
+	_comprobar(r["ok"] and str(r.get("aviso", "")) == "Contraseña cambiada." and Nexus.entrar("Lisbeth", "mas-segura-77")["ok"],
+		"con la contraseña actual se cambia por otra")
+	_comprobar(not Nexus.entrar("Lisbeth", "equivocada", false, "", JSON.stringify({"nueva": "hackeada-1"}))["ok"]
+		and not Nexus.entrar("Lisbeth", "hackeada-1")["ok"], "sin la contraseña actual no se puede cambiar")
 
 
 func _comprobar(condicion: bool, descripcion: String) -> void:

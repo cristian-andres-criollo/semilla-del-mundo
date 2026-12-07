@@ -96,6 +96,22 @@ jobs:
         working-directory: semilla
         run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_terreno.sh
 
+      - name: Prueba de las mecánicas (2D, mapa cerrado, lava, viento, un jugador, JcJ; Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_mecanicas.sh
+
+      - name: Prueba del relevo (entrar con un código corto, sin abrir puertos)
+        working-directory: semilla
+        run: SERVIDORES="$GITHUB_WORKSPACE/servidor/target/release" bash pruebas/prueba_relevo.sh
+
+      - name: Prueba de las cuentas (código de recuperación, cambiar contraseña, perfil; Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_cuentas.sh
+
+      - name: Prueba de carga (60 jugadores bot, interés por zonas, Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_carga.sh
+
       - name: Prueba de confianza al primer uso (certificados automáticos, Godot y Rust)
         working-directory: semilla
         run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_confianza.sh
@@ -141,6 +157,9 @@ jobs:
 
       - name: Prueba del inicio (nombres de mundo y teclas reasignables)
         run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_inicio.gd
+
+      - name: Prueba del tipo de juego (física y zonas; los mismos casos que en Rust)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_tipo_juego.gd
 
       - name: Prueba de red (servidores + bots)
         run: bash pruebas/prueba_red.sh

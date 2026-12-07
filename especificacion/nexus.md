@@ -14,7 +14,7 @@ Sin ella o con otra, el Nexus responde `401`. Cuerpo máximo: 256 KB. Una conexi
 | Ruta | Pide | Responde |
 |---|---|---|
 | `GET /salud` | — | `{ok: true, servicio: "nexus"}` |
-| `POST /entrar` | `{nombre, contrasena, pase, confiar, mundo}` | `{ok, personaje, nuevo}` o `{ok: false, motivo}` |
+| `POST /entrar` | `{nombre, contrasena, pase, confiar, mundo, cuenta}` | `{ok, personaje, nuevo, recuperacion?, aviso?}` o `{ok: false, motivo}` |
 | `POST /guardar` | `{personaje, mundo}` | `{ok}` (`false` si el personaje juega en otro mundo) |
 | `POST /salir` | `{personaje, mundo, hacia}` | `{ok, pase}`: guarda y libera la sesión, o la pasa a `hacia` si viaja (con un **pase de viaje**). Con `hacia` = `mundo@semilla` (otra Semilla): `{ok, viaje: {ip, puerto, nombre, cert, pase}}` o `{ok: false, motivo}` ([federacion.md](federacion.md)) |
 | `POST /latido` | `{id, nombre, ip, puerto, jugadores: [nombres], cert}` | `{ok, mundos: {id: {id, nombre, ip, puerto, latido, jugadores, cert}}}` (`cert`: el certificado público del mundo, PEM) |
@@ -26,6 +26,14 @@ Sin ella o con otra, el Nexus responde `401`. Cuerpo máximo: 256 KB. Una conexi
   guarda `sal` (16 bytes aleatorios) y `hash` = SHA-256 aplicado 10 000 veces a `"sal:contraseña"`. Un personaje
   nuevo se crea con la primera contraseña. Tras 5 fallos seguidos, ese nombre se bloquea 30 s. `confiar: true`
   (el anfitrión que juega en su propio servidor) entra sin contraseña. El hash nunca sale del Nexus.
+- **Recuperación y cambio de contraseña**: al crear la cuenta (o, en las de antes, al entrar) el Nexus genera un
+  **código de recuperación** (`XXXX-XXXX-XXXX`, 12 caracteres de `23456789ABCDEFGHJKMNPQRSTUVWXYZ`), guarda solo su
+  hash (con la misma sal) y lo devuelve **una vez** en `recuperacion`. `cuenta` (texto JSON, opcional):
+  `{"recuperacion": código}` pone `contrasena` como la nueva si el código es el de la cuenta (sin importar
+  guiones, espacios ni mayúsculas; el código se gasta y llega otro); `{"nueva": otra}` cambia la contraseña,
+  comprobando antes la actual (`contrasena`). Un código equivocado cuenta como un intento fallido. `aviso` dice qué
+  cambió.
+- **Perfil**: `perfil.lema`, una frase del jugador (hasta 120 caracteres, sin caracteres de control).
 - **Sesiones** (un personaje en un solo mundo): `entrar` con `mundo` falla si el personaje tiene una sesión
   vigente en otro mundo; la contraseña se comprueba antes. `guardar` y `salir` desde otro mundo no hacen nada.
   Una sesión caduca a los **20 s** sin renovarse; los mundos la renuevan en cada `latido` (cada 5 s).

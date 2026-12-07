@@ -24,18 +24,21 @@ var _lista_grupo: Label
 var _grupo := PackedStringArray()
 var _lider := ""
 var _espera_grupo := 0.0
+var _fondo: PanelContainer
+var _quieto := 0.0   # segundos sin mensajes nuevos ni escribir (el chat se desvanece)
 
 
 func _ready() -> void:
 	var fondo := PanelContainer.new()
+	_fondo = fondo
 	fondo.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	fondo.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	fondo.offset_left = 16
 	fondo.offset_bottom = -16
-	fondo.custom_minimum_size = Vector2(480, 0)
+	fondo.custom_minimum_size = Vector2(440, 0)
 	fondo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = Color(0.0, 0.0, 0.0, 0.35)
+	estilo.bg_color = Color(0.02, 0.04, 0.05, 0.45)
 	estilo.set_content_margin_all(8)
 	estilo.set_corner_radius_all(6)
 	fondo.add_theme_stylebox_override("panel", estilo)
@@ -45,7 +48,7 @@ func _ready() -> void:
 	fondo.add_child(caja)
 
 	_historial = RichTextLabel.new()
-	_historial.custom_minimum_size = Vector2(464, 170)
+	_historial.custom_minimum_size = Vector2(424, 130)
 	_historial.scroll_following = true
 	_historial.bbcode_enabled = false  # lo que escriben los jugadores nunca se interpreta
 	_historial.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -101,6 +104,7 @@ func _on_enviado(texto: String) -> void:
 
 ## Muestra una línea en el historial.
 func agregar(canal: String, autor: String, texto: String) -> void:
+	_quieto = 0.0
 	var prefijo := ""
 	match canal:
 		"general": prefijo = "%s: " % autor
@@ -123,6 +127,10 @@ func poner_grupo(nombres: PackedStringArray, lider: String) -> void:
 
 
 func _process(delta: float) -> void:
+	# Sin actividad, el chat se vuelve casi transparente para no tapar el mundo.
+	_quieto = 0.0 if _entrada.has_focus() else _quieto + delta
+	var objetivo := 1.0 if _quieto < 8.0 else 0.3
+	_fondo.modulate.a = lerpf(_fondo.modulate.a, objetivo, 1.0 - exp(-4.0 * delta))
 	if not _panel_grupo.visible:
 		return
 	_espera_grupo -= delta

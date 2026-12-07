@@ -9,7 +9,8 @@
 use crate::equilibrio::Equilibrio;
 use crate::eventos::Accion;
 use crate::ia::Ia;
-use crate::fisica::{Cuerpo, GRAVEDAD, V3};
+use crate::fisica::{Cuerpo, V3};
+use crate::tipo_juego::{self, EstadoFisica};
 use crate::moderacion::{Medida, Moderacion};
 use crate::mundo::{Mundo, num, v3};
 use crate::nexus::{Respuesta, ServicioNexus};
@@ -27,7 +28,7 @@ const MAX_POR_OBJETO: i64 = 99;
 const MAX_CHAT: usize = 140;
 const MAX_FICHAS: f64 = 4.0;
 const RECARGA_FICHA_MS: f64 = 800.0;
-const AYUDA: &str = "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /reportar Nombre motivo · /bloquear Nombre · /desbloquear Nombre · /bloqueados";
+const AYUDA: &str = "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /perfil [Nombre | tu frase] · /reportar Nombre motivo · /bloquear Nombre · /desbloquear Nombre · /bloqueados";
 const MAX_BLOQUEADOS: usize = 100;
 /// Más lejos que esto del centro, una posición no tiene sentido (el Cardinal la corrige).
 const LIMITE_MUNDO: f64 = 100_000.0;
@@ -35,6 +36,9 @@ const MAX_GRUPO: usize = 4;
 const RADIO_EXP_GRUPO: f64 = 25.0;
 const EXTRA_POR_MIEMBRO: f64 = 0.2;
 const DISTANCIA_HABLAR: f64 = 3.5 + 0.5;
+
+/// Campos de un jugador que solo recibe él mismo.
+const PRIVADOS: &[&str] = &["experiencia", "stats", "recursos", "inventario", "equipo", "misiones"];
 
 /// A quién va un mensaje.
 #[derive(Debug, Clone, PartialEq)]
@@ -83,6 +87,10 @@ struct Jugador {
     viajando: bool,
     /// El servidor de destino mientras el Nexus confirma el viaje.
     viaje: Option<Map<String, Value>>,
+    /// Doble salto y viento entre pasos (tipo_juego.rs).
+    fisica: EstadoFisica,
+    /// Lava y curación: fracción de punto de vida acumulada.
+    zona_acumulada: f64,
 }
 
 struct Enemigo {
@@ -156,6 +164,9 @@ pub struct Juego {
     enemigos: BTreeMap<u32, Enemigo>,
     botines: BTreeMap<u32, Botin>,
     enviado: HashMap<u32, Enviado>,
+    /// Interés por zonas: por cada conexión, las entidades que ya conoce (le apareció y no le
+    /// desapareció). Cada una recibe solo lo que tiene cerca (`mundo.tipo.interes`).
+    vistas: HashMap<u32, HashSet<u32>>,
     siguiente_entidad: u32,
     // Grupos (como semilla/cardinal/social.gd): id -> miembros (el primero es el líder).
     grupos: BTreeMap<u32, Vec<u32>>,
@@ -247,6 +258,7 @@ impl Juego {
             enemigos: BTreeMap::new(),
             botines: BTreeMap::new(),
             enviado: HashMap::new(),
+            vistas: HashMap::new(),
             siguiente_entidad: 1000,
             grupos: BTreeMap::new(),
             grupo_de: HashMap::new(),
@@ -365,7 +377,78 @@ impl Juego {
         m.insert("t".into(), json!("efecto"));
         m.insert("tipo".into(), json!(tipo));
         m.insert("id".into(), json!(id));
-        self.enviar(a, extra);
+        match a {
+            // Un efecto sobre una entidad: solo a quien la tiene cerca.
+            Destino::Todos => {
+                let texto = extra.to_string();
+                for c in self.quienes_ven(id) {
+                    self.salida.push(Salida::Texto { a: Destino::Uno(c), texto: texto.clone(), descartable: false });
+                }
+            }
+            uno => self.enviar(uno, extra),
+        }
+    }
+
+    // --- Interés por zonas -------------------------------------------------------
+
+    /// Desde dónde mira una conexión: su jugador, o el punto de aparición si aún no tiene.
+    fn centro_de(&self, c: u32) -> V3 {
+        self.jugadores.get(&c).map(|j| j.cuerpo.pos).unwrap_or_else(|| crate::mundo::v3(
+            self.mundo.datos.get("aparicion").and_then(|a| a.get("centro")), V3::new(0.0, 1.0, 0.0)))
+    }
+
+    fn pos_entidad(&self, id: u32) -> Option<V3> {
+        self.posicion(id).map(|(p, _)| p).or_else(|| self.botines.get(&id).map(|b| b.pos))
+    }
+
+    /// Si la conexión `c` debe conocer la entidad `e` (con `margen` para no parpadear en el borde).
+    fn le_interesa(&self, c: u32, e: u32, margen: f64) -> bool {
+        let r = self.mundo.tipo.interes;
+        if r <= 0.0 || c == e {
+            return true;
+        }
+        match self.pos_entidad(e) {
+            Some(p) => p.distancia_plana(&self.centro_de(c)) <= r * margen,
+            None => false,
+        }
+    }
+
+    /// Las conexiones que conocen la entidad.
+    fn quienes_ven(&self, e: u32) -> Vec<u32> {
+        self.conexiones.keys().copied().filter(|c| self.vistas.get(c).is_some_and(|v| v.contains(&e)) || *c == e).collect()
+    }
+
+    /// Lo que un jugador ve de otro: sin su inventario, equipo, misiones ni estadísticas
+    /// (son suyos; además ahorra ancho de banda).
+    fn solo_publico(c: u32, e: u32, mut m: Value) -> Value {
+        if c != e {
+            if let Some(o) = m.as_object_mut() {
+                for k in PRIVADOS {
+                    o.remove(*k);
+                }
+            }
+        }
+        m
+    }
+
+    /// Le aparece a `c` lo que ahora tiene cerca y le desaparece lo que quedó lejos.
+    fn mostrar_cercanos(&mut self, c: u32) {
+        let todas: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).copied().collect();
+        let conocidas = self.vistas.get(&c).cloned().unwrap_or_default();
+        for e in &todas {
+            if !conocidas.contains(e) && self.le_interesa(c, *e, 1.0) {
+                if let Some(m) = self.aparecer(*e) {
+                    self.vistas.entry(c).or_default().insert(*e);
+                    self.enviar(Destino::Uno(c), Self::solo_publico(c, *e, m));
+                }
+            }
+        }
+        for e in conocidas {
+            if !self.le_interesa(c, e, 1.15) {
+                self.vistas.entry(c).or_default().remove(&e);
+                self.enviar(Destino::Uno(c), json!({"t": "desaparecer", "id": e}));
+            }
+        }
     }
 
     fn chat(&mut self, id: u32, canal: &str, autor: &str, texto: &str) {
@@ -377,6 +460,11 @@ impl Juego {
     /// Una conexión se presentó (mensaje `hola`): recibe el mundo y lo que hay en él,
     /// y el Nexus decide si entra.
     pub fn hola(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str) {
+        self.hola_cuenta(id, nombre, contrasena, pase, "");
+    }
+
+    /// Como `hola`, con un pedido para la cuenta (cambiar o recuperar la contraseña) que va al Nexus.
+    pub fn hola_cuenta(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str, cuenta: &str) {
         if self.conexiones.contains_key(&id) {
             return;
         }
@@ -385,23 +473,19 @@ impl Juego {
         let mut datos = self.mundo.datos.clone();
         datos.insert("_recursos".into(), crate::recursos::anuncio(&self.mundo.recursos));
         self.enviar(Destino::Uno(id), json!({"t": "mundo", "datos": datos}));
-        let entidades: Vec<u32> =
-            self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).copied().collect();
-        for e in entidades {
-            if let Some(m) = self.aparecer(e) {
-                self.enviar(Destino::Uno(id), m);
-            }
-        }
+        // Lo que hay en el mundo le aparece en el siguiente paso, solo lo que tiene cerca (replicar).
+        self.vistas.insert(id, HashSet::new());
+        self.mostrar_cercanos(id);
         let mapa: Map<String, Value> = self.avatares.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
         self.enviar(Destino::Uno(id), json!({"t": "avatares", "mapa": mapa}));
         // Puertas abiertas, bloques movidos...
         for (bloque, visible, pos) in self.estado_bloques.clone() {
             self.enviar(Destino::Uno(id), json!({"t": "bloque", "id": bloque, "visible": visible, "pos": vec_json(pos), "duracion": 0.0}));
         }
-        self.presentar(id, nombre, contrasena, pase);
+        self.presentar(id, nombre, contrasena, pase, cuenta);
     }
 
-    fn presentar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str) {
+    fn presentar(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str, cuenta: &str) {
         let nombre: String = nombre.trim().chars().take(32).collect();
         if !semilla_nexus::datos::nombre_valido(&nombre) {
             return self.rechazar(id, "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes).");
@@ -417,7 +501,7 @@ impl Juego {
         self.presentando.insert(id, nombre.clone());
         let mundo = self.mundo.id.clone();
         let pase: String = pase.chars().take(64).collect();
-        self.nexus.entrar(id, &nombre, &contrasena, &pase, &mundo);
+        self.nexus.entrar(id, &nombre, &contrasena, &pase, &mundo, cuenta);
     }
 
     /// El Nexus contestó a un pedido anterior (entrar o viajar).
@@ -443,6 +527,11 @@ impl Juego {
         }
         if self.jugadores.values().any(|j| j.nombre.to_lowercase() == nombre.to_lowercase()) {
             return self.rechazar(id, &format!("'{nombre}' ya está conectado en este mundo."));
+        }
+        // Cupo según el modo del mundo (un jugador, cooperativo, MMORPG, JcJ).
+        let maximo = self.mundo.tipo.max_jugadores;
+        if self.jugadores.len() >= maximo {
+            return self.rechazar(id, &format!("Este mundo está lleno (máximo {maximo} jugador{}).", if maximo == 1 { "" } else { "es" }));
         }
         let mut personaje = r["personaje"].as_object().cloned().unwrap_or_default();
         let es_nuevo = r["nuevo"] == json!(true);
@@ -471,6 +560,13 @@ impl Juego {
         };
         println!("[Cardinal] {texto}");
         self.aviso(id, &texto);
+        // Lo que dijo el Nexus de la cuenta: contraseña cambiada, código de recuperación nuevo.
+        if let Some(a) = r.get("aviso").and_then(Value::as_str) {
+            self.aviso(id, a);
+        }
+        if let Some(c) = r.get("recuperacion").and_then(Value::as_str) {
+            self.aviso(id, &format!("Tu código de recuperación es {c}. Guárdalo: si olvidas la contraseña, ponlo en «Mi cuenta → Recuperar»."));
+        }
         self.disparar("entrar_mundo", Some(id), "");
     }
 
@@ -498,6 +594,7 @@ impl Juego {
             self.quitar_entidad(id);
         }
         self.conexiones.remove(&id);
+        self.vistas.remove(&id);
         self.presentando.remove(&id);
         self.envios.retain(|(c, _), _| *c != id);
         self.envios_avatar.retain(|(c, _), _| *c != id);
@@ -575,6 +672,8 @@ impl Juego {
             llegada: self.ahora(),
             viajando: false,
             viaje: None,
+            fisica: EstadoFisica::default(),
+            zona_acumulada: 0.0,
         };
         self.aplicar_reglas(&mut j);
         j.vida = j.vida_max;
@@ -678,13 +777,23 @@ impl Juego {
         if let Some(m) = self.aparecer(id) {
             let enviado = Enviado { pos: self.posicion(id), campos: self.campos(id) };
             self.enviado.insert(id, enviado);
-            self.enviar(Destino::Todos, m);
+            let (completo, publico) = (m.to_string(), Self::solo_publico(0, id, m).to_string());
+            let cerca: Vec<u32> = self.conexiones.keys().copied().filter(|c| self.vistas.contains_key(c) && self.le_interesa(*c, id, 1.0)).collect();
+            for c in cerca {
+                self.vistas.entry(c).or_default().insert(id);
+                let texto = if c == id { completo.clone() } else { publico.clone() };
+                self.salida.push(Salida::Texto { a: Destino::Uno(c), texto, descartable: false });
+            }
         }
     }
 
     fn quitar_entidad(&mut self, id: u32) {
         self.enviado.remove(&id);
-        self.enviar(Destino::Todos, json!({"t": "desaparecer", "id": id}));
+        let texto = json!({"t": "desaparecer", "id": id}).to_string();
+        for c in self.quienes_ven(id) {
+            self.vistas.entry(c).or_default().remove(&id);
+            self.salida.push(Salida::Texto { a: Destino::Uno(c), texto: texto.clone(), descartable: false });
+        }
     }
 
     fn posicion(&self, id: u32) -> Option<(V3, f64)> {
@@ -772,13 +881,36 @@ impl Juego {
                 cambios.push(Value::Object(cambio));
             }
         }
-        if !filas.is_empty() {
-            let tic = self.reloj.as_millis() as u64;
-            let texto = json!({"t": "estado", "tic": tic, "e": filas}).to_string();
-            self.salida.push(Salida::Texto { a: Destino::Todos, texto, descartable: true });
-        }
-        for c in cambios {
-            self.enviar(Destino::Todos, c);
+        // Cada conexión: primero lo que le aparece o desaparece; luego solo lo que conoce.
+        let conexiones: Vec<u32> = self.vistas.keys().copied().collect();
+        let tic = self.reloj.as_millis() as u64;
+        let todo = self.mundo.tipo.interes <= 0.0;
+        let texto_todo = (!filas.is_empty() && todo).then(|| json!({"t": "estado", "tic": tic, "e": filas}).to_string());
+        for c in conexiones {
+            self.mostrar_cercanos(c);
+            let Some(conoce) = self.vistas.get(&c) else { continue };
+            let texto = if let Some(t) = &texto_todo {
+                Some(t.clone())
+            } else {
+                let mias: Vec<&Value> = filas.iter().filter(|f| f[0].as_u64().is_some_and(|id| conoce.contains(&(id as u32)))).collect();
+                (!mias.is_empty()).then(|| json!({"t": "estado", "tic": tic, "e": mias}).to_string())
+            };
+            let suyos: Vec<String> = cambios
+                .iter()
+                .filter(|m| m["id"].as_u64().is_some_and(|id| todo || conoce.contains(&(id as u32))))
+                .filter_map(|m| {
+                    let e = m["id"].as_u64().unwrap_or(0) as u32;
+                    let m = Self::solo_publico(c, e, m.clone());
+                    // Si solo cambió algo privado de otro, no hay nada que mandar.
+                    (m.as_object().is_some_and(|o| o.len() > 2)).then(|| m.to_string())
+                })
+                .collect();
+            if let Some(texto) = texto {
+                self.salida.push(Salida::Texto { a: Destino::Uno(c), texto, descartable: true });
+            }
+            for texto in suyos {
+                self.salida.push(Salida::Texto { a: Destino::Uno(c), texto, descartable: false });
+            }
         }
     }
 
@@ -1141,19 +1273,29 @@ impl Juego {
     }
 
     fn simular_jugador(&mut self, id: u32, dt: f64) {
+        // Física de reglas del mundo: gravedad, doble salto, agua, hielo, viento... (tipo_juego.rs)
         let (velocidad, salto) = (self.mundo.reglas.velocidad, self.mundo.reglas.salto);
+        let t = &self.mundo.tipo;
         let j = self.jugadores.get_mut(&id).unwrap();
-        if !j.cuerpo.en_suelo {
-            j.cuerpo.vel.y -= GRAVEDAD * dt;
-        } else if j.saltar {
-            j.cuerpo.vel.y = salto;
-        }
-        j.cuerpo.vel.x = j.entrada.0 * velocidad;
-        j.cuerpo.vel.z = j.entrada.1 * velocidad;
+        let s = tipo_juego::sentir(&self.mundo.zonas, j.cuerpo.pos, j.cuerpo.radio);
+        j.cuerpo.vel = tipo_juego::velocidad_jugador(t, &s, j.cuerpo.vel, j.cuerpo.en_suelo, j.entrada, j.saltar,
+            &mut j.fisica, velocidad, salto, dt);
         j.cuerpo.mover_en(dt, &self.mundo.bloques, self.mundo.terreno.as_ref());
-        let (x, z) = j.entrada;
+        j.cuerpo.pos = t.limitar(j.cuerpo.pos, j.cuerpo.radio);
+        let (x, z) = if t.es_2d() { (j.entrada.0, 0.0) } else { j.entrada };
         if (x * x + z * z).sqrt() > 0.1 {
             j.orientacion = (-x).atan2(-z);
+        }
+        // Lava y zonas de curación: vida por segundo (se acumula hasta tener un punto entero).
+        j.zona_acumulada += (s.cura - s.danio) * dt;
+        if j.zona_acumulada.abs() >= 1.0 {
+            let puntos = j.zona_acumulada.trunc() as i64;
+            j.zona_acumulada -= puntos as f64;
+            if puntos < 0 {
+                self.danio_a_jugador(id, -puntos);
+            } else if j.vida > 0 && j.vida < j.vida_max {
+                j.vida = (j.vida + puntos).min(j.vida_max);
+            }
         }
     }
 
@@ -1212,7 +1354,10 @@ impl Juego {
             }
         }
         let destino = objetivo.map(|o| o.1).unwrap_or(e.casa);
-        let (hx, hz) = (destino.x - pos.x, destino.z - pos.z);
+        let (hx, mut hz) = (destino.x - pos.x, destino.z - pos.z);
+        if self.mundo.tipo.es_2d() {
+            hz = 0.0;
+        }
         let largo = (hx * hx + hz * hz).sqrt();
         let e = self.enemigos.get_mut(&id).unwrap();
         e.cuerpo.vel.x = 0.0;
@@ -1230,10 +1375,10 @@ impl Juego {
             e.cuerpo.vel.x = hx / largo * e.velocidad;
             e.cuerpo.vel.z = hz / largo * e.velocidad;
         }
-        if !e.cuerpo.en_suelo {
-            e.cuerpo.vel.y -= GRAVEDAD * dt;
-        }
+        let s = tipo_juego::sentir(&self.mundo.zonas, e.cuerpo.pos, e.tamano * 0.4);
+        e.cuerpo.vel = tipo_juego::velocidad_enemigo(&self.mundo.tipo, &s, e.cuerpo.vel, e.cuerpo.en_suelo, dt);
         e.cuerpo.mover_en(dt, &self.mundo.bloques, self.mundo.terreno.as_ref());
+        e.cuerpo.pos = self.mundo.tipo.limitar(e.cuerpo.pos, e.tamano * 0.4);
         if let Some(jid) = atacar {
             self.efecto(Destino::Todos, "ataque", id, json!({}));
             let danio = {
@@ -1275,6 +1420,7 @@ impl Juego {
         llenar_recursos(j);
         j.cuerpo.pos = p;
         j.cuerpo.vel = V3::ZERO;
+        j.fisica = EstadoFisica::default();
     }
 
     fn danio_a_enemigo(&mut self, id: u32, cantidad: i64, atacante: u32) {
@@ -1539,6 +1685,19 @@ impl Juego {
             let Some(e) = self.enemigos.get(&eid) else { continue };
             let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_enemigo(e, &self.mundo), None);
             self.danio_a_enemigo(eid, danio, id);
+        }
+        // Jugador contra jugador ("juego.modo": "jcj"): también se golpea a los demás jugadores.
+        if self.mundo.tipo.jcj {
+            let otros: Vec<u32> = self
+                .jugadores
+                .iter()
+                .filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando && o.cuerpo.pos.distancia(&pos) <= alcance)
+                .map(|(k, _)| *k)
+                .collect();
+            for oid in otros {
+                let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_jugador(&self.jugadores[&oid]), None);
+                self.danio_a_jugador(oid, danio);
+            }
         }
     }
 
@@ -1818,6 +1977,10 @@ impl Juego {
                 let t = self.texto_pasaporte(id);
                 self.sistema(id, &t);
             }
+            "/perfil" => {
+                let resto = limpio[comando.len()..].trim().to_string();
+                self.perfil(id, &resto);
+            }
             "/reportar" => {
                 if partes.len() < 2 {
                     return self.sistema(id, "Uso: /reportar Nombre motivo (el dueño del mundo lo verá con sus últimas frases)");
@@ -2060,6 +2223,31 @@ impl Juego {
         let total = experiencia as f64 * (1.0 + EXTRA_POR_MIEMBRO * (cerca.len() - 1) as f64);
         let cada_uno = (total / cerca.len() as f64).ceil() as i64;
         (cerca, cada_uno)
+    }
+
+    /// /perfil (el tuyo), /perfil Nombre (de alguien de este mundo) o /perfil frase (pone tu frase).
+    fn perfil(&mut self, id: u32, resto: &str) {
+        let otro = if semilla_nexus::datos::nombre_valido(resto) { self.buscar(resto) } else { None };
+        if !resto.is_empty() && otro.is_none() {
+            if resto.chars().count() > 120 {
+                return self.sistema(id, "Tu frase puede tener hasta 120 caracteres.");
+            }
+            let lema: String = resto.chars().filter(|c| !c.is_control()).collect();
+            if let Some(j) = self.jugadores.get_mut(&id) {
+                j.personaje.insert("perfil".into(), json!({"lema": lema.trim()}));
+            }
+            self.guardar(id);
+            return self.sistema(id, &format!("Tu frase quedó en tu perfil: «{}».", lema.trim()));
+        }
+        let quien = otro.unwrap_or(id);
+        let p = self.actualizar_personaje(quien);
+        let j = &self.jugadores[&quien];
+        let lema = p.get("perfil").and_then(|x| x.get("lema")).and_then(Value::as_str).unwrap_or("");
+        let cuenta = |k: &str| p.get(k).and_then(Value::as_object).map(|o| o.len()).unwrap_or(0);
+        let creado: String = p.get("creado").and_then(Value::as_str).unwrap_or("?").chars().take(10).collect();
+        let t = format!("Perfil de {} — nivel {}{}. Mundos visitados: {}. Logros: {}. Desde {creado}.", j.nombre, j.nivel,
+            if lema.is_empty() { String::new() } else { format!(" · «{lema}»") }, cuenta("visitados"), cuenta("logros"));
+        self.sistema(id, &t);
     }
 
     fn texto_pasaporte(&self, id: u32) -> String {
