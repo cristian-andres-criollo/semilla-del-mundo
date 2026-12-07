@@ -42,7 +42,12 @@ pub struct Recurso {
     pub bytes: Vec<u8>,
     /// Modelos: la caja que los contiene (mínimo, máximo), para los sólidos.
     pub caja: Option<(V3, V3)>,
+    /// Modelos: una caja por cada nodo con malla (para `"colision": "piezas"`), hasta MAX_PIEZAS.
+    pub piezas: Vec<(V3, V3)>,
 }
+
+/// Cajas como mucho por modelo con `"colision": "piezas"` (el resto se junta en la última).
+pub const MAX_PIEZAS: usize = 64;
 
 pub fn huella(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
@@ -120,6 +125,12 @@ pub fn validar_declaracion(d: &Map<String, Value>) -> Result<(), String> {
                     return Err(format!("el modelo {i} necesita 'recurso' y 'pos' como [x, y, z]"));
                 }
                 usar(m.get("recurso").unwrap_or(&Value::Null), "modelo", &format!("el modelo {i}"))?;
+                if m.get("colision").is_some_and(|c| !matches!(c.as_str(), Some("caja" | "piezas"))) {
+                    return Err(format!("el modelo {i}: 'colision' debe ser 'caja' o 'piezas'"));
+                }
+                if m.get("animacion").is_some_and(|a| !a.as_str().is_some_and(|a| a.len() <= 64)) {
+                    return Err(format!("el modelo {i}: 'animacion' debe ser un nombre de hasta 64 letras"));
+                }
             }
         }
         _ => return Err("'modelos' debe ser una lista de hasta 500 modelos".into()),
@@ -156,7 +167,8 @@ pub fn leer_del_mundo(ruta_seed: &Path, d: &Map<String, Value>) -> Result<Vec<(S
         if total > MAX_TOTAL {
             return Err(format!("los recursos del mundo pesan más de {} MB en total", MAX_TOTAL / 1048576));
         }
-        resultado.push((nombre.clone(), Recurso { tipo, extension, huella: huella(&bytes), bytes, caja }));
+        let piezas = if tipo == "modelo" { validar_glb(&bytes, "modelo").map(|j| cajas_glb(&j)).unwrap_or_default() } else { vec![] };
+        resultado.push((nombre.clone(), Recurso { tipo, extension, huella: huella(&bytes), bytes, caja, piezas }));
     }
     Ok(resultado)
 }
@@ -432,6 +444,15 @@ fn local(nodo: &Value) -> Matriz {
 
 /// La caja (mínimo, máximo) de todas las mallas del modelo, con sus transformaciones.
 fn caja_glb(json: &Map<String, Value>) -> Option<(V3, V3)> {
+    cajas_glb(json).into_iter().reduce(|(a, b), (c, d)| {
+        (V3::new(a.x.min(c.x), a.y.min(c.y), a.z.min(c.z)), V3::new(b.x.max(d.x), b.y.max(d.y), b.z.max(d.z)))
+    })
+}
+
+/// Una caja (mínimo, máximo) por cada nodo con malla, en el espacio del modelo (como cada
+/// MeshInstance3D en `core/mundo.gd`). Si hay más de MAX_PIEZAS, las sobrantes se juntan en la última.
+pub fn cajas_glb(json: &Map<String, Value>) -> Vec<(V3, V3)> {
+    let mut cajas: Vec<(V3, V3)> = Vec::new();
     let nodos = lista(json, "nodes");
     let mut hijos_de_alguien = vec![false; nodos.len()];
     for n in nodos {
@@ -446,8 +467,8 @@ fn caja_glb(json: &Map<String, Value>) -> Option<(V3, V3)> {
         Some(r) => r.iter().filter_map(|i| i.as_u64().map(|i| i as usize)).filter(|i| *i < nodos.len()).collect(),
         None => (0..nodos.len()).filter(|i| !hijos_de_alguien[*i]).collect(),
     };
-    let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    let mut pila: Vec<(usize, Matriz, usize)> = raices.into_iter().map(|i| (i, identidad(), 0)).collect();
+    // En preorden, como find_children en Godot: la pila recibe los hermanos al revés.
+    let mut pila: Vec<(usize, Matriz, usize)> = raices.into_iter().rev().map(|i| (i, identidad(), 0)).collect();
     while let Some((i, padre, profundidad)) = pila.pop() {
         if profundidad > 64 {
             continue;
@@ -455,6 +476,7 @@ fn caja_glb(json: &Map<String, Value>) -> Option<(V3, V3)> {
         let nodo = &nodos[i];
         let m = multiplicar(&padre, &local(nodo));
         if let Some(malla) = elemento(json, "meshes", nodo.get("mesh")) {
+            let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
             for p in malla.get("primitives").and_then(Value::as_array).into_iter().flatten() {
                 let Some(a) = elemento(json, "accessors", p.get("attributes").and_then(|a| a.get("POSITION"))) else { continue };
                 let (Some(lo), Some(hi)) = (numeros(a.get("min"), 3), numeros(a.get("max"), 3)) else { continue };
@@ -471,14 +493,23 @@ fn caja_glb(json: &Map<String, Value>) -> Option<(V3, V3)> {
                     }
                 }
             }
+            if min[0].is_finite() {
+                let caja = (V3::new(min[0], min[1], min[2]), V3::new(max[0], max[1], max[2]));
+                if cajas.len() < MAX_PIEZAS {
+                    cajas.push(caja);
+                } else if let Some(u) = cajas.last_mut() {
+                    *u = (V3::new(u.0.x.min(caja.0.x), u.0.y.min(caja.0.y), u.0.z.min(caja.0.z)),
+                          V3::new(u.1.x.max(caja.1.x), u.1.y.max(caja.1.y), u.1.z.max(caja.1.z)));
+                }
+            }
         }
-        for h in nodo.get("children").and_then(Value::as_array).into_iter().flatten() {
+        for h in nodo.get("children").and_then(Value::as_array).into_iter().flatten().rev() {
             if let Some(h) = h.as_u64().map(|h| h as usize).filter(|h| *h < nodos.len()) {
                 pila.push((h, m, profundidad + 1));
             }
         }
     }
-    min[0].is_finite().then(|| (V3::new(min[0], min[1], min[2]), V3::new(max[0], max[1], max[2])))
+    cajas
 }
 
 #[cfg(test)]
@@ -516,6 +547,26 @@ mod pruebas {
         let mut dañado = cubo();
         dañado[8] = 0;
         assert!(validar("modelo", "glb", &dañado).unwrap_err().contains("incompleto"));
+    }
+
+    #[test]
+    fn piezas_de_un_arco() {
+        // Dos pilares y un dintel (hijo de un nodo vacío movido 3 m arriba).
+        let j = json!({
+            "scenes": [{"nodes": [0, 1, 2]}],
+            "nodes": [{"mesh": 0, "translation": [-2, 1, 0]}, {"mesh": 0, "translation": [2, 1, 0]},
+                      {"translation": [0, 3, 0], "children": [3]}, {"mesh": 1}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}, {"primitives": [{"attributes": {"POSITION": 1}}]}],
+            "accessors": [{"min": [-0.5, -1, -0.5], "max": [0.5, 1, 0.5]}, {"min": [-2.5, -0.5, -0.5], "max": [2.5, 0.5, 0.5]}],
+        });
+        let piezas = cajas_glb(j.as_object().unwrap());
+        assert_eq!(piezas.len(), 3);
+        assert_eq!(piezas[0], (V3::new(-2.5, 0.0, -0.5), V3::new(-1.5, 2.0, 0.5)));
+        assert_eq!(piezas[2], (V3::new(-2.5, 2.5, -0.5), V3::new(2.5, 3.5, 0.5)));
+        // Por el hueco del medio (x = 0, y = 1) no pasa ninguna pieza; la caja entera sí lo tapa.
+        let tapa = |(a, b): &(V3, V3)| a.x <= 0.0 && 0.0 <= b.x && a.y <= 1.0 && 1.0 <= b.y;
+        assert!(!piezas.iter().any(tapa));
+        assert!(tapa(&caja_glb(j.as_object().unwrap()).unwrap()));
     }
 
     #[test]

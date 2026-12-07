@@ -230,6 +230,10 @@ static func _validar_recursos(d: Dictionary) -> String:
 		error = Recursos.comprobar_uso(d, m.get("recurso", ""), "modelo", "el modelo %d" % i)
 		if error != "":
 			return error
+		if m.has("colision") and not str(m["colision"]) in ["caja", "piezas"]:
+			return "el modelo %d: 'colision' debe ser 'caja' o 'piezas'" % i
+		if m.has("animacion") and (not m["animacion"] is String or str(m["animacion"]).length() > 64):
+			return "el modelo %d: 'animacion' debe ser un nombre de hasta 64 letras" % i
 	var tipos: Variant = d.get("tipos_enemigo", {})
 	if tipos is Dictionary:
 		for t in tipos:
@@ -333,6 +337,7 @@ func aplicar_recursos(recursos: Node) -> void:
 					hijo.visible = false
 			var modelo := (plantilla as Node3D).duplicate() as Node3D
 			modelo.scale = Vector3.ONE * float(n.get("escala", 1.0))
+			animar_modelo(modelo)
 			base.add_child(modelo)
 	for enemigo in get_tree().get_nodes_in_group("enemigos"):
 		vestir_enemigo(enemigo)
@@ -377,32 +382,30 @@ func vestir_enemigo(enemigo: Node) -> void:
 		return
 	var plantilla: Variant = _recursos.obtener(str(enemigo.modelo))
 	if plantilla is Node3D:
-		enemigo.poner_modelo((plantilla as Node3D).duplicate())
+		var modelo := (plantilla as Node3D).duplicate() as Node3D
+		animar_modelo(modelo)
+		enemigo.poner_modelo(modelo)
 
 
 func _colocar_modelo(plantilla: Node3D, m: Dictionary) -> void:
 	var modelo := plantilla.duplicate() as Node3D
 	var escala: Variant = m.get("escala", 1.0)
 	modelo.scale = _v3(escala, Vector3.ONE) if escala is Array else Vector3.ONE * float(escala)
+	animar_modelo(modelo, str(m.get("animacion", "")))
 	if not bool(m.get("solido", false)) and not modo_editor:
 		modelo.position = _v3(m["pos"], Vector3.ZERO)
 		modelo.rotation_degrees.y = float(m.get("giro", 0.0))
 		add_child(modelo)
 		return
-	# Sólido: una caja de choque del tamaño del modelo (también en el servidor).
+	# Sólido: cajas de choque (también en el servidor, con las mismas cuentas): una que lo
+	# contiene entero o, con "colision": "piezas", una por cada malla del modelo.
 	var cuerpo := StaticBody3D.new()
 	if m.has("_id"):
 		cuerpo.set_meta("id_modelo", str(m["_id"]))
 	cuerpo.position = _v3(m["pos"], Vector3.ZERO)
 	cuerpo.rotation_degrees.y = float(m.get("giro", 0.0))
 	cuerpo.add_child(modelo)
-	var caja := AABB()
-	var primera := true
-	for malla in modelo.find_children("*", "MeshInstance3D", true, false):
-		var aabb: AABB = modelo.transform * _relativa(modelo, malla) * (malla as MeshInstance3D).get_aabb()
-		caja = aabb if primera else caja.merge(aabb)
-		primera = false
-	if not primera and caja.size.length() > 0.01:
+	for caja in cajas_modelo(modelo, str(m.get("colision", "caja")) == "piezas"):
 		var forma := BoxShape3D.new()
 		forma.size = caja.size
 		var colision := CollisionShape3D.new()
@@ -410,6 +413,38 @@ func _colocar_modelo(plantilla: Node3D, m: Dictionary) -> void:
 		colision.position = caja.get_center()
 		cuerpo.add_child(colision)
 	add_child(cuerpo)
+
+
+## Las cajas de choque de un modelo, en el espacio de su padre: una sola (que lo contiene
+## entero) o una por malla (piezas, hasta 64; las sobrantes se juntan en la última).
+## Igual que servidor/cardinal/src/recursos.rs (cajas_glb).
+static func cajas_modelo(modelo: Node3D, piezas: bool) -> Array[AABB]:
+	var cajas: Array[AABB] = []
+	for malla in modelo.find_children("*", "MeshInstance3D", true, false):
+		var aabb: AABB = modelo.transform * _relativa(modelo, malla) * (malla as MeshInstance3D).get_aabb()
+		if cajas.is_empty() or (piezas and cajas.size() < 64):
+			cajas.append(aabb)
+		else:
+			cajas[-1] = cajas[-1].merge(aabb)
+	return cajas.filter(func(c: AABB) -> bool: return c.size.length() > 0.01)
+
+
+## Reproduce en bucle una animación que traiga el modelo (la pedida o, si no, la primera).
+## Solo visual: en un servidor sin pantalla no hace nada.
+static func animar_modelo(modelo: Node, nombre := "") -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for reproductor in modelo.find_children("*", "AnimationPlayer", true, false):
+		var r := reproductor as AnimationPlayer
+		var lista := r.get_animation_list()
+		if lista.is_empty():
+			continue
+		var elegida := nombre if r.has_animation(nombre) else str(lista[0])
+		var anim := r.get_animation(elegida)
+		if anim:
+			anim.loop_mode = Animation.LOOP_LINEAR
+		r.play(elegida)
+		return
 
 
 static func _relativa(raiz: Node3D, nodo: Node3D) -> Transform3D:

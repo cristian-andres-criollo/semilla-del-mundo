@@ -99,6 +99,42 @@ static func torre_glb() -> PackedByteArray:
 	return bytes
 
 
+## Un arco: dos pilares y un dintel encima (para la colisión por piezas), con una animación
+## «mecerse» que inclina el dintel (para las animaciones de los modelos).
+static func arco_glb() -> PackedByteArray:
+	var raiz := Node3D.new()
+	raiz.name = "Arco"
+	for i in 3:
+		var pieza := MeshInstance3D.new()
+		pieza.name = ["PilarIzq", "PilarDer", "Dintel"][i]
+		var caja := BoxMesh.new()
+		caja.size = Vector3(5, 1, 1) if i == 2 else Vector3(1, 2, 1)
+		pieza.mesh = caja
+		pieza.position = [Vector3(-2, 1, 0), Vector3(2, 1, 0), Vector3(0, 3, 0)][i]
+		raiz.add_child(pieza)
+		pieza.owner = raiz
+	var reproductor := AnimationPlayer.new()
+	reproductor.name = "Animaciones"
+	raiz.add_child(reproductor)
+	reproductor.owner = raiz
+	var anim := Animation.new()
+	anim.length = 2.0
+	var pista := anim.add_track(Animation.TYPE_ROTATION_3D)
+	anim.track_set_path(pista, NodePath("Dintel"))
+	anim.rotation_track_insert_key(pista, 0.0, Quaternion.IDENTITY)
+	anim.rotation_track_insert_key(pista, 1.0, Quaternion(Vector3.BACK, 0.1))
+	anim.rotation_track_insert_key(pista, 2.0, Quaternion.IDENTITY)
+	var biblioteca := AnimationLibrary.new()
+	biblioteca.add_animation("mecerse", anim)
+	reproductor.add_animation_library("", biblioteca)
+	var documento := GLTFDocument.new()
+	var estado := GLTFState.new()
+	documento.append_from_scene(raiz, estado)
+	var bytes := documento.generate_buffer(estado)
+	raiz.free()
+	return bytes
+
+
 ## Una textura de piedra: un damero gris de 64 × 64.
 static func piedra_png() -> PackedByteArray:
 	var imagen := Image.create(64, 64, false, Image.FORMAT_RGB8)

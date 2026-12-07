@@ -150,3 +150,11 @@ Los archivos de un mundo `X.seed` están en la carpeta `X/`, a su lado. Límites
 16 MB por modelo, 8 MB por textura o sonido, texturas de hasta 2048 px de lado. Los modelos glTF binarios no
 pueden apuntar a archivos externos (`uri`) y tienen límites de nodos (2000), mallas (200), materiales (200),
 imágenes (64, PNG o JPEG de hasta 4096 px) y vértices (600 000). Ver también `protocolo.md` (reparto por la red).
+
+Un modelo colocado (`modelos[]`) puede llevar:
+
+| Campo | Qué hace |
+|---|---|
+| `solido` | Si choca (por defecto no) |
+| `colision` | `caja` (por defecto): una sola caja que lo contiene entero. `piezas`: una caja por cada nodo con malla del modelo (hasta 64), en el espacio del modelo; se ajusta mucho mejor a su forma (un arco deja pasar por el hueco). Godot y Rust calculan las mismas cajas |
+| `animacion` | Nombre de la animación del `.glb` que se reproduce en bucle; sin él, la primera que traiga. Solo visual |

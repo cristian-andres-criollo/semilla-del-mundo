@@ -278,7 +278,8 @@
 			"type": "object", "required": ["recurso", "pos"],
 			"properties": {
 				"recurso": { "type": "string" }, "pos": { "$ref": "#/$defs/v3" }, "giro": { "type": "number" },
-				"escala": { "oneOf": [ { "type": "number" }, { "$ref": "#/$defs/v3" } ] }, "solido": { "type": "boolean" }
+				"escala": { "oneOf": [ { "type": "number" }, { "$ref": "#/$defs/v3" } ] }, "solido": { "type": "boolean" },
+				"colision": { "enum": ["caja", "piezas"] }, "animacion": { "type": "string", "maxLength": 64 }
 			}
 		}
 	}

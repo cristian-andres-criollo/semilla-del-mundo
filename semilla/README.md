@@ -812,7 +812,11 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
 - **Límites:** 16 MB por modelo, 8 MB por textura o sonido, 64 MB en total por mundo; texturas de hasta 2048 píxeles
   de lado; los modelos con las mismas reglas que los avatares (sin enlaces a archivos externos, límites de nodos,
   mallas, vértices e imágenes).
-- **Limitaciones:** los modelos no traen animaciones ni colisión exacta (solo la caja); el editor todavía no coloca
+- **Animaciones y colisión:** si el `.glb` trae animaciones, se reproduce en bucle la primera (o la que diga
+  `"animacion"`), también en los modelos de NPC y enemigos. Un modelo `"solido"` choca con una caja que lo contiene
+  entero o, con `"colision": "piezas"`, con una caja por cada malla (un arco deja pasar por el hueco); el servidor de
+  Rust calcula las mismas cajas.
+- **Limitaciones:** la colisión por piezas son cajas, no la malla exacta; el editor todavía no coloca
   modelos ni texturas con el ratón (se escriben en el `.seed`) y muestra los bloques con sus colores.
 - **Ejecutables:** la exportación incluye las carpetas `mundos/*/` del proyecto. No se ha probado todavía con un
   ejecutable exportado.
