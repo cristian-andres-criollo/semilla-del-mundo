@@ -927,6 +927,14 @@ func _ajustar_camara() -> void:
 			_brazo.spring_length = 11.0
 			_brazo.collision_mask = 0
 			_pivote_camara.position.y = 2.0
+			if mundo.tipo.get("dibujo") == "plano":
+				# Dibujo plano: de frente y sin perspectiva, como un juego 2D.
+				_pitch_camara = 0.0
+				_brazo.spring_length = 45.0
+				_camara.projection = Camera3D.PROJECTION_ORTHOGONAL
+				_camara.size = 16.0
+				_camara.far = 400.0
+				mundo.alejar_niebla(200.0)
 
 
 ## Con cámara fija (isométrica, cenital, lateral) el ratón no la gira.

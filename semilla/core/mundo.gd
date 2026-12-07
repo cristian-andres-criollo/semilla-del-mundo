@@ -12,6 +12,7 @@ const Terreno = preload("res://core/terreno.gd")
 const Aspecto = preload("res://core/aspecto.gd")
 const Muneco = preload("res://core/muneco.gd")
 const AmbienteSonoro = preload("res://core/ambiente_sonoro.gd")
+const FondoPlano = preload("res://core/fondo_plano.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
 
 const FORMATO := "semilla-mundo"
@@ -550,6 +551,7 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	set_process(tipo["ciclo"] and DisplayServer.get_name() != "headless")
 	if anunciar and not modo_editor and DisplayServer.get_name() != "headless":
 		add_child(AmbienteSonoro.new())   # viento, pájaros o grillos y música de fondo
+		_poner_dibujo_plano(tipo["dibujo"] == "plano")
 	if anunciar:
 		print("[Mundo] Construido '%s' con %d bloques." % [nombre(), bloques.size()])
 		print("[Mundo] Tipo de juego: %s, cámara %s, mapa %s, modo %s (hasta %d jugadores), gravedad %s, %d zonas con mecánica." % [
@@ -570,6 +572,37 @@ func _construir_sol(s: Dictionary) -> void:
 		"color": _color(s.get("color"), Color.WHITE), "energia": float(s.get("energia", 1.0))}
 	_sol = Aspecto.sol(_sol_base["rotacion"], _sol_base["color"], _sol_base["energia"])
 	add_child(_sol)
+
+
+## Dibujo plano: todo con colores planos y contorno (también lo que aparezca después:
+## jugadores, enemigos, objetos), sin sombras y con colinas de fondo que se mueven con paralaje.
+func _poner_dibujo_plano(activo: bool) -> void:
+	var arbol := get_tree()
+	if arbol == null:
+		return
+	if arbol.node_added.is_connected(_aplanar_nuevo):
+		arbol.node_added.disconnect(_aplanar_nuevo)
+	if not activo:
+		return
+	if _sol:
+		_sol.shadow_enabled = false
+	add_child(FondoPlano.crear(float(tipo["plano_z"]), punto_aparicion().y - 1.5, _colores_cielo[1], _colores_cielo[2].lerp(Color("#4f7a45"), 0.5)))
+	Aspecto.aplanar(self)
+	for grupo in ["jugadores", "enemigos"]:
+		for n in arbol.get_nodes_in_group(grupo):
+			Aspecto.aplanar(n)
+	arbol.node_added.connect(_aplanar_nuevo)
+
+
+func _aplanar_nuevo(nodo: Node) -> void:
+	if nodo is MeshInstance3D:
+		# Espera a que quien lo creó le ponga el material.
+		(func() -> void: if is_instance_valid(nodo): Aspecto.aplanar(nodo)).call_deferred()
+
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_aplanar_nuevo):
+		get_tree().node_added.disconnect(_aplanar_nuevo)
 
 
 ## Día y noche ("luz": {"ciclo": true}): el sol da la vuelta y el cielo se oscurece de noche.

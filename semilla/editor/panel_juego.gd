@@ -667,7 +667,7 @@ func _crear_tipo_juego() -> void:
 		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rejilla.add_child(control)
 	for par in [["vista", "Vista", TipoJuego.VISTAS], ["camara", "Cámara", TipoJuego.CAMARAS],
-			["mapa", "Mapa", TipoJuego.MAPAS], ["modo", "Modo", TipoJuego.MODOS]]:
+			["mapa", "Mapa", TipoJuego.MAPAS], ["modo", "Modo", TipoJuego.MODOS], ["dibujo", "Dibujo", TipoJuego.DIBUJOS]]:
 		var o := OptionButton.new()
 		for v in par[2]:
 			o.add_item(str(TipoJuego.NOMBRES.get(v, v)))
@@ -699,7 +699,7 @@ func _mostrar_tipo_juego() -> void:
 	if _juego.is_empty():
 		return
 	var t := TipoJuego.leer(editor.datos)
-	for k in ["vista", "camara", "mapa", "modo"]:
+	for k in ["vista", "camara", "mapa", "modo", "dibujo"]:
 		var o: OptionButton = _juego[k]
 		for i in o.item_count:
 			if o.get_item_metadata(i) == t[k]:
@@ -726,6 +726,7 @@ func juego_del_formulario() -> Dictionary:
 		"camara": "lateral" if vista == "2d" else elegido.call("camara"),
 		"mapa": {"tipo": elegido.call("mapa"), "tamano": [_juego["ancho"].value, _juego["largo"].value]},
 		"modo": elegido.call("modo"),
+		"dibujo": elegido.call("dibujo"),
 		"max_jugadores": int(_juego["max_jugadores"].value),
 		"fisica": {"gravedad": _juego["gravedad"].value, "doble_salto": _juego["doble_salto"].button_pressed,
 			"control_aire": _juego["control_aire"].value},

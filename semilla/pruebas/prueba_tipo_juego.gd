@@ -6,6 +6,7 @@ extends SceneTree
 
 const T = preload("res://core/tipo_juego.gd")
 const Mundo = preload("res://core/mundo.gd")
+const Aspecto = preload("res://core/aspecto.gd")
 
 var _fallos := 0
 
@@ -19,6 +20,17 @@ func _init() -> void:
 	t = T.leer({"juego": {"vista": "2d", "camara": "isometrica"}})
 	_comprobar(t["camara"] == "lateral", "en 2D la cámara siempre es lateral")
 	_comprobar(T.leer({"juego": {"vista": "2.5d"}})["camara"] == "isometrica", "2.5D usa cámara isométrica")
+	_comprobar(T.leer({})["dibujo"] == "normal" and T.leer({"juego": {"vista": "2d", "dibujo": "plano"}})["dibujo"] == "plano",
+		"dibujo: normal por defecto, plano si se pide")
+	_comprobar(T.validar({"juego": {"dibujo": "acuarela"}}) != "" and T.validar({"juego": {"dibujo": "plano"}}) == "",
+		"un dibujo desconocido no se acepta")
+	var normal := StandardMaterial3D.new()
+	normal.albedo_color = Color(0.2, 0.5, 0.8)
+	var mat_plano: Variant = Aspecto.material_plano(normal, Vector3(1, 0.5, 1))
+	_comprobar(mat_plano is ShaderMaterial and mat_plano.get_shader_parameter("color") == normal.albedo_color
+		and mat_plano.get_shader_parameter("medio") == Vector3(1, 0.5, 1), "dibujo plano: mismo color y contorno de caja")
+	var olas := ShaderMaterial.new()
+	_comprobar(Aspecto.material_plano(olas) == olas, "dibujo plano: el agua con olas se queda igual")
 	_comprobar(T.leer({"juego": {"modo": "un_jugador"}})["max_jugadores"] == 1, "un jugador: cupo 1")
 	_comprobar(T.leer({"juego": {"modo": "jcj"}})["jcj"], "JcJ activa el combate entre jugadores")
 	_comprobar(T.leer({"juego": {"fisica": {"gravedad": 500}}})["gravedad"] == 40.0, "la gravedad se limita a 40")
@@ -152,7 +164,6 @@ func _init() -> void:
 	malo = base_mundo.duplicate(true)
 	malo["npcs"][0]["estilo"] = "dragon"
 	_comprobar(Mundo.validar(malo).contains("estilo desconocido"), "un estilo de NPC que no existe se explica")
-	const Aspecto = preload("res://core/aspecto.gd")
 	for a in Aspecto.ACABADOS:
 		var img: Image = Aspecto.imagen_acabado(a)
 		if img.get_width() != 128 or absf(img.get_pixel(0, 64).r - img.get_pixel(127, 64).r) > 0.25:

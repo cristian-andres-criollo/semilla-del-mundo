@@ -7,6 +7,8 @@ use serde_json::{Map, Value};
 
 pub const VISTAS: [&str; 3] = ["3d", "2.5d", "2d"];
 pub const CAMARAS: [&str; 5] = ["tercera_persona", "primera_persona", "isometrica", "cenital", "lateral"];
+/// Cómo se dibuja (solo lo usa el cliente; aquí se valida): "plano" = 2D de dibujo animado.
+pub const DIBUJOS: [&str; 2] = ["normal", "plano"];
 pub const MODOS: [&str; 4] = ["un_jugador", "cooperativo", "mmorpg", "jcj"];
 pub const MECANICAS: [&str; 8] = ["agua", "lava", "hielo", "trampolin", "viento", "gravedad", "escalera", "curacion"];
 
@@ -132,7 +134,7 @@ pub fn es_solido(b: &Value) -> bool {
 pub fn validar(d: &Map<String, Value>) -> Result<(), String> {
     if let Some(j) = d.get("juego") {
         let Some(j) = j.as_object() else { return Err("'juego' debe ser un objeto { }".into()) };
-        for (k, lista) in [("vista", &VISTAS[..]), ("camara", &CAMARAS[..]), ("modo", &MODOS[..])] {
+        for (k, lista) in [("vista", &VISTAS[..]), ("camara", &CAMARAS[..]), ("modo", &MODOS[..]), ("dibujo", &DIBUJOS[..])] {
             if let Some(v) = j.get(k) {
                 if !v.as_str().is_some_and(|v| lista.contains(&v)) {
                     return Err(format!("juego: '{k}' debe ser uno de {}", lista.join(", ")));
@@ -427,6 +429,8 @@ mod pruebas {
         assert!(cerca(TipoJuego::leer(&mapa(json!({"juego": {"fisica": {"gravedad": 500}}}))).gravedad, 40.0));
         assert!(cerca(TipoJuego::leer(&mapa(json!({"aparicion": {"centro": [1, 2, 3]}}))).plano_z, 3.0));
         assert!(validar(&mapa(json!({"juego": {"vista": "4d"}}))).is_err());
+        assert!(validar(&mapa(json!({"juego": {"vista": "2d", "dibujo": "plano"}}))).is_ok());
+        assert!(validar(&mapa(json!({"juego": {"dibujo": "acuarela"}}))).is_err());
         assert!(validar(&mapa(json!({"juego": {"mapa": {"tipo": "redondo"}}}))).is_err());
         assert!(validar(&mapa(json!({"juego": {"fisica": {"gravedad": 0}}}))).is_err());
         assert!(validar(&mapa(json!({"bloques": [{"pos": [0, 0, 0], "tam": [1, 1, 1], "mecanica": "magma"}]}))).is_err());

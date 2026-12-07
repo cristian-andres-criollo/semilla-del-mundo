@@ -289,6 +289,7 @@ func _pagina_crear() -> void:
 		return lista.map(func(v: String) -> Array: return [v, TipoJuego.NOMBRES.get(v, v)])
 	elegir.call("vista", "Tipo de juego", nombres.call(TipoJuego.VISTAS))
 	elegir.call("camara", "Cámara (3D)", nombres.call(["tercera_persona", "primera_persona", "isometrica", "cenital"]))
+	elegir.call("dibujo", "Dibujo", nombres.call(TipoJuego.DIBUJOS))
 	elegir.call("modo", "Modo", nombres.call(TipoJuego.MODOS))
 	(opciones["modo"] as OptionButton).select(2)
 	elegir.call("mapa", "Mapa", nombres.call(TipoJuego.MAPAS))

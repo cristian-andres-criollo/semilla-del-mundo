@@ -367,7 +367,8 @@ versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta 
 
 Cada mundo elige qué clase de juego es (sección `"juego"` del `.seed`): **2D, 2.5D o 3D**; cámara en tercera o
 primera persona, isométrica, cenital o lateral; **mapa abierto o cerrado**; **un jugador, cooperativo, MMORPG o
-jugador contra jugador**; gravedad, doble salto, control en el aire y **día y noche**. Los bloques pueden tener una
+jugador contra jugador**; gravedad, doble salto, control en el aire y **día y noche**; y el **dibujo plano** para 2D
+(colores planos con contorno, cámara sin perspectiva y fondo con paralaje). Los bloques pueden tener una
 **mecánica**: agua, lava, hielo, trampolín, viento, gravedad, escalera o curación. Se eligen al **crear desde cero**
 (Crear → Desde cero), en la Biblioteca y el Inspector del editor, y en **Juego del mundo → Tipo de juego**. Ver la
 [guía del creador](GUIA_DEL_CREADOR.md) y `especificacion/mundo.md`. Pruebas: `pruebas/prueba_tipo_juego.gd` (los

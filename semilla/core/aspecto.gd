@@ -381,3 +381,110 @@ static func material_fluido(color: Color, es_lava: bool) -> Material:
 	m.set_shader_parameter("lava", 1.0 if es_lava else 0.0)
 	m.set_shader_parameter("ruido_tex", ruido())
 	return m
+
+
+# --- Dibujo plano (juego.dibujo = "plano") ---------------------------------------------
+
+const SHADER_PLANO := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, cull_back, depth_draw_opaque/*MEZCLA*/;
+
+uniform vec4 color : source_color = vec4(1.0);
+uniform vec3 medio = vec3(0.0);        // medio tamaño de la caja; 0 = forma redonda
+uniform float brillo = 0.0;            // lo que emitía el material (lava, piedras mágicas...)
+uniform float borde = 0.06;            // grosor del contorno de las cajas (m)
+uniform vec4 tinta : source_color = vec4(0.09, 0.08, 0.12, 1.0);
+uniform sampler2D textura : source_color, filter_nearest, hint_default_white;
+
+varying vec3 local;
+
+void vertex() {
+	local = VERTEX;
+}
+
+void fragment() {
+	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// Tres tonos: arriba claro, de frente normal, de lado y abajo más oscuro.
+	float tono = 0.8 + 0.2 * max(n.y, 0.0) + 0.1 * abs(n.z) - 0.18 * max(-n.y, 0.0);
+	vec4 t = texture(textura, UV);
+	vec3 c = color.rgb * t.rgb * tono + color.rgb * brillo * 0.6;
+	float linea = 0.0;
+	if (medio.x > 0.0) {
+		// Caja: la distancia al borde de la cara es la segunda más chica de las tres.
+		vec3 d = medio - abs(local);
+		float s = d.x + d.y + d.z - max(d.x, max(d.y, d.z)) - min(d.x, min(d.y, d.z));
+		linea = 1.0 - smoothstep(borde * 0.6, borde, s);
+	} else {
+		// Forma redonda: se oscurece donde la superficie se pone de canto (silueta).
+		linea = 1.0 - smoothstep(0.22, 0.38, abs(dot(NORMAL, VIEW)));
+	}
+	ALBEDO = mix(c, tinta.rgb, linea * 0.9);
+	/*ALFA*/
+}
+"""
+static var _shaders_plano := {}
+static var _colores_medios := {}
+
+
+static func _color_medio(t: Texture2D) -> Color:
+	if not _colores_medios.has(t):
+		var img := t.get_image()
+		var c := Color.WHITE
+		if img:
+			img = img.duplicate()
+			if img.is_compressed():
+				img.decompress()
+			img.resize(1, 1, Image.INTERPOLATE_BILINEAR)
+			c = img.get_pixel(0, 0)
+		_colores_medios[t] = Color(c, 1.0)
+	return _colores_medios[t]
+
+
+static func _shader_plano(transparente: bool) -> Shader:
+	if not _shaders_plano.has(transparente):
+		var sh := Shader.new()
+		sh.code = SHADER_PLANO.replace("/*MEZCLA*/", ", blend_mix" if transparente else "") \
+			.replace("/*ALFA*/", "ALPHA = color.a * t.a;" if transparente else "")
+		_shaders_plano[transparente] = sh
+	return _shaders_plano[transparente]
+
+
+## Pasa un material normal a dibujo plano (mismo color, contorno de tinta). Los de agua y
+## lava con olas se quedan como están. medio: medio tamaño si la malla es una caja.
+static func material_plano(m: Material, medio := Vector3.ZERO) -> Material:
+	if not m is StandardMaterial3D:
+		return m
+	var s := m as StandardMaterial3D
+	var transparente := s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and s.albedo_color.a < 0.99
+	var p := ShaderMaterial.new()
+	p.shader = _shader_plano(transparente)
+	var color := s.albedo_color
+	if s.albedo_texture and s.uv1_triplanar:
+		color *= _color_medio(s.albedo_texture)   # acabados: el color de su textura, liso
+	p.set_shader_parameter("color", color)
+	p.set_shader_parameter("medio", medio)
+	p.set_shader_parameter("brillo", s.emission_energy_multiplier if s.emission_enabled else 0.0)
+	if s.albedo_texture and not s.uv1_triplanar:
+		p.set_shader_parameter("textura", s.albedo_texture)
+	p.render_priority = s.render_priority
+	return p
+
+
+## Dibujo plano para una malla (y lo que lleve dentro). Cada material se convierte una vez.
+static func aplanar(nodo: Node) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if nodo is MeshInstance3D and not nodo.has_meta("plano"):
+		var malla := nodo as MeshInstance3D
+		malla.set_meta("plano", true)
+		var medio := (malla.mesh as BoxMesh).size * 0.5 if malla.mesh is BoxMesh else Vector3.ZERO
+		malla.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if malla.material_override:
+			malla.material_override = material_plano(malla.material_override, medio)
+		elif malla.mesh:
+			for i in malla.mesh.get_surface_count():
+				var m := malla.get_active_material(i)
+				if m:
+					malla.set_surface_override_material(i, material_plano(m, medio))
+	for hijo in nodo.get_children():
+		aplanar(hijo)
