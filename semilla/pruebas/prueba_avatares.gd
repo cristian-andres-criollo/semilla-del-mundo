@@ -7,6 +7,8 @@ extends SceneTree
 const Avatar = preload("res://core/avatar.gd")
 const Avatares = preload("res://red/avatares.gd")
 const VrmDePrueba = preload("res://pruebas/vrm_de_prueba.gd")
+const Muneco = preload("res://core/muneco.gd")
+const Aspecto = preload("res://core/aspecto.gd")
 
 var _fallos := 0
 
@@ -115,6 +117,33 @@ func _init() -> void:
 	_comprobar(Avatares.elegido() == "", "quitar el avatar vuelve a la cápsula")
 	DirAccess.remove_absolute(ruta)
 	_borrar(Avatares.carpeta)
+
+	print("Rendimiento de los personajes:")
+	for estilo in ["jugador"] + Muneco.ESTILOS_NPC.keys():
+		var m := Muneco.crear(Color.RED, estilo)
+		root.add_child(m)
+		var mallas := m.find_children("*", "MeshInstance3D", true, false).size()
+		_comprobar(mallas <= 12, "un muñeco «%s» se dibuja con pocas mallas (%d)" % [estilo, mallas])
+		m.free()
+	var triangulos := {}
+	var calidad_antes := Aspecto.calidad()
+	for q in ["baja", "alta"]:
+		Aspecto._calidad = q
+		var m := Muneco.crear(Color.RED)
+		var t := 0
+		for mi in m.find_children("*", "MeshInstance3D", true, false):
+			t += (mi as MeshInstance3D).mesh.get_faces().size() / 3
+		triangulos[q] = t
+		m.free()
+	Aspecto._calidad = calidad_antes
+	_comprobar(triangulos["baja"] * 2 < triangulos["alta"],
+		"en calidad baja el muñeco tiene menos de la mitad de triángulos (%d contra %d)" % [triangulos["baja"], triangulos["alta"]])
+	var fps_antes := Aspecto.limite_fps()
+	Aspecto.guardar_limite_fps(30)
+	_comprobar(Aspecto.limite_fps() == 30, "el límite de FPS elegido se recuerda")
+	Aspecto.guardar_limite_fps(7)
+	_comprobar(Aspecto.limite_fps() == 60, "un límite de FPS raro vuelve a 60")
+	Aspecto.guardar_limite_fps(fps_antes)
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)

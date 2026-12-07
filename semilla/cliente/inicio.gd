@@ -547,10 +547,25 @@ func _pagina_ajustes() -> void:
 	for c in Aspecto.CALIDADES:
 		var boton := _boton(nombres[c], func() -> void:
 			Aspecto.guardar_calidad(c)
+			Aspecto.aplicar_ventana(get_viewport())
 			mostrar("ajustes")
 			poner_estado("Calidad gráfica: %s. Se aplica al entrar a un mundo." % c), calidades)
 		boton.toggle_mode = true
 		boton.button_pressed = Aspecto.calidad() == c
+	var fila_fps := HBoxContainer.new()
+	fila_fps.add_theme_constant_override("separation", 8)
+	_contenido.add_child(fila_fps)
+	var etiqueta_fps := Label.new()
+	etiqueta_fps.text = "Límite de FPS:"
+	fila_fps.add_child(etiqueta_fps)
+	for limite in Aspecto.LIMITES_FPS:
+		var b := _boton("Sin límite" if limite == 0 else str(limite), func() -> void:
+			Aspecto.guardar_limite_fps(limite)
+			Aspecto.aplicar_ventana(get_viewport())
+			mostrar("ajustes")
+			poner_estado("Límite de FPS: %s. 30 gasta mucha menos batería y CPU." % ("ninguno" if limite == 0 else str(limite))), fila_fps)
+		b.toggle_mode = true
+		b.button_pressed = Aspecto.limite_fps() == limite
 	var completa := CheckBox.new()
 	completa.text = "Pantalla completa"
 	completa.button_pressed = _pantalla_completa()

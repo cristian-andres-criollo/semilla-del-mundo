@@ -718,6 +718,7 @@ func _construir_portal(p: Dictionary) -> void:
 	etiqueta.modulate = color
 	etiqueta.font_size = 44
 	etiqueta.outline_size = 10
+	etiqueta.visibility_range_end = 45.0   # de más lejos no se lee: no se dibuja
 	base.add_child(etiqueta)
 
 
@@ -743,6 +744,7 @@ func _construir_npc(n: Dictionary) -> void:
 	etiqueta.font_size = 40
 	etiqueta.pixel_size = 0.007
 	etiqueta.outline_size = 10
+	etiqueta.visibility_range_end = 45.0   # de más lejos no se lee: no se dibuja
 	base.add_child(etiqueta)
 
 	var marcador := Label3D.new()

@@ -126,7 +126,71 @@ func _armar(color: Color, estilo: String, piel: Color, pelo: Color) -> void:
 			_pieza(_cabeza, _esfera(0.18), mat_pelo, Vector3(0, 0.25, 0.03), Vector3(1.0, 0.85, 1.0))
 			_pieza(_pecho, _caja(Vector3(0.36, 0.55, 0.04)), _material(Color("#efe6d2"), 0.9), Vector3(0, 0.15, -0.16))  # delantal
 			_pieza(_cabeza, _cilindro(0.21, 0.21, 0.12), _material(color.darkened(0.3), 0.9), Vector3(0, 0.36, 0))   # gorro
+	_fusionar()
 	_animar(0.0)
+
+
+## Rendimiento: cada pieza suelta es una llamada de dibujo (y otra por cada corte de sombra).
+## Las piezas que se mueven juntas (cadera, cada pierna, pecho, cada brazo, cabeza) se juntan
+## en una sola malla con el color en los vértices y un material por personaje: de ~20 mallas
+## a 7. Las piezas de metal o que brillan quedan aparte, con su material.
+func _fusionar() -> void:
+	var comun := StandardMaterial3D.new()
+	comun.vertex_color_use_as_albedo = true
+	comun.vertex_color_is_srgb = true   # los colores de las piezas están en sRGB, como en el material
+	comun.roughness = 0.75
+	for grupo in [_cadera, _pecho, _cabeza] + _piernas + _brazos:
+		var normales: Array[MeshInstance3D] = []
+		for hijo in grupo.get_children():
+			if hijo is MeshInstance3D:
+				var m := (hijo as MeshInstance3D).material_override as StandardMaterial3D
+				if m and (m.metallic > 0.0 or m.emission_enabled):
+					continue   # metal o brillo: se queda como está
+				normales.append(hijo)
+		if normales.size() < 2:
+			continue
+		var malla := ArrayMesh.new()
+		_juntar(malla, normales)
+		var junta := MeshInstance3D.new()
+		junta.name = "Junta"
+		junta.mesh = malla
+		junta.material_override = comun
+		grupo.add_child(junta)
+		for pieza in normales:
+			if pieza == torso:
+				torso = junta
+			grupo.remove_child(pieza)
+			pieza.free()
+
+
+## Junta las piezas (cada una con su posición, escala y color) en una sola superficie.
+static func _juntar(destino: ArrayMesh, piezas: Array[MeshInstance3D]) -> void:
+	var vertices := PackedVector3Array()
+	var normales := PackedVector3Array()
+	var colores := PackedColorArray()
+	var indices := PackedInt32Array()
+	for pieza in piezas:
+		var color := (pieza.material_override as StandardMaterial3D).albedo_color if pieza.material_override else Color.WHITE
+		var t := pieza.transform
+		var giro := t.basis.inverse().transposed()   # las normales con escala no uniforme
+		for s in pieza.mesh.get_surface_count():
+			var a := pieza.mesh.surface_get_arrays(s)
+			var base := vertices.size()
+			for v in a[Mesh.ARRAY_VERTEX]:
+				vertices.append(t * v)
+				colores.append(color)
+			for n in a[Mesh.ARRAY_NORMAL]:
+				normales.append((giro * n).normalized())
+			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(a[Mesh.ARRAY_VERTEX].size()))
+			for i in idx:
+				indices.append(base + i)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normales
+	arrays[Mesh.ARRAY_COLOR] = colores
+	arrays[Mesh.ARRAY_INDEX] = indices
+	destino.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 
 func _process(delta: float) -> void:
@@ -223,12 +287,26 @@ static func _caja(tam: Vector3) -> BoxMesh:
 	return b
 
 
+## Detalle de las formas redondas según la calidad: [lados, anillos]. Un personaje no necesita
+## más: con 30 en pantalla, "alta" son ~10 veces más triángulos que "baja".
+const DETALLE := {"baja": [8, 2], "media": [12, 4], "alta": [16, 6]}
+const Aspecto = preload("res://core/aspecto.gd")
+
+
+static func _lados() -> int:
+	return DETALLE.get(Aspecto.calidad(), DETALLE["media"])[0]
+
+
+static func _anillos() -> int:
+	return DETALLE.get(Aspecto.calidad(), DETALLE["media"])[1]
+
+
 static func _capsula(radio: float, alto: float) -> CapsuleMesh:
 	var c := CapsuleMesh.new()
 	c.radius = radio
 	c.height = alto
-	c.radial_segments = 16
-	c.rings = 6
+	c.radial_segments = _lados()
+	c.rings = _anillos()
 	return c
 
 
@@ -236,8 +314,8 @@ static func _esfera(radio: float) -> SphereMesh:
 	var e := SphereMesh.new()
 	e.radius = radio
 	e.height = radio * 2.0
-	e.radial_segments = 16
-	e.rings = 8
+	e.radial_segments = _lados()
+	e.rings = maxi(3, _anillos() + 2)
 	return e
 
 
@@ -246,5 +324,6 @@ static func _cilindro(arriba: float, abajo: float, alto: float) -> CylinderMesh:
 	c.top_radius = arriba
 	c.bottom_radius = abajo
 	c.height = alto
-	c.radial_segments = 20
+	c.radial_segments = _lados() + 2
+	c.rings = 0
 	return c

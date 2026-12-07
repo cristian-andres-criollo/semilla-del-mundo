@@ -286,4 +286,7 @@ func _construir_cuerpo() -> void:
 	_etiqueta.position.y = tamano + 0.5
 	_etiqueta.modulate = color.lightened(0.4)
 	_etiqueta.outline_size = 6
+	_etiqueta.visibility_range_end = 45.0   # de más lejos no se lee: no se dibuja
+	_etiqueta.visibility_range_end_margin = 5.0
+	_etiqueta.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(_etiqueta)

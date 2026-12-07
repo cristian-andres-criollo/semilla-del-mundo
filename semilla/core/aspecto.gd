@@ -100,6 +100,41 @@ static func entorno(arriba: Color, horizonte: Color, suelo: Color) -> Environmen
 	return env
 
 
+## Límite de cuadros por segundo elegido en Ajustes (0 = sin límite, solo el vsync).
+const LIMITES_FPS := [30, 60, 0]
+## Con la ventana en segundo plano: lo justo para que la red y el mundo sigan vivos.
+const FPS_SEGUNDO_PLANO := 12
+const FPS_SEGUNDO_PLANO_SERVIDOR := 30   # si esta PC sirve el mundo a otros, no tanto
+
+
+static func limite_fps() -> int:
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	var v := int(cfg.get_value("ajustes", "limite_fps", 60))
+	return v if v in LIMITES_FPS else 60
+
+
+static func guardar_limite_fps(v: int) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	cfg.set_value("ajustes", "limite_fps", v if v in LIMITES_FPS else 60)
+	cfg.save(ARCHIVO)
+
+
+## Lo que depende de la calidad en la ventana: el límite de FPS y, en calidad baja, el 3D a
+## menor resolución (75 %, reescalado con FSR): en una gráfica integrada es lo que más alivia.
+static func aplicar_ventana(vista: Viewport) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	Engine.max_fps = limite_fps()
+	if calidad() == "baja":
+		vista.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		vista.scaling_3d_scale = 0.75
+	else:
+		vista.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		vista.scaling_3d_scale = 1.0
+
+
 ## El sol con sombras suaves; la distancia de sombra depende de la calidad.
 static func sol(rotacion: Vector3, color: Color, energia: float) -> DirectionalLight3D:
 	var luz := DirectionalLight3D.new()
@@ -395,6 +430,7 @@ uniform float brillo = 0.0;            // lo que emitía el material (lava, pied
 uniform float borde = 0.06;            // grosor del contorno de las cajas (m)
 uniform vec4 tinta : source_color = vec4(0.09, 0.08, 0.12, 1.0);
 uniform sampler2D textura : source_color, filter_nearest, hint_default_white;
+uniform bool color_vertices = false;   // el color va en los vértices (muñecos fundidos)
 
 varying vec3 local;
 
@@ -407,7 +443,8 @@ void fragment() {
 	// Tres tonos: arriba claro, de frente normal, de lado y abajo más oscuro.
 	float tono = 0.8 + 0.2 * max(n.y, 0.0) + 0.1 * abs(n.z) - 0.18 * max(-n.y, 0.0);
 	vec4 t = texture(textura, UV);
-	vec3 c = color.rgb * t.rgb * tono + color.rgb * brillo * 0.6;
+	vec3 base = color_vertices ? color.rgb * pow(COLOR.rgb, vec3(2.2)) : color.rgb;   // vértices en sRGB
+	vec3 c = base * t.rgb * tono + base * brillo * 0.6;
 	float linea = 0.0;
 	if (medio.x > 0.0) {
 		// Caja: la distancia al borde de la cara es la segunda más chica de las tres.
@@ -464,6 +501,7 @@ static func material_plano(m: Material, medio := Vector3.ZERO) -> Material:
 	p.set_shader_parameter("color", color)
 	p.set_shader_parameter("medio", medio)
 	p.set_shader_parameter("brillo", s.emission_energy_multiplier if s.emission_enabled else 0.0)
+	p.set_shader_parameter("color_vertices", s.vertex_color_use_as_albedo)
 	if s.albedo_texture and not s.uv1_triplanar:
 		p.set_shader_parameter("textura", s.albedo_texture)
 	p.render_priority = s.render_priority

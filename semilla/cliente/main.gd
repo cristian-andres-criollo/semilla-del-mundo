@@ -38,6 +38,7 @@ const Mundo = preload("res://core/mundo.gd")
 const Enemigo = preload("res://core/enemigo.gd")
 const Sonidos = preload("res://core/sonidos.gd")
 const Efectos = preload("res://core/efectos.gd")
+const Aspecto = preload("res://core/aspecto.gd")
 const Botin = preload("res://core/botin.gd")
 const ServicioNexus = preload("res://nexus/servicio.gd")
 const Certificados = preload("res://red/certificados.gd")
@@ -85,6 +86,18 @@ func _exit_tree() -> void:
 		Red.protocolo = null
 
 
+## Con la ventana en segundo plano (otra aplicación delante) el juego baja a pocos cuadros por
+## segundo: no se ve, así que no tiene sentido gastar CPU ni gráfica en dibujarlo.
+func _notification(que: int) -> void:
+	if DisplayServer.get_name() == "headless" or Red.vr_activo:
+		return
+	if que == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		var sirve := multiplayer.has_multiplayer_peer() and multiplayer.is_server() and not multiplayer.get_peers().is_empty()
+		Engine.max_fps = Aspecto.FPS_SEGUNDO_PLANO_SERVIDOR if sirve else Aspecto.FPS_SEGUNDO_PLANO
+	elif que == NOTIFICATION_APPLICATION_FOCUS_IN:
+		Engine.max_fps = Aspecto.limite_fps()
+
+
 func _ready() -> void:
 	_mundo = Mundo.new()
 	_mundo.name = "Mundo"
@@ -114,6 +127,8 @@ func _ready() -> void:
 		# Sin pantalla no hay vsync: sin este límite un servidor gastaría
 		# un núcleo entero dando miles de vueltas por segundo.
 		Engine.max_fps = 60
+	else:
+		Aspecto.aplicar_ventana(get_viewport())
 	# Realidad virtual: con "--xr-mode on" (opción de Godot) y un visor conectado.
 	if not es_headless and VR.activar(get_viewport()):
 		Red.vr_activo = true
