@@ -220,10 +220,11 @@ en la consola del juego («[Servidor] ...»), y al cerrar el juego se detiene en
 - Solo los **servidores** leen y escriben el Nexus. El cliente únicamente dice su nombre y su contraseña, así que no puede editar su nivel.
 - Los datos están en `%APPDATA%\Godot\app_userdata\Semilla del Mundo\nexus\` (un `.json` por personaje).
 
-**Limitaciones actuales**
-- Si un servidor se cierra de golpe, durante unos segundos el Nexus aún lo da por encendido. Quien viaje en ese momento verá «No se pudo conectar».
-- Si un servidor se cierra de golpe, sus jugadores tardan hasta 20 s en poder entrar en otro mundo (su sesión tiene que caducar).
-- Para viajar entre mundos de **PCs distintas**, todos deben usar el mismo certificado o el jugador debe tener los de todos (ver «Seguridad»).
+**Mundos que se caen y mundos en otras PCs**
+- Si un servidor se cierra de golpe, el Nexus lo nota en cuanto se salta un latido (unos 6 s): comprueba su puerto y,
+  si ya nadie escucha, lo quita de la lista y libera las sesiones de sus jugadores, que pueden entrar en otro mundo enseguida.
+- Para viajar entre mundos de **PCs distintas** no hace falta compartir certificados: cada mundo anuncia el suyo al
+  Nexus y el viaje se lo entrega al jugador.
 
 ## Nexus en red y cuentas
 Por defecto el Nexus es una carpeta de tu PC, así que todos los mundos deben correr en ella.

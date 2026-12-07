@@ -497,7 +497,10 @@ func _usar_portal(id: int, portal: Dictionary) -> void:
 	if not id in multiplayer.get_peers():
 		return
 	print("[Cardinal] %s viaja a '%s' (%s:%d)." % [personaje["nombre"], destino, servidor["ip"], int(servidor["puerto"])])
-	_main.viajar.rpc_id(id, str(servidor["ip"]), int(servidor["puerto"]), str(servidor.get("nombre", destino)))
+	# Con el certificado que el destino anunció en su latido: el cliente lo fija y entra sin
+	# preguntar, aunque ese mundo esté en otra PC con su propio certificado.
+	var cert := str(servidor.get("cert", "")) if str(servidor.get("cert", "")).contains("BEGIN CERTIFICATE") else ""
+	_main.viajar.rpc_id(id, str(servidor["ip"]), int(servidor["puerto"]), str(servidor.get("nombre", destino)), "", cert)
 
 
 # --- Enemigos ----------------------------------------------------------------

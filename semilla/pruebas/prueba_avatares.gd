@@ -69,6 +69,28 @@ func _init() -> void:
 		animador._aplicar(0.17)
 		var mano := _direccion(esqueleto, "rightUpperArm", "rightLowerArm")
 		_comprobar(mano.y > mano_antes.y + 0.5, "al atacar levanta el brazo derecho")
+		# Salta, cae y muere.
+		for i in 20:
+			animador._aplicar(0.05)
+		var muslo_quieto := _direccion(esqueleto, "leftUpperLeg", "leftLowerLeg")
+		animador.velocidad_vertical = 5.0
+		for i in 20:
+			animador._aplicar(0.05)
+		_comprobar(_direccion(esqueleto, "leftUpperLeg", "leftLowerLeg").distance_to(muslo_quieto) > 0.3, "al saltar encoge una pierna")
+		animador.velocidad_vertical = -8.0
+		for i in 20:
+			animador._aplicar(0.05)
+		_comprobar(absf(_direccion(esqueleto, "leftUpperArm", "leftLowerArm").y) < 0.6, "al caer abre los brazos")
+		animador.velocidad_vertical = 0.0
+		var de_pie := avatar.transform
+		animador.muerto = true
+		for i in 30:
+			animador._aplicar(0.05)
+		_comprobar(avatar.transform.basis.y.dot(Vector3.UP) < 0.1, "al morir queda tumbado")
+		animador.muerto = false
+		for i in 20:
+			animador._aplicar(0.05)
+		_comprobar(avatar.transform.is_equal_approx(de_pie), "al revivir se levanta como estaba")
 		var copia := avatar.duplicate() as Node3D
 		root.add_child(copia)
 		await process_frame

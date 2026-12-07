@@ -427,7 +427,7 @@ func mostrar_estallido(posicion: Vector3, color: Color) -> void:
 @rpc("authority", "call_remote", "reliable")
 func viajar(ip: String, puerto: int, nombre_destino: String, pase := "", cert := "") -> void:
 	print("[Cliente] Viajando a '%s' (%s:%d)%s..." % [nombre_destino, ip, puerto,
-		" con certificado de otra Semilla" if cert.contains("BEGIN CERTIFICATE") else ""])
+		" con su certificado" if cert.contains("BEGIN CERTIFICATE") else ""])
 	Red.viaje_pendiente = {"ip": ip, "puerto": puerto, "nombre": nombre_destino, "pase": pase, "cert": cert}
 	_cambiar_de_servidor.call_deferred()
 

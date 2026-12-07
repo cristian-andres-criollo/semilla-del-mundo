@@ -1605,7 +1605,10 @@ impl Juego {
         let (ip, puerto) = (servidor.get("ip").and_then(Value::as_str).unwrap_or("").to_string(), i(&servidor, "puerto"));
         let nombre = servidor.get("nombre").and_then(Value::as_str).unwrap_or(destino).to_string();
         let pase = viaje.get("pase").and_then(Value::as_str).unwrap_or("");
-        let cert = viaje.get("cert").and_then(Value::as_str).unwrap_or("");
+        // El certificado del destino (lo anunció en su latido): el cliente lo fija y entra sin
+        // preguntar, aunque el mundo esté en otra PC con su propio certificado.
+        let cert = viaje.get("cert").and_then(Value::as_str).filter(|c| !c.is_empty())
+            .or_else(|| servidor.get("cert").and_then(Value::as_str)).unwrap_or("");
         println!("[Cardinal] {} viaja a '{destino}' ({ip}:{puerto}).", j.nombre);
         self.enviar(Destino::Uno(id), json!({"t": "viajar", "ip": ip, "puerto": puerto, "nombre": nombre, "pase": pase, "cert": cert}));
     }

@@ -210,7 +210,8 @@ fn atender_conexion(tcp: TcpStream, config_tls: Option<Arc<ServerConfig>>, servi
                 break responder(flujo.as_mut(), 413, json!({"ok": false, "motivo": "Pedido demasiado grande."}));
             }
             None => continue,
-            Some(p) => {
+            Some(mut p) => {
+                p.origen = flujo.tcp().peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
                 let (codigo, respuesta) = atender(&p, servicio);
                 break responder(flujo.as_mut(), codigo, respuesta);
             }
@@ -219,6 +220,8 @@ fn atender_conexion(tcp: TcpStream, config_tls: Option<Arc<ServerConfig>>, servi
 }
 
 struct Pedido {
+    /// IP de quien hizo el pedido (para comprobar luego si un mundo sigue vivo).
+    origen: String,
     metodo: String,
     ruta: String,
     cabeceras: HashMap<String, String>,
@@ -232,7 +235,7 @@ fn leer_pedido(datos: &[u8]) -> Option<Pedido> {
     let cabeza = String::from_utf8_lossy(&datos[..fin]);
     let mut lineas = cabeza.split("\r\n");
     let primera: Vec<&str> = lineas.next().unwrap_or("").split(' ').collect();
-    let mut p = Pedido { metodo: String::new(), ruta: String::new(), cabeceras: HashMap::new(), cuerpo: String::new(), grande: false };
+    let mut p = Pedido { origen: String::new(), metodo: String::new(), ruta: String::new(), cabeceras: HashMap::new(), cuerpo: String::new(), grande: false };
     if primera.len() < 2 {
         return Some(p);
     }
@@ -327,8 +330,9 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
                 return (400, json!({"ok": false, "motivo": "Id de mundo inválido."}));
             }
             let jugadores = d.get("jugadores").and_then(Value::as_array).map_or(0, Vec::len);
-            nexus.registrar_mundo(&id, &izquierda(&texto(d.get("nombre"), &id), 80),
-                &izquierda(&texto(d.get("ip"), ""), 64), entero(d.get("puerto"), 0), jugadores, &texto(d.get("cert"), ""));
+            nexus.registrar_mundo_desde(&id, &izquierda(&texto(d.get("nombre"), &id), 80),
+                &izquierda(&texto(d.get("ip"), ""), 64), entero(d.get("puerto"), 0), jugadores, &texto(d.get("cert"), ""),
+                &p.origen);
             if let Some(Value::Array(j)) = d.get("jugadores") {
                 if j.len() <= 256 {
                     nexus.renovar_sesiones(&id, j);

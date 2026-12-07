@@ -365,7 +365,10 @@ func reconstruir_terreno() -> void:
 			remove_child(hijo)
 			hijo.queue_free()
 	if datos.get("terreno") is Dictionary:
-		add_child(Terreno.construir(datos["terreno"]))
+		var terreno := Terreno.construir(datos["terreno"])
+		add_child(terreno)
+		if tipo.get("dibujo") == "plano":
+			Aspecto.aplanar(terreno)
 
 
 ## Pone su modelo a un enemigo (si su tipo tiene "modelo" y ya llegó).
@@ -552,6 +555,11 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	if anunciar and not modo_editor and DisplayServer.get_name() != "headless":
 		add_child(AmbienteSonoro.new())   # viento, pájaros o grillos y música de fondo
 		_poner_dibujo_plano(tipo["dibujo"] == "plano")
+	elif modo_editor and tipo["dibujo"] == "plano" and DisplayServer.get_name() != "headless":
+		# En el editor: los mismos colores planos y el fondo, para ver cómo quedará (la cámara
+		# sigue libre para poder construir).
+		add_child(FondoPlano.crear(float(tipo["plano_z"]), punto_aparicion().y - 1.5, _colores_cielo[1], _colores_cielo[2].lerp(Color("#4f7a45"), 0.5)))
+		Aspecto.aplanar(self)
 	if anunciar:
 		print("[Mundo] Construido '%s' con %d bloques." % [nombre(), bloques.size()])
 		print("[Mundo] Tipo de juego: %s, cámara %s, mapa %s, modo %s (hasta %d jugadores), gravedad %s, %d zonas con mecánica." % [

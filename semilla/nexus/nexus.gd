@@ -16,6 +16,9 @@ extends RefCounted
 ## Carpeta del Nexus. Se puede cambiar con --nexus=RUTA (las pruebas usan una aparte).
 static var raiz := "user://nexus"
 const CADUCIDAD_MUNDO_S := 15.0  # un mundo sin latido en este tiempo se considera apagado
+## Un mundo que se saltó un latido (late cada 5 s) se comprueba: si su puerto rechaza la
+## conexión, se apagó de golpe y deja de estar en línea enseguida (y sus sesiones también).
+const LATIDO_ATRASADO_S := 6.5
 
 const MIN_CONTRASENA := 6
 const MAX_CONTRASENA := 64
@@ -170,7 +173,11 @@ static func sesion(nombre: String) -> Dictionary:
 	if not nombre_valido(nombre):
 		return {}
 	var d := _leer(_ruta_sesion(nombre))
-	if d.is_empty() or Time.get_unix_time_from_system() - float(d.get("latido", 0.0)) > caducidad_sesion_s:
+	var edad := Time.get_unix_time_from_system() - float(d.get("latido", 0.0))
+	if d.is_empty() or edad > caducidad_sesion_s:
+		return {}
+	# Sin renovar en un latido y su mundo ya no está: el mundo se cayó, la sesión también.
+	if edad > LATIDO_ATRASADO_S and mundo_valido(str(d.get("mundo", ""))) and buscar_mundo(str(d.get("mundo", ""))).is_empty():
 		return {}
 	return d
 
@@ -332,7 +339,9 @@ static func mundo_valido(id: String) -> bool:
 	return _regex_mundo.search(id) != null
 
 
-static func registrar_mundo(id: String, nombre: String, ip: String, puerto: int) -> void:
+## origen: la IP desde la que llegó el latido (con ella se comprueba si sigue vivo).
+## cert: su certificado público (PEM), para que los viajeros lo verifiquen sin preguntar.
+static func registrar_mundo(id: String, nombre: String, ip: String, puerto: int, origen := "127.0.0.1", cert := "") -> void:
 	if not mundo_valido(id):
 		return
 	_escribir(_ruta_mundo(id), {
@@ -341,6 +350,8 @@ static func registrar_mundo(id: String, nombre: String, ip: String, puerto: int)
 		"ip": ip,
 		"puerto": puerto,
 		"latido": Time.get_unix_time_from_system(),
+		"origen": origen,
+		"cert": cert if cert.length() <= 8192 and cert.contains("BEGIN CERTIFICATE") else "",
 	})
 
 
@@ -356,9 +367,37 @@ static func buscar_mundo(id: String) -> Dictionary:
 	var d := _leer(_ruta_mundo(id))
 	if d.is_empty():
 		return {}
-	if Time.get_unix_time_from_system() - float(d.get("latido", 0.0)) > CADUCIDAD_MUNDO_S:
+	var edad := Time.get_unix_time_from_system() - float(d.get("latido", 0.0))
+	if edad > CADUCIDAD_MUNDO_S:
+		return {}
+	if edad > LATIDO_ATRASADO_S and _apagado(d):
+		DirAccess.remove_absolute(_ruta_mundo(id))   # se cerró de golpe: fuera de la lista ya
 		return {}
 	return d
+
+
+## true si el puerto del mundo rechaza la conexión (nadie escucha). Si no contesta a
+## tiempo no se sabe (red lenta, cortafuegos) y se le da por vivo.
+static func _apagado(d: Dictionary) -> bool:
+	var puerto := int(d.get("puerto", 0))
+	var origen := str(d.get("origen", "127.0.0.1"))
+	if puerto < 1 or puerto > 65535 or not origen.is_valid_ip_address():
+		return false
+	var tcp := StreamPeerTCP.new()
+	if tcp.connect_to_host(origen, puerto) != OK:
+		return false
+	var limite := Time.get_ticks_msec() + 800
+	while Time.get_ticks_msec() < limite:
+		tcp.poll()
+		match tcp.get_status():
+			StreamPeerTCP.STATUS_CONNECTED:
+				tcp.disconnect_from_host()
+				return false
+			StreamPeerTCP.STATUS_ERROR, StreamPeerTCP.STATUS_NONE:
+				return true
+		OS.delay_msec(5)
+	tcp.disconnect_from_host()
+	return false
 
 
 ## Todos los mundos en línea: id -> {id, nombre, ip, puerto, latido}.

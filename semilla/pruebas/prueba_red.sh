@@ -56,7 +56,11 @@ arrancar "$TMP/combate_servidor.log" $((DURACION + 12)) --server --mundo=res://p
 # --- 2. Viaje: dos mundos y un bot que camina hacia los portales ----------------
 N2="$(ruta "$TMP/nexus2")"
 arrancar "$TMP/viaje_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7902 --nexus="$N2"
-arrancar "$TMP/viaje_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7903 --nexus="$N2"
+# La arena B está «en otra PC»: tiene su propio certificado. El viajero no lo conoce; se
+# lo da el viaje (la arena B lo anuncia al Nexus en su latido).
+timeout 120 "$GODOT" --headless --path . -- --crear-certificado="$(ruta "$TMP/pc_b")" >>"$TMP/certificado.log" 2>&1
+arrancar "$TMP/viaje_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7903 --nexus="$N2" \
+	--cert="$(ruta "$TMP/pc_b.crt")" --llave="$(ruta "$TMP/pc_b.key")"
 # --- 3. Persistencia: jugar, salir y volver a entrar con el mismo nombre ---------
 N3="$(ruta "$TMP/nexus3")"
 arrancar "$TMP/persistencia_servidor.log" $((DURACION + 25)) --server --mundo=res://pruebas/arena_a.seed --puerto=7904 --nexus="$N3"
@@ -157,6 +161,7 @@ comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero.*DEF(19|2[0-9]
 
 echo "Viaje entre mundos:"
 comprobar "$TMP/viaje_cliente.log" "Viajando a 'Arena de pruebas B'" "el portal envía al cliente al otro servidor"
+comprobar "$TMP/viaje_cliente.log" "Viajando a 'Arena de pruebas B'.*con su certificado" "el viaje trae el certificado del destino (otra PC, otro certificado)"
 comprobar "$TMP/viaje_cliente.log" "llegó desde 'arena_a'" "llega a la arena B recordando el origen"
 comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero Nv[0-9]+ HP3[0-9][0-9]/" "la arena B convierte sus estadísticas"
 comprobar "$TMP/viaje_cliente.log" "llegó desde 'arena_b'" "vuelve a la arena A por el otro portal"
