@@ -7,6 +7,8 @@ extends Node3D
 ## así el jugador lo trata igual que a un avatar. Solo es visual: no afecta al juego ni a la red.
 
 var velocidad := 0.0          # m/s horizontales (lo pone el dueño cada cuadro)
+var velocidad_vertical := 0.0 # m/s hacia arriba (+) o abajo (-): salta o cae
+var muerto := false           # se desploma de espaldas; al revivir se levanta
 ## La malla del torso; su material es el de la ropa (Efectos.parpadeo lo pone blanco un instante).
 var torso: MeshInstance3D
 
@@ -19,6 +21,9 @@ var _fase := 0.0
 var _amplitud := 0.0
 var _ataque := 0.0
 var _golpe := 0.0
+var _aire := 0.0              # 0 en el suelo, 1 en el aire
+var _subiendo := 0.0          # 1 saltando, 0 cayendo
+var _muerte := 0.0            # 0 de pie, 1 tumbado
 var _tiempo := randf() * 10.0  # para que dos personajes quietos no respiren a la vez
 
 
@@ -160,6 +165,38 @@ func _animar(delta: float) -> void:
 		_brazos[1].rotation.x = lerpf(_brazos[1].rotation.x, 2.3 * arco, arco)
 		_brazos[1].rotation.z = 0.07 + 0.5 * arco
 		_pecho.rotation.y += -0.35 * arco
+
+	# En el aire: al subir encoge una pierna y sube los brazos; al caer abre los brazos y agita.
+	var en_aire := absf(velocidad_vertical) > 1.2
+	_aire = lerpf(_aire, 1.0 if en_aire else 0.0, 1.0 - exp(-10.0 * delta))
+	_subiendo = lerpf(_subiendo, 1.0 if velocidad_vertical > 0.0 else 0.0, 1.0 - exp(-6.0 * delta))
+	if _aire > 0.01:
+		var agita := sin(_tiempo * 14.0) * 0.25 * (1.0 - _subiendo)
+		var a := _aire
+		_piernas[0].rotation.x = lerpf(_piernas[0].rotation.x, 0.9 * _subiendo + 0.2, a)
+		_piernas[1].rotation.x = lerpf(_piernas[1].rotation.x, -0.25 + 0.15 * (1.0 - _subiendo), a)
+		_piernas[0].scale.y = lerpf(_piernas[0].scale.y, 1.0 - 0.15 * _subiendo, a)
+		if _ataque <= 0.0:
+			_brazos[0].rotation.x = lerpf(_brazos[0].rotation.x, 0.9 * _subiendo, a)
+			_brazos[1].rotation.x = lerpf(_brazos[1].rotation.x, 0.9 * _subiendo, a)
+		_brazos[0].rotation.z = lerpf(_brazos[0].rotation.z, -0.25 - 1.0 * (1.0 - _subiendo) - agita, a)
+		_brazos[1].rotation.z = lerpf(_brazos[1].rotation.z, 0.25 + 1.0 * (1.0 - _subiendo) + agita, a)
+		_cabeza.rotation.x = lerpf(_cabeza.rotation.x, 0.2 * (1.0 - _subiendo) - 0.1 * _subiendo, a)
+
+	# Muerte: cae de espaldas con un rebote corto; al revivir se levanta rápido.
+	var antes := _muerte
+	_muerte = move_toward(_muerte, 1.0 if muerto else 0.0, delta / (0.7 if muerto else 0.35))
+	if _muerte > 0.0 or antes > 0.0:
+		var caida := _muerte * _muerte if muerto else _muerte
+		var rebote := sin(clampf((_muerte - 0.75) / 0.25, 0.0, 1.0) * PI) * 0.12 if muerto else 0.0
+		rotation.x = PI * 0.5 * caida - rebote
+		position.y = 0.18 * caida
+		if _muerte > 0.0:
+			_brazos[0].rotation.z = lerpf(_brazos[0].rotation.z, -1.3, _muerte)
+			_brazos[1].rotation.z = lerpf(_brazos[1].rotation.z, 1.3, _muerte)
+			_piernas[0].rotation.x = lerpf(_piernas[0].rotation.x, 0.15, _muerte)
+			_piernas[1].rotation.x = lerpf(_piernas[1].rotation.x, -0.1, _muerte)
+			_cabeza.rotation.x = lerpf(_cabeza.rotation.x, -0.3, _muerte)
 
 
 func _pieza(padre: Node3D, malla: Mesh, material: Material, pos: Vector3, escala := Vector3.ONE) -> MeshInstance3D:

@@ -9,6 +9,7 @@ const NOMBRES := ["golpe", "dano", "ataque", "recoger", "nivel", "derrota", "cli
 
 static var _cache := {}
 static var _volumen := -1
+static var _volumen_musica := -1
 
 
 ## Suena en la posición de `nodo` (3D) o en toda la pantalla si nodo es null o no es 3D.
@@ -57,6 +58,23 @@ static func guardar_volumen(v: int) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(ARCHIVO)
 	cfg.set_value("ajustes", "volumen_efectos", _volumen)
+	cfg.save(ARCHIVO)
+
+
+## Volumen de la música y el sonido ambiente (core/ambiente_sonoro.gd), 0 a 100.
+static func volumen_musica() -> int:
+	if _volumen_musica < 0:
+		var cfg := ConfigFile.new()
+		cfg.load(ARCHIVO)
+		_volumen_musica = clampi(int(cfg.get_value("ajustes", "volumen_musica", 50)), 0, 100)
+	return _volumen_musica
+
+
+static func guardar_volumen_musica(v: int) -> void:
+	_volumen_musica = clampi(v, 0, 100)
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	cfg.set_value("ajustes", "volumen_musica", _volumen_musica)
 	cfg.save(ARCHIVO)
 
 

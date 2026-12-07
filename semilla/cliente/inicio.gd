@@ -580,6 +580,24 @@ func _pagina_ajustes() -> void:
 		Sonidos.guardar_volumen(int(volumen.value))
 		Sonidos.tocar("recoger"))
 	fila_volumen.add_child(volumen)
+	var fila_musica := HBoxContainer.new()
+	_contenido.add_child(fila_musica)
+	var etiqueta_musica := Label.new()
+	etiqueta_musica.text = "Música y ambiente: %d%%" % Sonidos.volumen_musica()
+	etiqueta_musica.custom_minimum_size.x = 130
+	fila_musica.add_child(etiqueta_musica)
+	var musica := HSlider.new()
+	musica.min_value = 0
+	musica.max_value = 100
+	musica.step = 5
+	musica.value = Sonidos.volumen_musica()
+	musica.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	musica.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	musica.value_changed.connect(func(v: float) -> void:
+		etiqueta_musica.text = "Música y ambiente: %d%%" % int(v))
+	musica.drag_ended.connect(func(_cambio: bool) -> void:
+		Sonidos.guardar_volumen_musica(int(musica.value)))
+	fila_musica.add_child(musica)
 	_seccion("Relevo")
 	_texto("Servidor de relevo (para entrar y publicar con un código corto, sin abrir puertos). Te lo da quien lo administra.")
 	var fila_relevo := HBoxContainer.new()

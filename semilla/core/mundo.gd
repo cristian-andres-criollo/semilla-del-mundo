@@ -11,6 +11,7 @@ const Recursos = preload("res://core/recursos.gd")
 const Terreno = preload("res://core/terreno.gd")
 const Aspecto = preload("res://core/aspecto.gd")
 const Muneco = preload("res://core/muneco.gd")
+const AmbienteSonoro = preload("res://core/ambiente_sonoro.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
 
 const FORMATO := "semilla-mundo"
@@ -44,6 +45,8 @@ var modo_editor := false
 var _materiales_bloques := []       # [{bloque, material}] de los bloques con "textura"
 var _npcs_base := {}                # id de NPC -> nodo base (para ponerle su modelo)
 var _musica: AudioStreamPlayer
+## 1 de día, 0 de noche (lo usa el sonido ambiente para elegir pájaros o grillos).
+var luz_dia := 1.0
 var _sonidos_pendientes := []       # [nombre, ms]: pedidos antes de que llegaran los recursos
 const MAX_MODELOS := 500
 
@@ -545,6 +548,8 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	for n in d.get("npcs", []):
 		_construir_npc(n)
 	set_process(tipo["ciclo"] and DisplayServer.get_name() != "headless")
+	if anunciar and not modo_editor and DisplayServer.get_name() != "headless":
+		add_child(AmbienteSonoro.new())   # viento, pájaros o grillos y música de fondo
 	if anunciar:
 		print("[Mundo] Construido '%s' con %d bloques." % [nombre(), bloques.size()])
 		print("[Mundo] Tipo de juego: %s, cámara %s, mapa %s, modo %s (hasta %d jugadores), gravedad %s, %d zonas con mecánica." % [
@@ -589,6 +594,7 @@ func aplicar_hora(h: float) -> void:
 	var altura := sin((h - 6.0) / 24.0 * TAU)            # 1 al mediodía, -1 a medianoche
 	var dia := smoothstep(-0.15, 0.25, altura)            # 0 de noche, 1 de día
 	var ocaso := clampf(1.0 - absf(altura) * 3.0, 0.0, 1.0) * dia
+	luz_dia = dia
 	_sol.rotation_degrees = Vector3(-maxf(4.0, rad_to_deg(asin(clampf(altura, -1.0, 1.0)))) if altura > 0.0 else -25.0,
 		_sol_base["rotacion"].y + (h - 12.0) * 7.5, 0.0)
 	_sol.light_energy = lerpf(0.35, _sol_base["energia"], dia)   # de noche, luz de luna (se sigue viendo)
@@ -702,11 +708,16 @@ func _construir_bloque(b: Dictionary, indice: int) -> void:
 	malla.mesh = caja
 	var color_defecto := Color(TipoJuego.MECANICAS[mecanica]["color"]) if TipoJuego.MECANICAS.has(mecanica) else Color(0.6, 0.6, 0.6)
 	var material := Aspecto.material_acabado(_color(b.get("color"), color_defecto), str(b.get("acabado", "")))
+	if mecanica == "agua" or mecanica == "lava":
+		# Superficie con olas: la caja se subdivide arriba (un cuadro por metro, hasta 64).
+		caja.subdivide_width = clampi(int(absf(tamano.x)), 1, 64)
+		caja.subdivide_depth = clampi(int(absf(tamano.z)), 1, 64)
 	if TipoJuego.MECANICAS.has(mecanica):
 		Aspecto.vestir_mecanica(material, mecanica)
 		if not TipoJuego.es_solido(b):
 			malla.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	malla.material_override = material
+	var fluido := (mecanica == "agua" or mecanica == "lava") and not b.has("textura") and str(b.get("acabado", "")) == ""
+	malla.material_override = Aspecto.material_fluido(material.albedo_color, mecanica == "lava") if fluido else material
 	if b.has("textura"):
 		_materiales_bloques.append({"bloque": b, "material": material})
 	cuerpo.add_child(malla)

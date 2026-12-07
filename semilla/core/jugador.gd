@@ -228,6 +228,10 @@ func _process(delta: float) -> void:
 	if _animador and delta > 0.0:
 		var paso := position - _pos_anterior
 		_animador.velocidad = lerpf(_animador.velocidad, Vector2(paso.x, paso.z).length() / delta, 1.0 - exp(-10.0 * delta))
+		if "velocidad_vertical" in _animador:
+			# Solo el muñeco de piezas sabe saltar, caer y morir; el avatar VRM no.
+			_animador.velocidad_vertical = lerpf(_animador.velocidad_vertical, paso.y / delta, 1.0 - exp(-12.0 * delta))
+			_animador.muerto = vida <= 0
 	_pos_anterior = position
 
 	_etiqueta.text = "%s · Nv %d\nHP %d/%d" % [nombre, nivel, vida, vida_max]

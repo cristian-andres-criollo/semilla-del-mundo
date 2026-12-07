@@ -305,3 +305,79 @@ static func imagen_acabado(acabado: String) -> Image:
 					v = 0.93 + 0.05 * n + 0.03 * g
 			img.set_pixel(x, y, Color(v, v, v))
 	return img
+
+
+# --- Agua y lava con movimiento (shader) -----------------------------------------------
+
+const SHADER_FLUIDO := """
+shader_type spatial;
+render_mode blend_mix, cull_disabled, depth_draw_opaque, specular_schlick_ggx;
+
+uniform vec4 color : source_color = vec4(0.23, 0.56, 0.85, 0.6);
+uniform vec4 color_hondo : source_color = vec4(0.05, 0.18, 0.35, 0.85);
+uniform float lava = 0.0;            // 0 = agua, 1 = lava
+uniform float altura_olas = 0.08;
+uniform sampler2D ruido_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
+
+varying vec3 mundo;
+varying float arriba;
+
+float olas(vec2 p, float t) {
+	return sin(p.x * 1.3 + t * 1.6) * 0.5 + sin(p.y * 1.7 - t * 1.3) * 0.35 + sin((p.x + p.y) * 2.6 + t * 2.2) * 0.15;
+}
+
+void vertex() {
+	mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	arriba = step(0.5, NORMAL.y);
+	if (arriba > 0.5) {
+		float t = TIME * (1.0 - lava * 0.8);
+		VERTEX.y += olas(mundo.xz, t) * altura_olas * (1.0 - lava * 0.6);
+		// Normal de las olas (derivada de la función de arriba).
+		float e = 0.05;
+		float h = olas(mundo.xz, t);
+		vec3 n = normalize(vec3(-(olas(mundo.xz + vec2(e, 0.0), t) - h) / e * altura_olas, 1.0,
+			-(olas(mundo.xz + vec2(0.0, e), t) - h) / e * altura_olas));
+		NORMAL = n;
+	}
+}
+
+void fragment() {
+	vec2 uv = mundo.xz * 0.12 + vec2(TIME * 0.02, TIME * 0.013) * (1.0 + lava * 0.5);
+	float n1 = texture(ruido_tex, uv).r;
+	float n2 = texture(ruido_tex, uv * 2.3 - vec2(TIME * 0.03)).r;
+	float detalle = n1 * 0.6 + n2 * 0.4;
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	if (lava > 0.5) {
+		vec3 c = mix(color.rgb * 0.35, color.rgb * 1.4, smoothstep(0.86, 1.0, detalle));
+		ALBEDO = c;
+		EMISSION = c * (1.5 + 2.0 * smoothstep(0.9, 1.0, detalle));
+		ROUGHNESS = 0.8;
+		ALPHA = 0.97;
+	} else {
+		vec3 c = mix(color_hondo.rgb, color.rgb, 0.55 + 0.45 * arriba);
+		c += vec3(0.08) * smoothstep(0.93, 1.0, detalle) * arriba;   // brillos de espuma
+		ALBEDO = c;
+		ROUGHNESS = 0.04;
+		METALLIC = 0.0;
+		SPECULAR = 0.9;
+		ALPHA = clamp(mix(color.a, 0.95, fresnel), 0.0, 1.0);
+	}
+}
+"""
+static var _shader_fluido: Shader
+
+
+## Material de agua (olas y reflejos) o de lava (fluye y brilla). En un servidor, el de siempre.
+static func material_fluido(color: Color, es_lava: bool) -> Material:
+	if DisplayServer.get_name() == "headless":
+		return material(color)
+	if _shader_fluido == null:
+		_shader_fluido = Shader.new()
+		_shader_fluido.code = SHADER_FLUIDO
+	var m := ShaderMaterial.new()
+	m.shader = _shader_fluido
+	m.set_shader_parameter("color", Color(color, 0.62))
+	m.set_shader_parameter("color_hondo", Color(color.darkened(0.65), 0.88))
+	m.set_shader_parameter("lava", 1.0 if es_lava else 0.0)
+	m.set_shader_parameter("ruido_tex", ruido())
+	return m

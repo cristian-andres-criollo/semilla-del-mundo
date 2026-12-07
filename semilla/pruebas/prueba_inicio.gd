@@ -7,6 +7,7 @@ const Controles = preload("res://cliente/controles.gd")
 const Aspecto = preload("res://core/aspecto.gd")
 const Sonidos = preload("res://core/sonidos.gd")
 const Muneco = preload("res://core/muneco.gd")
+const AmbienteSonoro = preload("res://core/ambiente_sonoro.gd")
 
 var _fallos := 0
 
@@ -66,12 +67,47 @@ func _init() -> void:
 	Sonidos.guardar_volumen(140)
 	_comprobar(Sonidos.volumen() == 100, "el volumen se limita a 100")
 	Sonidos.guardar_volumen(vol)
+	var vol_musica := Sonidos.volumen_musica()
+	Sonidos.guardar_volumen_musica(-5)
+	_comprobar(Sonidos.volumen_musica() == 0, "el volumen de la música no baja de 0")
+	Sonidos.guardar_volumen_musica(vol_musica)
+	# Música y ambiente: duran lo esperado, suenan y no saturan.
+	for par in [["música", AmbienteSonoro.generar_musica(), AmbienteSonoro.DURACION_MUSICA],
+			["viento", AmbienteSonoro.generar_viento(), AmbienteSonoro.DURACION_VIENTO],
+			["grillos", AmbienteSonoro.generar_grillos(), 1.6], ["pájaro", AmbienteSonoro.generar_pajaro(0), 0.0]]:
+		var ondas: PackedFloat32Array = par[1]
+		var pico_ondas := 0.0
+		for v in ondas:
+			pico_ondas = maxf(pico_ondas, absf(v))
+		var segundos := ondas.size() / float(AmbienteSonoro.TASA)
+		_comprobar(pico_ondas > 0.1 and pico_ondas < 1.0 and (par[2] == 0.0 or absf(segundos - par[2]) < 0.01),
+			"%s sintetizado (%.1f s, pico %.2f)" % [par[0], segundos, pico_ondas])
 	# Personaje de piezas: anima sin romperse y obedece velocidad/ataque.
 	var p := Muneco.crear(Color.RED, "npc")
 	p.velocidad = 5.0
 	for i in 20:
 		p._animar(0.05)
 	_comprobar(absf(p._piernas[0].rotation.x) > 0.05 or absf(p._piernas[1].rotation.x) > 0.05, "el personaje camina (piernas en movimiento)")
+	# Salta, cae y muere: cambia la pose y vuelve a levantarse al revivir.
+	var s := Muneco.crear(Color.BLUE)
+	s.velocidad_vertical = 5.0
+	for i in 20:
+		s._animar(0.05)
+	_comprobar(s._piernas[0].rotation.x > 0.5, "al saltar encoge una pierna")
+	s.velocidad_vertical = -8.0
+	for i in 20:
+		s._animar(0.05)
+	_comprobar(absf(s._brazos[0].rotation.z) > 0.8, "al caer abre los brazos")
+	s.velocidad_vertical = 0.0
+	s.muerto = true
+	for i in 30:
+		s._animar(0.05)
+	_comprobar(absf(s.rotation.x - PI * 0.5) < 0.05, "al morir queda tumbado")
+	s.muerto = false
+	for i in 20:
+		s._animar(0.05)
+	_comprobar(absf(s.rotation.x) < 0.01 and absf(s.position.y) < 0.01, "al revivir se levanta")
+	s.free()
 	p.atacar()
 	p._animar(0.1)
 	_comprobar(p._brazos[1].rotation.x > 1.0, "al atacar levanta el brazo")
