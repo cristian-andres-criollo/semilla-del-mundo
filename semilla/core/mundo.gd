@@ -5,6 +5,7 @@ extends Node3D
 
 const Objetos = preload("res://core/objetos.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
+const Entidades = preload("res://core/entidades.gd")
 const Reglas = preload("res://core/reglas.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
 const Recursos = preload("res://core/recursos.gd")
@@ -192,6 +193,9 @@ static func validar(d: Dictionary) -> String:
 	var error_misiones := Misiones.validar(d, catalogo)
 	if error_misiones != "":
 		return error_misiones
+	var error_entidades := Entidades.validar(d, catalogo)
+	if error_entidades != "":
+		return error_entidades
 	var error_eventos := Eventos.validar(d, catalogo, reglas.estadisticas())
 	if error_eventos != "":
 		return "eventos: " + error_eventos

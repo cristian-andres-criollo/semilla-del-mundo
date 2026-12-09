@@ -60,6 +60,8 @@
 		"modelos": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/modelo_colocado" } },
 		"musica": { "type": "string" },
 		"volumen_musica": { "type": "number" },
+		"tipos_entidad": { "description": "Tipos de entidad que inventa el creador, armados con componentes (ver entidades.md). Hasta 200.", "type": "object", "maxProperties": 200, "propertyNames": { "pattern": "^[a-z0-9_]{1,32}$" }, "additionalProperties": { "type": "object", "required": ["componentes"], "properties": { "nombre": { "type": "string" }, "componentes": { "type": "object", "propertyNames": { "enum": ["colision", "etiqueta", "modelo", "movimiento", "recogible", "vida"] } } } } },
+		"entidades": { "description": "Entidades puestas en el mundo (ver entidades.md). Hasta 2000.", "type": "array", "maxItems": 2000, "items": { "type": "object", "required": ["tipo", "pos"], "properties": { "tipo": { "type": "string" }, "pos": { "$ref": "#/$defs/v3" }, "giro": { "type": "number" } } } },
 		"_recursos": { "description": "Solo en la red: el servidor añade la lista de recursos (nombre, tipo, extension, huella, tamano) al enviar el mundo.", "type": "object" }
 	},
 	"$defs": {

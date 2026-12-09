@@ -167,6 +167,7 @@ impl Mundo {
             }
         }
         validar_misiones(&datos, &catalogo)?;
+        crate::entidades::validar(&datos, &catalogo)?;
         recursos::validar_declaracion(&datos)?;
         let estadisticas: Vec<String> = reglas.estadisticas.iter().map(|e| e.id.clone()).collect();
         let eventos = eventos::compilar(&datos, &catalogo, &estadisticas)?;

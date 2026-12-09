@@ -1,2122 +1,2195 @@
 {
-  "actualizado": "2026-12-09T14:24:35-05:00",
-  "zona": "America/Bogota",
-  "jornada": {
-    "titulo": "Código, rendimiento, moderación y avatares",
-    "fecha": "2026-12-09",
-    "inicio": "07:00",
-    "fin": "19:00",
-    "estado": "Jornada terminada: 35 de 35 tareas hechas",
-    "ahora": "",
-    "bloques": [
-      {
-        "desde": "07:00",
-        "hasta": "09:55",
-        "tipo": "trabajo"
-      },
-      {
-        "desde": "09:55",
-        "hasta": "12:00",
-        "tipo": "recarga"
-      },
-      {
-        "desde": "12:00",
-        "hasta": "15:00",
-        "tipo": "trabajo"
-      },
-      {
-        "desde": "15:00",
-        "hasta": "17:30",
-        "tipo": "recarga"
-      },
-      {
-        "desde": "17:30",
-        "hasta": "19:00",
-        "tipo": "trabajo"
-      }
+ "actualizado": "2026-12-09T17:49:10-05:00",
+ "zona": "America/Bogota",
+ "jornada": {
+  "titulo": "Código, rendimiento, moderación y avatares",
+  "fecha": "2026-12-09",
+  "inicio": "07:00",
+  "fin": "19:00",
+  "estado": "Trabajando",
+  "ahora": "Especificación de entidades",
+  "bloques": [
+   {
+    "desde": "07:00",
+    "hasta": "09:55",
+    "tipo": "trabajo"
+   },
+   {
+    "desde": "09:55",
+    "hasta": "12:00",
+    "tipo": "recarga"
+   },
+   {
+    "desde": "12:00",
+    "hasta": "15:00",
+    "tipo": "trabajo"
+   },
+   {
+    "desde": "15:00",
+    "hasta": "17:30",
+    "tipo": "recarga"
+   },
+   {
+    "desde": "17:30",
+    "hasta": "19:00",
+    "tipo": "trabajo"
+   }
+  ],
+  "nota_bloques": "Mañana: real (el cupo se acabó a las 9:55 y volvió a las 12:00). Tarde: planeada; el cupo decide cuándo se pausa.",
+  "tareas": [
+   {
+    "id": "SEM-53",
+    "titulo": "Especificación del lenguaje: sintaxis, tipos y límites de seguridad",
+    "area": "logica",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "07:00",
+     "07:45"
     ],
-    "nota_bloques": "Mañana: real (el cupo se acabó a las 9:55 y volvió a las 12:00). Tarde: planeada; el cupo decide cuándo se pausa.",
-    "tareas": [
-      {
-        "id": "SEM-53",
-        "titulo": "Especificación del lenguaje: sintaxis, tipos y límites de seguridad",
-        "area": "logica",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "07:00",
-          "07:45"
-        ],
-        "real": [
-          "07:00",
-          "07:12"
-        ],
-        "detalle": "Qué puede y qué no puede hacer un script: sin archivos, sin red, con un tope de pasos por ejecución. Va en especificacion/.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-54",
-        "titulo": "Intérprete en GDScript (servidor Godot)",
-        "area": "logica",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "07:45",
-          "09:30"
-        ],
-        "real": [
-          "07:12",
-          "07:25"
-        ],
-        "detalle": "Lee, revisa y ejecuta los scripts del .seed dentro del servidor de Godot, con errores en español.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-55",
-        "titulo": "Intérprete en Rust (Cardinal)",
-        "area": "motor",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "12:15",
-          "13:30"
-        ],
-        "real": [
-          "07:25",
-          "07:40"
-        ],
-        "detalle": "El mismo lenguaje dentro del Cardinal de Rust, que es el que usa «Publicar».",
-        "avance": 100
-      },
-      {
-        "id": "SEM-56",
-        "titulo": "Pruebas cruzadas: mismos resultados en Godot y Rust",
-        "area": "calidad",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "13:30",
-          "14:15"
-        ],
-        "real": [
-          "07:40",
-          "07:45"
-        ],
-        "detalle": "Una batería de scripts que se ejecuta en los dos y compara resultado por resultado.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-57",
-        "titulo": "Scripts disparados por los eventos del mundo",
-        "area": "logica",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "14:15",
-          "15:00"
-        ],
-        "real": [
-          "07:45",
-          "07:48"
-        ],
-        "detalle": "Cuando pasa algo en el mundo (entra un jugador, se toca una zona...) se ejecuta el script.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-58",
-        "titulo": "Pasar de bloques a código",
-        "area": "editor",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "17:30",
-          "18:00"
-        ],
-        "real": [
-          "07:48",
-          "07:55"
-        ],
-        "detalle": "La lógica hecha con bloques se puede abrir como código para seguir editándola.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-59",
-        "titulo": "Editor de código con colores y errores",
-        "area": "editor",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "18:00",
-          "18:40"
-        ],
-        "real": [
-          "07:55",
-          "08:00"
-        ],
-        "detalle": "En el editor de mundos: colores, números de línea y el error señalado en su sitio.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-60",
-        "titulo": "Mundo de ejemplo y guía",
-        "area": "contenido",
-        "puntos": 2,
-        "estado": "hecho",
-        "plan": [
-          "18:40",
-          "19:00"
-        ],
-        "real": [
-          "08:00",
-          "08:05"
-        ],
-        "detalle": "Un mundo pequeño que usa scripts, y la sección en la guía del creador.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-70",
-        "titulo": "Prueba de rendimiento con un clic (informe para tu laptop)",
-        "area": "rendimiento",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "07:30",
-          "08:15"
-        ],
-        "real": [
-          "08:05",
-          "08:12"
-        ],
-        "detalle": "Un botón en Ajustes que recorre una escena con muchos personajes, mide FPS y tiempos, y guarda un informe para comparar en laptops reales.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-63",
-        "titulo": "Personajes lejanos más simples (LOD) y sin sombra",
-        "area": "rendimiento",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "08:15",
-          "09:15"
-        ],
-        "real": [
-          "08:12",
-          "08:17"
-        ],
-        "detalle": "A distancia, cada personaje se dibuja con menos piezas y sin sombra: menos trabajo para CPU y gráfica.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-64",
-        "titulo": "Bloques repetidos en un solo dibujo (MultiMesh)",
-        "area": "rendimiento",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "12:15",
-          "13:30"
-        ],
-        "real": [
-          "08:17",
-          "08:24"
-        ],
-        "detalle": "Los bloques iguales del mundo se dibujan juntos en una sola llamada.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-65",
-        "titulo": "Modo de dibujo liviano para gráficas integradas",
-        "area": "rendimiento",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "13:30",
-          "14:30"
-        ],
-        "real": [
-          "08:24",
-          "08:29"
-        ],
-        "detalle": "Opción en Ajustes para usar el renderizador «Mobile» de Godot, más liviano en gráficas Intel.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-61",
-        "titulo": "Panel de moderación del dueño (reportes, sanciones, vetar)",
-        "area": "comunidad",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "15:00",
-          "16:00"
-        ],
-        "real": [
-          "08:29",
-          "08:37"
-        ],
-        "detalle": "Publicar → Moderación: ver reportes y sanciones de cada mundo publicado; vetar para siempre, quitar un veto o perdonar, sin detener el mundo.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-62",
-        "titulo": "Moderación automática también en el servidor de Godot",
-        "area": "comunidad",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "16:00",
-          "17:00"
-        ],
-        "real": [
-          "08:37",
-          "09:13"
-        ],
-        "detalle": "La misma moderación que el Cardinal de Rust (filtro, faltas, /reportar, vetos y órdenes del dueño), con casos compartidos.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-66",
-        "titulo": "Medir la cobertura de las pruebas",
-        "area": "calidad",
-        "puntos": 2,
-        "estado": "hecho",
-        "plan": [
-          "17:00",
-          "17:30"
-        ],
-        "real": [
-          "09:13",
-          "09:16"
-        ],
-        "detalle": "Rust: 65,9 % de las líneas solo con las pruebas unitarias (meta 60 %). GDScript: Godot no trae herramienta; queda anotado.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-71",
-        "titulo": "Avatares VRM: pelo y ropa con movimiento (huesos elásticos)",
-        "area": "personajes",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "17:30",
-          "18:30"
-        ],
-        "real": [
-          "09:16",
-          "09:24"
-        ],
-        "detalle": "Las cadenas elásticas del VRM (1.0 y 0.x) se simulan con el SpringBoneSimulator3D del motor; en calidad baja quedan quietas.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-72",
-        "titulo": "Avatares VRM: parpadeo y boca al hablar",
-        "area": "personajes",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "18:30",
-          "19:00"
-        ],
-        "real": [
-          "09:24",
-          "09:33"
-        ],
-        "detalle": "Las expresiones del VRM (1.0 y 0.x): parpadea solo, mueve la boca al escribir en el chat y cierra los ojos al caer.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-78",
-        "titulo": "CI: 5 pruebas intermitentes arregladas y macOS apagado",
-        "area": "calidad",
-        "puntos": 2,
-        "estado": "hecho",
-        "plan": [
-          "09:33",
-          "09:50"
-        ],
-        "real": [
-          "09:33",
-          "09:55"
-        ],
-        "avance": 100,
-        "detalle": "Pruebas de red que fallaban a veces por tiempos (saludo, misiones, cuentas, IA) ahora esperan lo que necesitan; la compilación para macOS quedó apagada por el límite de gasto de GitHub."
-      },
-      {
-        "id": "SEM-74",
-        "titulo": "Elegir el certificado del servidor desde el menú",
-        "area": "red",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "12:05",
-          "13:00"
-        ],
-        "real": [
-          "12:03",
-          "12:04"
-        ],
-        "detalle": "En vez de copiar archivos o usar --cert-servidor: un botón en el menú para elegir el certificado de un servidor de confianza.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-75",
-        "titulo": "Vigilancia del Cardinal también en el servidor de Godot",
-        "area": "motor",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "13:00",
-          "14:00"
-        ],
-        "real": [
-          "12:04",
-          "12:11"
-        ],
-        "detalle": "El «segundo núcleo» que revisa cada segundo que todo cumpla las reglas y corrige lo imposible, igual que en Rust.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-76",
-        "titulo": "Equilibrio automático del Cardinal en el servidor de Godot",
-        "area": "motor",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "14:00",
-          "15:00"
-        ],
-        "real": [
-          "12:11",
-          "12:20"
-        ],
-        "detalle": "Dificultad y botín de cada enemigo ajustados según cómo se juega, con los mismos casos que Rust. Probado en vivo: un bot que caza sin parar baja el botín hasta el límite.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-73",
-        "titulo": "Chat e inventario dentro del visor de realidad virtual",
-        "area": "personajes",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "17:30",
-          "18:30"
-        ],
-        "real": [
-          "12:27",
-          "12:35"
-        ],
-        "detalle": "Que en el visor se pueda leer y escribir en el chat y usar el inventario sin quitárselo.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-77",
-        "titulo": "Avatares VRM con materiales MToon (estilo anime)",
-        "area": "graficos",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "18:30",
-          "19:00"
-        ],
-        "real": [
-          "12:35",
-          "12:39"
-        ],
-        "detalle": "Sombreado de dos tonos y contorno, como se ven los avatares VRM en otros programas.",
-        "avance": 100
-      },
-      {
-        "id": "SEM-79",
-        "titulo": "Encargos del Cardinal en el servidor de Godot",
-        "area": "motor",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "14:30",
-          "15:00"
-        ],
-        "real": [
-          "12:20",
-          "12:27"
-        ],
-        "avance": 100,
-        "detalle": "Misiones nuevas que crea el Cardinal para cada NPC (con la voz de la IA si está activa), igual que en Rust."
-      },
-      {
-        "id": "SEM-80",
-        "titulo": "El jugador ve en pantalla los encargos nuevos (aviso «misiones» en Godot y Rust)",
-        "area": "motor",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "12:40",
-          "13:30"
-        ],
-        "real": [
-          "12:43",
-          "12:45"
-        ],
-        "avance": 100,
-        "detalle": "Mensaje nuevo del protocolo: cuando el Cardinal crea o retira encargos, todos los jugadores los ven en el seguimiento y con «!» sobre el NPC."
-      },
-      {
-        "id": "SEM-81",
-        "titulo": "Teclado virtual para el chat dentro del visor VR",
-        "area": "motor",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "13:30",
-          "14:30"
-        ],
-        "real": [
-          "12:45",
-          "12:45"
-        ],
-        "avance": 100,
-        "detalle": "Escribir mensajes libres en el chat desde el visor, con los mandos."
-      },
-      {
-        "id": "SEM-82",
-        "titulo": "Sin «!» sobre el NPC tras entregar un encargo (Godot y Rust)",
-        "area": "motor",
-        "puntos": 2,
-        "estado": "hecho",
-        "plan": [
-          "13:50",
-          "14:20"
-        ],
-        "real": [
-          "13:48",
-          "13:48"
-        ],
-        "avance": 100,
-        "detalle": "El encargo entregado queda completado en el personaje y se borra cuando el Cardinal lo retira."
-      },
-      {
-        "id": "SEM-83",
-        "titulo": "Avatares VRM: más expresiones (alegría, enojo, tristeza, sorpresa)",
-        "area": "motor",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "14:20",
-          "15:20"
-        ],
-        "real": [
-          "13:48",
-          "13:50"
-        ],
-        "avance": 100,
-        "detalle": "El avatar pone cara según lo que pasa: alegría al subir de nivel, enojo al atacar, tristeza al caer, sorpresa al recibir un golpe."
-      },
-      {
-        "id": "SEM-84",
-        "titulo": "VR: apuntar a las teclas con el mando",
-        "area": "motor",
-        "puntos": 3,
-        "estado": "hecho",
-        "plan": [
-          "15:20",
-          "16:20"
-        ],
-        "real": [
-          "13:50",
-          "13:53"
-        ],
-        "avance": 100,
-        "detalle": "Un rayo desde el mando derecho elige la tecla o la fila del menú de la muñeca."
-      },
-      {
-        "id": "SEM-85",
-        "titulo": "MToon: textura de sombra de los VRM",
-        "area": "motor",
-        "puntos": 2,
-        "estado": "hecho",
-        "plan": [
-          "14:50",
-          "15:30"
-        ],
-        "real": [
-          "13:53",
-          "13:54"
-        ],
-        "avance": 100,
-        "detalle": "La sombra usa la textura que pintó el autor (shadeMultiplyTexture / _ShadeTexture), no solo un color."
-      },
-      {
-        "id": "SEM-86",
-        "titulo": "Avatares VRM: la boca sigue las vocales del chat",
-        "area": "motor",
-        "puntos": 2,
-        "estado": "hecho",
-        "plan": [
-          "15:00",
-          "15:40"
-        ],
-        "real": [
-          "13:55",
-          "13:57"
-        ],
-        "avance": 100,
-        "detalle": "Al hablar en el chat, la boca del avatar forma a, e, i, o, u según el texto (si el VRM trae esas formas)."
-      },
-      {
-        "id": "SEM-87",
-        "titulo": "Avatares VRM: miran a quien habla en el chat",
-        "area": "motor",
-        "puntos": 2,
-        "estado": "hecho",
-        "plan": [
-          "14:00",
-          "14:40"
-        ],
-        "real": [
-          "13:58",
-          "13:58"
-        ],
-        "avance": 100,
-        "detalle": "Los avatares cercanos giran la cabeza (con límite) hacia el jugador que acaba de hablar."
-      },
-      {
-        "id": "SEM-88",
-        "titulo": "Avatares VRM: los ojos también siguen a quien habla",
-        "area": "motor",
-        "puntos": 1,
-        "estado": "hecho",
-        "plan": [
-          "14:40",
-          "15:10"
-        ],
-        "real": [
-          "14:20",
-          "14:21"
-        ],
-        "avance": 100,
-        "detalle": "Si el VRM trae huesos de ojos, completan el giro que la cabeza no alcanza (hasta 25°)."
-      },
-      {
-        "id": "SEM-89",
-        "titulo": "MToon: brillo MatCap de los VRM",
-        "area": "motor",
-        "puntos": 2,
-        "estado": "hecho",
-        "plan": [
-          "15:10",
-          "15:50"
-        ],
-        "real": [
-          "14:21",
-          "14:22"
-        ],
-        "avance": 100,
-        "detalle": "El brillo tipo esfera (matcapTexture / _SphereAdd) que muchos VRM usan en el pelo y la ropa."
-      },
-      {
-        "id": "SEM-90",
-        "titulo": "VR: manos con dedos que se cierran al agarrar",
-        "area": "motor",
-        "puntos": 2,
-        "estado": "hecho",
-        "plan": [
-          "15:50",
-          "16:40"
-        ],
-        "real": [
-          "14:22",
-          "14:24"
-        ],
-        "avance": 100,
-        "detalle": "Las manos del visor dejan de ser esferas: palma y dedos que se cierran con el botón de agarre (grip)."
-      }
+    "real": [
+     "07:00",
+     "07:12"
     ],
-    "burndown": [
-      {
-        "hora": "07:00",
-        "restantes": 86
-      },
-      {
-        "hora": "07:12",
-        "restantes": 83
-      },
-      {
-        "hora": "07:25",
-        "restantes": 78
-      },
-      {
-        "hora": "07:40",
-        "restantes": 73
-      },
-      {
-        "hora": "07:45",
-        "restantes": 70
-      },
-      {
-        "hora": "07:48",
-        "restantes": 67
-      },
-      {
-        "hora": "07:55",
-        "restantes": 64
-      },
-      {
-        "hora": "08:00",
-        "restantes": 59
-      },
-      {
-        "hora": "08:05",
-        "restantes": 57
-      },
-      {
-        "hora": "08:12",
-        "restantes": 54
-      },
-      {
-        "hora": "08:17",
-        "restantes": 49
-      },
-      {
-        "hora": "08:24",
-        "restantes": 44
-      },
-      {
-        "hora": "08:29",
-        "restantes": 41
-      },
-      {
-        "hora": "08:37",
-        "restantes": 36
-      },
-      {
-        "hora": "09:13",
-        "restantes": 31
-      },
-      {
-        "hora": "09:16",
-        "restantes": 29
-      },
-      {
-        "hora": "09:24",
-        "restantes": 26
-      },
-      {
-        "hora": "09:33",
-        "restantes": 23
-      },
-      {
-        "hora": "09:55",
-        "restantes": 21
-      },
-      {
-        "hora": "12:00",
-        "restantes": 21
-      },
-      {
-        "hora": "12:04",
-        "restantes": 18
-      },
-      {
-        "hora": "12:11",
-        "restantes": 13
-      },
-      {
-        "hora": "12:20",
-        "restantes": 13
-      },
-      {
-        "hora": "12:27",
-        "restantes": 8
-      },
-      {
-        "hora": "12:35",
-        "restantes": 3
-      },
-      {
-        "hora": "12:39",
-        "restantes": 0
-      },
-      {
-        "hora": "12:45",
-        "restantes": 3
-      },
-      {
-        "hora": "12:45",
-        "restantes": 0
-      },
-      {
-        "hora": "13:48",
-        "restantes": 6
-      },
-      {
-        "hora": "13:50",
-        "restantes": 3
-      },
-      {
-        "hora": "13:53",
-        "restantes": 0
-      },
-      {
-        "hora": "13:54",
-        "restantes": 0
-      },
-      {
-        "hora": "13:57",
-        "restantes": 0
-      },
-      {
-        "hora": "13:58",
-        "restantes": 0
-      },
-      {
-        "hora": "14:21",
-        "restantes": 0
-      },
-      {
-        "hora": "14:22",
-        "restantes": 0
-      },
-      {
-        "hora": "14:24",
-        "restantes": 0
-      }
+    "detalle": "Qué puede y qué no puede hacer un script: sin archivos, sin red, con un tope de pasos por ejecución. Va en especificacion/.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-54",
+    "titulo": "Intérprete en GDScript (servidor Godot)",
+    "area": "logica",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "07:45",
+     "09:30"
     ],
-    "pruebas": [
-      [
-        "prueba_vr.sh (Monado)",
-        "ok",
-        "14:24"
-      ],
-      [
-        "prueba_vr_menu.gd (manos)",
-        "ok",
-        "14:24"
-      ],
-      [
-        "prueba_avatares.gd (MatCap)",
-        "ok",
-        "14:22"
-      ],
-      [
-        "prueba_avatares.gd (ojos)",
-        "ok",
-        "14:21"
-      ],
-      [
-        "prueba_avatares.gd (mirar)",
-        "ok",
-        "13:58"
-      ],
-      [
-        "prueba_avatares.gd (vocales)",
-        "ok",
-        "13:57"
-      ],
-      [
-        "prueba_avatares.gd (textura de sombra)",
-        "ok",
-        "13:54"
-      ],
-      [
-        "prueba_vr_menu.gd (rayo)",
-        "ok",
-        "13:53"
-      ],
-      [
-        "prueba_motor.sh",
-        "ok",
-        "13:50"
-      ],
-      [
-        "prueba_avatares.gd (expresiones)",
-        "ok",
-        "13:50"
-      ],
-      [
-        "prueba_encargos.gd + cargo test",
-        "ok",
-        "13:48"
-      ],
-      [
-        "prueba_red.sh (aviso misiones)",
-        "ok",
-        "12:45"
-      ],
-      [
-        "prueba_cardinal_rust.sh",
-        "ok",
-        "12:45"
-      ],
-      [
-        "prueba_avatares.gd (MToon)",
-        "ok",
-        "12:39"
-      ],
-      [
-        "prueba_red.sh",
-        "ok",
-        "12:34"
-      ],
-      [
-        "prueba_vr_menu.gd",
-        "ok",
-        "12:34"
-      ],
-      [
-        "prueba_moderacion_godot.sh (con encargos)",
-        "ok",
-        "12:27"
-      ],
-      [
-        "prueba_encargos.gd",
-        "ok",
-        "12:27"
-      ],
-      [
-        "Equilibrio: 4 casos compartidos Godot = Rust y prueba en vivo",
-        "ok",
-        "12:20"
-      ],
-      [
-        "Vigilancia en Godot: jugador y enemigo corregidos, juego normal intacto",
-        "ok",
-        "12:11"
-      ],
-      [
-        "Certificados desde Ajustes: agregar, quitar, olvidar",
-        "ok",
-        "12:04"
-      ],
-      [
-        "Avatares: parpadeo, boca al hablar y ojos cerrados al caer",
-        "ok",
-        "08:32"
-      ],
-      [
-        "Avatares: el mechón de pelo se balancea (0,52 m al correr)",
-        "ok",
-        "08:23"
-      ],
-      [
-        "Godot: /bloquear de punta a punta",
-        "ok",
-        "08:19"
-      ],
-      [
-        "Moderación en el servidor de Godot (de punta a punta, Python)",
-        "ok",
-        "08:13"
-      ],
-      [
-        "Moderación: 26 casos compartidos Godot = Rust",
-        "ok",
-        "08:13"
-      ],
-      [
-        "Panel de moderación: lectura y órdenes (Godot)",
-        "ok",
-        "07:37"
-      ],
-      [
-        "Moderación: el dueño veta desde el panel (Rust, de punta a punta)",
-        "ok",
-        "07:37"
-      ],
-      [
-        "Modo liviano (Mobile): override.cfg probado, +60 % FPS en baja",
-        "ok",
-        "07:33"
-      ],
-      [
-        "Bloques juntos: 400 bloques de 847 a 51 dibujos, imagen igual",
-        "ok",
-        "07:31"
-      ],
-      [
-        "LOD de personajes: una malla sin sombra a distancia",
-        "ok",
-        "07:27"
-      ],
-      [
-        "Prueba de rendimiento: cálculos, informe y corrida real",
-        "ok",
-        "07:25"
-      ],
-      [
-        "Templo del código: válido en Godot y Rust",
-        "ok",
-        "07:22"
-      ],
-      [
-        "Editor: pasar a código, colores y línea del error",
-        "ok",
-        "07:20"
-      ],
-      [
-        "Bloques → código: 15 eventos de los mundos incluidos",
-        "ok",
-        "07:20"
-      ],
-      [
-        "Eventos con código en el servidor Godot",
-        "ok",
-        "07:17"
-      ],
-      [
-        "Eventos con código en el Cardinal de Rust (de punta a punta)",
-        "ok",
-        "07:17"
-      ],
-      [
-        "Código: 51 casos en Rust",
-        "ok",
-        "07:17"
-      ],
-      [
-        "Código: 51 casos en Godot",
-        "ok",
-        "07:06"
-      ]
+    "real": [
+     "07:12",
+     "07:25"
     ],
-    "commits": [
-      [
-        "216c412",
-        "Manos VR",
-        "14:24"
-      ],
-      [
-        "37a8c92",
-        "MatCap MToon",
-        "14:22"
-      ],
-      [
-        "e403f7f",
-        "Ojos que siguen",
-        "14:21"
-      ],
-      [
-        "993fd3a",
-        "Mirar a quien habla",
-        "13:58"
-      ],
-      [
-        "9b68ccd",
-        "Boca con vocales",
-        "13:57"
-      ],
-      [
-        "ce7bd56",
-        "Textura de sombra MToon",
-        "13:54"
-      ],
-      [
-        "2fff45c",
-        "VR: apuntar con el mando",
-        "13:53"
-      ],
-      [
-        "d2d3899",
-        "Más expresiones en los VRM",
-        "13:50"
-      ],
-      [
-        "540f3b8",
-        "Encargo entregado sin «!»",
-        "13:48"
-      ],
-      [
-        "f8645ff",
-        "Encargos visibles y teclado VR",
-        "12:45"
-      ],
-      [
-        "b67b4af",
-        "Materiales MToon en los VRM",
-        "12:39"
-      ],
-      [
-        "aed8669",
-        "Chat e inventario dentro del visor VR",
-        "12:35"
-      ],
-      [
-        "f6ace30",
-        "Encargos del Cardinal también en Godot",
-        "12:27"
-      ],
-      [
-        "a89337e",
-        "Equilibrio automático del Cardinal en Godot",
-        "12:20"
-      ],
-      [
-        "9b0b832",
-        "Vigilancia del Cardinal en Godot",
-        "12:11"
-      ],
-      [
-        "e8e64ed",
-        "Certificados de servidores desde Ajustes",
-        "12:04"
-      ],
-      [
-        "536289b",
-        "Avatares VRM: parpadeo y boca al hablar",
-        "08:32"
-      ],
-      [
-        "fc9ff44",
-        "Avatares VRM: pelo y ropa con movimiento",
-        "08:23"
-      ],
-      [
-        "aba472a",
-        "/bloquear también en el servidor de Godot",
-        "08:19"
-      ],
-      [
-        "ecf8620",
-        "Cobertura medida: Rust 65,9 %",
-        "08:15"
-      ],
-      [
-        "f5e0796",
-        "Moderación automática en el servidor de Godot",
-        "08:13"
-      ],
-      [
-        "cf33df2",
-        "Pruebas de red: dos fallos intermitentes arreglados",
-        "07:40"
-      ],
-      [
-        "fcf7f7d",
-        "Panel de moderación del dueño (vetar, perdonar)",
-        "07:37"
-      ],
-      [
-        "7254f29",
-        "Modo de dibujo liviano (Mobile) en Ajustes",
-        "07:33"
-      ],
-      [
-        "ab5fd1d",
-        "Bloques repetidos en un solo dibujo (−94 % con 400 bloques)",
-        "07:31"
-      ],
-      [
-        "c7bfad6",
-        "Personajes lejanos: una malla sin sombra (−23 % dibujos en baja)",
-        "07:27"
-      ],
-      [
-        "afda4a0",
-        "Prueba de rendimiento con un clic en Ajustes",
-        "07:25"
-      ],
-      [
-        "284e763",
-        "Mundo de ejemplo «Templo del código»",
-        "07:22"
-      ],
-      [
-        "44aba0d",
-        "Editor: pasar de bloques a código, colores y errores con su línea",
-        "07:20"
-      ],
-      [
-        "5b5c3bf",
-        "Guía de los eventos con código",
-        "07:17"
-      ],
-      [
-        "4fdfb35",
-        "Código Semilla en el Cardinal de Rust (51 casos iguales a Godot)",
-        "07:17"
-      ],
-      [
-        "2d0f114",
-        "Código Semilla: especificación, intérprete en GDScript y 51 casos",
-        "07:06"
-      ]
-    ]
+    "detalle": "Lee, revisa y ejecuta los scripts del .seed dentro del servidor de Godot, con errores en español.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-55",
+    "titulo": "Intérprete en Rust (Cardinal)",
+    "area": "motor",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "12:15",
+     "13:30"
+    ],
+    "real": [
+     "07:25",
+     "07:40"
+    ],
+    "detalle": "El mismo lenguaje dentro del Cardinal de Rust, que es el que usa «Publicar».",
+    "avance": 100
+   },
+   {
+    "id": "SEM-56",
+    "titulo": "Pruebas cruzadas: mismos resultados en Godot y Rust",
+    "area": "calidad",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "13:30",
+     "14:15"
+    ],
+    "real": [
+     "07:40",
+     "07:45"
+    ],
+    "detalle": "Una batería de scripts que se ejecuta en los dos y compara resultado por resultado.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-57",
+    "titulo": "Scripts disparados por los eventos del mundo",
+    "area": "logica",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "14:15",
+     "15:00"
+    ],
+    "real": [
+     "07:45",
+     "07:48"
+    ],
+    "detalle": "Cuando pasa algo en el mundo (entra un jugador, se toca una zona...) se ejecuta el script.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-58",
+    "titulo": "Pasar de bloques a código",
+    "area": "editor",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "17:30",
+     "18:00"
+    ],
+    "real": [
+     "07:48",
+     "07:55"
+    ],
+    "detalle": "La lógica hecha con bloques se puede abrir como código para seguir editándola.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-59",
+    "titulo": "Editor de código con colores y errores",
+    "area": "editor",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "18:00",
+     "18:40"
+    ],
+    "real": [
+     "07:55",
+     "08:00"
+    ],
+    "detalle": "En el editor de mundos: colores, números de línea y el error señalado en su sitio.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-60",
+    "titulo": "Mundo de ejemplo y guía",
+    "area": "contenido",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "18:40",
+     "19:00"
+    ],
+    "real": [
+     "08:00",
+     "08:05"
+    ],
+    "detalle": "Un mundo pequeño que usa scripts, y la sección en la guía del creador.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-70",
+    "titulo": "Prueba de rendimiento con un clic (informe para tu laptop)",
+    "area": "rendimiento",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "07:30",
+     "08:15"
+    ],
+    "real": [
+     "08:05",
+     "08:12"
+    ],
+    "detalle": "Un botón en Ajustes que recorre una escena con muchos personajes, mide FPS y tiempos, y guarda un informe para comparar en laptops reales.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-63",
+    "titulo": "Personajes lejanos más simples (LOD) y sin sombra",
+    "area": "rendimiento",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "08:15",
+     "09:15"
+    ],
+    "real": [
+     "08:12",
+     "08:17"
+    ],
+    "detalle": "A distancia, cada personaje se dibuja con menos piezas y sin sombra: menos trabajo para CPU y gráfica.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-64",
+    "titulo": "Bloques repetidos en un solo dibujo (MultiMesh)",
+    "area": "rendimiento",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "12:15",
+     "13:30"
+    ],
+    "real": [
+     "08:17",
+     "08:24"
+    ],
+    "detalle": "Los bloques iguales del mundo se dibujan juntos en una sola llamada.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-65",
+    "titulo": "Modo de dibujo liviano para gráficas integradas",
+    "area": "rendimiento",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "13:30",
+     "14:30"
+    ],
+    "real": [
+     "08:24",
+     "08:29"
+    ],
+    "detalle": "Opción en Ajustes para usar el renderizador «Mobile» de Godot, más liviano en gráficas Intel.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-61",
+    "titulo": "Panel de moderación del dueño (reportes, sanciones, vetar)",
+    "area": "comunidad",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "15:00",
+     "16:00"
+    ],
+    "real": [
+     "08:29",
+     "08:37"
+    ],
+    "detalle": "Publicar → Moderación: ver reportes y sanciones de cada mundo publicado; vetar para siempre, quitar un veto o perdonar, sin detener el mundo.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-62",
+    "titulo": "Moderación automática también en el servidor de Godot",
+    "area": "comunidad",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "16:00",
+     "17:00"
+    ],
+    "real": [
+     "08:37",
+     "09:13"
+    ],
+    "detalle": "La misma moderación que el Cardinal de Rust (filtro, faltas, /reportar, vetos y órdenes del dueño), con casos compartidos.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-66",
+    "titulo": "Medir la cobertura de las pruebas",
+    "area": "calidad",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "17:00",
+     "17:30"
+    ],
+    "real": [
+     "09:13",
+     "09:16"
+    ],
+    "detalle": "Rust: 65,9 % de las líneas solo con las pruebas unitarias (meta 60 %). GDScript: Godot no trae herramienta; queda anotado.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-71",
+    "titulo": "Avatares VRM: pelo y ropa con movimiento (huesos elásticos)",
+    "area": "personajes",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "17:30",
+     "18:30"
+    ],
+    "real": [
+     "09:16",
+     "09:24"
+    ],
+    "detalle": "Las cadenas elásticas del VRM (1.0 y 0.x) se simulan con el SpringBoneSimulator3D del motor; en calidad baja quedan quietas.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-72",
+    "titulo": "Avatares VRM: parpadeo y boca al hablar",
+    "area": "personajes",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "18:30",
+     "19:00"
+    ],
+    "real": [
+     "09:24",
+     "09:33"
+    ],
+    "detalle": "Las expresiones del VRM (1.0 y 0.x): parpadea solo, mueve la boca al escribir en el chat y cierra los ojos al caer.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-78",
+    "titulo": "CI: 5 pruebas intermitentes arregladas y macOS apagado",
+    "area": "calidad",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "09:33",
+     "09:50"
+    ],
+    "real": [
+     "09:33",
+     "09:55"
+    ],
+    "avance": 100,
+    "detalle": "Pruebas de red que fallaban a veces por tiempos (saludo, misiones, cuentas, IA) ahora esperan lo que necesitan; la compilación para macOS quedó apagada por el límite de gasto de GitHub."
+   },
+   {
+    "id": "SEM-74",
+    "titulo": "Elegir el certificado del servidor desde el menú",
+    "area": "red",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "12:05",
+     "13:00"
+    ],
+    "real": [
+     "12:03",
+     "12:04"
+    ],
+    "detalle": "En vez de copiar archivos o usar --cert-servidor: un botón en el menú para elegir el certificado de un servidor de confianza.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-75",
+    "titulo": "Vigilancia del Cardinal también en el servidor de Godot",
+    "area": "motor",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "13:00",
+     "14:00"
+    ],
+    "real": [
+     "12:04",
+     "12:11"
+    ],
+    "detalle": "El «segundo núcleo» que revisa cada segundo que todo cumpla las reglas y corrige lo imposible, igual que en Rust.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-76",
+    "titulo": "Equilibrio automático del Cardinal en el servidor de Godot",
+    "area": "motor",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "14:00",
+     "15:00"
+    ],
+    "real": [
+     "12:11",
+     "12:20"
+    ],
+    "detalle": "Dificultad y botín de cada enemigo ajustados según cómo se juega, con los mismos casos que Rust. Probado en vivo: un bot que caza sin parar baja el botín hasta el límite.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-73",
+    "titulo": "Chat e inventario dentro del visor de realidad virtual",
+    "area": "personajes",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "17:30",
+     "18:30"
+    ],
+    "real": [
+     "12:27",
+     "12:35"
+    ],
+    "detalle": "Que en el visor se pueda leer y escribir en el chat y usar el inventario sin quitárselo.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-77",
+    "titulo": "Avatares VRM con materiales MToon (estilo anime)",
+    "area": "graficos",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "18:30",
+     "19:00"
+    ],
+    "real": [
+     "12:35",
+     "12:39"
+    ],
+    "detalle": "Sombreado de dos tonos y contorno, como se ven los avatares VRM en otros programas.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-79",
+    "titulo": "Encargos del Cardinal en el servidor de Godot",
+    "area": "motor",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "14:30",
+     "15:00"
+    ],
+    "real": [
+     "12:20",
+     "12:27"
+    ],
+    "avance": 100,
+    "detalle": "Misiones nuevas que crea el Cardinal para cada NPC (con la voz de la IA si está activa), igual que en Rust."
+   },
+   {
+    "id": "SEM-80",
+    "titulo": "El jugador ve en pantalla los encargos nuevos (aviso «misiones» en Godot y Rust)",
+    "area": "motor",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "12:40",
+     "13:30"
+    ],
+    "real": [
+     "12:43",
+     "12:45"
+    ],
+    "avance": 100,
+    "detalle": "Mensaje nuevo del protocolo: cuando el Cardinal crea o retira encargos, todos los jugadores los ven en el seguimiento y con «!» sobre el NPC."
+   },
+   {
+    "id": "SEM-81",
+    "titulo": "Teclado virtual para el chat dentro del visor VR",
+    "area": "motor",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "13:30",
+     "14:30"
+    ],
+    "real": [
+     "12:45",
+     "12:45"
+    ],
+    "avance": 100,
+    "detalle": "Escribir mensajes libres en el chat desde el visor, con los mandos."
+   },
+   {
+    "id": "SEM-82",
+    "titulo": "Sin «!» sobre el NPC tras entregar un encargo (Godot y Rust)",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "13:50",
+     "14:20"
+    ],
+    "real": [
+     "13:48",
+     "13:48"
+    ],
+    "avance": 100,
+    "detalle": "El encargo entregado queda completado en el personaje y se borra cuando el Cardinal lo retira."
+   },
+   {
+    "id": "SEM-83",
+    "titulo": "Avatares VRM: más expresiones (alegría, enojo, tristeza, sorpresa)",
+    "area": "motor",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "14:20",
+     "15:20"
+    ],
+    "real": [
+     "13:48",
+     "13:50"
+    ],
+    "avance": 100,
+    "detalle": "El avatar pone cara según lo que pasa: alegría al subir de nivel, enojo al atacar, tristeza al caer, sorpresa al recibir un golpe."
+   },
+   {
+    "id": "SEM-84",
+    "titulo": "VR: apuntar a las teclas con el mando",
+    "area": "motor",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "15:20",
+     "16:20"
+    ],
+    "real": [
+     "13:50",
+     "13:53"
+    ],
+    "avance": 100,
+    "detalle": "Un rayo desde el mando derecho elige la tecla o la fila del menú de la muñeca."
+   },
+   {
+    "id": "SEM-85",
+    "titulo": "MToon: textura de sombra de los VRM",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "14:50",
+     "15:30"
+    ],
+    "real": [
+     "13:53",
+     "13:54"
+    ],
+    "avance": 100,
+    "detalle": "La sombra usa la textura que pintó el autor (shadeMultiplyTexture / _ShadeTexture), no solo un color."
+   },
+   {
+    "id": "SEM-86",
+    "titulo": "Avatares VRM: la boca sigue las vocales del chat",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "15:00",
+     "15:40"
+    ],
+    "real": [
+     "13:55",
+     "13:57"
+    ],
+    "avance": 100,
+    "detalle": "Al hablar en el chat, la boca del avatar forma a, e, i, o, u según el texto (si el VRM trae esas formas)."
+   },
+   {
+    "id": "SEM-87",
+    "titulo": "Avatares VRM: miran a quien habla en el chat",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "14:00",
+     "14:40"
+    ],
+    "real": [
+     "13:58",
+     "13:58"
+    ],
+    "avance": 100,
+    "detalle": "Los avatares cercanos giran la cabeza (con límite) hacia el jugador que acaba de hablar."
+   },
+   {
+    "id": "SEM-88",
+    "titulo": "Avatares VRM: los ojos también siguen a quien habla",
+    "area": "motor",
+    "puntos": 1,
+    "estado": "hecho",
+    "plan": [
+     "14:40",
+     "15:10"
+    ],
+    "real": [
+     "14:20",
+     "14:21"
+    ],
+    "avance": 100,
+    "detalle": "Si el VRM trae huesos de ojos, completan el giro que la cabeza no alcanza (hasta 25°)."
+   },
+   {
+    "id": "SEM-89",
+    "titulo": "MToon: brillo MatCap de los VRM",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "15:10",
+     "15:50"
+    ],
+    "real": [
+     "14:21",
+     "14:22"
+    ],
+    "avance": 100,
+    "detalle": "El brillo tipo esfera (matcapTexture / _SphereAdd) que muchos VRM usan en el pelo y la ropa."
+   },
+   {
+    "id": "SEM-90",
+    "titulo": "VR: manos con dedos que se cierran al agarrar",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "15:50",
+     "16:40"
+    ],
+    "real": [
+     "14:22",
+     "14:24"
+    ],
+    "avance": 100,
+    "detalle": "Las manos del visor dejan de ser esferas: palma y dedos que se cierran con el botón de agarre (grip)."
+   },
+   {
+    "id": "SEM-91",
+    "titulo": "Especificación de entidades y casos compartidos",
+    "area": "motor",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "17:40",
+     "18:20"
+    ],
+    "real": [
+     "17:49",
+     "17:49"
+    ],
+    "avance": 100,
+    "detalle": "entidades.md: tipos de entidad con componentes (modelo, colisión, vida, recogible, movimiento, etiqueta); 44 casos compartidos Godot/Rust."
+   },
+   {
+    "id": "SEM-92",
+    "titulo": "Entidades en el servidor y el cliente de Godot",
+    "area": "motor",
+    "puntos": 5,
+    "estado": "pendiente",
+    "plan": [
+     "18:20",
+     "19:30"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Aparecen, se ven, chocan, se rompen y se recogen."
+   },
+   {
+    "id": "SEM-93",
+    "titulo": "Entidades en el Cardinal de Rust",
+    "area": "motor",
+    "puntos": 5,
+    "estado": "pendiente",
+    "plan": [
+     "19:30",
+     "20:30"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Lo mismo que en Godot, con el mismo protocolo."
+   },
+   {
+    "id": "SEM-94",
+    "titulo": "Mundo de prueba con entidades y pruebas de red",
+    "area": "motor",
+    "puntos": 3,
+    "estado": "pendiente",
+    "plan": [
+     "20:30",
+     "21:00"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Un mundo de prueba con entidades propias jugado en los dos servidores."
+   }
+  ],
+  "burndown": [
+   {
+    "hora": "07:00",
+    "restantes": 86
+   },
+   {
+    "hora": "07:12",
+    "restantes": 83
+   },
+   {
+    "hora": "07:25",
+    "restantes": 78
+   },
+   {
+    "hora": "07:40",
+    "restantes": 73
+   },
+   {
+    "hora": "07:45",
+    "restantes": 70
+   },
+   {
+    "hora": "07:48",
+    "restantes": 67
+   },
+   {
+    "hora": "07:55",
+    "restantes": 64
+   },
+   {
+    "hora": "08:00",
+    "restantes": 59
+   },
+   {
+    "hora": "08:05",
+    "restantes": 57
+   },
+   {
+    "hora": "08:12",
+    "restantes": 54
+   },
+   {
+    "hora": "08:17",
+    "restantes": 49
+   },
+   {
+    "hora": "08:24",
+    "restantes": 44
+   },
+   {
+    "hora": "08:29",
+    "restantes": 41
+   },
+   {
+    "hora": "08:37",
+    "restantes": 36
+   },
+   {
+    "hora": "09:13",
+    "restantes": 31
+   },
+   {
+    "hora": "09:16",
+    "restantes": 29
+   },
+   {
+    "hora": "09:24",
+    "restantes": 26
+   },
+   {
+    "hora": "09:33",
+    "restantes": 23
+   },
+   {
+    "hora": "09:55",
+    "restantes": 21
+   },
+   {
+    "hora": "12:00",
+    "restantes": 21
+   },
+   {
+    "hora": "12:04",
+    "restantes": 18
+   },
+   {
+    "hora": "12:11",
+    "restantes": 13
+   },
+   {
+    "hora": "12:20",
+    "restantes": 13
+   },
+   {
+    "hora": "12:27",
+    "restantes": 8
+   },
+   {
+    "hora": "12:35",
+    "restantes": 3
+   },
+   {
+    "hora": "12:39",
+    "restantes": 0
+   },
+   {
+    "hora": "12:45",
+    "restantes": 3
+   },
+   {
+    "hora": "12:45",
+    "restantes": 0
+   },
+   {
+    "hora": "13:48",
+    "restantes": 6
+   },
+   {
+    "hora": "13:50",
+    "restantes": 3
+   },
+   {
+    "hora": "13:53",
+    "restantes": 0
+   },
+   {
+    "hora": "13:54",
+    "restantes": 0
+   },
+   {
+    "hora": "13:57",
+    "restantes": 0
+   },
+   {
+    "hora": "13:58",
+    "restantes": 0
+   },
+   {
+    "hora": "14:21",
+    "restantes": 0
+   },
+   {
+    "hora": "14:22",
+    "restantes": 0
+   },
+   {
+    "hora": "14:24",
+    "restantes": 0
+   },
+   {
+    "hora": "17:49",
+    "restantes": 13
+   }
+  ],
+  "pruebas": [
+   [
+    "cargo test entidades",
+    "ok",
+    "17:49"
+   ],
+   [
+    "prueba_entidades.gd (44 casos)",
+    "ok",
+    "17:49"
+   ],
+   [
+    "prueba_vr.sh (Monado)",
+    "ok",
+    "14:24"
+   ],
+   [
+    "prueba_vr_menu.gd (manos)",
+    "ok",
+    "14:24"
+   ],
+   [
+    "prueba_avatares.gd (MatCap)",
+    "ok",
+    "14:22"
+   ],
+   [
+    "prueba_avatares.gd (ojos)",
+    "ok",
+    "14:21"
+   ],
+   [
+    "prueba_avatares.gd (mirar)",
+    "ok",
+    "13:58"
+   ],
+   [
+    "prueba_avatares.gd (vocales)",
+    "ok",
+    "13:57"
+   ],
+   [
+    "prueba_avatares.gd (textura de sombra)",
+    "ok",
+    "13:54"
+   ],
+   [
+    "prueba_vr_menu.gd (rayo)",
+    "ok",
+    "13:53"
+   ],
+   [
+    "prueba_motor.sh",
+    "ok",
+    "13:50"
+   ],
+   [
+    "prueba_avatares.gd (expresiones)",
+    "ok",
+    "13:50"
+   ],
+   [
+    "prueba_encargos.gd + cargo test",
+    "ok",
+    "13:48"
+   ],
+   [
+    "prueba_red.sh (aviso misiones)",
+    "ok",
+    "12:45"
+   ],
+   [
+    "prueba_cardinal_rust.sh",
+    "ok",
+    "12:45"
+   ],
+   [
+    "prueba_avatares.gd (MToon)",
+    "ok",
+    "12:39"
+   ],
+   [
+    "prueba_red.sh",
+    "ok",
+    "12:34"
+   ],
+   [
+    "prueba_vr_menu.gd",
+    "ok",
+    "12:34"
+   ],
+   [
+    "prueba_moderacion_godot.sh (con encargos)",
+    "ok",
+    "12:27"
+   ],
+   [
+    "prueba_encargos.gd",
+    "ok",
+    "12:27"
+   ],
+   [
+    "Equilibrio: 4 casos compartidos Godot = Rust y prueba en vivo",
+    "ok",
+    "12:20"
+   ],
+   [
+    "Vigilancia en Godot: jugador y enemigo corregidos, juego normal intacto",
+    "ok",
+    "12:11"
+   ],
+   [
+    "Certificados desde Ajustes: agregar, quitar, olvidar",
+    "ok",
+    "12:04"
+   ],
+   [
+    "Avatares: parpadeo, boca al hablar y ojos cerrados al caer",
+    "ok",
+    "08:32"
+   ],
+   [
+    "Avatares: el mechón de pelo se balancea (0,52 m al correr)",
+    "ok",
+    "08:23"
+   ],
+   [
+    "Godot: /bloquear de punta a punta",
+    "ok",
+    "08:19"
+   ],
+   [
+    "Moderación en el servidor de Godot (de punta a punta, Python)",
+    "ok",
+    "08:13"
+   ],
+   [
+    "Moderación: 26 casos compartidos Godot = Rust",
+    "ok",
+    "08:13"
+   ],
+   [
+    "Panel de moderación: lectura y órdenes (Godot)",
+    "ok",
+    "07:37"
+   ],
+   [
+    "Moderación: el dueño veta desde el panel (Rust, de punta a punta)",
+    "ok",
+    "07:37"
+   ],
+   [
+    "Modo liviano (Mobile): override.cfg probado, +60 % FPS en baja",
+    "ok",
+    "07:33"
+   ],
+   [
+    "Bloques juntos: 400 bloques de 847 a 51 dibujos, imagen igual",
+    "ok",
+    "07:31"
+   ],
+   [
+    "LOD de personajes: una malla sin sombra a distancia",
+    "ok",
+    "07:27"
+   ],
+   [
+    "Prueba de rendimiento: cálculos, informe y corrida real",
+    "ok",
+    "07:25"
+   ],
+   [
+    "Templo del código: válido en Godot y Rust",
+    "ok",
+    "07:22"
+   ],
+   [
+    "Editor: pasar a código, colores y línea del error",
+    "ok",
+    "07:20"
+   ],
+   [
+    "Bloques → código: 15 eventos de los mundos incluidos",
+    "ok",
+    "07:20"
+   ],
+   [
+    "Eventos con código en el servidor Godot",
+    "ok",
+    "07:17"
+   ],
+   [
+    "Eventos con código en el Cardinal de Rust (de punta a punta)",
+    "ok",
+    "07:17"
+   ],
+   [
+    "Código: 51 casos en Rust",
+    "ok",
+    "07:17"
+   ],
+   [
+    "Código: 51 casos en Godot",
+    "ok",
+    "07:06"
+   ]
+  ],
+  "commits": [
+   [
+    "216c412",
+    "Manos VR",
+    "14:24"
+   ],
+   [
+    "37a8c92",
+    "MatCap MToon",
+    "14:22"
+   ],
+   [
+    "e403f7f",
+    "Ojos que siguen",
+    "14:21"
+   ],
+   [
+    "993fd3a",
+    "Mirar a quien habla",
+    "13:58"
+   ],
+   [
+    "9b68ccd",
+    "Boca con vocales",
+    "13:57"
+   ],
+   [
+    "ce7bd56",
+    "Textura de sombra MToon",
+    "13:54"
+   ],
+   [
+    "2fff45c",
+    "VR: apuntar con el mando",
+    "13:53"
+   ],
+   [
+    "d2d3899",
+    "Más expresiones en los VRM",
+    "13:50"
+   ],
+   [
+    "540f3b8",
+    "Encargo entregado sin «!»",
+    "13:48"
+   ],
+   [
+    "f8645ff",
+    "Encargos visibles y teclado VR",
+    "12:45"
+   ],
+   [
+    "b67b4af",
+    "Materiales MToon en los VRM",
+    "12:39"
+   ],
+   [
+    "aed8669",
+    "Chat e inventario dentro del visor VR",
+    "12:35"
+   ],
+   [
+    "f6ace30",
+    "Encargos del Cardinal también en Godot",
+    "12:27"
+   ],
+   [
+    "a89337e",
+    "Equilibrio automático del Cardinal en Godot",
+    "12:20"
+   ],
+   [
+    "9b0b832",
+    "Vigilancia del Cardinal en Godot",
+    "12:11"
+   ],
+   [
+    "e8e64ed",
+    "Certificados de servidores desde Ajustes",
+    "12:04"
+   ],
+   [
+    "536289b",
+    "Avatares VRM: parpadeo y boca al hablar",
+    "08:32"
+   ],
+   [
+    "fc9ff44",
+    "Avatares VRM: pelo y ropa con movimiento",
+    "08:23"
+   ],
+   [
+    "aba472a",
+    "/bloquear también en el servidor de Godot",
+    "08:19"
+   ],
+   [
+    "ecf8620",
+    "Cobertura medida: Rust 65,9 %",
+    "08:15"
+   ],
+   [
+    "f5e0796",
+    "Moderación automática en el servidor de Godot",
+    "08:13"
+   ],
+   [
+    "cf33df2",
+    "Pruebas de red: dos fallos intermitentes arreglados",
+    "07:40"
+   ],
+   [
+    "fcf7f7d",
+    "Panel de moderación del dueño (vetar, perdonar)",
+    "07:37"
+   ],
+   [
+    "7254f29",
+    "Modo de dibujo liviano (Mobile) en Ajustes",
+    "07:33"
+   ],
+   [
+    "ab5fd1d",
+    "Bloques repetidos en un solo dibujo (−94 % con 400 bloques)",
+    "07:31"
+   ],
+   [
+    "c7bfad6",
+    "Personajes lejanos: una malla sin sombra (−23 % dibujos en baja)",
+    "07:27"
+   ],
+   [
+    "afda4a0",
+    "Prueba de rendimiento con un clic en Ajustes",
+    "07:25"
+   ],
+   [
+    "284e763",
+    "Mundo de ejemplo «Templo del código»",
+    "07:22"
+   ],
+   [
+    "44aba0d",
+    "Editor: pasar de bloques a código, colores y errores con su línea",
+    "07:20"
+   ],
+   [
+    "5b5c3bf",
+    "Guía de los eventos con código",
+    "07:17"
+   ],
+   [
+    "4fdfb35",
+    "Código Semilla en el Cardinal de Rust (51 casos iguales a Godot)",
+    "07:17"
+   ],
+   [
+    "2d0f114",
+    "Código Semilla: especificación, intérprete en GDScript y 51 casos",
+    "07:06"
+   ]
+  ]
+ },
+ "semilla": {
+  "nombre": "La Semilla del Mundo",
+  "cifras": {
+   "tareas_hechas": 88,
+   "sprints": 14,
+   "commits": 198,
+   "suites_prueba": 27,
+   "pruebas_rust": 58,
+   "lineas_gd": 26410,
+   "lineas_rust": 12291
   },
-  "semilla": {
-    "nombre": "La Semilla del Mundo",
-    "cifras": {
-      "tareas_hechas": 87,
-      "sprints": 14,
-      "commits": 198,
-      "suites_prueba": 27,
-      "pruebas_rust": 58,
-      "lineas_gd": 26410,
-      "lineas_rust": 12291
-    },
-    "ci": {
-      "commit": "d47264c",
-      "resultado": [
-        [
-          "pruebas",
-          "ok"
-        ],
-        [
-          "servidor",
-          "ok"
-        ],
-        [
-          "especificacion",
-          "ok"
-        ],
-        [
-          "docker",
-          "ok"
-        ],
-        [
-          "ejecutables",
-          "ok"
-        ],
-        [
-          "macos",
-          "apagado (cupo)"
-        ],
-        [
-          "desde a467a45",
-          "sin cupo de GitHub: pruebas en local"
-        ]
-      ]
-    },
-    "epicas": [
-      {
-        "id": "general",
-        "nombre": "Motor para cualquier género"
-      },
-      {
-        "id": "logica",
-        "nombre": "Reglas y lógica"
-      },
-      {
-        "id": "editor",
-        "nombre": "Editor de mundos"
-      },
-      {
-        "id": "red",
-        "nombre": "Red y publicar"
-      },
-      {
-        "id": "motor",
-        "nombre": "Motor y servidores"
-      },
-      {
-        "id": "graficos",
-        "nombre": "Gráficos y sonido"
-      },
-      {
-        "id": "personajes",
-        "nombre": "Personajes y VR"
-      },
-      {
-        "id": "contenido",
-        "nombre": "Contenido propio"
-      },
-      {
-        "id": "calidad",
-        "nombre": "Pruebas y calidad"
-      },
-      {
-        "id": "rendimiento",
-        "nombre": "Rendimiento"
-      },
-      {
-        "id": "comunidad",
-        "nombre": "Comunidad y moderación"
-      }
+  "ci": {
+   "commit": "d47264c",
+   "resultado": [
+    [
+     "pruebas",
+     "ok"
     ],
-    "sprints": [
-      {
-        "n": 1,
-        "nombre": "Avatares y VR"
-      },
-      {
-        "n": 2,
-        "nombre": "Reglas del mundo"
-      },
-      {
-        "n": 3,
-        "nombre": "Eventos"
-      },
-      {
-        "n": 4,
-        "nombre": "Contenido propio"
-      },
-      {
-        "n": 5,
-        "nombre": "Motor propio y Rust"
-      },
-      {
-        "n": 6,
-        "nombre": "Editor estilo Unity"
-      },
-      {
-        "n": 7,
-        "nombre": "Editor avanzado"
-      },
-      {
-        "n": 8,
-        "nombre": "Robustez y aspecto"
-      },
-      {
-        "n": 9,
-        "nombre": "Tipo de juego y mecánicas"
-      },
-      {
-        "n": 10,
-        "nombre": "Publicar y aguantar"
-      },
-      {
-        "n": 11,
-        "nombre": "Crear fácil"
-      },
-      {
-        "n": 12,
-        "nombre": "Pulido y rendimiento"
-      },
-      {
-        "n": 13,
-        "nombre": "Scripts con código"
-      },
-      {
-        "n": 14,
-        "nombre": "Rendimiento, moderación y avatares"
-      },
-      {
-        "n": 15,
-        "nombre": "Realidad virtual y Cardinal en Godot"
-      },
-      {
-        "n": 16,
-        "nombre": "Entidades por componentes",
-        "actual": true
-      },
-      {
-        "n": 17,
-        "nombre": "Red general"
-      },
-      {
-        "n": 18,
-        "nombre": "Código por entidad"
-      },
-      {
-        "n": 19,
-        "nombre": "Pantalla y reglas del juego"
-      },
-      {
-        "n": 20,
-        "nombre": "Código avanzado (WASM)"
-      },
-      {
-        "n": 21,
-        "nombre": "Física general"
-      },
-      {
-        "n": 22,
-        "nombre": "Mundos de cubos"
-      },
-      {
-        "n": 23,
-        "nombre": "Juegos rápidos"
-      },
-      {
-        "n": 24,
-        "nombre": "Editor de entidades"
-      },
-      {
-        "n": 25,
-        "nombre": "Biblioteca de piezas"
-      },
-      {
-        "n": 26,
-        "nombre": "Comprobación por géneros"
-      }
+    [
+     "servidor",
+     "ok"
     ],
-    "tareas": [
-      {
-        "id": "SEM-1",
-        "titulo": "Leer y validar archivos VRM",
-        "sprint": 1,
-        "epica": "personajes",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-2",
-        "titulo": "Animación procedural del avatar",
-        "sprint": 1,
-        "epica": "personajes",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-3",
-        "titulo": "Subida y reparto de avatares por la red",
-        "sprint": 1,
-        "epica": "red",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-4",
-        "titulo": "Modo realidad virtual (OpenXR)",
-        "sprint": 1,
-        "epica": "personajes",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-5",
-        "titulo": "Pruebas y documentación de avatares y VR",
-        "sprint": 1,
-        "epica": "calidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-6",
-        "titulo": "Evaluador seguro de fórmulas",
-        "sprint": 2,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-7",
-        "titulo": "Reglas por mundo y formato .seed v2",
-        "sprint": 2,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-8",
-        "titulo": "Cardinal, jugador, enemigos y objetos usan las reglas",
-        "sprint": 2,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-9",
-        "titulo": "Mundo de ejemplo con reglas propias",
-        "sprint": 2,
-        "epica": "contenido",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-10",
-        "titulo": "Motor de eventos por mundo",
-        "sprint": 3,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-11",
-        "titulo": "Bloques con id: ocultar, mostrar y mover en red",
-        "sprint": 3,
-        "epica": "red",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-12",
-        "titulo": "Pruebas y documentación de los eventos",
-        "sprint": 3,
-        "epica": "calidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-13",
-        "titulo": "Revisión y construcción de recursos (GLB)",
-        "sprint": 4,
-        "epica": "contenido",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-14",
-        "titulo": "Recursos en el .seed y reparto por la red",
-        "sprint": 4,
-        "epica": "red",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-15",
-        "titulo": "Pruebas, ejemplo y guía del contenido propio",
-        "sprint": 4,
-        "epica": "calidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-16",
-        "titulo": "Motor Semilla: nombre, identidad y compilación propia",
-        "sprint": 5,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-17",
-        "titulo": "Motor Semilla: solo los módulos necesarios",
-        "sprint": 5,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-18",
-        "titulo": "Cliente que habla el protocolo propio",
-        "sprint": 5,
-        "epica": "red",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-19",
-        "titulo": "Servidor Cardinal y Nexus en Rust",
-        "sprint": 5,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-20",
-        "titulo": "Operación «cambiar» en el editor",
-        "sprint": 6,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-21",
-        "titulo": "Selección de objetos en el editor",
-        "sprint": 6,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-22",
-        "titulo": "Interfaz estilo Unity",
-        "sprint": 6,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-23",
-        "titulo": "Pruebas, capturas y documentación del editor",
-        "sprint": 6,
-        "epica": "calidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-24",
-        "titulo": "Rehacer y operación «lote»",
-        "sprint": 7,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-25",
-        "titulo": "Flechas 3D para mover, girar y escalar",
-        "sprint": 7,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-26",
-        "titulo": "Selección múltiple y copiar/pegar",
-        "sprint": 7,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-27",
-        "titulo": "Terreno esculpible",
-        "sprint": 7,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-28",
-        "titulo": "Supervisor de subsistemas en el servidor Rust",
-        "sprint": 8,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-29",
-        "titulo": "Experimento de aislamiento de fallos",
-        "sprint": 8,
-        "epica": "calidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-30",
-        "titulo": "Ambiente gráfico y niveles de calidad",
-        "sprint": 8,
-        "epica": "graficos",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-31",
-        "titulo": "Materiales con textura",
-        "sprint": 8,
-        "epica": "graficos",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-32",
-        "titulo": "Personajes con cuerpo y animación",
-        "sprint": 8,
-        "epica": "personajes",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-33",
-        "titulo": "Menú con mundo vivo de fondo",
-        "sprint": 8,
-        "epica": "graficos",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-34",
-        "titulo": "Sonidos y partículas",
-        "sprint": 8,
-        "epica": "graficos",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-35",
-        "titulo": "Tipo de juego en el .seed (vista, cámara, modo, física)",
-        "sprint": 9,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-36",
-        "titulo": "Mecánicas en el servidor Godot y el cliente",
-        "sprint": 9,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-37",
-        "titulo": "Mecánicas en el Cardinal de Rust",
-        "sprint": 9,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-38",
-        "titulo": "Crear desde cero: asistente y editor",
-        "sprint": 9,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-39",
-        "titulo": "Arreglar pruebas intermitentes",
-        "sprint": 10,
-        "epica": "calidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-40",
-        "titulo": "Autoguardado y recuperación en el editor",
-        "sprint": 10,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-41",
-        "titulo": "UPnP automático al publicar",
-        "sprint": 10,
-        "epica": "red",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-42",
-        "titulo": "Prueba de carga e interés por zonas",
-        "sprint": 10,
-        "epica": "red",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-43",
-        "titulo": "Relevo con código corto y directorio público",
-        "sprint": 10,
-        "epica": "red",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-44",
-        "titulo": "Cuentas más sólidas en el Nexus",
-        "sprint": 10,
-        "epica": "red",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-45",
-        "titulo": "Tutorial del editor y lógica con bloques",
-        "sprint": 11,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-46",
-        "titulo": "Biblioteca más grande",
-        "sprint": 11,
-        "epica": "contenido",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-47",
-        "titulo": "Zonas con mecánica que siguen a los eventos",
-        "sprint": 11,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-48",
-        "titulo": "Habilidades en jugador contra jugador",
-        "sprint": 11,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-49",
-        "titulo": "Agua con olas, música, sonido ambiente y animaciones",
-        "sprint": 11,
-        "epica": "graficos",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-50",
-        "titulo": "Estilo 2D plano",
-        "sprint": 11,
-        "epica": "graficos",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-51",
-        "titulo": "Pulir limitaciones conocidas",
-        "sprint": 12,
-        "epica": "calidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-52",
-        "titulo": "Bajar el consumo de CPU (i5, 16 GB)",
-        "sprint": 12,
-        "epica": "rendimiento",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-53",
-        "titulo": "Especificación del lenguaje: sintaxis, tipos y límites de seguridad",
-        "sprint": 13,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-54",
-        "titulo": "Intérprete en GDScript (servidor Godot)",
-        "sprint": 13,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-55",
-        "titulo": "Intérprete en Rust (Cardinal)",
-        "sprint": 13,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-56",
-        "titulo": "Pruebas cruzadas: mismos resultados en Godot y Rust",
-        "sprint": 13,
-        "epica": "calidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-57",
-        "titulo": "Scripts disparados por los eventos del mundo",
-        "sprint": 13,
-        "epica": "logica",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-58",
-        "titulo": "Pasar de bloques a código",
-        "sprint": 13,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-59",
-        "titulo": "Editor de código con colores y errores",
-        "sprint": 13,
-        "epica": "editor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-60",
-        "titulo": "Mundo de ejemplo y guía",
-        "sprint": 13,
-        "epica": "contenido",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-63",
-        "titulo": "Personajes lejanos simplificados (LOD) y sin sombra",
-        "sprint": 14,
-        "epica": "rendimiento",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-64",
-        "titulo": "Bloques repetidos en un solo dibujo (MultiMesh)",
-        "sprint": 14,
-        "epica": "rendimiento",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-65",
-        "titulo": "Modo de dibujo Mobile para gráficas integradas",
-        "sprint": 14,
-        "epica": "rendimiento",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-66",
-        "titulo": "Cobertura de pruebas (Rust 65,9 %; GDScript sin medir)",
-        "sprint": 14,
-        "epica": "calidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-67",
-        "titulo": "Núcleo orientado a datos (ECS)",
-        "sprint": null,
-        "epica": "motor",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-61",
-        "titulo": "Panel de moderación del dueño en la app (reportes, sanciones, vetar)",
-        "sprint": 14,
-        "epica": "comunidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-70",
-        "titulo": "Prueba de rendimiento con un clic (informe para medir en laptops reales)",
-        "sprint": 14,
-        "epica": "rendimiento",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-62",
-        "titulo": "Moderación automática también en el servidor de Godot",
-        "sprint": 14,
-        "epica": "comunidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-71",
-        "titulo": "Avatares VRM: pelo y ropa con movimiento",
-        "sprint": 14,
-        "epica": "personajes",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-72",
-        "titulo": "Avatares VRM: parpadeo y boca al hablar",
-        "sprint": 14,
-        "epica": "personajes",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-78",
-        "titulo": "CI: pruebas intermitentes arregladas",
-        "sprint": 14,
-        "epica": "calidad",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-74",
-        "titulo": "Elegir el certificado del servidor desde el menú",
-        "sprint": 15,
-        "epica": "red",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-75",
-        "titulo": "Vigilancia del Cardinal también en el servidor de Godot",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-76",
-        "titulo": "Equilibrio automático en el servidor de Godot",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-73",
-        "titulo": "Chat e inventario dentro del visor de realidad virtual",
-        "sprint": 15,
-        "epica": "personajes",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-77",
-        "titulo": "Avatares VRM con materiales MToon (estilo anime)",
-        "sprint": 15,
-        "epica": "graficos",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-79",
-        "titulo": "Encargos del Cardinal en el servidor de Godot",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-68",
-        "titulo": "Relevo oficial en un servidor",
-        "sprint": null,
-        "epica": "red",
-        "estado": "dueño"
-      },
-      {
-        "id": "SEM-69",
-        "titulo": "Firma de código en Windows",
-        "sprint": null,
-        "epica": "motor",
-        "estado": "dueño"
-      },
-      {
-        "id": "SEM-80",
-        "titulo": "El jugador ve en pantalla los encargos nuevos (aviso «misiones» en Godot y Rust)",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-81",
-        "titulo": "Teclado virtual para el chat dentro del visor VR",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-82",
-        "titulo": "Sin «!» sobre el NPC tras entregar un encargo (Godot y Rust)",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-83",
-        "titulo": "Avatares VRM: más expresiones (alegría, enojo, tristeza, sorpresa)",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-84",
-        "titulo": "VR: apuntar a las teclas con el mando",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-85",
-        "titulo": "MToon: textura de sombra de los VRM",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-86",
-        "titulo": "Avatares VRM: la boca sigue las vocales del chat",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-87",
-        "titulo": "Avatares VRM: miran a quien habla en el chat",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-88",
-        "titulo": "Avatares VRM: los ojos también siguen a quien habla",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-89",
-        "titulo": "MToon: brillo MatCap de los VRM",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-90",
-        "titulo": "VR: manos con dedos que se cierran al agarrar",
-        "sprint": 15,
-        "epica": "motor",
-        "estado": "hecho"
-      },
-      {
-        "id": "SEM-91",
-        "titulo": "Especificación de entidades y componentes (entidades.md) y casos compartidos",
-        "sprint": 16,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-92",
-        "titulo": "Entidades en el servidor y el cliente de Godot",
-        "sprint": 16,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-93",
-        "titulo": "Entidades en el Cardinal de Rust",
-        "sprint": 16,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-94",
-        "titulo": "Mundo de prueba con entidades propias y pruebas de red",
-        "sprint": 16,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-95",
-        "titulo": "Replicar cualquier componente por la red e interés por zonas",
-        "sprint": 17,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-96",
-        "titulo": "Colocar y editar entidades en el editor",
-        "sprint": 17,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-97",
-        "titulo": "Código por tipo de entidad con sucesos (tocar, usar, daño, temporizador, tecla)",
-        "sprint": 18,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-98",
-        "titulo": "Crear, cambiar y borrar entidades desde el código",
-        "sprint": 18,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-99",
-        "titulo": "HUD propio del juego, puntuaciones, equipos y rondas",
-        "sprint": 19,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-100",
-        "titulo": "Módulos WebAssembly aislados en los dos servidores",
-        "sprint": 20,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-101",
-        "titulo": "Cuerpos rígidos, sensores, proyectiles y vehículos",
-        "sprint": 21,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-102",
-        "titulo": "Vóxeles por trozos, terreno generado y mundo modificable",
-        "sprint": 22,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-103",
-        "titulo": "Predicción en el cliente para juegos rápidos",
-        "sprint": 23,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-104",
-        "titulo": "Editor de tipos de entidad y probar dentro del editor",
-        "sprint": 24,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-105",
-        "titulo": "Biblioteca de piezas compartidas",
-        "sprint": 25,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-106",
-        "titulo": "Mundos de prueba de seis géneros y pasaporte entre géneros",
-        "sprint": 26,
-        "epica": "general",
-        "estado": "por hacer"
-      }
+    [
+     "especificacion",
+     "ok"
     ],
-    "commits": [
-      [
-        "216c412",
-        "Manos VR"
-      ],
-      [
-        "37a8c92",
-        "MatCap MToon"
-      ],
-      [
-        "e403f7f",
-        "Ojos que siguen"
-      ],
-      [
-        "993fd3a",
-        "Mirar a quien habla"
-      ],
-      [
-        "9b68ccd",
-        "Boca con vocales"
-      ],
-      [
-        "ce7bd56",
-        "Textura de sombra MToon"
-      ],
-      [
-        "2fff45c",
-        "VR: apuntar con el mando"
-      ],
-      [
-        "d2d3899",
-        "Más expresiones en los VRM"
-      ]
+    [
+     "docker",
+     "ok"
+    ],
+    [
+     "ejecutables",
+     "ok"
+    ],
+    [
+     "macos",
+     "apagado (cupo)"
+    ],
+    [
+     "desde a467a45",
+     "sin cupo de GitHub: pruebas en local"
     ]
-  }
+   ]
+  },
+  "epicas": [
+   {
+    "id": "general",
+    "nombre": "Motor para cualquier género"
+   },
+   {
+    "id": "logica",
+    "nombre": "Reglas y lógica"
+   },
+   {
+    "id": "editor",
+    "nombre": "Editor de mundos"
+   },
+   {
+    "id": "red",
+    "nombre": "Red y publicar"
+   },
+   {
+    "id": "motor",
+    "nombre": "Motor y servidores"
+   },
+   {
+    "id": "graficos",
+    "nombre": "Gráficos y sonido"
+   },
+   {
+    "id": "personajes",
+    "nombre": "Personajes y VR"
+   },
+   {
+    "id": "contenido",
+    "nombre": "Contenido propio"
+   },
+   {
+    "id": "calidad",
+    "nombre": "Pruebas y calidad"
+   },
+   {
+    "id": "rendimiento",
+    "nombre": "Rendimiento"
+   },
+   {
+    "id": "comunidad",
+    "nombre": "Comunidad y moderación"
+   }
+  ],
+  "sprints": [
+   {
+    "n": 1,
+    "nombre": "Avatares y VR"
+   },
+   {
+    "n": 2,
+    "nombre": "Reglas del mundo"
+   },
+   {
+    "n": 3,
+    "nombre": "Eventos"
+   },
+   {
+    "n": 4,
+    "nombre": "Contenido propio"
+   },
+   {
+    "n": 5,
+    "nombre": "Motor propio y Rust"
+   },
+   {
+    "n": 6,
+    "nombre": "Editor estilo Unity"
+   },
+   {
+    "n": 7,
+    "nombre": "Editor avanzado"
+   },
+   {
+    "n": 8,
+    "nombre": "Robustez y aspecto"
+   },
+   {
+    "n": 9,
+    "nombre": "Tipo de juego y mecánicas"
+   },
+   {
+    "n": 10,
+    "nombre": "Publicar y aguantar"
+   },
+   {
+    "n": 11,
+    "nombre": "Crear fácil"
+   },
+   {
+    "n": 12,
+    "nombre": "Pulido y rendimiento"
+   },
+   {
+    "n": 13,
+    "nombre": "Scripts con código"
+   },
+   {
+    "n": 14,
+    "nombre": "Rendimiento, moderación y avatares"
+   },
+   {
+    "n": 15,
+    "nombre": "Realidad virtual y Cardinal en Godot"
+   },
+   {
+    "n": 16,
+    "nombre": "Entidades por componentes",
+    "actual": true
+   },
+   {
+    "n": 17,
+    "nombre": "Red general"
+   },
+   {
+    "n": 18,
+    "nombre": "Código por entidad"
+   },
+   {
+    "n": 19,
+    "nombre": "Pantalla y reglas del juego"
+   },
+   {
+    "n": 20,
+    "nombre": "Código avanzado (WASM)"
+   },
+   {
+    "n": 21,
+    "nombre": "Física general"
+   },
+   {
+    "n": 22,
+    "nombre": "Mundos de cubos"
+   },
+   {
+    "n": 23,
+    "nombre": "Juegos rápidos"
+   },
+   {
+    "n": 24,
+    "nombre": "Editor de entidades"
+   },
+   {
+    "n": 25,
+    "nombre": "Biblioteca de piezas"
+   },
+   {
+    "n": 26,
+    "nombre": "Comprobación por géneros"
+   }
+  ],
+  "tareas": [
+   {
+    "id": "SEM-1",
+    "titulo": "Leer y validar archivos VRM",
+    "sprint": 1,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-2",
+    "titulo": "Animación procedural del avatar",
+    "sprint": 1,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-3",
+    "titulo": "Subida y reparto de avatares por la red",
+    "sprint": 1,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-4",
+    "titulo": "Modo realidad virtual (OpenXR)",
+    "sprint": 1,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-5",
+    "titulo": "Pruebas y documentación de avatares y VR",
+    "sprint": 1,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-6",
+    "titulo": "Evaluador seguro de fórmulas",
+    "sprint": 2,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-7",
+    "titulo": "Reglas por mundo y formato .seed v2",
+    "sprint": 2,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-8",
+    "titulo": "Cardinal, jugador, enemigos y objetos usan las reglas",
+    "sprint": 2,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-9",
+    "titulo": "Mundo de ejemplo con reglas propias",
+    "sprint": 2,
+    "epica": "contenido",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-10",
+    "titulo": "Motor de eventos por mundo",
+    "sprint": 3,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-11",
+    "titulo": "Bloques con id: ocultar, mostrar y mover en red",
+    "sprint": 3,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-12",
+    "titulo": "Pruebas y documentación de los eventos",
+    "sprint": 3,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-13",
+    "titulo": "Revisión y construcción de recursos (GLB)",
+    "sprint": 4,
+    "epica": "contenido",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-14",
+    "titulo": "Recursos en el .seed y reparto por la red",
+    "sprint": 4,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-15",
+    "titulo": "Pruebas, ejemplo y guía del contenido propio",
+    "sprint": 4,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-16",
+    "titulo": "Motor Semilla: nombre, identidad y compilación propia",
+    "sprint": 5,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-17",
+    "titulo": "Motor Semilla: solo los módulos necesarios",
+    "sprint": 5,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-18",
+    "titulo": "Cliente que habla el protocolo propio",
+    "sprint": 5,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-19",
+    "titulo": "Servidor Cardinal y Nexus en Rust",
+    "sprint": 5,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-20",
+    "titulo": "Operación «cambiar» en el editor",
+    "sprint": 6,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-21",
+    "titulo": "Selección de objetos en el editor",
+    "sprint": 6,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-22",
+    "titulo": "Interfaz estilo Unity",
+    "sprint": 6,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-23",
+    "titulo": "Pruebas, capturas y documentación del editor",
+    "sprint": 6,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-24",
+    "titulo": "Rehacer y operación «lote»",
+    "sprint": 7,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-25",
+    "titulo": "Flechas 3D para mover, girar y escalar",
+    "sprint": 7,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-26",
+    "titulo": "Selección múltiple y copiar/pegar",
+    "sprint": 7,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-27",
+    "titulo": "Terreno esculpible",
+    "sprint": 7,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-28",
+    "titulo": "Supervisor de subsistemas en el servidor Rust",
+    "sprint": 8,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-29",
+    "titulo": "Experimento de aislamiento de fallos",
+    "sprint": 8,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-30",
+    "titulo": "Ambiente gráfico y niveles de calidad",
+    "sprint": 8,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-31",
+    "titulo": "Materiales con textura",
+    "sprint": 8,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-32",
+    "titulo": "Personajes con cuerpo y animación",
+    "sprint": 8,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-33",
+    "titulo": "Menú con mundo vivo de fondo",
+    "sprint": 8,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-34",
+    "titulo": "Sonidos y partículas",
+    "sprint": 8,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-35",
+    "titulo": "Tipo de juego en el .seed (vista, cámara, modo, física)",
+    "sprint": 9,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-36",
+    "titulo": "Mecánicas en el servidor Godot y el cliente",
+    "sprint": 9,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-37",
+    "titulo": "Mecánicas en el Cardinal de Rust",
+    "sprint": 9,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-38",
+    "titulo": "Crear desde cero: asistente y editor",
+    "sprint": 9,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-39",
+    "titulo": "Arreglar pruebas intermitentes",
+    "sprint": 10,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-40",
+    "titulo": "Autoguardado y recuperación en el editor",
+    "sprint": 10,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-41",
+    "titulo": "UPnP automático al publicar",
+    "sprint": 10,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-42",
+    "titulo": "Prueba de carga e interés por zonas",
+    "sprint": 10,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-43",
+    "titulo": "Relevo con código corto y directorio público",
+    "sprint": 10,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-44",
+    "titulo": "Cuentas más sólidas en el Nexus",
+    "sprint": 10,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-45",
+    "titulo": "Tutorial del editor y lógica con bloques",
+    "sprint": 11,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-46",
+    "titulo": "Biblioteca más grande",
+    "sprint": 11,
+    "epica": "contenido",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-47",
+    "titulo": "Zonas con mecánica que siguen a los eventos",
+    "sprint": 11,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-48",
+    "titulo": "Habilidades en jugador contra jugador",
+    "sprint": 11,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-49",
+    "titulo": "Agua con olas, música, sonido ambiente y animaciones",
+    "sprint": 11,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-50",
+    "titulo": "Estilo 2D plano",
+    "sprint": 11,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-51",
+    "titulo": "Pulir limitaciones conocidas",
+    "sprint": 12,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-52",
+    "titulo": "Bajar el consumo de CPU (i5, 16 GB)",
+    "sprint": 12,
+    "epica": "rendimiento",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-53",
+    "titulo": "Especificación del lenguaje: sintaxis, tipos y límites de seguridad",
+    "sprint": 13,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-54",
+    "titulo": "Intérprete en GDScript (servidor Godot)",
+    "sprint": 13,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-55",
+    "titulo": "Intérprete en Rust (Cardinal)",
+    "sprint": 13,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-56",
+    "titulo": "Pruebas cruzadas: mismos resultados en Godot y Rust",
+    "sprint": 13,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-57",
+    "titulo": "Scripts disparados por los eventos del mundo",
+    "sprint": 13,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-58",
+    "titulo": "Pasar de bloques a código",
+    "sprint": 13,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-59",
+    "titulo": "Editor de código con colores y errores",
+    "sprint": 13,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-60",
+    "titulo": "Mundo de ejemplo y guía",
+    "sprint": 13,
+    "epica": "contenido",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-63",
+    "titulo": "Personajes lejanos simplificados (LOD) y sin sombra",
+    "sprint": 14,
+    "epica": "rendimiento",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-64",
+    "titulo": "Bloques repetidos en un solo dibujo (MultiMesh)",
+    "sprint": 14,
+    "epica": "rendimiento",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-65",
+    "titulo": "Modo de dibujo Mobile para gráficas integradas",
+    "sprint": 14,
+    "epica": "rendimiento",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-66",
+    "titulo": "Cobertura de pruebas (Rust 65,9 %; GDScript sin medir)",
+    "sprint": 14,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-67",
+    "titulo": "Núcleo orientado a datos (ECS)",
+    "sprint": null,
+    "epica": "motor",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-61",
+    "titulo": "Panel de moderación del dueño en la app (reportes, sanciones, vetar)",
+    "sprint": 14,
+    "epica": "comunidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-70",
+    "titulo": "Prueba de rendimiento con un clic (informe para medir en laptops reales)",
+    "sprint": 14,
+    "epica": "rendimiento",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-62",
+    "titulo": "Moderación automática también en el servidor de Godot",
+    "sprint": 14,
+    "epica": "comunidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-71",
+    "titulo": "Avatares VRM: pelo y ropa con movimiento",
+    "sprint": 14,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-72",
+    "titulo": "Avatares VRM: parpadeo y boca al hablar",
+    "sprint": 14,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-78",
+    "titulo": "CI: pruebas intermitentes arregladas",
+    "sprint": 14,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-74",
+    "titulo": "Elegir el certificado del servidor desde el menú",
+    "sprint": 15,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-75",
+    "titulo": "Vigilancia del Cardinal también en el servidor de Godot",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-76",
+    "titulo": "Equilibrio automático en el servidor de Godot",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-73",
+    "titulo": "Chat e inventario dentro del visor de realidad virtual",
+    "sprint": 15,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-77",
+    "titulo": "Avatares VRM con materiales MToon (estilo anime)",
+    "sprint": 15,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-79",
+    "titulo": "Encargos del Cardinal en el servidor de Godot",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-68",
+    "titulo": "Relevo oficial en un servidor",
+    "sprint": null,
+    "epica": "red",
+    "estado": "dueño"
+   },
+   {
+    "id": "SEM-69",
+    "titulo": "Firma de código en Windows",
+    "sprint": null,
+    "epica": "motor",
+    "estado": "dueño"
+   },
+   {
+    "id": "SEM-80",
+    "titulo": "El jugador ve en pantalla los encargos nuevos (aviso «misiones» en Godot y Rust)",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-81",
+    "titulo": "Teclado virtual para el chat dentro del visor VR",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-82",
+    "titulo": "Sin «!» sobre el NPC tras entregar un encargo (Godot y Rust)",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-83",
+    "titulo": "Avatares VRM: más expresiones (alegría, enojo, tristeza, sorpresa)",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-84",
+    "titulo": "VR: apuntar a las teclas con el mando",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-85",
+    "titulo": "MToon: textura de sombra de los VRM",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-86",
+    "titulo": "Avatares VRM: la boca sigue las vocales del chat",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-87",
+    "titulo": "Avatares VRM: miran a quien habla en el chat",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-88",
+    "titulo": "Avatares VRM: los ojos también siguen a quien habla",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-89",
+    "titulo": "MToon: brillo MatCap de los VRM",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-90",
+    "titulo": "VR: manos con dedos que se cierran al agarrar",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-91",
+    "titulo": "Especificación de entidades y componentes (entidades.md) y casos compartidos",
+    "sprint": 16,
+    "epica": "general",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-92",
+    "titulo": "Entidades en el servidor y el cliente de Godot",
+    "sprint": 16,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-93",
+    "titulo": "Entidades en el Cardinal de Rust",
+    "sprint": 16,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-94",
+    "titulo": "Mundo de prueba con entidades propias y pruebas de red",
+    "sprint": 16,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-95",
+    "titulo": "Replicar cualquier componente por la red e interés por zonas",
+    "sprint": 17,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-96",
+    "titulo": "Colocar y editar entidades en el editor",
+    "sprint": 17,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-97",
+    "titulo": "Código por tipo de entidad con sucesos (tocar, usar, daño, temporizador, tecla)",
+    "sprint": 18,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-98",
+    "titulo": "Crear, cambiar y borrar entidades desde el código",
+    "sprint": 18,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-99",
+    "titulo": "HUD propio del juego, puntuaciones, equipos y rondas",
+    "sprint": 19,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-100",
+    "titulo": "Módulos WebAssembly aislados en los dos servidores",
+    "sprint": 20,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-101",
+    "titulo": "Cuerpos rígidos, sensores, proyectiles y vehículos",
+    "sprint": 21,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-102",
+    "titulo": "Vóxeles por trozos, terreno generado y mundo modificable",
+    "sprint": 22,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-103",
+    "titulo": "Predicción en el cliente para juegos rápidos",
+    "sprint": 23,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-104",
+    "titulo": "Editor de tipos de entidad y probar dentro del editor",
+    "sprint": 24,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-105",
+    "titulo": "Biblioteca de piezas compartidas",
+    "sprint": 25,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-106",
+    "titulo": "Mundos de prueba de seis géneros y pasaporte entre géneros",
+    "sprint": 26,
+    "epica": "general",
+    "estado": "por hacer"
+   }
+  ],
+  "commits": [
+   [
+    "216c412",
+    "Manos VR"
+   ],
+   [
+    "37a8c92",
+    "MatCap MToon"
+   ],
+   [
+    "e403f7f",
+    "Ojos que siguen"
+   ],
+   [
+    "993fd3a",
+    "Mirar a quien habla"
+   ],
+   [
+    "9b68ccd",
+    "Boca con vocales"
+   ],
+   [
+    "ce7bd56",
+    "Textura de sombra MToon"
+   ],
+   [
+    "2fff45c",
+    "VR: apuntar con el mando"
+   ],
+   [
+    "d2d3899",
+    "Más expresiones en los VRM"
+   ]
+  ]
+ }
 }

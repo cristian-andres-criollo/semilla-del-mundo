@@ -1,0 +1,98 @@
+# Entidades por componentes (S16)
+
+Hasta ahora el motor traía fijas cuatro clases de cosas: jugador, enemigo, NPC y botín. Con las **entidades** el
+creador inventa las suyas: un cofre que se rompe y suelta oro, una moneda que se recoge, un árbol que da madera, un
+cartel, un cristal que gira. Cada tipo se arma con **componentes** (piezas con un comportamiento conocido) y luego se
+ponen tantas como se quiera en el mundo. Es el primer paso para que la Semilla sirva para juegos de cualquier
+género ([hoja-de-ruta.md](hoja-de-ruta.md), fase A).
+
+Lo mismo en los dos servidores (Godot y Rust): la validación da **los mismos errores, letra por letra**, con los
+casos compartidos de [`casos_entidades.json`](casos_entidades.json).
+
+## En el `.seed`
+
+```json
+"tipos_entidad": {
+  "cofre": {
+    "nombre": "Cofre viejo",
+    "componentes": {
+      "modelo": {"forma": "caja", "tamano": [1, 0.8, 0.7], "color": "#8a5a2b"},
+      "colision": {"solida": true},
+      "vida": {"max": 30, "soltar": [{"objeto": "pocion", "probabilidad": 1}], "reaparecer": 60},
+      "etiqueta": {"texto": "Cofre viejo"}
+    }
+  },
+  "moneda": {
+    "componentes": {
+      "modelo": {"forma": "cilindro", "tamano": [0.5, 0.08, 0.5], "color": "#ffd23f", "brillo": true},
+      "movimiento": {"tipo": "girar", "velocidad": 2},
+      "recogible": {"objeto": "moneda_oro", "reaparecer": 30}
+    }
+  }
+},
+"entidades": [
+  {"tipo": "cofre", "pos": [4, 0, -3], "giro": 90},
+  {"tipo": "moneda", "pos": [0, 0.5, -6]}
+]
+```
+
+- El **id** de un tipo: letras minúsculas, números o `_`, hasta 32. Hasta **200 tipos** y **2000 entidades**.
+- `entidades[]`: `tipo` (obligatorio), `pos` `[x, y, z]` (obligatorio; los pies del modelo), `giro` en grados sobre
+  `y` (opcional).
+- Una entidad sin componentes es válida (un punto invisible, útil más adelante para el código).
+
+## Componentes
+
+| Componente | Campos | Qué hace |
+|---|---|---|
+| `modelo` | `forma`: `caja`, `esfera` o `cilindro`; `tamano` `[x, y, z]` (0.05 a 20, por defecto `[1, 1, 1]`); `color` (`"#rrggbb"`); `brillo` (sí/no); o bien `recurso`: un modelo del mundo (`recursos`, tipo `modelo`) con `escala` (0.05 a 20) | Cómo se ve. Con `recurso` no hace falta `forma` |
+| `colision` | `solida` (sí/no, por defecto sí) | Los jugadores y enemigos chocan con ella (una caja del `tamano` del modelo). Necesita `modelo` |
+| `vida` | `max` (1 a 100000); `reaparecer` (segundos, -1 = nunca, por defecto -1); `soltar` `[{objeto, probabilidad}]`; `experiencia` (0 a 100000) | Se puede golpear con el ataque básico y las habilidades. A 0 desaparece, suelta lo suyo, da la experiencia a quien la rompió y, si `reaparecer` ≥ 0, vuelve con la vida llena |
+| `recogible` | `objeto` (del catálogo); `cantidad` (1 a 99); `reaparecer` (como en `vida`) | Al tocarla, el jugador recibe el objeto y la entidad desaparece. Dispara el evento `recoger` como el botín |
+| `movimiento` | `tipo`: `girar` o `flotar`; `velocidad` (0 a 20, por defecto 1) | Solo visual (no cambia dónde choca) |
+| `etiqueta` | `texto` (hasta 60 letras); `color` | Un letrero flotando encima |
+
+Más componentes llegan en los sprints siguientes (código por entidad en S18, cuerpos con física en S21).
+
+## Errores (los mismos en Godot y Rust)
+
+Se revisan los tipos en orden alfabético y, dentro de cada uno, los componentes en orden alfabético. El primer
+problema es el que se informa:
+
+| Problema | Mensaje |
+|---|---|
+| `tipos_entidad` no es un objeto | `'tipos_entidad' debe ser un objeto { }` |
+| Más de 200 tipos | `demasiados tipos de entidad (N, máximo 200)` |
+| Id mal escrito | `el tipo de entidad 'X' necesita un id de letras minúsculas, números o _ (hasta 32)` |
+| Sin `componentes` objeto | `el tipo de entidad 'X' debe tener 'componentes' { }` |
+| Componente desconocido | `el tipo de entidad 'X' usa el componente 'C', que no existe (hay: colision, etiqueta, modelo, movimiento, recogible, vida)` |
+| Un componente que no es objeto | `el componente 'C' de 'X' debe ser un objeto { }` |
+| `modelo` sin forma válida ni recurso | `el modelo de 'X' necesita 'forma': caja, esfera o cilindro (o un 'recurso')` |
+| `modelo.recurso` que no es un modelo | `el modelo de 'X' usa el recurso 'R', que no es un modelo del mundo` |
+| `modelo.tamano` mal | `el 'tamano' del modelo de 'X' debe ser [x, y, z] entre 0.05 y 20` |
+| `modelo.escala` mal | `la 'escala' del modelo de 'X' debe estar entre 0.05 y 20` |
+| `colision` sin `modelo` | `la colisión de 'X' necesita un 'modelo' (usa su tamaño)` |
+| `vida.max` mal | `la 'vida' de 'X' necesita 'max' entre 1 y 100000` |
+| `reaparecer` mal (`vida` o `recogible`) | `'reaparecer' de 'X' debe ser -1 (nunca) o de 0 a 3600 segundos` |
+| `soltar` mal | `'soltar' de 'X' debe ser una lista de {objeto, probabilidad}` |
+| Objeto que no existe en `soltar` | `'X' suelta el objeto 'O', que no existe` |
+| `experiencia` mal | `la 'experiencia' de 'X' debe estar entre 0 y 100000` |
+| `recogible.objeto` que no existe | `'X' se recoge como el objeto 'O', que no existe` |
+| `recogible.cantidad` mal | `la 'cantidad' de 'X' debe estar entre 1 y 99` |
+| `movimiento.tipo` mal | `el 'movimiento' de 'X' debe ser girar o flotar` |
+| `movimiento.velocidad` mal | `la 'velocidad' de 'X' debe estar entre 0 y 20` |
+| `etiqueta.texto` mal | `la 'etiqueta' de 'X' necesita 'texto' (hasta 60 letras)` |
+| `entidades` no es lista | `'entidades' debe ser una lista [ ]` |
+| Más de 2000 entidades | `demasiadas entidades (N, máximo 2000)` |
+| Entidad que no es objeto o sin `pos` | `la entidad N necesita 'tipo' y 'pos' como [x, y, z]` |
+| Tipo que no existe | `la entidad N es de tipo 'T', que no está en 'tipos_entidad'` |
+| `giro` que no es número | `el 'giro' de la entidad N debe ser un número` |
+
+(`N` de las entidades cuenta desde 0.)
+
+## En la red ([protocolo.md](protocolo.md))
+
+Cada entidad es una entidad más del protocolo, de clase `entidad`: `aparecer {id, clase: "entidad", tipo, pos, giro,
+vida?}` y `cambio {id, vida}` cuando le pegan. El cliente ya tiene los tipos (vienen en el mundo) y arma el modelo,
+la etiqueta y el movimiento. Las que se rompen o se recogen desaparecen (`desaparecer`) y, si reaparecen, vuelven a
+`aparecer` con otro `id`. Entran en el interés por zonas como el resto.

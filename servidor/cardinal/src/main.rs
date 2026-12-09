@@ -11,6 +11,7 @@
 
 mod codigo;
 mod encargos;
+mod entidades;
 mod fisica;
 mod equilibrio;
 mod eventos;
