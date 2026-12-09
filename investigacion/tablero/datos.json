@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Intérprete en GDScript",
+  "ahora": "Intérprete en Rust para el Cardinal",
   "bloques": [
    {
     "desde": "07:00",
@@ -59,31 +59,34 @@
     "titulo": "Intérprete en GDScript (servidor Godot)",
     "area": "logica",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "07:45",
      "09:30"
     ],
     "real": [
      "07:06",
-     null
+     "07:06"
     ],
     "detalle": "Lee, revisa y ejecuta los scripts del .seed dentro del servidor de Godot, con errores en español.",
-    "avance": 5
+    "avance": 100
    },
    {
     "id": "SEM-55",
     "titulo": "Intérprete en Rust (Cardinal)",
     "area": "motor",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "12:15",
      "13:30"
     ],
-    "real": null,
+    "real": [
+     "07:06",
+     null
+    ],
     "detalle": "El mismo lenguaje dentro del Cardinal de Rust, que es el que usa «Publicar».",
-    "avance": 0
+    "avance": 5
    },
    {
     "id": "SEM-56",
@@ -164,6 +167,10 @@
    {
     "hora": "07:06",
     "restantes": 26
+   },
+   {
+    "hora": "07:06",
+    "restantes": 21
    }
   ],
   "pruebas": [
@@ -173,14 +180,20 @@
     "07:06"
    ]
   ],
-  "commits": []
+  "commits": [
+   [
+    "2d0f114",
+    "Código Semilla: especificación, intérprete en GDScript y 51 casos",
+    "07:06"
+   ]
+  ]
  },
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 53,
+   "tareas_hechas": 54,
    "sprints": 12,
-   "commits": 140,
+   "commits": 141,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -689,7 +702,7 @@
     "titulo": "Intérprete en GDScript (servidor Godot)",
     "sprint": 13,
     "epica": "logica",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-55",
@@ -805,6 +818,10 @@
    }
   ],
   "commits": [
+   [
+    "2d0f114",
+    "Código Semilla: especificación, intérprete en GDScript y 51 casos"
+   ],
    [
     "61183fb",
     "Menos CPU y gráfica: muñecos fusionados, detalle según calidad, límite de FPS"
