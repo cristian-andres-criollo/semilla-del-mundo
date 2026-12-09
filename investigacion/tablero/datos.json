@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Chat e inventario dentro del visor VR",
+  "ahora": "Materiales MToon de los VRM",
   "bloques": [
    {
     "desde": "07:00",
@@ -416,14 +416,17 @@
     "titulo": "Avatares VRM con materiales MToon (estilo anime)",
     "area": "graficos",
     "puntos": 3,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "18:30",
      "19:00"
     ],
-    "real": null,
+    "real": [
+     "12:35",
+     null
+    ],
     "detalle": "Sombreado de dos tonos y contorno, como se ven los avatares VRM en otros programas.",
-    "avance": 0
+    "avance": 5
    },
    {
     "id": "SEM-79",
@@ -679,6 +682,11 @@
   ],
   "commits": [
    [
+    "aed8669",
+    "Chat e inventario dentro del visor VR",
+    "12:35"
+   ],
+   [
     "f6ace30",
     "Encargos del Cardinal también en Godot",
     "12:27"
@@ -785,7 +793,7 @@
   "cifras": {
    "tareas_hechas": 75,
    "sprints": 14,
-   "commits": 186,
+   "commits": 187,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1486,6 +1494,10 @@
   ],
   "commits": [
    [
+    "aed8669",
+    "Chat e inventario dentro del visor VR"
+   ],
+   [
     "f6ace30",
     "Encargos del Cardinal también en Godot"
    ],
@@ -1512,10 +1524,6 @@
    [
     "aba472a",
     "/bloquear también en el servidor de Godot"
-   ],
-   [
-    "ecf8620",
-    "Cobertura medida: Rust 65,9 %"
    ]
   ]
  }
