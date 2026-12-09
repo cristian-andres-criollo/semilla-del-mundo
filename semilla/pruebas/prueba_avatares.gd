@@ -125,6 +125,14 @@ func _init() -> void:
 		var mallas := m.find_children("*", "MeshInstance3D", true, false).size()
 		_comprobar(mallas <= 12, "un muñeco «%s» se dibuja con pocas mallas (%d)" % [estilo, mallas])
 		m.free()
+	var con_lod := Muneco.crear(Color.RED, "guardia")
+	var lejano: MeshInstance3D = con_lod.get_node_or_null("Lejano")
+	var cercanas := con_lod.find_children("*", "MeshInstance3D", true, false).filter(func(m: Node) -> bool: return m != lejano)
+	_comprobar(lejano != null and lejano.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and lejano.visibility_range_begin > 0.0 and cercanas.all(func(m: Node) -> bool:
+			return is_equal_approx((m as MeshInstance3D).visibility_range_end, lejano.visibility_range_begin)),
+		"lejos de la cámara, el muñeco es una sola malla sin sombra (desde %.0f m)" % (lejano.visibility_range_begin if lejano else 0.0))
+	con_lod.free()
 	var triangulos := {}
 	var calidad_antes := Aspecto.calidad()
 	for q in ["baja", "alta"]:

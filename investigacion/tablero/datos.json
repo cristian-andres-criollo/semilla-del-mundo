@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T07:25:42-05:00",
+ "actualizado": "2026-12-09T07:27:52-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código y rendimiento",
@@ -195,17 +195,17 @@
     "titulo": "Personajes lejanos más simples (LOD) y sin sombra",
     "area": "rendimiento",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "08:15",
      "09:15"
     ],
     "real": [
      "07:25",
-     null
+     "07:27"
     ],
     "detalle": "A distancia, cada personaje se dibuja con menos piezas y sin sombra: menos trabajo para CPU y gráfica.",
-    "avance": 5
+    "avance": 100
    },
    {
     "id": "SEM-64",
@@ -276,9 +276,18 @@
    {
     "hora": "07:25",
     "restantes": 13
+   },
+   {
+    "hora": "07:27",
+    "restantes": 8
    }
   ],
   "pruebas": [
+   [
+    "LOD de personajes: una malla sin sombra a distancia",
+    "ok",
+    "07:27"
+   ],
    [
     "Prueba de rendimiento: cálculos, informe y corrida real",
     "ok",
@@ -356,7 +365,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 61,
+   "tareas_hechas": 62,
    "sprints": 13,
    "commits": 146,
    "suites_prueba": 34,
@@ -920,7 +929,7 @@
     "titulo": "Personajes lejanos simplificados (LOD) y sin sombra",
     "sprint": 14,
     "epica": "rendimiento",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-64",

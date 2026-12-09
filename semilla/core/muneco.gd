@@ -128,6 +128,7 @@ func _armar(color: Color, estilo: String, piel: Color, pelo: Color) -> void:
 			_pieza(_cabeza, _cilindro(0.21, 0.21, 0.12), _material(color.darkened(0.3), 0.9), Vector3(0, 0.36, 0))   # gorro
 	_fusionar()
 	_animar(0.0)
+	_crear_lejano()
 
 
 ## Rendimiento: cada pieza suelta es una llamada de dibujo (y otra por cada corte de sombra).
@@ -163,22 +164,63 @@ func _fusionar() -> void:
 			pieza.free()
 
 
+## Rendimiento a distancia: lejos de la cámara, el personaje se dibuja como UNA sola malla
+## (todas sus piezas en la pose de pie) y sin sombra; cerca, con sus piezas animadas. Lo
+## cambia el motor solo, por la distancia a la cámara (visibility_range): no cuesta nada.
+const DISTANCIA_LEJOS := {"baja": 22.0, "media": 32.0, "alta": 50.0}
+
+
+func _crear_lejano() -> void:
+	var piezas: Array[MeshInstance3D] = []
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		piezas.append(mi)
+	if piezas.is_empty():
+		return
+	var lejos: float = DISTANCIA_LEJOS.get(Aspecto.calidad(), 32.0)
+	var malla := ArrayMesh.new()
+	_juntar(malla, piezas, self)
+	for mi in piezas:
+		mi.visibility_range_end = lejos
+		mi.visibility_range_end_margin = 2.0   # un margen para que no parpadee justo en el borde
+	var lejano := MeshInstance3D.new()
+	lejano.name = "Lejano"
+	lejano.mesh = malla
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 0.8
+	lejano.material_override = m
+	lejano.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lejano.visibility_range_begin = lejos
+	lejano.visibility_range_begin_margin = 2.0
+	add_child(lejano)
+
+
 ## Junta las piezas (cada una con su posición, escala y color) en una sola superficie.
-static func _juntar(destino: ArrayMesh, piezas: Array[MeshInstance3D]) -> void:
+##   relativo_a: si se da, las posiciones son relativas a ese nodo (si no, al padre de cada pieza).
+static func _juntar(destino: ArrayMesh, piezas: Array[MeshInstance3D], relativo_a: Node = null) -> void:
 	var vertices := PackedVector3Array()
 	var normales := PackedVector3Array()
 	var colores := PackedColorArray()
 	var indices := PackedInt32Array()
 	for pieza in piezas:
-		var color := (pieza.material_override as StandardMaterial3D).albedo_color if pieza.material_override else Color.WHITE
+		var mat := pieza.material_override as StandardMaterial3D
+		var color := mat.albedo_color if mat else Color.WHITE
 		var t := pieza.transform
+		if relativo_a:
+			var padre := pieza.get_parent()
+			while padre and padre != relativo_a:
+				if padre is Node3D:
+					t = (padre as Node3D).transform * t
+				padre = padre.get_parent()
 		var giro := t.basis.inverse().transposed()   # las normales con escala no uniforme
 		for s in pieza.mesh.get_surface_count():
 			var a := pieza.mesh.surface_get_arrays(s)
 			var base := vertices.size()
-			for v in a[Mesh.ARRAY_VERTEX]:
-				vertices.append(t * v)
-				colores.append(color)
+			var propios: Variant = a[Mesh.ARRAY_COLOR] if mat and mat.vertex_color_use_as_albedo else null
+			for k in a[Mesh.ARRAY_VERTEX].size():
+				vertices.append(t * a[Mesh.ARRAY_VERTEX][k])
+				colores.append(propios[k] if propios is PackedColorArray and k < propios.size() else color)
 			for n in a[Mesh.ARRAY_NORMAL]:
 				normales.append((giro * n).normalized())
 			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(a[Mesh.ARRAY_VERTEX].size()))
