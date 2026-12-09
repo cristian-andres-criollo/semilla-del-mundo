@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T17:55:16-05:00",
+ "actualizado": "2026-12-09T17:55:17-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Entidades en Godot",
+  "ahora": "Entidades en Rust",
   "bloques": [
    {
     "desde": "07:00",
@@ -671,13 +671,16 @@
     "titulo": "Entidades en el Cardinal de Rust",
     "area": "motor",
     "puntos": 5,
-    "estado": "pendiente",
+    "estado": "en curso",
     "plan": [
      "19:30",
      "20:30"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "17:55",
+     null
+    ],
+    "avance": 5,
     "detalle": "Lo mismo que en Godot, con el mismo protocolo."
    },
    {
@@ -1067,6 +1070,11 @@
   ],
   "commits": [
    [
+    "6ebe658",
+    "S16: entidades en Godot",
+    "17:55"
+   ],
+   [
     "789490d",
     "S16: entidades (especificación)",
     "17:49"
@@ -1238,7 +1246,7 @@
   "cifras": {
    "tareas_hechas": 89,
    "sprints": 14,
-   "commits": 199,
+   "commits": 200,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -2176,6 +2184,10 @@
   ],
   "commits": [
    [
+    "6ebe658",
+    "S16: entidades en Godot"
+   ],
+   [
     "789490d",
     "S16: entidades (especificación)"
    ],
@@ -2202,10 +2214,6 @@
    [
     "ce7bd56",
     "Textura de sombra MToon"
-   ],
-   [
-    "2fff45c",
-    "VR: apuntar con el mando"
    ]
   ]
  }
