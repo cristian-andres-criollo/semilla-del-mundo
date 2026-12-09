@@ -167,6 +167,18 @@ func _init() -> void:
 	for f in DirAccess.get_files_at(carpeta_rend):
 		DirAccess.remove_absolute(carpeta_rend.path_join(f))
 	DirAccess.remove_absolute(carpeta_rend)
+	print("Modo de dibujo liviano:")
+	var ruta_override := ProjectSettings.globalize_path("user://override_prueba_%d.cfg" % Time.get_ticks_usec())
+	var modo_antes := Aspecto.modo_dibujo()
+	_comprobar(Aspecto.guardar_modo_dibujo("liviano", ruta_override)["ok"] and Aspecto.modo_dibujo() == "liviano"
+		and FileAccess.get_file_as_string(ruta_override).contains("renderer/rendering_method=\"mobile\""),
+		"elegir «Liviano» deja el motor en modo Mobile para la próxima vez (override.cfg)")
+	_comprobar(Aspecto.guardar_modo_dibujo("normal", ruta_override)["ok"] and not FileAccess.file_exists(ruta_override)
+		and Aspecto.modo_dibujo() == "normal", "volver a «Normal» borra ese archivo")
+	_comprobar(not Aspecto.guardar_modo_dibujo("rapidisimo", ruta_override)["ok"], "un modo que no existe se rechaza")
+	Aspecto.guardar_modo_dibujo(modo_antes, ruta_override)
+	if FileAccess.file_exists(ruta_override):
+		DirAccess.remove_absolute(ruta_override)
 	print("Bloques repetidos en un solo dibujo:")
 	var d_bloques: Dictionary = MundoAgrupar.cargar("inicio")
 	var bloques_antes: int = d_bloques["bloques"].size()

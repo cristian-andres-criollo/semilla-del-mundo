@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-09T07:31:32-05:00",
+ "actualizado": "2026-12-09T07:33:42-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código y rendimiento",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Trabajando",
-  "ahora": "Modo de dibujo liviano para gráficas integradas",
+  "estado": "Jornada terminada",
+  "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
@@ -229,17 +229,17 @@
     "titulo": "Modo de dibujo liviano para gráficas integradas",
     "area": "rendimiento",
     "puntos": 3,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "13:30",
      "14:30"
     ],
     "real": [
      "07:31",
-     null
+     "07:33"
     ],
     "detalle": "Opción en Ajustes para usar el renderizador «Mobile» de Godot, más liviano en gráficas Intel.",
-    "avance": 5
+    "avance": 100
    }
   ],
   "burndown": [
@@ -290,9 +290,18 @@
    {
     "hora": "07:31",
     "restantes": 3
+   },
+   {
+    "hora": "07:33",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "Modo liviano (Mobile): override.cfg probado, +60 % FPS en baja",
+    "ok",
+    "07:33"
+   ],
    [
     "Bloques juntos: 400 bloques de 847 a 51 dibujos, imagen igual",
     "ok",
@@ -390,7 +399,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 63,
+   "tareas_hechas": 64,
    "sprints": 13,
    "commits": 148,
    "suites_prueba": 34,
@@ -968,7 +977,7 @@
     "titulo": "Modo de dibujo Mobile para gráficas integradas",
     "sprint": 14,
     "epica": "rendimiento",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-66",

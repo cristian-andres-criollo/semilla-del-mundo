@@ -121,6 +121,48 @@ static func guardar_limite_fps(v: int) -> void:
 	cfg.save(ARCHIVO)
 
 
+## Modo de dibujo: "normal" (Forward+, el de siempre) o "liviano" (Mobile: menos trabajo por
+## cuadro; rinde más en gráficas integradas como Intel UHD / Iris Xe). El motor lo elige al
+## arrancar, así que se guarda en override.cfg (junto al programa) y se aplica al reiniciar.
+const MODOS_DIBUJO := {"normal": "forward_plus", "liviano": "mobile"}
+
+
+static func modo_dibujo() -> String:
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	var m := str(cfg.get_value("ajustes", "dibujo", "normal"))
+	return m if MODOS_DIBUJO.has(m) else "normal"
+
+
+## Dónde va override.cfg: junto al ejecutable (en el editor del motor, junto al proyecto).
+static func ruta_override() -> String:
+	if OS.has_feature("editor"):
+		return ProjectSettings.globalize_path("res://override.cfg")
+	return OS.get_executable_path().get_base_dir().path_join("override.cfg")
+
+
+## Guarda el modo de dibujo. Devuelve {ok: true} o {ok: false, motivo} (por ejemplo, si la
+## carpeta del programa no deja escribir: entonces se explica cómo abrirlo en modo liviano).
+static func guardar_modo_dibujo(modo: String, ruta := "") -> Dictionary:
+	if not MODOS_DIBUJO.has(modo):
+		return {"ok": false, "motivo": "modo de dibujo desconocido"}
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	cfg.set_value("ajustes", "dibujo", modo)
+	cfg.save(ARCHIVO)
+	if ruta == "":
+		ruta = ruta_override()
+	if modo == "normal":
+		if FileAccess.file_exists(ruta):
+			DirAccess.remove_absolute(ruta)
+		return {"ok": true}
+	var f := FileAccess.open(ruta, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "motivo": "No se pudo escribir en la carpeta del programa. Abre la Semilla con la opción --rendering-method mobile (en un acceso directo)."}
+	f.store_string("; Lo escribe la Semilla (Ajustes → Modo de dibujo). Bórralo para volver al modo normal.\n[rendering]\nrenderer/rendering_method=\"%s\"\n" % MODOS_DIBUJO[modo])
+	return {"ok": true}
+
+
 ## Lo que depende de la calidad en la ventana: el límite de FPS y, en calidad baja, el 3D a
 ## menor resolución (75 %, reescalado con FSR): en una gráfica integrada es lo que más alivia.
 static func aplicar_ventana(vista: Viewport) -> void:

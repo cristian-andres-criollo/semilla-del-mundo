@@ -567,6 +567,19 @@ func _pagina_ajustes() -> void:
 			poner_estado("Límite de FPS: %s. 30 gasta mucha menos batería y CPU." % ("ninguno" if limite == 0 else str(limite))), fila_fps)
 		b.toggle_mode = true
 		b.button_pressed = Aspecto.limite_fps() == limite
+	var fila_dibujo := HBoxContainer.new()
+	fila_dibujo.add_theme_constant_override("separation", 8)
+	_contenido.add_child(fila_dibujo)
+	var etiqueta_dibujo := Label.new()
+	etiqueta_dibujo.text = "Modo de dibujo:"
+	fila_dibujo.add_child(etiqueta_dibujo)
+	for modo in ["normal", "liviano"]:
+		var b := _boton("Normal" if modo == "normal" else "Liviano (gráficas integradas)", func() -> void:
+			var r := Aspecto.guardar_modo_dibujo(modo)
+			mostrar("ajustes")
+			poner_estado("Modo de dibujo %s: se aplica al volver a abrir la Semilla." % modo if r["ok"] else str(r["motivo"])), fila_dibujo)
+		b.toggle_mode = true
+		b.button_pressed = Aspecto.modo_dibujo() == modo
 	_boton("Probar el rendimiento de este computador (30 s)", probar_rendimiento)
 	var completa := CheckBox.new()
 	completa.text = "Pantalla completa"

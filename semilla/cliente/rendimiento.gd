@@ -233,6 +233,9 @@ static func guardar_informe(informe: Dictionary, carpeta := "") -> String:
 				r.get("dibujos", 0), r.get("triangulos", 0)])
 	lineas.append("")
 	lineas.append("Calidad recomendada para este computador: %s" % informe.get("recomendada", "baja"))
+	var baja: Dictionary = resultados.get("baja", {})
+	if informe.get("dibujo", "") == "forward_plus" and float(baja.get("fps_medio", 999.0)) < FPS_MEDIO_MINIMO:
+		lineas.append("Va lento incluso en calidad baja: prueba Ajustes → Modo de dibujo → Liviano y repite la prueba.")
 	var f := FileAccess.open(base + ".txt", FileAccess.WRITE)
 	if f == null:
 		return ""

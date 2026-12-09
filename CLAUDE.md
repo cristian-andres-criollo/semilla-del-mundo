@@ -65,7 +65,7 @@ mejora continua.
 | Gráficos, sonido, animación, VRM, 2D plano | 🟡 Primera versión |
 | Red con cientos de jugadores | 🟡 150 bots en Rust; falta con personas reales |
 | Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`); falta un panel del dueño en la app |
-| Rendimiento en laptops i5 | 🟡 Parte 1 hecha (−55 % llamadas de dibujo); falta parte 2 |
+| Rendimiento en laptops i5 | ✅ Partes 1 y 2 hechas (fusión de muñecos, LOD lejano, MultiMesh de bloques, modo liviano Mobile, prueba de rendimiento con un clic); falta medir en una laptop real |
 | Cobertura de pruebas ≥ 60 % | 🟡 Muchas pruebas, porcentaje sin medir |
 | Investigación: líneas 1 y 3 | 🟡 Primera versión (la tesis está en pausa) |
 | Investigación: líneas 2 (ECS) y 4 (comparar motores) | ❌ Pendiente |
@@ -73,7 +73,7 @@ mejora continua.
 
 Sprints cerrados (S1-S12): avatares y VR · reglas · eventos · contenido propio · motor propio y Rust · editor estilo
 Unity · editor avanzado · robustez y aspecto · tipo de juego y mecánicas · publicar y aguantar · crear fácil ·
-pulido y rendimiento · scripts con código (S13).
+pulido y rendimiento · scripts con código (S13) · rendimiento 2 (S14).
 
 ## Rendimiento en el i5 del dueño
 
@@ -81,8 +81,9 @@ Informe: `investigacion/informes/cpu-i5-2026-12-07.md`.
 
 - Hecho: muñecos fusionados (de ~20 mallas a 7-8), detalle según la calidad, límite de FPS (30/60/sin límite),
   12 FPS en segundo plano, calidad baja con 3D al 75 % y FSR, nombres con distancia máxima.
-- Parte 2 (pendiente): personajes lejanos simplificados (LOD) y sin sombra, bloques repetidos en un solo dibujo
-  (MultiMesh), modo de dibujo Mobile para gráficas integradas, y una **prueba de rendimiento con un clic** que el
-  dueño corra en su laptop para tener números reales.
+- Parte 2 (hecha el 2026-12-09): personajes lejanos como una malla sin sombra (−23 % dibujos en baja), bloques
+  repetidos en MultiMesh (400 bloques: 847 → 51 dibujos), Ajustes → Modo de dibujo → Liviano (renderizador Mobile
+  vía override.cfg, al reiniciar; +60 % FPS en baja con llvmpipe) y Ajustes → «Probar el rendimiento» (informe en
+  el Escritorio). Siguiente: que el dueño corra la prueba en su laptop en modo normal y liviano.
 - Para jugar en el i5: calidad baja si la gráfica es integrada, límite de 30 FPS en batería; para publicar,
   el Cardinal de Rust (4× menos CPU y 13× menos memoria que el servidor de Godot).
