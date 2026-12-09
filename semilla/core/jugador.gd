@@ -251,7 +251,8 @@ func _process(delta: float) -> void:
 		_ajustar_camara()
 		_pivote_camara.rotation_degrees = Vector3(_pitch_camara, _yaw_camara, 0.0)
 	if _vr:
-		_vr.mostrar_datos("%s · Nv %d\n%s" % [nombre, nivel, _texto_estadisticas("\n")])
+		_vr.mostrar_datos("%s · Nv %d\n%s" % [nombre, nivel, _texto_estadisticas("\n")], _filas_inventario())
+		_vr.mostrar_dialogo(_texto_dialogo_vr())
 
 
 func _physics_process(delta: float) -> void:
@@ -874,6 +875,24 @@ func _crear_vr() -> void:
 	_vr.atacar.connect(func() -> void: pedir_ataque.rpc_id(1))
 	_vr.hablar.connect(_hablar_o_cerrar)
 	_vr.beber.connect(_beber_pocion)
+	_vr.usar.connect(func(id: String) -> void: usar_objeto.rpc_id(1, id))
+	_vr.decir.connect(func(frase: String) -> void: enviar_chat.rpc_id(1, frase))
+
+
+## En el visor, el diálogo del NPC (o la pista para hablar) flota delante.
+func _texto_dialogo_vr() -> String:
+	if _panel_dialogo == null:
+		return ""
+	if _panel_dialogo.visible:
+		var partes := PackedStringArray([_titulo_dialogo.text])
+		if _cuerpo_dialogo.visible:
+			partes.append(_cuerpo_dialogo.text)
+		if _mision_dialogo.text != "":
+			partes.append(_mision_dialogo.text)
+		partes.append("(B: cerrar)")
+		return "\n".join(partes)
+	var cercano := _npc_cercano()
+	return "" if cercano.is_empty() else "[B] Hablar con %s" % cercano.get("nombre", "")
 
 
 ## Cámara en tercera persona que orbita al jugador. El SpringArm3D la acerca
@@ -998,26 +1017,39 @@ func _actualizar_panel_inventario() -> void:
 		vacio.text = "Vacío. Derrota enemigos o busca objetos en el suelo."
 		_lista_inventario.add_child(vacio)
 		return
+	for f in _filas_inventario():
+		var id: String = f["id"]
+		var fila := HBoxContainer.new()
+		var etiqueta := Label.new()
+		etiqueta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		etiqueta.text = f["texto"]
+		fila.add_child(etiqueta)
+		if f["accion"] != "":
+			var boton := Button.new()
+			boton.focus_mode = Control.FOCUS_NONE
+			boton.text = f["accion"]
+			boton.pressed.connect(func() -> void: usar_objeto.rpc_id(1, id))
+			fila.add_child(boton)
+		_lista_inventario.add_child(fila)
+
+
+## El inventario como filas {id, texto, accion} (accion: Usar, Equipar, Quitar o ""
+## si no funciona en este mundo). Lo usan el panel y el menú de la muñeca en VR.
+func _filas_inventario() -> Array:
+	var filas: Array = []
 	var ids := inventario.keys()
 	ids.sort()
 	for id in ids:
 		var objeto: Dictionary = _catalogo.get(id, {})
-		var fila := HBoxContainer.new()
-		var etiqueta := Label.new()
-		etiqueta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var detalle := _detalle_objeto(objeto)
-		etiqueta.text = "%s x%d  (%s)" % [Objetos.nombre(_catalogo, id), int(inventario[id]), detalle]
-		fila.add_child(etiqueta)
+		var accion := ""
 		if not objeto.is_empty():
-			var boton := Button.new()
-			boton.focus_mode = Control.FOCUS_NONE
 			if objeto.get("tipo") == "consumible":
-				boton.text = "Usar"
+				accion = "Usar"
 			else:
-				boton.text = "Quitar" if equipo.values().has(id) else "Equipar"
-			boton.pressed.connect(func() -> void: usar_objeto.rpc_id(1, id))
-			fila.add_child(boton)
-		_lista_inventario.add_child(fila)
+				accion = "Quitar" if equipo.values().has(id) else "Equipar"
+		filas.append({"id": str(id), "texto": "%s x%d  (%s)" % [Objetos.nombre(_catalogo, id), int(inventario[id]), _detalle_objeto(objeto)],
+			"accion": accion})
+	return filas
 
 
 ## "+40 Vida", "+3 Fuerza, +1 Defensa · anillo" o "no funciona aquí".
@@ -1097,6 +1129,8 @@ func recibir_chat(canal: String, autor: String, texto: String) -> void:
 	print("[Chat] %s %s: %s" % [canal, autor, texto])
 	if _chat:
 		_chat.agregar(canal, autor, texto)
+	if _vr:
+		_vr.agregar_chat(canal, autor, texto)
 	# Quien habla mueve la boca (si su avatar VRM tiene expresiones).
 	if canal in ["general", "grupo", "privado_de"]:
 		for j in get_tree().get_nodes_in_group("jugadores"):

@@ -163,6 +163,9 @@ jobs:
       - name: Prueba de los encargos del Cardinal
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_encargos.gd
 
+      - name: Prueba del menú de realidad virtual (sin visor)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_vr_menu.gd
+
       - name: Prueba del contenido propio de los mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_recursos.gd
 

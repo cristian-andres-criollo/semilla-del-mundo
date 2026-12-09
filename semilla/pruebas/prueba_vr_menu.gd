@@ -1,0 +1,117 @@
+extends SceneTree
+## Prueba del menú de la muñeca del modo realidad virtual (cliente/vr_menu.gd y
+## cliente/vr.gd) sin visor: pestañas, chat, inventario, frases rápidas, qué hace
+## el gatillo derecho y el diálogo que flota delante.
+## Uso (desde la carpeta semilla):
+##   godot --headless --path . -s res://pruebas/prueba_vr_menu.gd
+
+const Menu = preload("res://cliente/vr_menu.gd")
+const VR = preload("res://cliente/vr.gd")
+
+var _fallos := 0
+
+
+func _init() -> void:
+	print("Prueba del menú de realidad virtual")
+	var filas := [
+		{"id": "espada", "texto": "Espada x1  (+3 Ataque · arma)", "accion": "Equipar"},
+		{"id": "piedra", "texto": "Piedra rara x2  (no funciona aquí)", "accion": ""},
+		{"id": "pocion", "texto": "Poción x3  (+40 Vida)", "accion": "Usar"},
+	]
+	print("Pestañas:")
+	var m := Menu.new()
+	_comprobar(m.nombre_pestana() == "Datos" and not m.usa_gatillo(), "empieza en Datos y el gatillo ataca")
+	_comprobar(m.texto("Ana · Nv 3", filas).begins_with("[Datos] · Chat · Inventario · Frases\nAna · Nv 3"), "la cabecera marca la pestaña")
+	m.cambiar_pestana()
+	m.cambiar_pestana()
+	_comprobar(m.nombre_pestana() == "Inventario" and m.usa_gatillo(), "X pasa a Inventario y el gatillo confirma")
+	m.cambiar_pestana()
+	m.cambiar_pestana()
+	_comprobar(m.nombre_pestana() == "Datos", "y da la vuelta")
+	m.cambiar_pestana(-1)
+	_comprobar(m.nombre_pestana() == "Frases", "también hacia atrás")
+
+	print("Chat:")
+	m.pestana = 1
+	_comprobar(m.texto("", filas).contains("Sin mensajes todavía."), "sin mensajes lo dice")
+	for i in 12:
+		m.agregar_chat("general", "Beto", "mensaje %d" % i)
+	m.agregar_chat("grupo", "Ana", "vamos")
+	m.agregar_chat("privado_de", "Eva", "hola\nsecreta")
+	m.agregar_chat("sistema", "", "Beto entró al mundo")
+	var t := m.texto("", filas)
+	_comprobar(m.chat.size() == Menu.MAX_CHAT and not t.contains("mensaje 0") and t.contains("mensaje 11"), "guarda solo los últimos %d" % Menu.MAX_CHAT)
+	_comprobar(t.contains("[grupo] Ana: vamos") and t.contains("[privado] Eva: hola secreta") and t.contains("\nBeto entró al mundo"),
+		"marca el canal y no deja saltos de línea")
+	m.agregar_chat("general", "Beto", "x".repeat(300))
+	_comprobar(m.chat[-1].length() <= Menu.LARGO_LINEA * 2, "corta los mensajes largos")
+
+	print("Inventario:")
+	m.pestana = 2
+	m.seleccion = 0
+	t = m.texto("", filas)
+	_comprobar(t.contains("▶ Espada x1") and t.contains("· Equipar") and t.contains("Gatillo derecho: Equipar"), "marca el elegido y su acción")
+	_comprobar(m.confirmar(filas) == {"usar": "espada"}, "el gatillo equipa la espada")
+	m.mover(1, filas.size())
+	_comprobar(m.confirmar(filas).is_empty() and m.texto("", filas).contains("Gatillo derecho: —"), "un objeto de otro mundo no se usa")
+	m.mover(5, filas.size())
+	_comprobar(m.seleccion == 2 and m.confirmar(filas) == {"usar": "pocion"}, "no se sale de la lista (bebe la poción)")
+	m.mover(-9, filas.size())
+	_comprobar(m.seleccion == 0, "ni por arriba")
+	m.seleccion = 2
+	_comprobar(m.texto("", [filas[0]]).contains("▶ Espada") and m.seleccion == 0, "si el inventario se achica, la selección se ajusta")
+	_comprobar(m.texto("", []).contains("Vacío") and m.confirmar([]).is_empty(), "inventario vacío")
+	var muchas: Array = []
+	for i in 20:
+		muchas.append({"id": "o%d" % i, "texto": "Objeto %02d" % i, "accion": "Usar"})
+	m.seleccion = 15
+	t = m.texto("", muchas)
+	_comprobar(t.contains("▶ Objeto 15") and not t.contains("Objeto 00") and t.count("Objeto") == Menu.VISIBLES,
+		"con muchos objetos se ven %d alrededor del elegido" % Menu.VISIBLES)
+
+	print("Frases rápidas:")
+	m.pestana = 3
+	m.seleccion = 0
+	_comprobar(m.confirmar(filas) == {"decir": "¡Hola!"}, "el gatillo dice «¡Hola!»")
+	m.mover(2, Menu.FRASES.size())
+	_comprobar(m.confirmar(filas) == {"decir": Menu.FRASES[2]} and m.texto("", filas).contains("▶ " + Menu.FRASES[2]), "elige otra frase")
+
+	process_frame.connect(_probar_vr.bind(filas), CONNECT_ONE_SHOT)
+
+
+## Con el árbol ya en marcha (el nodo necesita su _ready).
+func _probar_vr(filas: Array) -> void:
+	print("En el visor (cliente/vr.gd, sin visor de verdad):")
+	var vr := VR.new()
+	root.add_child(vr)
+	var hechos: Array = []
+	vr.atacar.connect(func() -> void: hechos.append("atacar"))
+	vr.usar.connect(func(id: String) -> void: hechos.append("usar " + id))
+	vr.decir.connect(func(f: String) -> void: hechos.append("decir " + f))
+	vr.mostrar_datos("Ana · Nv 3\nVida 90", filas)
+	_comprobar(vr._datos.text.contains("Ana · Nv 3"), "la muñeca muestra los datos")
+	vr._gatillo_derecho()
+	vr.menu.cambiar_pestana(2)
+	vr._gatillo_derecho()
+	vr.menu.cambiar_pestana()
+	vr._gatillo_derecho()
+	_comprobar(hechos == ["atacar", "usar espada", "decir ¡Hola!"], "el gatillo ataca, usa o dice según la pestaña (%s)" % ", ".join(hechos))
+	vr.menu.pestana = 1
+	vr.agregar_chat("general", "Beto", "¿alguien por aquí?")
+	_comprobar(vr._datos.text.contains("Beto: ¿alguien por aquí?"), "un mensaje nuevo aparece en la pestaña Chat")
+	vr.mostrar_dialogo("Anciana Kaede\nNueva misión: Limos")
+	var p: Vector3 = vr._dialogo.position
+	_comprobar(vr._dialogo.visible and absf(p.length() - Vector3(0, -0.15, -VR.DISTANCIA_DIALOGO).length()) < 0.01,
+		"el diálogo flota delante, a %.1f m" % VR.DISTANCIA_DIALOGO)
+	vr.mostrar_dialogo("")
+	_comprobar(not vr._dialogo.visible, "y se oculta al cerrarlo")
+	vr.free()
+
+	print("\n%s" % ("TODO BIEN" if _fallos == 0 else "%d FALLOS" % _fallos))
+	quit(_fallos)
+
+
+func _comprobar(ok: bool, texto: String) -> void:
+	print("  %s %s" % ["✓" if ok else "✗", texto])
+	if not ok:
+		_fallos += 1

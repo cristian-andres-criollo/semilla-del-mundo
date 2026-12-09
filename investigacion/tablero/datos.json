@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T12:27:09-05:00",
+ "actualizado": "2026-12-09T12:35:00-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Encargos del Cardinal en Godot",
+  "ahora": "Chat e inventario dentro del visor VR",
   "bloques": [
    {
     "desde": "07:00",
@@ -399,14 +399,17 @@
     "titulo": "Chat e inventario dentro del visor de realidad virtual",
     "area": "personajes",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "17:30",
      "18:30"
     ],
-    "real": null,
+    "real": [
+     "12:27",
+     "12:35"
+    ],
     "detalle": "Que en el visor se pueda leer y escribir en el chat y usar el inventario sin quitárselo.",
-    "avance": 0
+    "avance": 100
    },
    {
     "id": "SEM-77",
@@ -536,13 +539,27 @@
    {
     "hora": "12:27",
     "restantes": 8
+   },
+   {
+    "hora": "12:35",
+    "restantes": 3
    }
   ],
   "pruebas": [
    [
     "prueba_red.sh",
     "ok",
-    "12:27"
+    "12:34"
+   ],
+   [
+    "prueba_vr.sh (Monado)",
+    "ok",
+    "12:34"
+   ],
+   [
+    "prueba_vr_menu.gd",
+    "ok",
+    "12:34"
    ],
    [
     "prueba_moderacion_godot.sh (con encargos)",
@@ -766,7 +783,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 74,
+   "tareas_hechas": 75,
    "sprints": 14,
    "commits": 186,
    "suites_prueba": 27,
@@ -1436,7 +1453,7 @@
     "titulo": "Chat e inventario dentro del visor de realidad virtual",
     "sprint": 15,
     "epica": "personajes",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-77",

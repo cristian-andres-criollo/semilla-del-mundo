@@ -76,6 +76,7 @@ semilla/
 ├── mundos/            # inicio.seed, desierto.seed, ...
 ├── cliente/chat.gd    # ventana de chat y panel de grupo (solo muestra y envía)
 ├── cliente/vr.gd      # realidad virtual: cámara del visor y mandos (OpenXR)
+├── cliente/vr_menu.gd # el menú de la muñeca en VR: datos, chat, inventario y frases
 └── cliente/main.gd    # menú, modos de arranque y envío del mundo
 ```
 
@@ -290,15 +291,20 @@ godot --path . --xr-mode on -- --join=IP --nombre=TuNombre --contrasena=TuClave
 |---|---|
 | Stick izquierdo | caminar (hacia donde miras) |
 | Stick derecho | girar de 30 en 30 grados |
-| Gatillo derecho | atacar |
+| Gatillo derecho | atacar (en Inventario y Frases: usar el objeto o decir la frase) |
+| Stick derecho arriba/abajo | elegir en Inventario y Frases |
 | Botón A | saltar |
-| Botón B | hablar con el NPC cercano |
+| Botón B | hablar con el NPC cercano (y cerrar lo que dice) |
+| Botón X | cambiar la pestaña del menú de la muñeca |
 | Gatillo izquierdo | beber una poción |
 
-- Ves en **primera persona**; tu nivel, vida, ataque y defensa van en tu **mano izquierda**. Los demás te ven
-  con tu avatar (o tu cápsula) como siempre: para el servidor eres un jugador normal.
-- **Limitaciones**: en el visor no hay chat, inventario ni ventanas del menú (úsalos desde la pantalla antes o
-  después); no se puede caminar físicamente por la habitación para mover al personaje (se camina con el stick);
+- Ves en **primera persona**. En tu **mano izquierda** llevas un menú con cuatro pestañas
+  (`cliente/vr_menu.gd`): **Datos** (nivel, vida, ataque, defensa), **Chat** (los últimos 8 mensajes, con el canal),
+  **Inventario** (equipar, quitar o usar objetos) y **Frases** rápidas para el chat (en el visor no hay teclado).
+- Lo que dice un NPC, y la pista «Hablar con…», **flota delante de ti** y se lee aunque haya una pared.
+- Los demás te ven con tu avatar (o tu cápsula) como siempre: para el servidor eres un jugador normal.
+- **Limitaciones**: en el visor no se puede escribir texto libre en el chat (solo las frases rápidas) ni abrir las
+  ventanas del menú (úsalos desde la pantalla antes o después); no se puede caminar físicamente por la habitación para mover al personaje (se camina con el stick);
   no hay versión para Quest sin PC.
 - Probado con **Monado** (un visor simulado, en las pruebas automáticas): entra en modo VR, sigue la cabeza y
   juega en un servidor. **No se ha probado con un visor real ni con mandos reales.**
@@ -520,6 +526,7 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | `prueba_recursos.gd` | Contenido propio con archivos creados por código (`pruebas/recursos_de_prueba.gd`): construir un modelo, una textura y un sonido; rechazar archivos dañados, cambiados de tipo, gigantes o demasiado pesados; los errores del creador (archivos fuera de la carpeta, extensiones, recursos que no existen o de otro tipo) y que el servidor diga qué archivo falta o está dañado (23 casos) |
 | `prueba_kit.gd` | Kit del creador: las plantillas son válidas, crear un mundo desde una plantilla (sin sobrescribir), revisar (errores y avisos), empaquetar e instalar con recursos idénticos, y rechazar paquetes peligrosos o dañados (rutas con `..`, subcarpetas, código, archivos sin declarar, ids raros, recursos falsos o cambiados) sin dejar nada instalado (34 casos) |
 | `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos), reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) y eventos (zonas, puerta que se abre y se mueve, temporizador, enemigos que aparecen, trampa, marcas guardadas en el Nexus y quien llega tarde ve el estado actual) y contenido propio (el servidor revisa y reparte un castillo con modelos, textura y sonido; el jugador los descarga idénticos, los ve y oye, un evento hace sonar un sonido, y al volver los usa desde su caché) y pasaporte universal (logros, otro mundo que reconoce una marca, las visitas y los logros, `/pasaporte`, y quien no estuvo allí no tiene la llave) (51 comprobaciones) |
+| `prueba_vr_menu.gd` | El menú de la muñeca en VR sin visor: pestañas, chat (últimos mensajes, canal, cortes), inventario (elegir, equipar, usar, objetos de otro mundo, listas largas), frases rápidas, qué hace el gatillo derecho en cada pestaña y el diálogo que flota delante |
 | `prueba_vr.sh` | Realidad virtual: sin visor avisa y juega en la pantalla; con un visor simulado (Monado) entra en modo VR, recibe la posición de la cabeza y entra en un servidor normal |
 | `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (TLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez), un cliente escrito en Python sin Godot que entra, chatea, camina y ataca y que no haya errores de script (66 comprobaciones) |
 | `prueba_ia_cadena.sh` | La cadena de IA sin claves ni internet: dos proveedores falsos compatibles con OpenAI (uno sin cupo, otro que contesta), en el servidor de Godot y en el de Rust, y el diálogo fijo si ninguno contesta |
@@ -873,4 +880,4 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
 
 ## Después de los 5 hitos: ideas para seguir
 - **Avatares**: más expresiones (alegría, enojo…) y materiales MToon.
-- **Realidad virtual**: chat e inventario dentro del visor, manos que agarran, y versión para Quest sin PC.
+- **Realidad virtual**: teclado virtual para el chat, manos que agarran, y versión para Quest sin PC.

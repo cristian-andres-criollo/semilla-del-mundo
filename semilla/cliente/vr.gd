@@ -14,24 +14,38 @@ extends Node3D
 ##   botón A           saltar
 ##   botón B           hablar con el NPC cercano
 ##   gatillo izquierdo beber una poción
-## En la mano izquierda llevas tus datos (nivel, vida, ataque, defensa).
+##   botón X           cambiar la pestaña del menú de la muñeca
+## En la mano izquierda llevas un menú (cliente/vr_menu.gd) con tus datos, el chat,
+## el inventario y frases rápidas. En Inventario y Frases, el stick derecho
+## arriba/abajo elige y el gatillo derecho usa el objeto o dice la frase.
+## Lo que dicen los NPC (y «Hablar con…») flota delante de ti.
 ##
 ## Solo cambia la cámara y los controles del jugador LOCAL: el servidor no
 ## sabe si juegas con visor. Los demás te ven con tu avatar o tu personaje de siempre.
 
+const Menu = preload("res://cliente/vr_menu.gd")
+
 const GIRO_GRADOS := 30.0
 const ZONA_MUERTA := 0.15
+const DISTANCIA_DIALOGO := 1.4
 
 signal atacar
 signal hablar
 signal beber
+signal usar(id: String)
+signal decir(frase: String)
 
 var _origen: XROrigin3D
 var _camara: XRCamera3D
 var _izquierda: XRController3D
 var _derecha: XRController3D
 var _datos: Label3D
+var _dialogo: Label3D
+var menu := Menu.new()
+var _texto_datos := ""
+var _filas: Array = []
 var _giro_listo := true
+var _eleccion_lista := true
 var _saltar := false
 var _cabeza_avisada := false
 
@@ -64,7 +78,7 @@ func _ready() -> void:
 	_derecha = _crear_mano("right_hand", Color(1.0, 0.5, 0.3))
 	_derecha.button_pressed.connect(func(boton: String) -> void:
 		if boton == "trigger_click":
-			atacar.emit()
+			_gatillo_derecho()
 		elif boton == "by_button":
 			hablar.emit()
 		elif boton == "ax_button":
@@ -74,7 +88,10 @@ func _ready() -> void:
 			_saltar = false)
 	_izquierda.button_pressed.connect(func(boton: String) -> void:
 		if boton == "trigger_click":
-			beber.emit())
+			beber.emit()
+		elif boton == "ax_button":
+			menu.cambiar_pestana()
+			_redibujar())
 	_datos = Label3D.new()
 	_datos.pixel_size = 0.0008
 	_datos.font_size = 48
@@ -82,6 +99,16 @@ func _ready() -> void:
 	_datos.position = Vector3(0.0, 0.08, -0.05)
 	_datos.rotation_degrees = Vector3(-50.0, 0.0, 0.0)
 	_izquierda.add_child(_datos)
+	_dialogo = Label3D.new()
+	_dialogo.pixel_size = 0.0012
+	_dialogo.font_size = 40
+	_dialogo.outline_size = 10
+	_dialogo.width = 900.0
+	_dialogo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialogo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_dialogo.no_depth_test = true   # siempre legible, aunque haya una pared delante
+	_dialogo.visible = false
+	_origen.add_child(_dialogo)
 	print("[VR] Modo realidad virtual activo.")
 
 
@@ -123,8 +150,49 @@ func mirada() -> float:
 	return atan2(z.x, z.z)
 
 
-func mostrar_datos(texto: String) -> void:
-	_datos.text = texto
+## Lo que lleva la muñeca: el texto de la pestaña Datos y las filas del inventario
+## ([{"id", "texto", "accion"}], como las arma el jugador).
+func mostrar_datos(texto: String, filas: Array = []) -> void:
+	if texto == _texto_datos and filas == _filas:
+		return
+	_texto_datos = texto
+	_filas = filas
+	_redibujar()
+
+
+## Lo que dice el NPC (o la pista «Hablar con…»), flotando delante. "" lo oculta.
+func mostrar_dialogo(texto: String) -> void:
+	if texto == _dialogo.text and _dialogo.visible == (texto != ""):
+		return
+	if texto != "" and not _dialogo.visible:
+		# Aparece delante de la cabeza, a la altura de los ojos, y se queda ahí.
+		var base := _camara.transform.basis
+		var adelante := Vector3(-base.z.x, 0.0, -base.z.z).normalized()
+		_dialogo.position = _camara.position + adelante * DISTANCIA_DIALOGO + Vector3(0.0, -0.15, 0.0)
+	_dialogo.text = texto
+	_dialogo.visible = texto != ""
+
+
+## Un mensaje nuevo del chat (se ve en la pestaña Chat).
+func agregar_chat(canal: String, autor: String, texto: String) -> void:
+	menu.agregar_chat(canal, autor, texto)
+	if menu.nombre_pestana() == "Chat":
+		_redibujar()
+
+
+func _redibujar() -> void:
+	_datos.text = menu.texto(_texto_datos, _filas)
+
+
+func _gatillo_derecho() -> void:
+	if not menu.usa_gatillo():
+		atacar.emit()
+		return
+	var accion := menu.confirmar(_filas)
+	if accion.has("usar"):
+		usar.emit(accion["usar"])
+	elif accion.has("decir"):
+		decir.emit(accion["decir"])
 
 
 func _process(_delta: float) -> void:
@@ -140,3 +208,11 @@ func _process(_delta: float) -> void:
 		_origen.rotate_y(deg_to_rad(-GIRO_GRADOS * signf(x)))
 	elif absf(x) < 0.3:
 		_giro_listo = true
+	# Elegir en el menú (Inventario y Frases) con el stick derecho arriba/abajo.
+	var y := _derecha.get_vector2("primary").y
+	if menu.usa_gatillo() and absf(y) > 0.7 and _eleccion_lista:
+		_eleccion_lista = false
+		menu.mover(-1 if y > 0.0 else 1, _filas.size() if menu.nombre_pestana() == "Inventario" else Menu.FRASES.size())
+		_redibujar()
+	elif absf(y) < 0.3:
+		_eleccion_lista = true
