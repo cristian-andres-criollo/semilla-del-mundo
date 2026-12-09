@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Equilibrio y encargos del Cardinal en Godot",
+  "ahora": "Encargos del Cardinal en Godot",
   "bloques": [
    {
     "desde": "07:00",
@@ -427,13 +427,16 @@
     "titulo": "Encargos del Cardinal en el servidor de Godot",
     "area": "motor",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "14:30",
      "15:00"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "12:20",
+     null
+    ],
+    "avance": 5,
     "detalle": "Misiones nuevas que crea el Cardinal para cada NPC (con la voz de la IA si está activa), igual que en Rust."
    }
   ],
@@ -640,6 +643,11 @@
   ],
   "commits": [
    [
+    "a89337e",
+    "Equilibrio automático del Cardinal en Godot",
+    "12:20"
+   ],
+   [
     "9b0b832",
     "Vigilancia del Cardinal en Godot",
     "12:11"
@@ -736,7 +744,7 @@
   "cifras": {
    "tareas_hechas": 73,
    "sprints": 14,
-   "commits": 184,
+   "commits": 185,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1437,6 +1445,10 @@
   ],
   "commits": [
    [
+    "a89337e",
+    "Equilibrio automático del Cardinal en Godot"
+   ],
+   [
     "9b0b832",
     "Vigilancia del Cardinal en Godot"
    ],
@@ -1463,10 +1475,6 @@
    [
     "f5e0796",
     "Moderación automática en el servidor de Godot"
-   ],
-   [
-    "cf33df2",
-    "Pruebas de red: dos fallos intermitentes arreglados"
    ]
   ]
  }
