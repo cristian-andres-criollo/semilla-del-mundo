@@ -169,6 +169,43 @@ func _init() -> void:
 	_comprobar(animador_cara.expresion("parpadeo") > 0.99, "al morir cierra los ojos")
 	con_cara.free()
 
+	print("Materiales MToon:")
+	var info_mtoon: Array = Avatar.validar(bytes)["mtoon"]
+	_comprobar(info_mtoon.size() == 1 and info_mtoon[0]["contorno"] == "mundo" and is_equal_approx(info_mtoon[0]["contorno_ancho"], 0.003)
+		and info_mtoon[0]["sombra"].is_equal_approx(Color(0.8, 0.5, 0.5)), "se lee el MToon de VRM 1.0 (sombra y contorno)")
+	var con_mtoon := Avatar.construir(bytes)
+	var superficie: Material = (con_mtoon.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh.surface_get_material(0)
+	_comprobar(int(con_mtoon.get_meta("mtoon")) == 1 and superficie is ShaderMaterial and superficie.next_pass is ShaderMaterial,
+		"la malla se dibuja con MToon y contorno")
+	if superficie is ShaderMaterial:
+		var sombra: Vector3 = superficie.get_shader_parameter("sombra")
+		_comprobar(sombra.distance_to(Vector3(0.8, 0.625, 0.5 / 0.6)) < 0.01, "la sombra sigue el color de la piel (%s)" % sombra)
+		_comprobar(superficie.shader.code.contains("void light()") and superficie.next_pass.shader.code.contains("cull_front"),
+			"sombreado de dibujo animado y contorno por las caras de atrás")
+	con_mtoon.free()
+	var calidad_mtoon := Aspecto.calidad()
+	Aspecto._calidad = "baja"
+	var liviano := Avatar.construir(bytes)
+	var sup_liviana: Material = (liviano.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh.surface_get_material(0)
+	_comprobar(sup_liviana is ShaderMaterial and sup_liviana.next_pass == null, "en calidad baja, sin contorno (una pasada menos)")
+	liviano.free()
+	Aspecto._calidad = calidad_mtoon
+	# VRM 0.x: materialProperties con el shader "VRM/MToon" (grosor en cm) y números absurdos recortados.
+	var json_0 := {"materials": [{"name": "a"}, {"name": "b"}, {"name": "c"}]}
+	var ext_0 := {"VRM": {"materialProperties": [
+		{"shader": "VRM/MToon", "floatProperties": {"_OutlineWidthMode": 1, "_OutlineWidth": 0.2, "_ShadeToony": 7},
+			"vectorProperties": {"_ShadeColor": [0.3, 0.2, 0.4, 1], "_OutlineColor": [1, 0, 0, 1]}},
+		{"shader": "Standard"},
+		{"shader": "VRM/MToon", "floatProperties": {"_OutlineWidthMode": 2, "_OutlineWidth": 999, "_ShadeShift": "x"}}]}}
+	var leidos := Avatar.Mtoon.leer(json_0, ext_0, 0)
+	_comprobar(leidos.size() == 2 and leidos[0]["material"] == 0 and leidos[1]["material"] == 2, "VRM 0.x: solo los materiales MToon")
+	_comprobar(is_equal_approx(leidos[0]["contorno_ancho"], 0.002) and leidos[0]["toony"] == 1.0 and leidos[0]["contorno_color"] == Color.RED,
+		"VRM 0.x: grosor en centímetros y valores recortados")
+	_comprobar(leidos[1]["contorno"] == "pantalla" and leidos[1]["contorno_ancho"] <= Avatar.Mtoon.MAX_CONTORNO_PANTALLA and leidos[1]["desplazamiento"] == 0.0,
+		"un contorno gigante se limita y lo mal escrito toma su valor normal")
+	_comprobar(Avatar.Mtoon.leer({"materials": "no"}, {}, 1).is_empty() and Avatar.Mtoon.leer({"materials": [{"extensions": {"VRMC_materials_mtoon": "x"}}]}, {}, 1).is_empty(),
+		"materiales mal escritos se ignoran")
+
 	print("Elegir el avatar propio:")
 	Avatares.carpeta = "user://prueba_avatares_%d" % Time.get_ticks_usec()
 	var ruta := Avatares.carpeta + "_origen.vrm"

@@ -63,6 +63,7 @@ semilla/
 ├── core/kit.gd        # kit del creador: plantillas, revisar, empaquetar e instalar mundos
 ├── plantillas/        # accion.seed, magia.seed, exploracion.seed (para empezar un mundo)
 ├── core/glb.gd        # revisión de archivos glTF (.glb y .vrm) que llegan de fuera
+├── core/mtoon.gd     # materiales MToon (estilo anime) de los VRM: sombra de color y contorno
 ├── core/avatar.gd     # lee y valida archivos VRM y construye el avatar
 ├── core/avatar_animador.gd # anima el avatar (caminar, atacar, golpe) sin archivos de animación
 ├── nexus/nexus.gd     # personajes, cuentas, sesiones (un mundo a la vez) y registro de mundos
@@ -273,8 +274,14 @@ archivo **`.vrm`** (VRM 0.x o 1.0), por ejemplo uno creado gratis con [VRoid Stu
   0.x) se simulan con el motor y chocan con las esferas del avatar; en calidad baja quedan quietos (ahorra CPU).
 - **Cara con vida**: si el VRM trae expresiones (parpadeo y boca, en 1.0 o 0.x), el avatar parpadea solo, mueve la
   boca cuando su jugador escribe en el chat y cierra los ojos al caer.
-- **Limitaciones**: los materiales MToon (estilo anime) se ven como materiales normales con su textura; las demás
-  expresiones (alegría, enojo…) no se usan todavía. Un servidor guarda hasta 512 MB de avatares y borra los más viejos que no estén en uso.
+- **Estilo anime (MToon)**: los materiales MToon del VRM (VRMC_materials_mtoon en 1.0, `VRM/MToon` en 0.x) se
+  dibujan como en su programa de origen (`core/mtoon.gd`): la sombra con **el color que eligió el autor** (no negra),
+  el paso luz → sombra con su dureza, el brillo del borde, la emisión y el **contorno** (en metros o en proporción
+  a la pantalla, con su color). El grosor del contorno tiene un máximo (5 cm o 5 % de la pantalla) y cada número se
+  recorta a un rango seguro. En calidad baja no se dibuja el contorno (es una pasada más por malla). Funciona igual
+  en el modo de dibujo normal y en el liviano.
+- **Limitaciones**: de MToon no se usan todavía las texturas aparte de sombra, borde y grosor (se usa la textura
+  base), MatCap ni las UV animadas; las demás expresiones (alegría, enojo…) no se usan todavía. Un servidor guarda hasta 512 MB de avatares y borra los más viejos que no estén en uso.
 
 ## Realidad virtual (OpenXR)
 Se puede jugar con un **visor** en PC: Quest (con Link o Air Link), Index, Vive, Pico, Windows MR… cualquiera que
@@ -518,7 +525,7 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | `prueba_editor.gd` | 45 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
 | `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, que la sesión hable el protocolo propio (WebSocket + TLS) y que las cuatro copias y el archivo guardado sean idénticos (28 comprobaciones) |
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad), certificados y el pasaporte (mundos visitados, logros y marcas saneados) (41 casos) |
-| `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar) y elegir o quitar el avatar propio (25 casos) |
+| `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar), pelo elástico, expresiones, materiales MToon (1.0 y 0.x, contorno, calidad baja sin contorno, valores recortados) y elegir o quitar el avatar propio |
 | `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
 | `prueba_eventos.gd` | Eventos: el mundo de ejemplo es válido, 26 errores del creador que se explican (disparadores, zonas, enemigos, objetos, NPC, variables, bloques, fórmulas, límites, logros y pasaporte) y lo que sí se permite (30 casos) |
 | `prueba_codigo.gd` | Código de los eventos: los 51 casos de `especificacion/casos_codigo.json` (si/sino, bucles, locales, acciones, esperar, topes de pasos y acciones, y 30 errores que se explican con su línea), los mismos que prueba el Cardinal de Rust |
@@ -879,5 +886,5 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
   ejecutable exportado.
 
 ## Después de los 5 hitos: ideas para seguir
-- **Avatares**: más expresiones (alegría, enojo…) y materiales MToon.
+- **Avatares**: más expresiones (alegría, enojo…) y las texturas de MToon que faltan (sombra, MatCap).
 - **Realidad virtual**: teclado virtual para el chat, manos que agarran, y versión para Quest sin PC.

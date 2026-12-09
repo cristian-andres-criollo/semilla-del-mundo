@@ -4,8 +4,8 @@ extends RefCounted
 ## Un .vrm es un glTF binario (.glb) con una extensión que dice qué hueso es
 ## cada parte del cuerpo ("humanoide"). Se admiten VRM 0.x (extensión "VRM")
 ## y VRM 1.0 ("VRMC_vrm"). No hace falta ningún complemento: Godot lee el glTF
-## y aquí se lee la extensión a mano. Los materiales MToon se ven como
-## materiales normales (con su textura y color base).
+## y aquí se lee la extensión a mano. Los materiales MToon se dibujan con su
+## sombreado de dibujo animado, su color de sombra y su contorno (core/mtoon.gd).
 ##
 ## Huesos elásticos: las cadenas de pelo, ropa y accesorios (VRMC_springBone en 1.0,
 ## secondaryAnimation en 0.x) se mueven con el SpringBoneSimulator3D del motor, y chocan con
@@ -21,6 +21,7 @@ extends RefCounted
 const AnimadorAvatar = preload("res://core/avatar_animador.gd")
 const Glb = preload("res://core/glb.gd")
 const Aspecto = preload("res://core/aspecto.gd")
+const Mtoon = preload("res://core/mtoon.gd")
 
 const MAX_BYTES := 32 * 1024 * 1024
 const ALTURA_MIN := 1.3   # el avatar se escala para quedar entre estas alturas (m)
@@ -90,7 +91,8 @@ static func validar(bytes: PackedByteArray) -> Dictionary:
 			return _error("Al avatar le falta el hueso '%s'." % nombre)
 	var elasticos := _elasticos(json, extensiones, version)
 	return {"ok": true, "version": version, "titulo": titulo.left(80), "huesos": huesos,
-		"cadenas": elasticos["cadenas"], "choques": elasticos["choques"], "expresiones": _expresiones(json, extensiones, version)}
+		"cadenas": elasticos["cadenas"], "choques": elasticos["choques"], "expresiones": _expresiones(json, extensiones, version),
+		"mtoon": Mtoon.leer(json, extensiones, version)}
 
 
 ## El parpadeo y la boca: {parpadeo: [[nodo, índice de blend shape, peso 0-1]], boca: [...]}.
@@ -254,6 +256,7 @@ static func construir(bytes: PackedByteArray) -> Node3D:
 	modelo.scale = Vector3.ONE * escala
 
 	var simulador := _simular_elasticos(info, estado, esqueleto)
+	var con_mtoon := _aplicar_mtoon(modelo, estado, info.get("mtoon", []))
 	# Expresiones: [ruta de la malla desde la raíz, índice de blend shape, peso] (las usa el animador).
 	var expresiones := {}
 	for cual in info.get("expresiones", {}):
@@ -274,7 +277,38 @@ static func construir(bytes: PackedByteArray) -> Node3D:
 	raiz.set_meta("altura", altura * escala)
 	raiz.set_meta("cadenas", simulador.get_setting_count() if simulador else 0)
 	raiz.set_meta("expresiones", expresiones)
+	raiz.set_meta("mtoon", con_mtoon)
 	return raiz
+
+
+## Cambia los materiales MToon del glTF por su versión de dibujo animado. Devuelve cuántas
+## superficies cambió. En calidad baja, sin contorno (es una pasada más por malla).
+static func _aplicar_mtoon(modelo: Node3D, estado: GLTFState, mtoon: Array) -> int:
+	if mtoon.is_empty():
+		return 0
+	var materiales := estado.get_materials()
+	var cambios := {}   # material original -> MToon
+	var por_nombre := {}
+	for p in mtoon:
+		var i := int(p["material"])
+		if i < 0 or i >= materiales.size() or materiales[i] == null:
+			continue
+		var nuevo := Mtoon.material(materiales[i], p, Aspecto.calidad() != "baja")
+		cambios[materiales[i]] = nuevo
+		if materiales[i].resource_name != "":
+			por_nombre[materiales[i].resource_name] = nuevo
+	var cuantas := 0
+	for malla in modelo.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (malla as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for s in mesh.get_surface_count():
+			var actual := mesh.surface_get_material(s)
+			var nuevo: Material = cambios.get(actual, por_nombre.get(actual.resource_name if actual else "", null))
+			if nuevo:
+				mesh.surface_set_material(s, nuevo)
+				cuantas += 1
+	return cuantas
 
 
 ## Los huesos elásticos con el SpringBoneSimulator3D del motor (null si no hay o si no se simulan).

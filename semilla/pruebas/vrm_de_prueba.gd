@@ -83,6 +83,10 @@ static func crear(titulo: String, variar := 0.0) -> PackedByteArray:
 	var malla := MeshInstance3D.new()
 	malla.name = "Cuerpo"
 	malla.mesh = _con_expresiones(st.commit(), esqueleto.find_bone("head"))
+	var piel := StandardMaterial3D.new()
+	piel.resource_name = "Piel"
+	piel.albedo_color = Color(1.0, 0.8, 0.6)
+	malla.mesh.surface_set_material(0, piel)
 	esqueleto.add_child(malla)
 	malla.skeleton = NodePath("..")
 	malla.skin = esqueleto.create_skin_from_rest_transforms()
@@ -152,9 +156,15 @@ static func _con_vrm(glb: PackedByteArray, titulo: String) -> PackedByteArray:
 		"springs": [{"name": "pelo", "joints": juntas, "colliderGroups": [0]}],
 	}
 	json["extensions"] = extensiones
+	# El material es MToon: sombra rosada, borde suave y contorno de 3 mm.
+	for m in json.get("materials", []):
+		m["extensions"] = {"VRMC_materials_mtoon": {"specVersion": "1.0", "shadeColorFactor": [0.8, 0.5, 0.5],
+			"shadingToonyFactor": 0.95, "shadingShiftFactor": -0.1, "parametricRimColorFactor": [0.2, 0.2, 0.3],
+			"outlineWidthMode": "worldCoordinates", "outlineWidthFactor": 0.003, "outlineColorFactor": [0.1, 0.05, 0.05]}}
 	var usadas: Array = json.get("extensionsUsed", [])
 	usadas.append("VRMC_vrm")
 	usadas.append("VRMC_springBone")
+	usadas.append("VRMC_materials_mtoon")
 	json["extensionsUsed"] = usadas
 	var texto := JSON.stringify(json).to_utf8_buffer()
 	while texto.size() % 4 != 0:

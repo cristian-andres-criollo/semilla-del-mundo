@@ -66,7 +66,7 @@ mejora continua.
 | Año 1: interfaz nueva, F1, teclas reasignables, tutorial, certificados automáticos, publicar en un paso, IA en cadena | ✅ Hecho |
 | Años 2-3: editor estilo Unity, biblioteca, lógica con bloques, supervisor de fallos | ✅ Hecho |
 | Lógica **con código** (`codigo` en los eventos, Godot y Rust, editor con colores) | ✅ Hecho el 2026-12-09 (`especificacion/codigo.md`, 51 casos compartidos en `especificacion/casos_codigo.json`) |
-| Gráficos, sonido, animación, VRM, 2D plano | 🟡 Primera versión |
+| Gráficos, sonido, animación, VRM, 2D plano | 🟡 Primera versión (VRM con pelo elástico, expresiones y MToon; VR con chat e inventario en la muñeca) |
 | Red con cientos de jugadores | 🟡 150 bots en Rust; falta con personas reales |
 | Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`) y panel del dueño en la app (Publicar → Moderación: vetar, perdonar, quitar veto vía `ordenes.jsonl`); el servidor de Godot también modera igual (filtro, sanciones, `/reportar`, `/bloquear`, vetos; casos compartidos en `especificacion/casos_moderacion.json`), y también tiene la vigilancia, el equilibrio automático y los encargos (`cardinal/encargos.gd`) como el de Rust |
 | Rendimiento en laptops i5 | ✅ Partes 1 y 2 hechas (fusión de muñecos, LOD lejano, MultiMesh de bloques, modo liviano Mobile, prueba de rendimiento con un clic); falta medir en una laptop real |

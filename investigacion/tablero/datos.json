@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-09T12:35:00-05:00",
+ "actualizado": "2026-12-09T12:39:28-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Trabajando",
-  "ahora": "Materiales MToon de los VRM",
+  "estado": "Jornada terminada",
+  "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
@@ -416,17 +416,17 @@
     "titulo": "Avatares VRM con materiales MToon (estilo anime)",
     "area": "graficos",
     "puntos": 3,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "18:30",
      "19:00"
     ],
     "real": [
      "12:35",
-     null
+     "12:39"
     ],
     "detalle": "Sombreado de dos tonos y contorno, como se ven los avatares VRM en otros programas.",
-    "avance": 5
+    "avance": 100
    },
    {
     "id": "SEM-79",
@@ -546,9 +546,23 @@
    {
     "hora": "12:35",
     "restantes": 3
+   },
+   {
+    "hora": "12:39",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "prueba_motor.sh",
+    "ok",
+    "12:39"
+   ],
+   [
+    "prueba_avatares.gd (MToon)",
+    "ok",
+    "12:39"
+   ],
    [
     "prueba_red.sh",
     "ok",
@@ -791,7 +805,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 75,
+   "tareas_hechas": 76,
    "sprints": 14,
    "commits": 187,
    "suites_prueba": 27,
@@ -1468,7 +1482,7 @@
     "titulo": "Avatares VRM con materiales MToon (estilo anime)",
     "sprint": 15,
     "epica": "graficos",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-79",
