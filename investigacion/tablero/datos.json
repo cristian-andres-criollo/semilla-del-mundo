@@ -355,6 +355,11 @@
   ],
   "commits": [
    [
+    "7254f29",
+    "Modo de dibujo liviano (Mobile) en Ajustes",
+    "07:33"
+   ],
+   [
     "ab5fd1d",
     "Bloques repetidos en un solo dibujo (−94 % con 400 bloques)",
     "07:31"
@@ -401,7 +406,7 @@
   "cifras": {
    "tareas_hechas": 64,
    "sprints": 13,
-   "commits": 148,
+   "commits": 149,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -1031,6 +1036,10 @@
   ],
   "commits": [
    [
+    "7254f29",
+    "Modo de dibujo liviano (Mobile) en Ajustes"
+   ],
+   [
     "ab5fd1d",
     "Bloques repetidos en un solo dibujo (−94 % con 400 bloques)"
    ],
@@ -1057,10 +1066,6 @@
    [
     "4fdfb35",
     "Código Semilla en el Cardinal de Rust (51 casos iguales a Godot)"
-   ],
-   [
-    "2d0f114",
-    "Código Semilla: especificación, intérprete en GDScript y 51 casos"
    ]
   ]
  }
