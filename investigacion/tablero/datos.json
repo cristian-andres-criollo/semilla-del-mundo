@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T12:04:52-05:00",
+ "actualizado": "2026-12-09T12:11:20-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -365,17 +365,17 @@
     "titulo": "Vigilancia del Cardinal también en el servidor de Godot",
     "area": "motor",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "13:00",
      "14:00"
     ],
     "real": [
      "12:04",
-     null
+     "12:11"
     ],
     "detalle": "El «segundo núcleo» que revisa cada segundo que todo cumpla las reglas y corrige lo imposible, igual que en Rust.",
-    "avance": 5
+    "avance": 100
    },
    {
     "id": "SEM-76",
@@ -504,9 +504,18 @@
    {
     "hora": "12:04",
     "restantes": 18
+   },
+   {
+    "hora": "12:11",
+    "restantes": 13
    }
   ],
   "pruebas": [
+   [
+    "Vigilancia en Godot: jugador y enemigo corregidos, juego normal intacto",
+    "ok",
+    "12:11"
+   ],
    [
     "Certificados desde Ajustes: agregar, quitar, olvidar",
     "ok",
@@ -694,7 +703,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 71,
+   "tareas_hechas": 72,
    "sprints": 14,
    "commits": 183,
    "suites_prueba": 27,
@@ -1350,7 +1359,7 @@
     "titulo": "Vigilancia del Cardinal también en el servidor de Godot",
     "sprint": 15,
     "epica": "motor",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-76",

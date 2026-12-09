@@ -6,6 +6,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://pruebas/prueba_moderacion.gd
 
 const Moderacion = preload("res://cardinal/moderacion.gd")
+const Vigilancia = preload("res://cardinal/vigilancia.gd")
 
 var _fallos := 0
 
@@ -67,6 +68,40 @@ func _init() -> void:
 	for archivo in DirAccess.get_files_at(carpeta):
 		DirAccess.remove_absolute(carpeta.path_join(archivo))
 	DirAccess.remove_absolute(carpeta)
+
+	print("Vigilancia (el segundo núcleo):")
+	var guion_j := GDScript.new()
+	guion_j.source_code = "extends CharacterBody3D\nvar vida := 100\nvar vida_max := 100\nvar nivel := 1\nvar experiencia := 0\nvar recursos := {}\nvar stats := {}\nvar inventario := {}\nvar equipo := {}\n"
+	guion_j.reload()
+	var j := CharacterBody3D.new()
+	j.set_script(guion_j)
+	j.position = Vector3(NAN, 0, 0)
+	j.set("vida", 500)
+	j.set("nivel", -2)
+	j.set("stats", {"vida": 100, "mana": 50})
+	j.set("recursos", {"mana": 80})
+	j.set("inventario", {"pocion": 250, "espada": 0.5, "llave": 1})
+	j.set("equipo", {"arma": "espada", "armadura": "llave"})
+	var r := Vigilancia.revisar_jugador(j)
+	_comprobar(r["revivir"] and j.get("vida") == 100 and j.get("nivel") == 1 and j.get("recursos")["mana"] == 50
+		and j.get("inventario") == {"pocion": 99, "llave": 1} and j.get("equipo") == {"armadura": "llave"} and r["arreglos"].size() == 7,
+		"corrige al jugador: posición, vida, nivel, recursos, inventario y equipo (%d arreglos)" % r["arreglos"].size())
+	_comprobar("tenía más de 99 'pocion'" in r["arreglos"] and "llevaba equipado en 'arma' algo que no tiene" in r["arreglos"],
+		"con los mismos textos que el Cardinal de Rust")
+	_comprobar(Vigilancia.revisar_jugador(j)["arreglos"].size() == 1, "un jugador en regla no se toca (solo queda volver a aparecer)")
+	j.free()
+	var guion_e := GDScript.new()
+	guion_e.source_code = "extends CharacterBody3D\nvar vida := 30\nvar vida_max := 30\nvar vision := 8.0\nvar casa := Vector3(5, 1, 5)\nvar nombre_visible := \"Limo\"\n"
+	guion_e.reload()
+	var e := CharacterBody3D.new()
+	e.set_script(guion_e)
+	e.position = Vector3(5, -50, 5)
+	e.set("vida", 99)
+	var re := Vigilancia.revisar_enemigo(e, -20.0)
+	_comprobar(re.size() == 2 and e.position == Vector3(5, 1, 5) and e.get("vida") == 30, "un enemigo que cayó vuelve a su sitio y con su vida")
+	e.position = Vector3(5, 1, 40)
+	_comprobar(Vigilancia.revisar_enemigo(e, -20.0).is_empty(), "un enemigo cerca de su sitio no se toca")
+	e.free()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)

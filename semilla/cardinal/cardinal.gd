@@ -11,6 +11,7 @@ const Nexus = preload("res://nexus/nexus.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
 const Social = preload("res://cardinal/social.gd")
 const Moderacion = preload("res://cardinal/moderacion.gd")
+const Vigilancia = preload("res://cardinal/vigilancia.gd")
 const ConexionNexus = preload("res://nexus/conexion.gd")
 const IA = preload("res://cardinal/ia.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
@@ -35,6 +36,8 @@ var _contador_botin := 0
 var _social: Social
 var _moderacion: Moderacion
 var _ordenes_revisadas := 0   # ms: las órdenes del dueño se leen cada 2 s
+var _vigilancia_ms := 0       # ms: la vigilancia revisa el mundo una vez por segundo
+var correcciones := 0         # cuántas correcciones hizo la vigilancia (para las pruebas)
 var _nexus: ConexionNexus
 var _presentando := {}     # peer_id -> nombre, mientras el Nexus responde
 var _ia: IA
@@ -126,6 +129,9 @@ func _physics_process(_delta: float) -> void:
 	if ahora - _ordenes_revisadas >= 2000:
 		_ordenes_revisadas = ahora
 		_atender_ordenes()
+	if ahora - _vigilancia_ms >= 1000:
+		_vigilancia_ms = ahora
+		_vigilar()
 	for jugador in _jugadores.get_children():
 		# Regla del mundo: quien cae por debajo del límite reaparece.
 		if jugador.position.y < _mundo.limite_caida():
@@ -246,6 +252,27 @@ func _aplicar_medida(jugador: Node, medida: Dictionary) -> void:
 		"expulsion":
 			print("[Cardinal] %s fue expulsado %d min." % [jugador.nombre, ceili(int(medida["segundos"]) / 60.0)])
 			_sacar(jugador.peer_id, "El Cardinal te expulsó de este mundo %d min por tu comportamiento." % ceili(int(medida["segundos"]) / 60.0))
+
+
+## Vigilancia (cardinal/vigilancia.gd): corrige lo imposible y lo anota para el dueño.
+func _vigilar() -> void:
+	var arreglos := []
+	for j in _jugadores.get_children():
+		if _viajando.has(j.peer_id):
+			continue
+		var r := Vigilancia.revisar_jugador(j)
+		for texto in r["arreglos"]:
+			arreglos.append([j.nombre, texto])
+		if r["revivir"]:
+			j.revivir(_punto_libre(j))
+	for e in _spawner_enemigos.get_node(_spawner_enemigos.spawn_path).get_children() if _spawner_enemigos else []:
+		if "casa" in e:
+			for texto in Vigilancia.revisar_enemigo(e, _mundo.limite_caida()):
+				arreglos.append([e.nombre_visible, texto])
+	for a in arreglos:
+		correcciones += 1
+		print("[Cardinal] Corrección: %s %s." % [a[0], a[1]])
+		_moderacion.registrar({"tipo": "correccion", "quien": a[0], "detalle": a[1]})
 
 
 ## Las órdenes del dueño (panel de moderación de la app): quien queda vetado sale enseguida.
