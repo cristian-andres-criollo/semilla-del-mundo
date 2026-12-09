@@ -229,6 +229,8 @@ func _init() -> void:
 		_comprobar(sombra.distance_to(Vector3(0.8, 0.625, 0.5 / 0.6)) < 0.01, "la sombra sigue el color de la piel (%s)" % sombra)
 		_comprobar(superficie.get_shader_parameter("con_textura_sombra") == true and superficie.get_shader_parameter("textura_sombra") is Texture2D,
 			"usa la textura de sombra que trae el VRM")
+		_comprobar(superficie.get_shader_parameter("con_matcap") == true and superficie.get_shader_parameter("matcap").is_equal_approx(Vector3(0.5, 0.5, 0.5)),
+			"y el brillo MatCap con su intensidad")
 		_comprobar(superficie.shader.code.contains("void light()") and superficie.next_pass.shader.code.contains("cull_front"),
 			"sombreado de dibujo animado y contorno por las caras de atrás")
 	con_mtoon.free()
@@ -243,12 +245,13 @@ func _init() -> void:
 	var json_0 := {"materials": [{"name": "a"}, {"name": "b"}, {"name": "c"}], "textures": [{"source": 0}]}
 	var ext_0 := {"VRM": {"materialProperties": [
 		{"shader": "VRM/MToon", "floatProperties": {"_OutlineWidthMode": 1, "_OutlineWidth": 0.2, "_ShadeToony": 7},
-			"vectorProperties": {"_ShadeColor": [0.3, 0.2, 0.4, 1], "_OutlineColor": [1, 0, 0, 1]}, "textureProperties": {"_ShadeTexture": 0}},
+			"vectorProperties": {"_ShadeColor": [0.3, 0.2, 0.4, 1], "_OutlineColor": [1, 0, 0, 1]}, "textureProperties": {"_ShadeTexture": 0, "_SphereAdd": 0}},
 		{"shader": "Standard"},
 		{"shader": "VRM/MToon", "floatProperties": {"_OutlineWidthMode": 2, "_OutlineWidth": 999, "_ShadeShift": "x"}}]}}
 	var leidos := Avatar.Mtoon.leer(json_0, ext_0, 0)
 	_comprobar(leidos.size() == 2 and leidos[0]["material"] == 0 and leidos[1]["material"] == 2, "VRM 0.x: solo los materiales MToon")
-	_comprobar(leidos[0]["textura_sombra"] == 0 and leidos[1]["textura_sombra"] == -1, "VRM 0.x: la textura de sombra (y -1 si no hay)")
+	_comprobar(leidos[0]["textura_sombra"] == 0 and leidos[1]["textura_sombra"] == -1 and leidos[0]["textura_matcap"] == 0
+		and leidos[1]["textura_matcap"] == -1, "VRM 0.x: las texturas de sombra y MatCap (y -1 si no hay)")
 	_comprobar(Avatar.Mtoon.leer({"materials": [{"extensions": {"VRMC_materials_mtoon": {"shadeMultiplyTexture": {"index": 7}}}}]}, {}, 1)[0]["textura_sombra"] == -1,
 		"una textura de sombra que no existe se ignora")
 	_comprobar(is_equal_approx(leidos[0]["contorno_ancho"], 0.002) and leidos[0]["toony"] == 1.0 and leidos[0]["contorno_color"] == Color.RED,

@@ -172,7 +172,7 @@ static func _con_vrm(glb: PackedByteArray, titulo: String) -> PackedByteArray:
 		m["extensions"] = {"VRMC_materials_mtoon": {"specVersion": "1.0", "shadeColorFactor": [0.8, 0.5, 0.5],
 			"shadingToonyFactor": 0.95, "shadingShiftFactor": -0.1, "parametricRimColorFactor": [0.2, 0.2, 0.3],
 			"outlineWidthMode": "worldCoordinates", "outlineWidthFactor": 0.003, "outlineColorFactor": [0.1, 0.05, 0.05],
-			"shadeMultiplyTexture": {"index": 0}}}
+			"shadeMultiplyTexture": {"index": 0}, "matcapTexture": {"index": 0}, "matcapFactor": [0.5, 0.5, 0.5]}}
 	var usadas: Array = json.get("extensionsUsed", [])
 	usadas.append("VRMC_vrm")
 	usadas.append("VRMC_springBone")

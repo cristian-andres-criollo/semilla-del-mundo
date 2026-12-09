@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T14:21:26-05:00",
+ "actualizado": "2026-12-09T14:22:12-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -597,6 +597,23 @@
     ],
     "avance": 100,
     "detalle": "Si el VRM trae huesos de ojos, completan el giro que la cabeza no alcanza (hasta 25°)."
+   },
+   {
+    "id": "SEM-89",
+    "titulo": "MToon: brillo MatCap de los VRM",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "15:10",
+     "15:50"
+    ],
+    "real": [
+     "14:21",
+     "14:22"
+    ],
+    "avance": 100,
+    "detalle": "El brillo tipo esfera (matcapTexture / _SphereAdd) que muchos VRM usan en el pelo y la ropa."
    }
   ],
   "burndown": [
@@ -739,9 +756,18 @@
    {
     "hora": "14:21",
     "restantes": 0
+   },
+   {
+    "hora": "14:22",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "prueba_avatares.gd (MatCap)",
+    "ok",
+    "14:22"
+   ],
    [
     "prueba_avatares.gd (ojos)",
     "ok",
@@ -1084,7 +1110,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 85,
+   "tareas_hechas": 86,
    "sprints": 14,
    "commits": 196,
    "suites_prueba": 27,
@@ -1843,6 +1869,13 @@
    {
     "id": "SEM-88",
     "titulo": "Avatares VRM: los ojos también siguen a quien habla",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-89",
+    "titulo": "MToon: brillo MatCap de los VRM",
     "sprint": 15,
     "epica": "motor",
     "estado": "hecho"

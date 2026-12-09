@@ -8,8 +8,9 @@ extends RefCounted
 ##     shadingShift): la sombra no es negra, es del color que eligió el autor;
 ##   - el brillo del borde (parametricRim) y la emisión;
 ##   - el contorno (outline) en coordenadas del mundo o de la pantalla, con su color.
-##   - la textura de sombra (shadeMultiplyTexture / _ShadeTexture), si la trae.
-## Lo que no (por ahora): las texturas de borde y de grosor del contorno, MatCap y UV animadas.
+##   - la textura de sombra (shadeMultiplyTexture / _ShadeTexture), si la trae;
+##   - el brillo MatCap (matcapTexture por matcapFactor / _SphereAdd), sumado como luz.
+## Lo que no (por ahora): las texturas de borde y de grosor del contorno y las UV animadas.
 ##
 ## Todo viene de archivos de otros jugadores: cada número se recorta a un rango
 ## seguro y el contorno tiene un grosor máximo. En calidad baja no se dibuja el
@@ -47,6 +48,9 @@ static func leer(json: Dictionary, extensiones: Dictionary, version: int) -> Arr
 				_num(t, "outlineWidthFactor", 0.0, 0.0, 1.0), _color(t.get("outlineColorFactor"), Color.BLACK)))
 			var sombra_tex: Variant = t.get("shadeMultiplyTexture")
 			salida[-1]["textura_sombra"] = _indice(sombra_tex.get("index") if sombra_tex is Dictionary else null, texturas)
+			var matcap: Variant = t.get("matcapTexture")
+			salida[-1]["textura_matcap"] = _indice(matcap.get("index") if matcap is Dictionary else null, texturas)
+			salida[-1]["matcap"] = _color(t.get("matcapFactor"), Color.WHITE)
 	else:
 		var vrm: Variant = extensiones.get("VRM", {})
 		var props: Variant = vrm.get("materialProperties", []) if vrm is Dictionary else []
@@ -70,6 +74,8 @@ static func leer(json: Dictionary, extensiones: Dictionary, version: int) -> Arr
 				_color(v.get("_OutlineColor"), Color.BLACK)))
 			var tp: Variant = p.get("textureProperties", {})
 			salida[-1]["textura_sombra"] = _indice(tp.get("_ShadeTexture") if tp is Dictionary else null, texturas)
+			salida[-1]["textura_matcap"] = _indice(tp.get("_SphereAdd") if tp is Dictionary else null, texturas)
+			salida[-1]["matcap"] = Color.WHITE
 	return salida
 
 
@@ -109,7 +115,8 @@ static func _color(v: Variant, defecto: Color) -> Color:
 
 ## Un material MToon a partir del que armó Godot desde el glTF (con su textura, color,
 ## transparencia y caras). `con_contorno` = false en calidad baja.
-static func material(base: Material, p: Dictionary, con_contorno: bool, textura_sombra: Texture2D = null) -> ShaderMaterial:
+static func material(base: Material, p: Dictionary, con_contorno: bool, textura_sombra: Texture2D = null,
+		textura_matcap: Texture2D = null) -> ShaderMaterial:
 	var color := Color.WHITE
 	var textura: Texture2D = null
 	var emision := Color.BLACK
@@ -142,6 +149,11 @@ static func material(base: Material, p: Dictionary, con_contorno: bool, textura_
 	m.set_shader_parameter("con_textura_sombra", textura_sombra != null)
 	if textura_sombra:
 		m.set_shader_parameter("textura_sombra", textura_sombra)
+	m.set_shader_parameter("con_matcap", textura_matcap != null)
+	if textura_matcap:
+		m.set_shader_parameter("textura_matcap", textura_matcap)
+		var mc: Color = p.get("matcap", Color.WHITE)
+		m.set_shader_parameter("matcap", Vector3(mc.r, mc.g, mc.b))
 	m.set_shader_parameter("toony", float(p["toony"]))
 	m.set_shader_parameter("desplazamiento", float(p["desplazamiento"]))
 	m.set_shader_parameter("borde", p["borde"])
@@ -193,6 +205,9 @@ uniform vec3 sombra = vec3(0.5);
 uniform vec3 sombra_color = vec3(0.5);
 uniform bool con_textura_sombra = false;
 uniform sampler2D textura_sombra : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool con_matcap = false;
+uniform sampler2D textura_matcap : source_color, filter_linear_mipmap;
+uniform vec3 matcap = vec3(1.0);
 uniform float toony = 0.9;
 uniform float desplazamiento = 0.0;
 uniform vec3 borde : source_color = vec3(0.0);
@@ -211,6 +226,11 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	float r = pow(clamp(1.0 - dot(NORMAL, VIEW) + borde_elevar, 0.0, 1.0), max(borde_potencia, 0.001));
 	EMISSION = emision + borde * r;
+	if (con_matcap) {
+		// MatCap: la normal vista desde la cámara elige el punto de la «esfera» pintada.
+		vec2 m = NORMAL.xy * 0.5 + 0.5;
+		EMISSION += matcap * texture(textura_matcap, vec2(m.x, 1.0 - m.y)).rgb;
+	}
 }
 
 void light() {

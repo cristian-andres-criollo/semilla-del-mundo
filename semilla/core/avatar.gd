@@ -298,7 +298,8 @@ static func _aplicar_mtoon(modelo: Node3D, estado: GLTFState, mtoon: Array) -> i
 		var i := int(p["material"])
 		if i < 0 or i >= materiales.size() or materiales[i] == null:
 			continue
-		var nuevo := Mtoon.material(materiales[i], p, Aspecto.calidad() != "baja", _textura(estado, int(p.get("textura_sombra", -1))))
+		var nuevo := Mtoon.material(materiales[i], p, Aspecto.calidad() != "baja", _textura(estado, int(p.get("textura_sombra", -1))),
+			_textura(estado, int(p.get("textura_matcap", -1))))
 		cambios[materiales[i]] = nuevo
 		if materiales[i].resource_name != "":
 			por_nombre[materiales[i].resource_name] = nuevo
