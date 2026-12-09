@@ -8,6 +8,7 @@ const Aspecto = preload("res://core/aspecto.gd")
 const Sonidos = preload("res://core/sonidos.gd")
 const Muneco = preload("res://core/muneco.gd")
 const AmbienteSonoro = preload("res://core/ambiente_sonoro.gd")
+const Rendimiento = preload("res://cliente/rendimiento.gd")
 
 var _fallos := 0
 
@@ -144,6 +145,27 @@ func _init() -> void:
 	DirAccess.remove_absolute(r.get("ruta", ""))
 	DirAccess.remove_absolute(carpeta)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://logs/prueba_informe.log"))
+	print("Prueba de rendimiento (cálculos e informe):")
+	var tiempos := PackedFloat32Array()
+	for i in 99:
+		tiempos.append(1.0 / 60.0)
+	tiempos.append(0.1)   # un tirón
+	var medida := Rendimiento.resumir(tiempos)
+	_comprobar(medida["cuadros"] == 100 and absf(medida["fps_bajo"] - 10.0) < 0.2 and medida["fps_medio"] > 50.0 and medida["fps_medio"] < 60.0,
+		"mide los FPS de media y los de los peores momentos (%s y %s)" % [medida["fps_medio"], medida["fps_bajo"]])
+	_comprobar(Rendimiento.recomendar({"baja": {"fps_medio": 120, "fps_bajo": 80}, "media": {"fps_medio": 70, "fps_bajo": 40},
+		"alta": {"fps_medio": 40, "fps_bajo": 25}}) == "media", "recomienda la calidad más alta que va fluida")
+	_comprobar(Rendimiento.recomendar({"baja": {"fps_medio": 20, "fps_bajo": 12}}) == "baja", "si ninguna va fluida, recomienda baja")
+	var informe_rend := Rendimiento.armar_informe({"baja": {"fps_medio": 90.0, "fps_bajo": 55.0, "ms_cuadro": 11.1, "dibujos": 500, "triangulos": 200000}})
+	var carpeta_rend := ProjectSettings.globalize_path("user://prueba_rendimiento_%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(carpeta_rend)
+	var ruta_rend := Rendimiento.guardar_informe(informe_rend, carpeta_rend)
+	var texto_rend := FileAccess.get_file_as_string(ruta_rend)
+	_comprobar(texto_rend.contains("Calidad recomendada para este computador: baja") and texto_rend.contains("Procesador:")
+		and FileAccess.file_exists(ruta_rend.get_basename() + ".json"), "guarda el informe (texto y JSON) con el equipo y la recomendación")
+	for f in DirAccess.get_files_at(carpeta_rend):
+		DirAccess.remove_absolute(carpeta_rend.path_join(f))
+	DirAccess.remove_absolute(carpeta_rend)
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(0 if _fallos == 0 else 1)
 

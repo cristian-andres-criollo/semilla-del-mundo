@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-09T07:22:14-05:00",
+ "actualizado": "2026-12-09T07:25:42-05:00",
  "zona": "America/Bogota",
  "jornada": {
-  "titulo": "Scripts con código",
+  "titulo": "Scripts con código y rendimiento",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Jornada terminada",
-  "ahora": "",
+  "estado": "Trabajando",
+  "ahora": "Prueba de rendimiento con un clic",
   "bloques": [
    {
     "desde": "07:00",
@@ -172,6 +172,65 @@
     ],
     "detalle": "Un mundo pequeño que usa scripts, y la sección en la guía del creador.",
     "avance": 100
+   },
+   {
+    "id": "SEM-70",
+    "titulo": "Prueba de rendimiento con un clic (informe para tu laptop)",
+    "area": "rendimiento",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "07:30",
+     "08:15"
+    ],
+    "real": [
+     "07:22",
+     "07:25"
+    ],
+    "detalle": "Un botón en Ajustes que recorre una escena con muchos personajes, mide FPS y tiempos, y guarda un informe para comparar en laptops reales.",
+    "avance": 100
+   },
+   {
+    "id": "SEM-63",
+    "titulo": "Personajes lejanos más simples (LOD) y sin sombra",
+    "area": "rendimiento",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "08:15",
+     "09:15"
+    ],
+    "real": null,
+    "detalle": "A distancia, cada personaje se dibuja con menos piezas y sin sombra: menos trabajo para CPU y gráfica.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-64",
+    "titulo": "Bloques repetidos en un solo dibujo (MultiMesh)",
+    "area": "rendimiento",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "12:15",
+     "13:30"
+    ],
+    "real": null,
+    "detalle": "Los bloques iguales del mundo se dibujan juntos en una sola llamada.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-65",
+    "titulo": "Modo de dibujo liviano para gráficas integradas",
+    "area": "rendimiento",
+    "puntos": 3,
+    "estado": "por hacer",
+    "plan": [
+     "13:30",
+     "14:30"
+    ],
+    "real": null,
+    "detalle": "Opción en Ajustes para usar el renderizador «Mobile» de Godot, más liviano en gráficas Intel.",
+    "avance": 0
    }
   ],
   "burndown": [
@@ -210,9 +269,18 @@
    {
     "hora": "07:22",
     "restantes": 0
+   },
+   {
+    "hora": "07:25",
+    "restantes": 13
    }
   ],
   "pruebas": [
+   [
+    "Prueba de rendimiento: cálculos, informe y corrida real",
+    "ok",
+    "07:25"
+   ],
    [
     "Templo del código: válido en Godot y Rust",
     "ok",
@@ -280,8 +348,8 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 60,
-   "sprints": 12,
+   "tareas_hechas": 61,
+   "sprints": 13,
    "commits": 145,
    "suites_prueba": 34,
    "pruebas_rust": 54,
@@ -410,7 +478,11 @@
    },
    {
     "n": 13,
-    "nombre": "Scripts con código",
+    "nombre": "Scripts con código"
+   },
+   {
+    "n": 14,
+    "nombre": "Rendimiento 2",
     "actual": true
    }
   ],
@@ -838,23 +910,23 @@
    {
     "id": "SEM-63",
     "titulo": "Personajes lejanos simplificados (LOD) y sin sombra",
-    "sprint": null,
+    "sprint": 14,
     "epica": "rendimiento",
-    "estado": "por hacer"
+    "estado": "en curso"
    },
    {
     "id": "SEM-64",
     "titulo": "Bloques repetidos en un solo dibujo (MultiMesh)",
-    "sprint": null,
+    "sprint": 14,
     "epica": "rendimiento",
-    "estado": "por hacer"
+    "estado": "en curso"
    },
    {
     "id": "SEM-65",
     "titulo": "Modo de dibujo Mobile para gráficas integradas",
-    "sprint": null,
+    "sprint": 14,
     "epica": "rendimiento",
-    "estado": "por hacer"
+    "estado": "en curso"
    },
    {
     "id": "SEM-66",
@@ -880,9 +952,9 @@
    {
     "id": "SEM-70",
     "titulo": "Prueba de rendimiento con un clic (informe para medir en laptops reales)",
-    "sprint": null,
+    "sprint": 14,
     "epica": "rendimiento",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-62",

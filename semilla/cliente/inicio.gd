@@ -16,6 +16,7 @@ const TipoJuego = preload("res://core/tipo_juego.gd")
 const Relevo = preload("res://red/relevo.gd")
 const Sonidos = preload("res://core/sonidos.gd")
 const FondoMenu = preload("res://cliente/fondo_menu.gd")
+const Rendimiento = preload("res://cliente/rendimiento.gd")
 
 const ARCHIVO := "user://inicio.cfg"
 const ANCHO := 560.0
@@ -566,6 +567,7 @@ func _pagina_ajustes() -> void:
 			poner_estado("Límite de FPS: %s. 30 gasta mucha menos batería y CPU." % ("ninguno" if limite == 0 else str(limite))), fila_fps)
 		b.toggle_mode = true
 		b.button_pressed = Aspecto.limite_fps() == limite
+	_boton("Probar el rendimiento de este computador (30 s)", probar_rendimiento)
 	var completa := CheckBox.new()
 	completa.text = "Pantalla completa"
 	completa.button_pressed = _pantalla_completa()
@@ -700,6 +702,28 @@ func _input(event: InputEvent) -> void:
 
 
 # --- Ayudantes -----------------------------------------------------------------
+
+## Mide cómo va el juego en este computador (cliente/rendimiento.gd), recomienda una calidad
+## y deja un informe en el Escritorio.
+func probar_rendimiento() -> void:
+	var prueba := Rendimiento.crear()
+	if prueba == null:
+		return
+	var fondo := get_node_or_null("FondoMenu")
+	if fondo:
+		fondo.visible = false   # que no dibuje a la vez
+	_desplazar.visible = false
+	add_child(prueba)
+	prueba.terminado.connect(func(informe: Dictionary) -> void:
+		if fondo:
+			fondo.visible = true
+		_desplazar.visible = true
+		var recomendada: String = informe["recomendada"]
+		var r: Dictionary = informe["resultados"].get(recomendada, {})
+		mostrar("ajustes")
+		poner_estado("Recomendada: calidad %s (%s FPS de media). Informe: %s" % [recomendada, r.get("fps_medio", "?"),
+			informe.get("archivo", "")]))
+
 
 func poner_estado(texto: String) -> void:
 	estado.text = texto
