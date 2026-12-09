@@ -662,6 +662,11 @@
   ],
   "commits": [
    [
+    "f6ace30",
+    "Encargos del Cardinal también en Godot",
+    "12:27"
+   ],
+   [
     "a89337e",
     "Equilibrio automático del Cardinal en Godot",
     "12:20"
@@ -763,7 +768,7 @@
   "cifras": {
    "tareas_hechas": 74,
    "sprints": 14,
-   "commits": 185,
+   "commits": 186,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1464,6 +1469,10 @@
   ],
   "commits": [
    [
+    "f6ace30",
+    "Encargos del Cardinal también en Godot"
+   ],
+   [
     "a89337e",
     "Equilibrio automático del Cardinal en Godot"
    ],
@@ -1490,10 +1499,6 @@
    [
     "ecf8620",
     "Cobertura medida: Rust 65,9 %"
-   ],
-   [
-    "f5e0796",
-    "Moderación automática en el servidor de Godot"
    ]
   ]
  }
