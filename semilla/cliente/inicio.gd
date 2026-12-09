@@ -18,6 +18,7 @@ const Sonidos = preload("res://core/sonidos.gd")
 const FondoMenu = preload("res://cliente/fondo_menu.gd")
 const Rendimiento = preload("res://cliente/rendimiento.gd")
 const ModeracionDueno = preload("res://cliente/moderacion_dueno.gd")
+const Certificados = preload("res://red/certificados.gd")
 
 const ARCHIVO := "user://inicio.cfg"
 const ANCHO := 560.0
@@ -712,6 +713,25 @@ func _pagina_ajustes() -> void:
 		cfg.set_value("ajustes", "relevo", campo_relevo.text.strip_edges())
 		cfg.save(ARCHIVO)
 		poner_estado("Relevo guardado." if campo_relevo.text.strip_edges() != "" else "Sin relevo."), fila_relevo)
+	_seccion("Certificados de servidores")
+	_texto("Para entrar a un servidor que no conoces, agrega el certificado (.crt) que te dé su dueño. Los mundos en los que ya confiaste al entrar también aparecen aquí: si olvidas uno, la próxima vez te volverá a preguntar.")
+	_boton("Agregar certificado (.crt)…", _elegir_certificado)
+	for c in Certificados.de_confianza():
+		var fila_c := HBoxContainer.new()
+		_contenido.add_child(fila_c)
+		_etiqueta_fila("De confianza: %s…" % str(c["huella"]).left(23), fila_c)
+		_boton("Quitar", func() -> void:
+			var error := Certificados.quitar_confianza(c["huella"])
+			mostrar("ajustes")
+			poner_estado(error if error != "" else "Certificado quitado."), fila_c)
+	for m in Certificados.conocidos():
+		var fila_m := HBoxContainer.new()
+		_contenido.add_child(fila_m)
+		_etiqueta_fila("%s — %s…" % [m["destino"], str(m["huella"]).left(23)], fila_m)
+		_boton("Olvidar", func() -> void:
+			Certificados.olvidar_destino(m["destino"])
+			mostrar("ajustes")
+			poner_estado("La próxima vez que entres a %s te preguntará si confías." % m["destino"]), fila_m)
 	_seccion("Teclas")
 	_texto("Pulsa una acción y luego la tecla nueva. Las flechas siempre sirven para moverse.")
 	var rejilla := GridContainer.new()
@@ -783,6 +803,24 @@ func _input(event: InputEvent) -> void:
 
 
 # --- Ayudantes -----------------------------------------------------------------
+
+## Ajustes → Agregar certificado: elige el .crt que te dio el dueño de un servidor.
+func _elegir_certificado() -> void:
+	var dialogo := FileDialog.new()
+	dialogo.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialogo.access = FileDialog.ACCESS_FILESYSTEM
+	dialogo.filters = PackedStringArray(["*.crt, *.pem ; Certificados"])
+	dialogo.title = "Certificado del servidor"
+	dialogo.use_native_dialog = true
+	add_child(dialogo)
+	dialogo.file_selected.connect(func(ruta: String) -> void:
+		var error := Certificados.agregar_confianza(ruta)
+		mostrar("ajustes")
+		poner_estado(error if error != "" else "Certificado agregado: ya puedes entrar a ese servidor.")
+		dialogo.queue_free())
+	dialogo.canceled.connect(dialogo.queue_free)
+	dialogo.popup_centered(Vector2i(700, 450))
+
 
 ## Mide cómo va el juego en este computador (cliente/rendimiento.gd), recomienda una calidad
 ## y deja un informe en el Escritorio.

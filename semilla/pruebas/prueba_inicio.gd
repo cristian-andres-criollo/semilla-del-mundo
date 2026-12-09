@@ -11,6 +11,7 @@ const AmbienteSonoro = preload("res://core/ambiente_sonoro.gd")
 const Rendimiento = preload("res://cliente/rendimiento.gd")
 const MundoAgrupar = preload("res://core/mundo.gd")
 const ModeracionDueno = preload("res://cliente/moderacion_dueno.gd")
+const Certificados = preload("res://red/certificados.gd")
 
 var _fallos := 0
 
@@ -210,6 +211,27 @@ func _init() -> void:
 	DirAccess.remove_absolute(carpeta_mod)
 	DirAccess.remove_absolute(base_mod.path_join("arena"))
 	DirAccess.remove_absolute(base_mod)
+	print("Certificados de servidores (Ajustes):")
+	var dir_cert := ProjectSettings.globalize_path("user://prueba_cert_%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(dir_cert)
+	Certificados.crear_par(dir_cert.path_join("a.crt"), dir_cert.path_join("a.key"))
+	Certificados.crear_par(dir_cert.path_join("b.crt"), dir_cert.path_join("b.key"))
+	var confianza := dir_cert.path_join("confianza.crt")
+	_comprobar(Certificados.agregar_confianza(dir_cert.path_join("a.crt"), confianza) == ""
+		and Certificados.agregar_confianza(dir_cert.path_join("b.crt"), confianza) == ""
+		and Certificados.de_confianza(confianza).size() == 2, "se agregan certificados .crt a la confianza")
+	_comprobar(Certificados.agregar_confianza(dir_cert.path_join("a.crt"), confianza).contains("ya estaba")
+		and Certificados.agregar_confianza(dir_cert.path_join("a.key"), confianza).contains("no es un certificado"),
+		"no se repiten, y una llave u otro archivo se rechaza")
+	var cert_tls := X509Certificate.new()
+	_comprobar(cert_tls.load(confianza) == OK, "el archivo sirve para la conexión cifrada (TLS)")
+	var huella_a := Certificados.huella(dir_cert.path_join("a.crt"))
+	Certificados.quitar_confianza(huella_a, confianza)
+	var quedan := Certificados.de_confianza(confianza)
+	_comprobar(quedan.size() == 1 and quedan[0]["huella"] != huella_a, "se quita uno por su huella")
+	for f in DirAccess.get_files_at(dir_cert):
+		DirAccess.remove_absolute(dir_cert.path_join(f))
+	DirAccess.remove_absolute(dir_cert)
 	print("Bloques repetidos en un solo dibujo:")
 	var d_bloques: Dictionary = MundoAgrupar.cargar("inicio")
 	var bloques_antes: int = d_bloques["bloques"].size()

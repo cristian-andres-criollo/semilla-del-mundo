@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-09T12:02:55-05:00",
+ "actualizado": "2026-12-09T12:04:52-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Mañana: 18 tareas hechas. Tarde: certificados desde el menú, Cardinal completo en Godot y realidad virtual",
-  "ahora": "",
+  "estado": "Trabajando",
+  "ahora": "Elegir el certificado del servidor desde el menú",
   "bloques": [
    {
     "desde": "07:00",
@@ -348,14 +348,17 @@
     "titulo": "Elegir el certificado del servidor desde el menú",
     "area": "red",
     "puntos": 3,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "12:05",
      "13:00"
     ],
-    "real": null,
+    "real": [
+     "12:03",
+     "12:04"
+    ],
     "detalle": "En vez de copiar archivos o usar --cert-servidor: un botón en el menú para elegir el certificado de un servidor de confianza.",
-    "avance": 0
+    "avance": 100
    },
    {
     "id": "SEM-75",
@@ -494,9 +497,18 @@
    {
     "hora": "12:00",
     "restantes": 21
+   },
+   {
+    "hora": "12:04",
+    "restantes": 18
    }
   ],
   "pruebas": [
+   [
+    "Certificados desde Ajustes: agregar, quitar, olvidar",
+    "ok",
+    "12:04"
+   ],
    [
     "Avatares: parpadeo, boca al hablar y ojos cerrados al caer",
     "ok",
@@ -674,7 +686,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 70,
+   "tareas_hechas": 71,
    "sprints": 14,
    "commits": 182,
    "suites_prueba": 27,
@@ -1323,7 +1335,7 @@
     "titulo": "Elegir el certificado del servidor desde el menú",
     "sprint": 15,
     "epica": "red",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-75",

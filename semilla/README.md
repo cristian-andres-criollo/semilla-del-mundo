@@ -311,7 +311,9 @@ y en la consola muestra su ruta y su **huella** (SHA-256).
 
 - El **`.crt` es público**: dáselo a tus jugadores. La **`.key` es secreta**: no la compartas ni la subas al repositorio.
 - El jugador **solo se conecta a servidores cuyo certificado tiene**. Así nadie puede hacerse pasar por
-  tu servidor para robar contraseñas. Puede guardarlo de dos formas:
+  tu servidor para robar contraseñas. Puede guardarlo de tres formas:
+  - en el juego, **Ajustes → Certificados de servidores → «Agregar certificado (.crt)…»** (ahí también se ven, se
+    quitan y se olvidan los mundos en los que ya confió al entrar), o
   - copiarlo a su carpeta de la Semilla como `tls/confianza.crt` (puede pegar ahí varios certificados, uno tras otro), o
   - arrancar con `--cert-servidor=mundo.crt` (entonces solo confía en ese).
 - En la misma PC no hace falta nada: el cliente confía en el certificado de los servidores de esa PC.
@@ -870,4 +872,3 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
 ## Después de los 5 hitos: ideas para seguir
 - **Avatares**: más expresiones (alegría, enojo…) y materiales MToon.
 - **Realidad virtual**: chat e inventario dentro del visor, manos que agarran, y versión para Quest sin PC.
-- **Elegir el certificado del servidor desde el menú** (ahora se copia a `tls/confianza.crt` o se pasa con `--cert-servidor`).
