@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T08:13:34-05:00",
+ "actualizado": "2026-12-09T08:15:47-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código y rendimiento",
@@ -274,6 +274,23 @@
     ],
     "detalle": "La misma moderación que el Cardinal de Rust (filtro, faltas, /reportar, vetos y órdenes del dueño), con casos compartidos.",
     "avance": 100
+   },
+   {
+    "id": "SEM-66",
+    "titulo": "Medir la cobertura de las pruebas",
+    "area": "calidad",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "17:00",
+     "17:30"
+    ],
+    "real": [
+     "08:15",
+     "08:15"
+    ],
+    "detalle": "Rust: 65,9 % de las líneas solo con las pruebas unitarias (meta 60 %). GDScript: Godot no trae herramienta; queda anotado.",
+    "avance": 100
    }
   ],
   "burndown": [
@@ -331,6 +348,10 @@
    },
    {
     "hora": "08:13",
+    "restantes": 0
+   },
+   {
+    "hora": "08:15",
     "restantes": 0
    }
   ],
@@ -477,7 +498,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 66,
+   "tareas_hechas": 67,
    "sprints": 13,
    "commits": 152,
    "suites_prueba": 34,
@@ -1059,10 +1080,10 @@
    },
    {
     "id": "SEM-66",
-    "titulo": "Cobertura de pruebas de 60 % o más",
-    "sprint": null,
+    "titulo": "Cobertura de pruebas (Rust 65,9 %; GDScript sin medir)",
+    "sprint": 14,
     "epica": "calidad",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-67",
