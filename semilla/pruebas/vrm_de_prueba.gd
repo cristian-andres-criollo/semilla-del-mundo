@@ -24,7 +24,12 @@ const HUESOS := {
 	"rightUpperLeg": ["hips", Vector3(-0.1, 0.9, 0)],
 	"rightLowerLeg": ["rightUpperLeg", Vector3(-0.1, 0.5, 0)],
 	"rightFoot": ["rightLowerLeg", Vector3(-0.1, 0.08, 0)],
+	# Un mechón de pelo (no es del humanoide): cadena elástica de VRMC_springBone.
+	"pelo1": ["head", Vector3(0, 1.62, -0.1)],
+	"pelo2": ["pelo1", Vector3(0, 1.45, -0.16)],
+	"pelo3": ["pelo2", Vector3(0, 1.28, -0.2)],
 }
+const ELASTICOS := ["pelo1", "pelo2", "pelo3"]
 
 
 func _init() -> void:
@@ -95,10 +100,12 @@ static func _con_vrm(glb: PackedByteArray, titulo: String) -> PackedByteArray:
 	var largo_json := glb.decode_u32(12)
 	var json: Dictionary = JSON.parse_string(glb.slice(20, 20 + largo_json).get_string_from_utf8())
 	var huesos := {}
+	var indices := {}
 	var nodos: Array = json.get("nodes", [])
 	for i in nodos.size():
 		var nombre := str(nodos[i].get("name", ""))
-		if HUESOS.has(nombre):
+		indices[nombre] = i
+		if HUESOS.has(nombre) and not nombre in ELASTICOS:
 			huesos[nombre] = {"node": i}
 	var extensiones: Dictionary = json.get("extensions", {})
 	extensiones["VRMC_vrm"] = {
@@ -106,9 +113,21 @@ static func _con_vrm(glb: PackedByteArray, titulo: String) -> PackedByteArray:
 		"meta": {"name": titulo, "authors": ["Semilla"], "licenseUrl": "https://vrm.dev/licenses/1.0/"},
 		"humanoid": {"humanBones": huesos},
 	}
+	# El mechón de pelo cuelga y se mueve; la cabeza es una esfera con la que choca.
+	var juntas := []
+	for nombre in ELASTICOS:
+		juntas.append({"node": indices[nombre], "hitRadius": 0.03, "stiffness": 0.8, "gravityPower": 0.4,
+			"gravityDir": [0, -1, 0], "dragForce": 0.4})
+	extensiones["VRMC_springBone"] = {
+		"specVersion": "1.0",
+		"colliders": [{"node": indices["head"], "shape": {"sphere": {"offset": [0, 0.05, 0], "radius": 0.12}}}],
+		"colliderGroups": [{"name": "cabeza", "colliders": [0]}],
+		"springs": [{"name": "pelo", "joints": juntas, "colliderGroups": [0]}],
+	}
 	json["extensions"] = extensiones
 	var usadas: Array = json.get("extensionsUsed", [])
 	usadas.append("VRMC_vrm")
+	usadas.append("VRMC_springBone")
 	json["extensionsUsed"] = usadas
 	var texto := JSON.stringify(json).to_utf8_buffer()
 	while texto.size() % 4 != 0:

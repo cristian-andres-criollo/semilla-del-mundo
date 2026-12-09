@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T08:19:12-05:00",
+ "actualizado": "2026-12-09T08:23:14-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código y rendimiento",
@@ -291,6 +291,23 @@
     ],
     "detalle": "Rust: 65,9 % de las líneas solo con las pruebas unitarias (meta 60 %). GDScript: Godot no trae herramienta; queda anotado.",
     "avance": 100
+   },
+   {
+    "id": "SEM-71",
+    "titulo": "Avatares VRM: pelo y ropa con movimiento (huesos elásticos)",
+    "area": "personajes",
+    "puntos": 3,
+    "estado": "hecho",
+    "plan": [
+     "17:30",
+     "18:30"
+    ],
+    "real": [
+     "08:23",
+     "08:23"
+    ],
+    "detalle": "Las cadenas elásticas del VRM (1.0 y 0.x) se simulan con el SpringBoneSimulator3D del motor; en calidad baja quedan quietas.",
+    "avance": 100
    }
   ],
   "burndown": [
@@ -353,9 +370,18 @@
    {
     "hora": "08:15",
     "restantes": 0
+   },
+   {
+    "hora": "08:23",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "Avatares: el mechón de pelo se balancea (0,52 m al correr)",
+    "ok",
+    "08:23"
+   ],
    [
     "Godot: /bloquear de punta a punta",
     "ok",
@@ -513,7 +539,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 67,
+   "tareas_hechas": 68,
    "sprints": 13,
    "commits": 154,
    "suites_prueba": 34,
@@ -1126,6 +1152,13 @@
     "titulo": "Moderación automática también en el servidor de Godot",
     "sprint": 14,
     "epica": "comunidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-71",
+    "titulo": "Avatares VRM: pelo y ropa con movimiento",
+    "sprint": 14,
+    "epica": "personajes",
     "estado": "hecho"
    },
    {

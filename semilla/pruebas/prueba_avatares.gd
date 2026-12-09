@@ -100,6 +100,50 @@ func _init() -> void:
 		copia.free()
 		avatar.free()
 
+	print("Huesos elásticos (pelo, ropa):")
+	var info_pelo := Avatar.validar(bytes)
+	_comprobar(info_pelo["cadenas"].size() == 1 and info_pelo["cadenas"][0]["nodos"].size() == 3
+		and is_equal_approx(info_pelo["cadenas"][0]["rigidez"], 0.8) and info_pelo["choques"].size() == 1,
+		"se leen las cadenas elásticas (VRMC_springBone) y las esferas de choque")
+	Engine.set_meta("simular_elasticos", true)
+	var calidad_av := Aspecto.calidad()
+	Aspecto._calidad = "media"
+	var con_pelo := Avatar.construir(bytes)
+	var simulador: Node = con_pelo.find_child("HuesosElasticos", true, false) if con_pelo else null
+	_comprobar(simulador is SpringBoneSimulator3D and simulador.get_setting_count() == 1
+		and simulador.get_child_count() == 1 and con_pelo.get_meta("cadenas") == 1,
+		"el pelo se mueve con el simulador del motor y choca con la cabeza")
+	if simulador:
+		root.add_child(con_pelo)
+		var esqueleto_pelo: Skeleton3D = simulador.get_parent()
+		var punta := esqueleto_pelo.find_bone("pelo3")
+		# La pose con el pelo ya movido se lee cuando el esqueleto termina de actualizarse.
+		var poses_pelo := []
+		esqueleto_pelo.skeleton_updated.connect(func() -> void: poses_pelo.append(esqueleto_pelo.get_bone_global_pose(punta).origin))
+		for i in 20:   # el avatar corre hacia un lado: el pelo se queda atrás
+			con_pelo.position.x += 0.3
+			await process_frame
+		var desvio := 0.0
+		for p in poses_pelo:
+			desvio = maxf(desvio, (p as Vector3).distance_to(poses_pelo[0]))
+		_comprobar(desvio > 0.01, "al moverse, el mechón se balancea (%.2f m)" % desvio)
+		con_pelo.free()
+	elif con_pelo:
+		con_pelo.free()
+	Aspecto._calidad = "baja"
+	var sin_pelo := Avatar.construir(bytes)
+	_comprobar(sin_pelo != null and sin_pelo.find_child("HuesosElasticos", true, false) == null, "en calidad baja no se simula (ahorra CPU)")
+	if sin_pelo:
+		sin_pelo.free()
+	Aspecto._calidad = calidad_av
+	Engine.remove_meta("simular_elasticos")
+	var raro := VrmDePrueba.crear("Raro")
+	var estropear := func(j: Dictionary) -> void:
+		j["extensions"]["VRMC_springBone"]["springs"] = [{"joints": [{"node": 99999}, "basura"]}, "x"]
+		j["extensions"]["VRMC_springBone"]["colliders"] = "no"
+	var info_raro := Avatar.validar(_con_json(raro, estropear))
+	_comprobar(info_raro["ok"] and info_raro["cadenas"].is_empty(), "unas cadenas mal escritas se ignoran (el avatar sigue sirviendo)")
+
 	print("Elegir el avatar propio:")
 	Avatares.carpeta = "user://prueba_avatares_%d" % Time.get_ticks_usec()
 	var ruta := Avatares.carpeta + "_origen.vrm"
