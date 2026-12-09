@@ -6,8 +6,8 @@
     "fecha": "2026-12-09",
     "inicio": "07:00",
     "fin": "19:00",
-    "estado": "terminada",
-    "ahora": "Jornada terminada: 35 de 35 tareas hechas.",
+    "estado": "Jornada terminada: 35 de 35 tareas hechas",
+    "ahora": "",
     "bloques": [
       {
         "desde": "07:00",
