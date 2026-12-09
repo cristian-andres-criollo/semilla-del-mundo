@@ -10,6 +10,7 @@ const Mundo = preload("res://core/mundo.gd")
 const Nexus = preload("res://nexus/nexus.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
 const Social = preload("res://cardinal/social.gd")
+const Moderacion = preload("res://cardinal/moderacion.gd")
 const ConexionNexus = preload("res://nexus/conexion.gd")
 const IA = preload("res://cardinal/ia.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
@@ -32,6 +33,8 @@ var _spawner_botin: Node
 var _botines: Node
 var _contador_botin := 0
 var _social: Social
+var _moderacion: Moderacion
+var _ordenes_revisadas := 0   # ms: las órdenes del dueño se leen cada 2 s
 var _nexus: ConexionNexus
 var _presentando := {}     # peer_id -> nombre, mientras el Nexus responde
 var _ia: IA
@@ -62,6 +65,14 @@ func configurar_botines(spawner: Node, contenedor: Node) -> void:
 func _ready() -> void:
 	name = "Cardinal"
 	_social = Social.new(_jugadores)
+	# Moderación automática (cardinal/moderacion.gd): --cardinal=CARPETA, o una carpeta por mundo.
+	var carpeta_cardinal := str(Red.opciones["cardinal"]) if Red.opciones.get("cardinal") is String \
+		else "user://cardinal-datos".path_join(_id_mundo)
+	_moderacion = Moderacion.new(ProjectSettings.globalize_path(carpeta_cardinal), _id_mundo)
+	_social.moderacion = _moderacion
+	_social.aplicar_medida = _aplicar_medida
+	print("[Cardinal] Autónomo: moderación con %d palabras vigiladas; registro en %s." % [
+		_moderacion.cantidad_de_palabras(), ProjectSettings.globalize_path(carpeta_cardinal)])
 	_nexus = ConexionNexus.new(_id_mundo, Red.nexus_url, Red.nexus_clave, Red.nexus_cert)
 	add_child(_nexus)
 	_ia = IA.new()
@@ -110,6 +121,9 @@ func _latido() -> void:
 
 func _physics_process(_delta: float) -> void:
 	var ahora := Time.get_ticks_msec()
+	if ahora - _ordenes_revisadas >= 2000:
+		_ordenes_revisadas = ahora
+		_atender_ordenes()
 	for jugador in _jugadores.get_children():
 		# Regla del mundo: quien cae por debajo del límite reaparece.
 		if jugador.position.y < _mundo.limite_caida():
@@ -151,6 +165,13 @@ func presentar_jugador(id: int, nombre: String, contrasena: String, cuenta := ""
 	nombre = nombre.strip_edges()
 	if not Nexus.nombre_valido(nombre):
 		_rechazar(id, "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes).")
+		return
+	if _moderacion.vetado(nombre):
+		_rechazar(id, "El dueño de este mundo te vetó: no puedes entrar.")
+		return
+	var expulsion := _moderacion.expulsado(nombre, Time.get_unix_time_from_system())
+	if not expulsion.is_empty():
+		_rechazar(id, "El Cardinal te expulsó de este mundo por %s. Podrás volver en %d min." % [expulsion["motivo"], ceili(expulsion["quedan"] / 60.0)])
 		return
 	_presentando[id] = nombre
 	var anfitrion := id == multiplayer.get_unique_id()
@@ -209,6 +230,38 @@ func _avisos_de_cuenta(id: int, r: Dictionary) -> void:
 		_main.mostrar_mensaje.rpc_id(id, str(r["aviso"]))
 	if r.get("recuperacion") is String:
 		_main.mostrar_mensaje.rpc_id(id, "Tu código de recuperación es %s. Guárdalo: si olvidas la contraseña, ponlo en «Mi cuenta → Recuperar»." % r["recuperacion"])
+
+
+## Lo que decide la moderación: aviso, silencio o expulsión (los mismos textos que en Rust).
+func _aplicar_medida(jugador: Node, medida: Dictionary) -> void:
+	match str(medida["tipo"]):
+		"aviso":
+			_social._sistema(jugador, str(medida["texto"]))
+		"silencio":
+			var t := "El Cardinal te silenció %d min. Puedes seguir jugando, pero no hablar." % ceili(int(medida["segundos"]) / 60.0)
+			_social._sistema(jugador, t)
+			_main.mostrar_mensaje.rpc_id(jugador.peer_id, t)
+		"expulsion":
+			print("[Cardinal] %s fue expulsado %d min." % [jugador.nombre, ceili(int(medida["segundos"]) / 60.0)])
+			_sacar(jugador.peer_id, "El Cardinal te expulsó de este mundo %d min por tu comportamiento." % ceili(int(medida["segundos"]) / 60.0))
+
+
+## Las órdenes del dueño (panel de moderación de la app): quien queda vetado sale enseguida.
+func _atender_ordenes() -> void:
+	for nombre in _moderacion.atender_ordenes(Time.get_unix_time_from_system()):
+		for j in _jugadores.get_children():
+			if str(j.nombre).to_lower() == str(nombre).to_lower():
+				print("[Cardinal] %s sale del mundo: el dueño lo vetó." % j.nombre)
+				_sacar(j.peer_id, "El dueño de este mundo te vetó.")
+
+
+## Avisa y cierra la conexión (al anfitrión no: su PC es el servidor).
+func _sacar(id: int, texto: String) -> void:
+	_main.mostrar_mensaje.rpc_id(id, texto)
+	if id != multiplayer.get_unique_id():
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			if id in multiplayer.get_peers():
+				multiplayer.multiplayer_peer.disconnect_peer(id))
 
 
 func _rechazar(id: int, motivo: String) -> void:
@@ -304,6 +357,9 @@ func _on_quiere_hablar(jugador: Node, npc_id: String) -> void:
 
 ## Chat: "/decir texto" es para el NPC cercano; lo demás va al chat normal.
 func _on_quiere_chatear(jugador: Node, texto: String) -> void:
+	texto = _social.moderar(jugador, texto)
+	if texto == "":
+		return
 	var limpio := texto.strip_edges()
 	var comando := limpio.get_slice(" ", 0).to_lower()
 	if comando == "/decir" or comando == "/d":

@@ -64,7 +64,7 @@ mejora continua.
 | Lógica **con código** (`codigo` en los eventos, Godot y Rust, editor con colores) | ✅ Hecho el 2026-12-09 (`especificacion/codigo.md`, 51 casos compartidos en `especificacion/casos_codigo.json`) |
 | Gráficos, sonido, animación, VRM, 2D plano | 🟡 Primera versión |
 | Red con cientos de jugadores | 🟡 150 bots en Rust; falta con personas reales |
-| Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`) y panel del dueño en la app (Publicar → Moderación: vetar, perdonar, quitar veto vía `ordenes.jsonl`); falta la moderación automática en el servidor de Godot |
+| Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`) y panel del dueño en la app (Publicar → Moderación: vetar, perdonar, quitar veto vía `ordenes.jsonl`); el servidor de Godot también modera (filtro, sanciones, `/reportar`, vetos; casos compartidos en `especificacion/casos_moderacion.json`), menos `/bloquear` |
 | Rendimiento en laptops i5 | ✅ Partes 1 y 2 hechas (fusión de muñecos, LOD lejano, MultiMesh de bloques, modo liviano Mobile, prueba de rendimiento con un clic); falta medir en una laptop real |
 | Cobertura de pruebas ≥ 60 % | 🟡 Muchas pruebas, porcentaje sin medir |
 | Investigación: líneas 1 y 3 | 🟡 Primera versión (la tesis está en pausa) |

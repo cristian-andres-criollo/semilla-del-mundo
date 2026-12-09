@@ -74,6 +74,10 @@ jobs:
           CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" \
           NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_cardinal_autonomo.sh
 
+      - name: Prueba de la moderación en el servidor de Godot (los mismos jugadores en Python)
+        working-directory: semilla
+        run: bash pruebas/prueba_moderacion_godot.sh
+
       - name: Prueba de «Publicar mi mundo» (el juego arranca el servidor de Rust)
         working-directory: semilla
         run: SERVIDORES="$GITHUB_WORKSPACE/servidor/target/release" bash pruebas/prueba_publicar.sh
@@ -151,6 +155,10 @@ jobs:
 
       - name: Prueba del código de los eventos (casos compartidos con Rust)
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_codigo.gd
+
+
+      - name: Prueba de la moderación automática (casos compartidos con Rust)
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_moderacion.gd
 
       - name: Prueba del contenido propio de los mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_recursos.gd

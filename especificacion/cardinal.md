@@ -5,7 +5,10 @@ aunque su dueño no esté mirando. Las reglas del juego están en [mundo.md](mun
 [protocolo.md](protocolo.md); esto es lo que el Cardinal añade encima.
 
 **Implementación de referencia:** el Cardinal en Rust (`servidor/cardinal/src/moderacion.rs`, `equilibrio.rs`,
-`encargos.rs` y la vigilancia de `juego.rs`) y el Nexus en Rust (copias de seguridad y reparación). El Cardinal de Godot todavía no lo hace.
+`encargos.rs` y la vigilancia de `juego.rs`) y el Nexus en Rust (copias de seguridad y reparación). El Cardinal de Godot
+hace la **moderación automática** (`semilla/cardinal/moderacion.gd`: filtro, faltas y sanciones, `/reportar`, vetos y
+órdenes del dueño, con los mismos textos; casos compartidos en `casos_moderacion.json`), pero todavía no `/bloquear`, la
+vigilancia, el equilibrio ni los encargos.
 
 ## 1. Moderación automática
 

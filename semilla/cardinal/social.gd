@@ -9,6 +9,7 @@ extends RefCounted
 ##   /invitar Nombre       → invita a tu grupo (o crea uno contigo de líder)
 ##   /aceptar  /rechazar   → responde a una invitación
 ##   /salir                → deja el grupo
+##   /reportar Nombre motivo → lo ve el dueño del mundo (cardinal/moderacion.gd)
 ##   /ayuda                → lista de comandos
 ##   /decir texto          → hablarle al NPC cercano (lo atiende cardinal.gd)
 ##
@@ -27,7 +28,7 @@ const MAX_GRUPO := 4
 const RADIO_EXP_GRUPO := 25.0      # distancia para compartir experiencia
 const EXTRA_POR_MIEMBRO := 0.2     # +20 % de EXP total por cada compañero extra
 
-const AYUDA := "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /perfil [Nombre | tu frase]"
+const AYUDA := "Comandos: /p Nombre texto · /g texto · /reportar Nombre motivo · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /perfil [Nombre | tu frase]"
 
 var _jugadores: Node
 var _grupos := {}         # id de grupo -> Array de peer_id (el primero es el líder)
@@ -35,6 +36,11 @@ var _grupo_de := {}       # peer_id -> id de grupo
 var _invitaciones := {}   # peer_id invitado -> peer_id de quien invita
 var _fichas := {}         # peer_id -> [fichas, ms de la última recarga]
 var _siguiente_grupo := 1
+var _falta_spam := {}     # peer_id -> ms de la última falta por spam (como mucho una cada 10 s)
+## La moderación automática (cardinal/moderacion.gd) y cómo aplicar sus medidas
+## (aplicar_medida(jugador, medida)); las pone cardinal.gd.
+var moderacion: RefCounted
+var aplicar_medida: Callable
 
 
 func _init(jugadores: Node) -> void:
@@ -43,15 +49,49 @@ func _init(jugadores: Node) -> void:
 
 # --- Chat --------------------------------------------------------------------
 
-## Un jugador envió una línea de chat (ya validado que es suyo).
+## Antes de todo lo que escribe un jugador: anti-spam, silencio y lenguaje ofensivo (como el
+## Cardinal de Rust). Devuelve el texto (con lo ofensivo tapado) o "" si no se debe atender.
+func moderar(jugador: Node, texto: String) -> String:
+	texto = _limpiar(texto)
+	if texto == "":
+		return ""
+	var id: int = jugador.peer_id
+	var ahora := Time.get_unix_time_from_system()
+	if not _gastar_ficha(id):
+		var ms := Time.get_ticks_msec()
+		if moderacion and ms - int(_falta_spam.get(id, -100000)) >= 10000:
+			_falta_spam[id] = ms
+			_medida(jugador, moderacion.falta(jugador.nombre, "enviar mensajes sin parar (spam)", ahora))
+		else:
+			_sistema(jugador, "Vas demasiado rápido. Espera un momento.")
+		return ""
+	var comando := texto.get_slice(" ", 0).to_lower() if texto.begins_with("/") else ""
+	if moderacion and comando in ["", "/p", "/privado", "/susurrar", "/g", "/grupo", "/decir", "/d"]:
+		var quedan: float = moderacion.silenciado(jugador.nombre, ahora)
+		if quedan >= 0.0:
+			_sistema(jugador, "El Cardinal te silenció: podrás hablar en %d min. Mientras tanto puedes jugar y usar los demás comandos." % ceili(quedan / 60.0))
+			return ""
+		var r: Array = moderacion.filtrar(texto)
+		if r[1]:
+			texto = r[0]
+			_medida(jugador, moderacion.falta(jugador.nombre, "lenguaje ofensivo", ahora))
+			if not is_instance_valid(jugador) or not moderacion.expulsado(jugador.nombre, ahora).is_empty():
+				return ""
+		moderacion.recordar(jugador.nombre, texto)
+	return texto
+
+
+func _medida(jugador: Node, medida: Dictionary) -> void:
+	if aplicar_medida.is_valid():
+		aplicar_medida.call(jugador, medida)
+
+
+## Un jugador envió una línea de chat (ya validado que es suyo y moderado con moderar()).
 func recibir(jugador: Node, texto: String) -> void:
 	texto = _limpiar(texto)
 	if texto == "":
 		return
 	var id: int = jugador.peer_id
-	if not _gastar_ficha(id):
-		_sistema(jugador, "Vas demasiado rápido. Espera un momento.")
-		return
 
 	if not texto.begins_with("/"):
 		print("[Chat] General %s: %s" % [jugador.nombre, texto])
@@ -104,6 +144,22 @@ func recibir(jugador: Node, texto: String) -> void:
 				salir(id)
 			else:
 				_sistema(jugador, "No estás en un grupo.")
+		"/reportar":
+			if partes.size() < 2:
+				_sistema(jugador, "Uso: /reportar Nombre motivo (el dueño del mundo lo verá con sus últimas frases)")
+				return
+			var otro := _buscar(partes[1])
+			var reportado: String = otro.nombre if otro else partes[1]
+			if moderacion == null:
+				return
+			var r: Dictionary = moderacion.reportar(jugador.nombre, reportado, partes[2] if partes.size() > 2 else "sin motivo",
+				Time.get_unix_time_from_system())
+			if not r["ok"]:
+				_sistema(jugador, r["motivo"])
+				return
+			_sistema(jugador, "Gracias. Tu reporte sobre %s quedó registrado." % reportado)
+			if not (r["medida"] as Dictionary).is_empty() and otro:
+				_medida(otro, r["medida"])
 		"/ayuda", "/?":
 			_sistema(jugador, AYUDA)
 		_:

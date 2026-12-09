@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T07:40:43-05:00",
+ "actualizado": "2026-12-09T08:13:34-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código y rendimiento",
@@ -257,6 +257,23 @@
     ],
     "detalle": "Publicar → Moderación: ver reportes y sanciones de cada mundo publicado; vetar para siempre, quitar un veto o perdonar, sin detener el mundo.",
     "avance": 100
+   },
+   {
+    "id": "SEM-62",
+    "titulo": "Moderación automática también en el servidor de Godot",
+    "area": "comunidad",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "16:00",
+     "17:00"
+    ],
+    "real": [
+     "08:13",
+     "08:13"
+    ],
+    "detalle": "La misma moderación que el Cardinal de Rust (filtro, faltas, /reportar, vetos y órdenes del dueño), con casos compartidos.",
+    "avance": 100
    }
   ],
   "burndown": [
@@ -311,9 +328,23 @@
    {
     "hora": "07:33",
     "restantes": 0
+   },
+   {
+    "hora": "08:13",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "Moderación en el servidor de Godot (de punta a punta, Python)",
+    "ok",
+    "08:13"
+   ],
+   [
+    "Moderación: 26 casos compartidos Godot = Rust",
+    "ok",
+    "08:13"
+   ],
    [
     "Panel de moderación: lectura y órdenes (Godot)",
     "ok",
@@ -441,7 +472,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 65,
+   "tareas_hechas": 66,
    "sprints": 13,
    "commits": 151,
    "suites_prueba": 34,
@@ -1052,9 +1083,9 @@
    {
     "id": "SEM-62",
     "titulo": "Moderación automática también en el servidor de Godot",
-    "sprint": null,
+    "sprint": 14,
     "epica": "comunidad",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-68",

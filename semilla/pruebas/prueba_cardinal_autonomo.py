@@ -63,6 +63,7 @@ def main():
     p.add_argument("--puerto", type=int, default=7777)
     p.add_argument("--cert", default="")
     p.add_argument("--cardinal", default="", help="carpeta del Cardinal (para las órdenes del dueño)")
+    p.add_argument("--sin-bloquear", action="store_true", help="sin /bloquear (el servidor de Godot aún no lo tiene)")
     a = p.parse_args()
     bien = True
 
@@ -87,16 +88,17 @@ def main():
               "el insulto disfrazado llega tapado a los demás")
     comprobar(any("Aviso del Cardinal (1/5)" in t for t in beto.textos("sistema")), "quien insulta recibe un aviso")
 
-    ana.decir("/bloquear Beto")
-    ambos(1.5)
-    comprobar(any("Bloqueaste a Beto" in t for t in ana.textos("sistema")), "Ana bloquea a Beto")
-    antes = len(ana.textos("general"))
-    beto.decir("hola Ana")
-    ambos(1.5)
-    comprobar(len(ana.textos("general")) == antes, "Ana ya no ve los mensajes de Beto")
-    beto.decir("/p Ana hola")
-    ambos(1.5)
-    comprobar(any("no acepta tus mensajes" in t for t in beto.textos("sistema")), "Beto no puede escribirle en privado")
+    if not a.sin_bloquear:
+        ana.decir("/bloquear Beto")
+        ambos(1.5)
+        comprobar(any("Bloqueaste a Beto" in t for t in ana.textos("sistema")), "Ana bloquea a Beto")
+        antes = len(ana.textos("general"))
+        beto.decir("hola Ana")
+        ambos(1.5)
+        comprobar(len(ana.textos("general")) == antes, "Ana ya no ve los mensajes de Beto")
+        beto.decir("/p Ana hola")
+        ambos(1.5)
+        comprobar(any("no acepta tus mensajes" in t for t in beto.textos("sistema")), "Beto no puede escribirle en privado")
 
     ana.decir("/reportar Beto me insulta")
     ambos(1.5)

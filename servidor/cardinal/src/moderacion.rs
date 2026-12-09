@@ -451,6 +451,45 @@ mod pruebas {
     }
 
     #[test]
+    fn casos_compartidos_con_godot() {
+        let casos: Value = serde_json::from_str(include_str!("../../../especificacion/casos_moderacion.json")).unwrap();
+        let m = Moderacion::nueva(None, "prueba");
+        for c in casos["filtrar"].as_array().unwrap() {
+            let (texto, tapado, ofensivo) = (c[0].as_str().unwrap(), c[1].as_str().unwrap(), c[2].as_bool().unwrap());
+            assert_eq!(m.filtrar(texto), (tapado.to_string(), ofensivo), "filtrar «{texto}»");
+        }
+        for caso in casos["faltas"].as_array().unwrap() {
+            let mut m = Moderacion::nueva(None, "prueba");
+            let jugador = caso["jugador"].as_str().unwrap();
+            for (f, esperada) in caso["faltas"].as_array().unwrap().iter().zip(caso["medidas"].as_array().unwrap()) {
+                let medida = match m.falta(jugador, f[1].as_str().unwrap(), f[0].as_f64().unwrap()) {
+                    Medida::Aviso(t) => format!("aviso:{t}"),
+                    Medida::Silencio(s) => format!("silencio:{s}"),
+                    Medida::Expulsion(s) => format!("expulsion:{s}"),
+                };
+                assert_eq!(medida, esperada.as_str().unwrap(), "{jugador}");
+            }
+            for (clave, f) in [("silenciado", 0), ("expulsado", 1)] {
+                for par in caso.get(clave).and_then(Value::as_array).into_iter().flatten() {
+                    let t = par[0].as_f64().unwrap();
+                    let si = if f == 0 { m.silenciado(jugador, t).is_some() } else { m.expulsado(jugador, t).is_some() };
+                    assert_eq!(si, par[1].as_bool().unwrap(), "{jugador} {clave} a los {t} s");
+                }
+            }
+        }
+        let mut m = Moderacion::nueva(None, "prueba");
+        for r in casos["reportes"].as_array().unwrap() {
+            let res = match m.reportar(r["de"].as_str().unwrap(), r["a"].as_str().unwrap(), "x", r["ahora"].as_f64().unwrap()) {
+                Err(e) => format!("error:{e}"),
+                Ok(None) => "ok".to_string(),
+                Ok(Some(Medida::Silencio(s))) => format!("silencio:{s}"),
+                Ok(Some(otra)) => format!("{otra:?}"),
+            };
+            assert_eq!(res, r["resultado"].as_str().unwrap());
+        }
+    }
+
+    #[test]
     fn el_dueno_veta_perdona_y_quita_vetos() {
         let carpeta = std::env::temp_dir().join(format!("cardinal_ordenes_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&carpeta);
