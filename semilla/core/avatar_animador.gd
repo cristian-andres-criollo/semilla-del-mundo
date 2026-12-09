@@ -35,6 +35,10 @@ var _expresiones := {}
 var _proximo_parpadeo := randf_range(1.5, 4.0)
 var _parpadeo := 0.0         # 0 abierto → 1 cerrado → 0
 var _hablando := 0.0         # segundos que le quedan moviendo la boca
+var _emocion := ""           # alegria, enojo, sorpresa (un rato); tristeza al caer
+var _emocion_queda := 0.0
+var _emocion_peso := {}       # emoción -> 0..1 (sube y baja suave)
+const EMOCIONES := ["alegria", "enojo", "tristeza", "sorpresa"]
 
 
 func _ready() -> void:
@@ -78,6 +82,17 @@ func hablar(segundos: float) -> void:
 	_hablando = clampf(segundos, 0.3, 4.0)
 
 
+## Pone una cara un rato (la del momento gana: subir de nivel tapa al enojo de un ataque).
+func emocion(cual: String, segundos: float) -> void:
+	if cual in EMOCIONES:
+		_emocion = cual
+		_emocion_queda = clampf(segundos, 0.2, 5.0)
+
+
+func subir_nivel() -> void:
+	emocion("alegria", 2.5)
+
+
 ## Cuánto están cerradas los ojos y abierta la boca ahora (0 a 1), para las pruebas.
 func expresion(cual: String) -> float:
 	var lista: Array = _expresiones.get(cual, [])
@@ -97,7 +112,15 @@ func _cara(delta: float) -> void:
 	var ojos := 1.0 if muerto else sin(_parpadeo * PI)   # muerto: ojos cerrados
 	_hablando = maxf(0.0, _hablando - delta)
 	var boca := (0.5 + 0.5 * sin(_tiempo * 18.0)) * minf(1.0, _hablando * 4.0) if _hablando > 0.0 else 0.0
-	for par in [["parpadeo", ojos], ["boca", boca]]:
+	_emocion_queda = maxf(0.0, _emocion_queda - delta)
+	var ahora := "tristeza" if muerto else (_emocion if _emocion_queda > 0.0 else "")
+	var pares := [["parpadeo", ojos], ["boca", boca]]
+	for e in EMOCIONES:
+		var peso := move_toward(float(_emocion_peso.get(e, 0.0)), 1.0 if e == ahora else 0.0, delta / 0.15)
+		_emocion_peso[e] = peso
+		pares.append([e, peso])
+	# La alegría y la sorpresa abren un poco la boca; si no hay esa forma, no pasa nada.
+	for par in pares:
 		for b in _expresiones.get(par[0], []):
 			if is_instance_valid(b[0]):
 				(b[0] as MeshInstance3D).set_blend_shape_value(b[1], float(par[1]) * float(b[2]))
@@ -105,10 +128,14 @@ func _cara(delta: float) -> void:
 
 func atacar() -> void:
 	_ataque = 1.0
+	if _emocion_queda <= 0.0 or _emocion == "enojo":
+		emocion("enojo", 0.8)
 
 
 func golpe() -> void:
 	_golpe = 1.0
+	if _emocion != "alegria" or _emocion_queda <= 0.0:
+		emocion("sorpresa", 0.6)
 
 
 func _process(delta: float) -> void:

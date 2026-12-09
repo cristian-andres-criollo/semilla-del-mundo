@@ -816,6 +816,8 @@ func mostrar_subida(nuevo_nivel: int) -> void:
 	Efectos.onda(self, 3.5, Color(1.0, 0.85, 0.2))
 	Efectos.columna(self, Color(1.0, 0.85, 0.3))
 	Sonidos.tocar("nivel", self)
+	if _animador and _animador.has_method("subir_nivel"):
+		_animador.subir_nivel()
 
 
 # --- Construcción ------------------------------------------------------------

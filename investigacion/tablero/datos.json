@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T13:48:21-05:00",
+ "actualizado": "2026-12-09T13:50:26-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -501,16 +501,16 @@
     "titulo": "Avatares VRM: más expresiones (alegría, enojo, tristeza, sorpresa)",
     "area": "motor",
     "puntos": 3,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "14:20",
      "15:20"
     ],
     "real": [
      "13:48",
-     null
+     "13:50"
     ],
-    "avance": 5,
+    "avance": 100,
     "detalle": "El avatar pone cara según lo que pasa: alegría al subir de nivel, enojo al atacar, tristeza al caer, sorpresa al recibir un golpe."
    },
    {
@@ -644,9 +644,23 @@
    {
     "hora": "13:48",
     "restantes": 6
+   },
+   {
+    "hora": "13:50",
+    "restantes": 3
    }
   ],
   "pruebas": [
+   [
+    "prueba_motor.sh",
+    "ok",
+    "13:50"
+   ],
+   [
+    "prueba_avatares.gd (expresiones)",
+    "ok",
+    "13:50"
+   ],
    [
     "prueba_encargos.gd + cargo test",
     "ok",
@@ -661,11 +675,6 @@
     "prueba_cardinal_rust.sh",
     "ok",
     "12:45"
-   ],
-   [
-    "prueba_motor.sh",
-    "ok",
-    "12:39"
    ],
    [
     "prueba_avatares.gd (MToon)",
@@ -929,7 +938,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 79,
+   "tareas_hechas": 80,
    "sprints": 14,
    "commits": 190,
    "suites_prueba": 27,
@@ -1655,7 +1664,7 @@
     "titulo": "Avatares VRM: más expresiones (alegría, enojo, tristeza, sorpresa)",
     "sprint": 15,
     "epica": "motor",
-    "estado": "pendiente"
+    "estado": "hecho"
    },
    {
     "id": "SEM-84",

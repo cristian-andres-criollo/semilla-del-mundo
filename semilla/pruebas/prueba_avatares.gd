@@ -164,9 +164,22 @@ func _init() -> void:
 		await process_frame
 		boca_max = maxf(boca_max, animador_cara.expresion("boca"))
 	_comprobar(boca_max > 0.3, "al hablar en el chat mueve la boca (%.2f)" % boca_max)
+	_comprobar(info_cara["expresiones"]["alegria"].size() == 1 and info_cara["expresiones"]["tristeza"].size() == 1
+		and info_cara["expresiones"]["enojo"].is_empty(), "se leen la alegría y la tristeza (el enojo no lo trae)")
+	animador_cara.subir_nivel()
+	for i in 20:
+		await process_frame
+	_comprobar(animador_cara.expresion("alegria") > 0.9, "al subir de nivel sonríe (%.2f)" % animador_cara.expresion("alegria"))
+	animador_cara.atacar()   # sin cara de enojo, no pasa nada (y no tapa la alegría)
+	animador_cara._emocion_queda = 0.0
+	for i in 20:
+		await process_frame
+	_comprobar(animador_cara.expresion("alegria") < 0.1, "y se le pasa (%.2f)" % animador_cara.expresion("alegria"))
 	animador_cara.muerto = true
-	await process_frame
+	for i in 60:
+		await process_frame
 	_comprobar(animador_cara.expresion("parpadeo") > 0.99, "al morir cierra los ojos")
+	_comprobar(absf(animador_cara.expresion("tristeza") - 0.8) < 0.05, "y pone cara triste, con el peso del VRM (%.2f)" % animador_cara.expresion("tristeza"))
 	con_cara.free()
 
 	print("Materiales MToon:")

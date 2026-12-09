@@ -272,8 +272,9 @@ archivo **`.vrm`** (VRM 0.x o 1.0), por ejemplo uno creado gratis con [VRoid Stu
   avatar más pequeño). El tamaño se ajusta entre 1,3 y 2 m.
 - **Pelo y ropa con movimiento**: los «huesos elásticos» del VRM (VRMC_springBone en 1.0, secondaryAnimation en
   0.x) se simulan con el motor y chocan con las esferas del avatar; en calidad baja quedan quietos (ahorra CPU).
-- **Cara con vida**: si el VRM trae expresiones (parpadeo y boca, en 1.0 o 0.x), el avatar parpadea solo, mueve la
-  boca cuando su jugador escribe en el chat y cierra los ojos al caer.
+- **Cara con vida**: si el VRM trae expresiones (en 1.0 o 0.x), el avatar parpadea solo, mueve la boca cuando su
+  jugador escribe en el chat, sonríe al subir de nivel, pone cara de enojo al atacar, de sorpresa al recibir un golpe
+  y triste (con los ojos cerrados) al caer. Las que el VRM no traiga simplemente no se usan (en 0.x no hay sorpresa).
 - **Estilo anime (MToon)**: los materiales MToon del VRM (VRMC_materials_mtoon en 1.0, `VRM/MToon` en 0.x) se
   dibujan como en su programa de origen (`core/mtoon.gd`): la sombra con **el color que eligió el autor** (no negra),
   el paso luz → sombra con su dureza, el brillo del borde, la emisión y el **contorno** (en metros o en proporción
@@ -281,7 +282,7 @@ archivo **`.vrm`** (VRM 0.x o 1.0), por ejemplo uno creado gratis con [VRoid Stu
   recorta a un rango seguro. En calidad baja no se dibuja el contorno (es una pasada más por malla). Funciona igual
   en el modo de dibujo normal y en el liviano.
 - **Limitaciones**: de MToon no se usan todavía las texturas aparte de sombra, borde y grosor (se usa la textura
-  base), MatCap ni las UV animadas; las demás expresiones (alegría, enojo…) no se usan todavía. Un servidor guarda hasta 512 MB de avatares y borra los más viejos que no estén en uso.
+  base), MatCap ni las UV animadas; tampoco las expresiones de las vocales (i, u, e, o) ni mirar hacia un punto. Un servidor guarda hasta 512 MB de avatares y borra los más viejos que no estén en uso.
 
 ## Realidad virtual (OpenXR)
 Se puede jugar con un **visor** en PC: Quest (con Link o Air Link), Index, Vive, Pico, Windows MR… cualquiera que
@@ -887,5 +888,5 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
   ejecutable exportado.
 
 ## Después de los 5 hitos: ideas para seguir
-- **Avatares**: más expresiones (alegría, enojo…) y las texturas de MToon que faltan (sombra, MatCap).
+- **Avatares**: boca según las vocales al hablar, mirar a quien te habla y las texturas de MToon que faltan.
 - **Realidad virtual**: apuntar a las teclas con el mando, manos que agarran, y versión para Quest sin PC.
