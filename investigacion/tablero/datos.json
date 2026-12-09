@@ -439,6 +439,11 @@
   ],
   "commits": [
    [
+    "aba472a",
+    "/bloquear también en el servidor de Godot",
+    "08:19"
+   ],
+   [
     "ecf8620",
     "Cobertura medida: Rust 65,9 %",
     "08:15"
@@ -510,7 +515,7 @@
   "cifras": {
    "tareas_hechas": 67,
    "sprints": 13,
-   "commits": 153,
+   "commits": 154,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -1140,6 +1145,10 @@
   ],
   "commits": [
    [
+    "aba472a",
+    "/bloquear también en el servidor de Godot"
+   ],
+   [
     "ecf8620",
     "Cobertura medida: Rust 65,9 %"
    ],
@@ -1166,10 +1175,6 @@
    [
     "c7bfad6",
     "Personajes lejanos: una malla sin sombra (−23 % dibujos en baja)"
-   ],
-   [
-    "afda4a0",
-    "Prueba de rendimiento con un clic en Ajustes"
    ]
   ]
  }
