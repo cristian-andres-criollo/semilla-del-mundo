@@ -43,6 +43,20 @@ Las sanciones en curso se guardan (`sanciones.json`) y siguen vigentes aunque el
 
 Quien escribe a alguien que lo bloqueó recibe «no acepta tus mensajes» (o «tus invitaciones»).
 
+### Lo que hace el dueño
+
+Desde la app (**Publicar → Moderación**) el dueño ve los reportes (con las últimas frases del reportado), las
+sanciones en curso y los vetados de cada mundo que publicó, y decide. Cada decisión es una línea en `ordenes.jsonl`
+de la carpeta del Cardinal, que este lee **cada 2 s** (o al arrancar) y borra:
+
+| Orden | Qué hace |
+|---|---|
+| `{"orden": "vetar", "jugador": "Nombre"}` | **Veto para siempre**: sale del mundo enseguida y no puede volver («El dueño de este mundo te vetó»). Se guarda en `vetados` de `moderacion.json` |
+| `{"orden": "quitar_veto", "jugador": "Nombre"}` | Le quita el veto |
+| `{"orden": "perdonar", "jugador": "Nombre"}` | Le quita la sanción en curso (silencio o expulsión) y sus faltas |
+
+Cada orden aplicada queda en `registro.jsonl` (`veto`, `quitar_veto`, `perdon`).
+
 ## 2. Vigilancia: el segundo núcleo
 
 Una vez por segundo, el Cardinal revisa que el estado del mundo cumpla las reglas y **corrige lo que no**:
@@ -108,5 +122,6 @@ En la carpeta del Cardinal (`--cardinal=CARPETA`, `./cardinal-datos` si no se in
 | `registro.jsonl` | Lo que hizo el Cardinal: `{"tipo": "aviso" \| "silencio" \| "expulsion" \| "correccion" \| "equilibrio" \| "encargo", …, "fecha", "mundo"}` |
 | `reportes.jsonl` | Los reportes: `{"de", "a", "motivo", "ultimas_frases", "fecha", "mundo"}` |
 | `sanciones.json` | Las sanciones en curso: `{"<nombre en minúsculas>": {"tipo", "hasta" (segundos Unix), "motivo"}}` |
-| `moderacion.json`, `equilibrio.json` | La configuración que escribe el dueño (palabras propias, límites del equilibrio). |
+| `moderacion.json`, `equilibrio.json` | La configuración que escribe el dueño (palabras propias, `vetados`, límites del equilibrio). |
+| `ordenes.jsonl` | Las órdenes del panel de moderación, pendientes de aplicar (ver «Lo que hace el dueño»). |
 | `equilibrio_estado.json`, `encargos.json` | Los ajustes de cada enemigo y los encargos en curso. |

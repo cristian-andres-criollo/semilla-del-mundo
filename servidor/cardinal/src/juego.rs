@@ -182,6 +182,8 @@ pub struct Juego {
     por_jugador: HashSet<String>,
     espera_hasta: HashMap<String, Instant>,
     secuencias: Vec<Secuencia>,
+    /// El último segundo en que se leyeron las órdenes del dueño (panel de moderación).
+    ordenes_revisadas: u64,
     acciones_segundo: (u64, u32),
     enemigos_de_eventos: usize,
     proximo_cada: HashMap<usize, Instant>,
@@ -274,6 +276,7 @@ impl Juego {
             por_jugador: HashSet::new(),
             espera_hasta: HashMap::new(),
             secuencias: vec![],
+            ordenes_revisadas: 0,
             acciones_segundo: (0, 0),
             enemigos_de_eventos: 0,
             proximo_cada: HashMap::new(),
@@ -499,6 +502,9 @@ impl Juego {
         let contrasena: String = contrasena.chars().take(128).collect();
         if self.presentando.contains_key(&id) {
             return;
+        }
+        if self.moderacion.vetado(&nombre) {
+            return self.rechazar(id, "El dueño de este mundo te vetó: no puedes entrar.");
         }
         if let Some((quedan, motivo)) = self.moderacion.expulsado(&nombre, self.unix()) {
             let minutos = (quedan / 60.0).ceil() as u64;
@@ -954,6 +960,11 @@ impl Juego {
         self.reloj += Duration::from_secs_f64(dt);
         self.atender_nexus();
         self.supervisado("ia", |j| j.atender_ia());
+        let segundo = self.reloj.as_secs();
+        if segundo >= self.ordenes_revisadas + 2 {
+            self.ordenes_revisadas = segundo;
+            self.atender_ordenes_del_dueno();
+        }
         let ahora = self.ahora();
         self.cumplir_pendientes(ahora);
         let ids: Vec<u32> = self.jugadores.keys().copied().collect();
@@ -2042,6 +2053,20 @@ impl Juego {
     }
 
     /// Lo que decidió la moderación, aplicado al jugador conectado.
+    /// Las órdenes del dueño desde el panel de moderación (vetar, perdonar, quitar un veto):
+    /// quien queda vetado sale del mundo enseguida.
+    fn atender_ordenes_del_dueno(&mut self) {
+        let unix = self.unix();
+        for nombre in self.moderacion.atender_ordenes(unix) {
+            let ids: Vec<u32> = self.jugadores.iter().filter(|(_, j)| j.nombre.eq_ignore_ascii_case(&nombre)).map(|(id, _)| *id).collect();
+            for id in ids {
+                println!("[Cardinal] {nombre} sale del mundo: el dueño lo vetó.");
+                self.aviso(id, "El dueño de este mundo te vetó.");
+                self.pendientes.push((self.ahora() + Duration::from_millis(500), Pendiente::Cerrar(id)));
+            }
+        }
+    }
+
     fn aplicar_medida(&mut self, id: u32, medida: Medida) {
         match medida {
             Medida::Aviso(t) => self.sistema(id, &t),

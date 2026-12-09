@@ -10,6 +10,7 @@ const Muneco = preload("res://core/muneco.gd")
 const AmbienteSonoro = preload("res://core/ambiente_sonoro.gd")
 const Rendimiento = preload("res://cliente/rendimiento.gd")
 const MundoAgrupar = preload("res://core/mundo.gd")
+const ModeracionDueno = preload("res://cliente/moderacion_dueno.gd")
 
 var _fallos := 0
 
@@ -179,6 +180,36 @@ func _init() -> void:
 	Aspecto.guardar_modo_dibujo(modo_antes, ruta_override)
 	if FileAccess.file_exists(ruta_override):
 		DirAccess.remove_absolute(ruta_override)
+	print("Panel de moderación del dueño:")
+	var base_mod := ProjectSettings.globalize_path("user://prueba_moderacion_%d" % Time.get_ticks_usec())
+	var carpeta_mod := base_mod.path_join("arena").path_join("cardinal-datos")
+	DirAccess.make_dir_recursive_absolute(carpeta_mod)
+	var ahora_mod := Time.get_unix_time_from_system()
+	var escribir := func(nombre: String, texto: String) -> void:
+		var f := FileAccess.open(carpeta_mod.path_join(nombre), FileAccess.WRITE)
+		f.store_string(texto)
+		f.close()
+	escribir.call("reportes.jsonl", JSON.stringify({"de": "Ana", "a": "Beto", "motivo": "insulta", "ultimas_frases": ["eres un ****"], "fecha": "2026-12-09 08:00"}) + "\n"
+		+ JSON.stringify({"de": "Caro", "a": "Dani", "motivo": "spam", "ultimas_frases": [], "fecha": "2026-12-09 09:00"}) + "\n")
+	escribir.call("sanciones.json", JSON.stringify({"beto": {"tipo": "silencio", "hasta": ahora_mod + 300, "motivo": "spam"},
+		"viejo": {"tipo": "expulsion", "hasta": ahora_mod - 10, "motivo": "ya pasó"}}))
+	escribir.call("moderacion.json", JSON.stringify({"vetados": ["troll"]}))
+	var mundos_mod := ModeracionDueno.mundos(base_mod)
+	var leido := ModeracionDueno.leer(carpeta_mod, ahora_mod)
+	_comprobar(mundos_mod.size() == 1 and mundos_mod[0]["id"] == "arena", "encuentra los mundos publicados con su Cardinal")
+	_comprobar(leido["reportes"].size() == 2 and leido["reportes"][0]["a"] == "Dani" and leido["sanciones"].size() == 1
+		and leido["sanciones"][0]["minutos"] == 5 and leido["vetados"] == ["troll"],
+		"lee reportes (los nuevos primero), sanciones en curso (no las vencidas) y vetados")
+	_comprobar(ModeracionDueno.ordenar(carpeta_mod, "vetar", "Beto") == "" and ModeracionDueno.ordenar(carpeta_mod, "perdonar", "Dani") == ""
+		and FileAccess.get_file_as_string(carpeta_mod.path_join("ordenes.jsonl")).count("\n") == 2,
+		"las órdenes del dueño se le dejan al Cardinal (una por línea)")
+	_comprobar(ModeracionDueno.ordenar(carpeta_mod, "borrar_mundo", "Beto") != "" and ModeracionDueno.ordenar(carpeta_mod, "vetar", " ") != "",
+		"una orden desconocida o sin nombre se rechaza")
+	for f in DirAccess.get_files_at(carpeta_mod):
+		DirAccess.remove_absolute(carpeta_mod.path_join(f))
+	DirAccess.remove_absolute(carpeta_mod)
+	DirAccess.remove_absolute(base_mod.path_join("arena"))
+	DirAccess.remove_absolute(base_mod)
 	print("Bloques repetidos en un solo dibujo:")
 	var d_bloques: Dictionary = MundoAgrupar.cargar("inicio")
 	var bloques_antes: int = d_bloques["bloques"].size()

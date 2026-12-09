@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T07:33:42-05:00",
+ "actualizado": "2026-12-09T07:37:55-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código y rendimiento",
@@ -240,6 +240,23 @@
     ],
     "detalle": "Opción en Ajustes para usar el renderizador «Mobile» de Godot, más liviano en gráficas Intel.",
     "avance": 100
+   },
+   {
+    "id": "SEM-61",
+    "titulo": "Panel de moderación del dueño (reportes, sanciones, vetar)",
+    "area": "comunidad",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "15:00",
+     "16:00"
+    ],
+    "real": [
+     "07:37",
+     "07:37"
+    ],
+    "detalle": "Publicar → Moderación: ver reportes y sanciones de cada mundo publicado; vetar para siempre, quitar un veto o perdonar, sin detener el mundo.",
+    "avance": 100
    }
   ],
   "burndown": [
@@ -297,6 +314,16 @@
    }
   ],
   "pruebas": [
+   [
+    "Panel de moderación: lectura y órdenes (Godot)",
+    "ok",
+    "07:37"
+   ],
+   [
+    "Moderación: el dueño veta desde el panel (Rust, de punta a punta)",
+    "ok",
+    "07:37"
+   ],
    [
     "Modo liviano (Mobile): override.cfg probado, +60 % FPS en baja",
     "ok",
@@ -404,7 +431,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 64,
+   "tareas_hechas": 65,
    "sprints": 13,
    "commits": 149,
    "suites_prueba": 34,
@@ -1001,9 +1028,9 @@
    {
     "id": "SEM-61",
     "titulo": "Panel de moderación del dueño en la app (reportes, sanciones, vetar)",
-    "sprint": null,
+    "sprint": 14,
     "epica": "comunidad",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-70",

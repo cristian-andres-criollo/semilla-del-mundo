@@ -17,6 +17,7 @@ const Relevo = preload("res://red/relevo.gd")
 const Sonidos = preload("res://core/sonidos.gd")
 const FondoMenu = preload("res://cliente/fondo_menu.gd")
 const Rendimiento = preload("res://cliente/rendimiento.gd")
+const ModeracionDueno = preload("res://cliente/moderacion_dueno.gd")
 
 const ARCHIVO := "user://inicio.cfg"
 const ANCHO := 560.0
@@ -145,6 +146,7 @@ func mostrar(nombre_pagina: String) -> void:
 		"jugar": _pagina_jugar()
 		"crear": _pagina_crear()
 		"publicar": _pagina_publicar()
+		"moderacion": _pagina_moderacion()
 		"cuenta": _pagina_cuenta()
 		"ajustes": _pagina_ajustes()
 		_: _pagina_inicio()
@@ -379,6 +381,71 @@ func _pagina_crear() -> void:
 	_boton("Instalar mundo recibido", func() -> void: dialogo.popup_centered_ratio(0.7))
 
 
+## Publicar → Moderación: lo que el Cardinal de cada mundo publicado anotó (reportes y
+## sanciones) y las órdenes del dueño: vetar para siempre, quitar un veto o perdonar.
+var _mundo_moderado := 0
+
+
+func _pagina_moderacion() -> void:
+	_volver()
+	_titulo("Moderación")
+	_texto("El Cardinal modera solo (tapa insultos, avisa, silencia y expulsa). Aquí ves lo que pasó y decides tú: "
+		+ "vetar a alguien para siempre, quitarle un veto o perdonarle una sanción. Se aplica en unos segundos.")
+	var mundos := ModeracionDueno.mundos()
+	if mundos.is_empty():
+		_texto("Todavía no has publicado ningún mundo.")
+		return
+	_mundo_moderado = clampi(_mundo_moderado, 0, mundos.size() - 1)
+	var selector := OptionButton.new()
+	for m in mundos:
+		selector.add_item(str(m["id"]))
+	selector.selected = _mundo_moderado
+	selector.item_selected.connect(func(i: int) -> void:
+		_mundo_moderado = i
+		mostrar("moderacion"))
+	_contenido.add_child(selector)
+	var carpeta: String = mundos[_mundo_moderado]["carpeta"]
+	var datos := ModeracionDueno.leer(carpeta)
+	var ordenar := func(orden: String, jugador: String) -> void:
+		var error := ModeracionDueno.ordenar(carpeta, orden, jugador)
+		poner_estado(error if error != "" else {"vetar": "%s queda vetado.", "quitar_veto": "%s ya puede volver.",
+			"perdonar": "%s queda perdonado."}[orden] % jugador.strip_edges())
+	_seccion("Vetar a alguien")
+	var fila := HBoxContainer.new()
+	_contenido.add_child(fila)
+	var nombre := LineEdit.new()
+	nombre.placeholder_text = "Nombre del jugador"
+	nombre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(nombre)
+	_boton("Vetar para siempre", func() -> void: ordenar.call("vetar", nombre.text), fila)
+	_seccion("Sanciones en curso (%d)" % datos["sanciones"].size())
+	if datos["sanciones"].is_empty():
+		_texto("Nadie está silenciado ni expulsado ahora.")
+	for s in datos["sanciones"]:
+		var f := HBoxContainer.new()
+		_contenido.add_child(f)
+		_etiqueta_fila("%s: %s %d min más (%s)" % [s["jugador"], s["tipo"], s["minutos"], s["motivo"]], f)
+		_boton("Perdonar", ordenar.bind("perdonar", s["jugador"]), f)
+	_seccion("Vetados (%d)" % datos["vetados"].size())
+	if datos["vetados"].is_empty():
+		_texto("Nadie.")
+	for v in datos["vetados"]:
+		var f := HBoxContainer.new()
+		_contenido.add_child(f)
+		_etiqueta_fila(str(v), f)
+		_boton("Quitar veto", ordenar.bind("quitar_veto", v), f)
+	_seccion("Reportes de los jugadores (%d)" % datos["reportes"].size())
+	if datos["reportes"].is_empty():
+		_texto("Nadie ha reportado a nadie.")
+	for r in datos["reportes"]:
+		var f := HBoxContainer.new()
+		_contenido.add_child(f)
+		_etiqueta_fila("%s → %s: «%s» (%s)" % [r.get("de", "?"), r.get("a", "?"), r.get("motivo", ""), str(r.get("fecha", "")).left(16)], f)
+		var frases: Array = r.get("ultimas_frases", []) if r.get("ultimas_frases") is Array else []
+		f.tooltip_text = "Lo último que dijo %s:\n%s" % [r.get("a", ""), "\n".join(frases.map(func(x: Variant) -> String: return "· " + str(x)))]
+		_boton("Vetar a %s" % r.get("a", ""), ordenar.bind("vetar", str(r.get("a", ""))), f)
+
+
 func _pagina_publicar() -> void:
 	_volver()
 	_titulo("Publicar")
@@ -397,6 +464,7 @@ func _pagina_publicar() -> void:
 			principal._publicar(selector.get_item_text(selector.selected)), fila)
 	_contenido.add_child(publico)
 	_texto("La Semilla le pide a tu router que abra el puerto (UPnP) y, si hay servidor de relevo (Ajustes), te da un código corto para compartir.")
+	_boton("Moderación: reportes, sanciones y vetos", mostrar.bind("moderacion"))
 	_separador()
 	_texto("IA de Cardinal (opcional, gratis): con una clave, los personajes conversan con IA. "
 		+ "Si un servicio se queda sin cupo, Cardinal usa el siguiente; sin ninguno, los personajes usan su diálogo fijo. "
@@ -813,6 +881,16 @@ func _texto(texto: String, destacado := false, padre: Control = null) -> void:
 		l.add_theme_font_size_override("font_size", 20)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	(padre if padre else _contenido).add_child(l)
+
+
+## Un texto en una fila con botones (deja sitio a los botones).
+func _etiqueta_fila(texto: String, fila: Control) -> void:
+	var l := Label.new()
+	l.text = texto
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = ANCHO - 200
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(l)
 
 
 ## Encabezado de sección dentro de una página.
