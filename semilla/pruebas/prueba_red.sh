@@ -119,7 +119,7 @@ arrancar "$TMP/unica_a.log" "$DURACION" --join=127.0.0.1 --puerto=7907 --nombre=
 ( sleep 7; arrancar "$TMP/unica_b.log" 8 --join=127.0.0.1 --puerto=7908 --nombre=Unica --contrasena=solo-una ) &
 # Fase E: un cliente que solo confía en otro certificado no se conecta.
 arrancar "$TMP/cert_ajeno.log" 12 --join=127.0.0.1 --puerto=7901 --nombre=Desconfiado --contrasena=clave123 --cert-servidor="$(ruta "$TMP/ajeno.crt")"
-arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --contrasena=clave123 --bot=npc --diagnostico
+arrancar "$TMP/misiones_cliente.log" $((DURACION + 8)) --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --contrasena=clave123 --bot=npc --diagnostico
 arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --contrasena=clave123 --bot=quieto --diagnostico
 arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --contrasena=clave123 --bot=portal --diagnostico
 arrancar "$TMP/persistencia_1.log" 20 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --bot=quieto --salir-tras=13

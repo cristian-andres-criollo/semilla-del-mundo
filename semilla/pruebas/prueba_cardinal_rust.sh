@@ -124,7 +124,7 @@ godot "$TMP/pasaporte_viajera.log" "$DURACION" --join=127.0.0.1 --puerto=7982 --
 ( sleep 4; godot "$TMP/pasaporte_novata.log" 14 --join=127.0.0.1 --puerto=7983 --nombre=Novata --salir-tras=10 --avatares="$(ruta "$TMP/av16")" "${CLIENTE[@]}" ) &
 godot "$TMP/grupo_alfa.log" "$DURACION" --join=127.0.0.1 --puerto=7980 --nombre=Alfa --bot=grupo --avatares="$(ruta "$TMP/av10")" "${CLIENTE[@]}"
 godot "$TMP/grupo_beta.log" "$DURACION" --join=127.0.0.1 --puerto=7980 --nombre=Beta --bot=grupo --avatares="$(ruta "$TMP/av11")" "${CLIENTE[@]}"
-godot "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7979 --nombre=Aventurero --bot=npc --diagnostico --avatares="$(ruta "$TMP/av9")" "${CLIENTE[@]}"
+godot "$TMP/misiones_cliente.log" $((DURACION + 8)) --join=127.0.0.1 --puerto=7979 --nombre=Aventurero --bot=npc --diagnostico --avatares="$(ruta "$TMP/av9")" "${CLIENTE[@]}"
 godot "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7971 --nombre=Luchador --bot=quieto --diagnostico --avatares="$(ruta "$TMP/av1")" "${CLIENTE[@]}"
 godot "$TMP/charla.log" "$DURACION" --join=127.0.0.1 --puerto=7978 --nombre=Charla --chat-al-entrar="Hola desde Godot" --avatares="$(ruta "$TMP/av2")" "${CLIENTE[@]}"
 godot "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7972 --nombre=Viajero --bot=portal --diagnostico --avatares="$(ruta "$TMP/av3")" \

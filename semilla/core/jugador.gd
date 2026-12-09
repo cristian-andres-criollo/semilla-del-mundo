@@ -1123,7 +1123,8 @@ func _bot_social(delta: float) -> void:
 	for j in get_tree().get_nodes_in_group("jugadores"):
 		if j != self:
 			otro = str(j.nombre)
-	if _bot_tiempo > 1.5 and not _bot_pasos.has("hola"):
+	# Saluda cuando el otro ya está en el mundo (si entra más tarde, no se perdería el saludo).
+	if _bot_tiempo > 1.5 and otro != "" and not _bot_pasos.has("hola"):
 		_bot_pasos["hola"] = true
 		enviar_chat.rpc_id(1, "Hola a todos, soy %s" % nombre)
 	if _bot_tiempo > 2.5 and not _bot_pasos.has("nadie"):
