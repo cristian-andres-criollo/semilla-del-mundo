@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Elegir el certificado del servidor desde el menú",
+  "ahora": "Vigilancia del Cardinal en el servidor de Godot",
   "bloques": [
    {
     "desde": "07:00",
@@ -365,14 +365,17 @@
     "titulo": "Vigilancia del Cardinal también en el servidor de Godot",
     "area": "motor",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "13:00",
      "14:00"
     ],
-    "real": null,
+    "real": [
+     "12:04",
+     null
+    ],
     "detalle": "El «segundo núcleo» que revisa cada segundo que todo cumpla las reglas y corrige lo imposible, igual que en Rust.",
-    "avance": 0
+    "avance": 5
    },
    {
     "id": "SEM-76",
@@ -602,6 +605,11 @@
   ],
   "commits": [
    [
+    "e8e64ed",
+    "Certificados de servidores desde Ajustes",
+    "12:04"
+   ],
+   [
     "536289b",
     "Avatares VRM: parpadeo y boca al hablar",
     "08:32"
@@ -688,7 +696,7 @@
   "cifras": {
    "tareas_hechas": 71,
    "sprints": 14,
-   "commits": 182,
+   "commits": 183,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1382,6 +1390,10 @@
   ],
   "commits": [
    [
+    "e8e64ed",
+    "Certificados de servidores desde Ajustes"
+   ],
+   [
     "536289b",
     "Avatares VRM: parpadeo y boca al hablar"
    ],
@@ -1408,10 +1420,6 @@
    [
     "fcf7f7d",
     "Panel de moderación del dueño (vetar, perdonar)"
-   ],
-   [
-    "7254f29",
-    "Modo de dibujo liviano (Mobile) en Ajustes"
    ]
   ]
  }
