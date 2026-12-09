@@ -40,6 +40,7 @@ const Sonidos = preload("res://core/sonidos.gd")
 const Efectos = preload("res://core/efectos.gd")
 const Aspecto = preload("res://core/aspecto.gd")
 const Botin = preload("res://core/botin.gd")
+const Entidad = preload("res://core/entidad.gd")
 const ServicioNexus = preload("res://nexus/servicio.gd")
 const Certificados = preload("res://red/certificados.gd")
 const Avatares = preload("res://red/avatares.gd")
@@ -64,6 +65,8 @@ var _enemigos: Node3D
 var _spawner_enemigos: Aparecedor
 var _botines: Node3D
 var _spawner_botin: Aparecedor
+var _entidades: Node3D
+var _spawner_entidades: Aparecedor
 var _menu: Control
 var _inicio: Inicio
 var _comprobando_cambio := false
@@ -224,6 +227,7 @@ func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
 	_cardinal = Cardinal.new()
 	_cardinal.configurar(self, _spawner, _jugadores, _spawner_enemigos, _mundo, _id_mundo, anfitrion_juega)
 	_cardinal.configurar_botines(_spawner_botin, _botines)
+	_cardinal.configurar_entidades(_spawner_entidades, _entidades)
 	add_child(_cardinal)
 	if anfitrion_juega:
 		$Avatares.ofrecer_mio(Red.avatar)
@@ -542,6 +546,17 @@ func _construir_red_de_escena() -> void:
 	add_child(_spawner_botin)
 	_spawner_botin.spawn_path = _spawner_botin.get_path_to(_botines)
 
+	_entidades = Node3D.new()
+	_entidades.name = "Entidades"
+	add_child(_entidades)
+
+	_spawner_entidades = Aparecedor.new()
+	_spawner_entidades.name = "SpawnerEntidades"
+	_spawner_entidades.clase = "entidad"
+	_spawner_entidades.spawn_function = _crear_entidad
+	add_child(_spawner_entidades)
+	_spawner_entidades.spawn_path = _spawner_entidades.get_path_to(_entidades)
+
 
 ## Se ejecuta en el servidor Y en cada cliente con los mismos datos.
 func _crear_jugador(datos: Variant) -> Node:
@@ -564,6 +579,14 @@ func _crear_botin(datos: Variant) -> Node:
 	botin.name = "Botin_%d" % datos["n"]
 	botin.configurar(datos["objeto"], datos["def"], datos["pos"])
 	return botin
+
+
+## Una entidad del creador (core/entidad.gd, especificacion/entidades.md).
+func _crear_entidad(datos: Variant) -> Node:
+	var entidad := Entidad.new()
+	entidad.name = "Entidad_%d" % datos["n"]
+	entidad.configurar(datos)
+	return entidad
 
 
 func _construir_camara_general() -> void:
@@ -589,8 +612,8 @@ func _imprimir_diagnostico() -> void:
 	for enemigo in _enemigos.get_children():
 		if enemigo.esta_vivo():
 			vivos += 1
-	print("[Diag] %s | '%s' | enemigos vivos %d | jugadores: %s" % [
-		quien, _mundo.nombre(), vivos, ", ".join(partes)])
+	print("[Diag] %s | '%s' | enemigos vivos %d | entidades %d | jugadores: %s" % [
+		quien, _mundo.nombre(), vivos, _entidades.get_child_count() if _entidades else 0, ", ".join(partes)])
 
 
 # --- Interfaz ----------------------------------------------------------------

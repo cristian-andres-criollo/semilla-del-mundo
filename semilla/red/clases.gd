@@ -8,6 +8,7 @@ extends RefCounted
 ## Lo que es solo del servidor (marcas, pasaporte) tampoco.
 
 const Protocolo = preload("res://red/protocolo.gd")
+const Entidades = preload("res://core/entidades.gd")
 
 
 ## Servidor: campos propios de la clase (la posición, el giro y los campos que
@@ -21,6 +22,8 @@ static func codificar(clase: String, nodo: Node, datos: Dictionary) -> Dictionar
 			return {"tipo": str(datos.get("tipo", ""))}
 		"botin":
 			return {"objeto": str(datos.get("objeto", ""))}
+		"entidad":
+			return {"tipo": str(datos.get("tipo", "")), "giro": float(datos.get("giro", 0.0))}
 	return {}
 
 
@@ -52,6 +55,15 @@ static func decodificar(clase: String, id: int, msg: Dictionary, mundo: Node) ->
 			if not mundo.tipos_enemigo().has(tipo):
 				return {}
 			return {"n": id, "tipo": tipo, "reglas": mundo.datos_reglas(), "def": mundo.tipos_enemigo()[tipo], "pos": pos}
+		"entidad":
+			var tipo_e: String = Protocolo.desde_json(msg.get("tipo"), Protocolo.T)
+			var tipos: Variant = mundo.datos.get("tipos_entidad", {})
+			if not tipos is Dictionary or not tipos.has(tipo_e):
+				return {}
+			return {"n": id, "tipo": tipo_e, "comps": Entidades.componentes(tipos, tipo_e),
+				"nombre": str(tipos[tipo_e].get("nombre", tipo_e)), "pos": pos,
+				"giro": Protocolo.desde_json(msg.get("giro"), Protocolo.F), "vida": Protocolo.desde_json(msg.get("vida"), Protocolo.I),
+				"reglas": mundo.datos_reglas()}
 		"botin":
 			var objeto: String = Protocolo.desde_json(msg.get("objeto"), Protocolo.T)
 			var catalogo: Dictionary = mundo.catalogo_objetos()

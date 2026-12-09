@@ -477,7 +477,8 @@ func pedir_ataque() -> void:
 	_ultimo_ataque_ms = ahora
 	mostrar_ataque.rpc()
 	# Validación: solo se golpea a quien está realmente cerca (según el servidor).
-	for enemigo in get_tree().get_nodes_in_group("enemigos"):
+	# Los enemigos y las entidades con «vida» (especificacion/entidades.md).
+	for enemigo in get_tree().get_nodes_in_group("enemigos") + get_tree().get_nodes_in_group("golpeables"):
 		if enemigo.esta_vivo() and enemigo.position.distance_to(position) <= reglas.alcance_ataque():
 			enemigo.recibir_danio(reglas.danio(variables_combate(), enemigo.variables_combate()), self)
 	# Jugador contra jugador ("juego.modo": "jcj"): también se golpea a los demás jugadores.
@@ -511,7 +512,8 @@ func usar_habilidad(id: String) -> void:
 	var objetivos := []
 	if h["objetivo"] != "propio":
 		var mas_cerca := float(h["alcance"])
-		var candidatos := get_tree().get_nodes_in_group("enemigos").filter(func(e: Node) -> bool: return e.esta_vivo())
+		var candidatos := (get_tree().get_nodes_in_group("enemigos") + get_tree().get_nodes_in_group("golpeables")) \
+			.filter(func(e: Node) -> bool: return e.esta_vivo())
 		# Jugador contra jugador: las habilidades también alcanzan a los otros jugadores.
 		var mundo := _mundo()
 		if mundo and bool(mundo.tipo.get("jcj", false)):

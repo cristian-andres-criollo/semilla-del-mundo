@@ -17,6 +17,7 @@ const ConexionNexus = preload("res://nexus/conexion.gd")
 const IA = preload("res://cardinal/ia.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
 const Encargos = preload("res://cardinal/encargos.gd")
+const Entidades = preload("res://core/entidades.gd")
 
 const RADIO_RECOGER := 2.5             # distancia para recoger un objeto del suelo
 const DURACION_BOTIN_MS := 60000       # el botín de enemigos desaparece tras 1 minuto
@@ -35,6 +36,10 @@ var _contador_enemigos := 0
 var _spawner_botin: Node
 var _botines: Node
 var _contador_botin := 0
+var _spawner_entidades: Node
+var _entidades_nodo: Node
+var _contador_entidades := 0
+const RADIO_ENTIDAD := 1.5   # distancia para recoger una entidad «recogible» (más su tamaño)
 var _social: Social
 var _moderacion: Moderacion
 var _ordenes_revisadas := 0   # ms: las órdenes del dueño se leen cada 2 s
@@ -72,6 +77,11 @@ func configurar(main: Node, spawner_jugadores: Node, jugadores: Node,
 func configurar_botines(spawner: Node, contenedor: Node) -> void:
 	_spawner_botin = spawner
 	_botines = contenedor
+
+
+func configurar_entidades(spawner: Node, contenedor: Node) -> void:
+	_spawner_entidades = spawner
+	_entidades_nodo = contenedor
 
 
 func _ready() -> void:
@@ -116,6 +126,10 @@ func _ready() -> void:
 		_crear_enemigo(str(e["tipo"]), Mundo.vector(e["pos"]))
 	for o in _mundo.objetos_en_suelo():
 		_crear_botin(str(o["objeto"]), Mundo.vector(o["pos"]), float(o.get("reaparicion", 30.0)))
+	for e in _mundo.entidades():
+		crear_entidad(str(e["tipo"]), Mundo.vector(e["pos"]), float(e.get("giro", 0.0)))
+	if not _mundo.entidades().is_empty():
+		print("[Cardinal] %d entidades de %d tipos en el mundo." % [_mundo.entidades().size(), _mundo.tipos_entidad().size()])
 
 	_latido()
 	var reloj := Timer.new()
@@ -180,6 +194,7 @@ func _physics_process(delta: float) -> void:
 				_usar_portal(id, portal)
 				break
 	_revisar_botines(ahora)
+	_revisar_recogibles()
 	_eventos.revisar_zonas(_jugadores.get_children())
 
 
@@ -807,6 +822,76 @@ func _revisar_botines(ahora: int) -> void:
 					get_tree().create_timer(reaparicion).timeout.connect(
 						_crear_botin.bind(botin.objeto, botin.get_meta("origen"), reaparicion))
 				botin.queue_free()
+				break
+
+
+# --- Entidades del creador (especificacion/entidades.md) ------------------------
+
+## Pone una entidad de ese tipo en el mundo (null si el tipo no existe o no hay dónde).
+func crear_entidad(tipo: String, posicion: Vector3, giro: float) -> Node:
+	var tipos := _mundo.tipos_entidad()
+	if not tipos.has(tipo) or _spawner_entidades == null:
+		return null
+	_contador_entidades += 1
+	var entidad: Node = _spawner_entidades.spawn({
+		"n": _contador_entidades,
+		"tipo": tipo,
+		"comps": Entidades.componentes(tipos, tipo),
+		"nombre": str(tipos[tipo].get("nombre", tipo)),
+		"pos": posicion,
+		"giro": giro,
+		"reglas": _mundo.datos_reglas(),
+	})
+	entidad.rota.connect(_on_entidad_rota)
+	return entidad
+
+
+## Se rompió (vida a 0): da su experiencia, suelta lo suyo y, si toca, vuelve más tarde.
+func _on_entidad_rota(entidad: Node, atacante: Node) -> void:
+	var vida: Dictionary = entidad.comps.get("vida", {})
+	var quien := str(atacante.nombre) if is_instance_valid(atacante) and "nombre" in atacante else "alguien"
+	print("[Cardinal] %s rompió %s." % [quien, entidad.nombre_visible])
+	var experiencia := int(vida.get("experiencia", 0))
+	if experiencia > 0 and is_instance_valid(atacante) and atacante.has_method("ganar_experiencia"):
+		atacante.ganar_experiencia(experiencia)
+	for b in vida.get("soltar", []):
+		if randf() < float(b.get("probabilidad", 1.0)):
+			var desvio := Vector3(randf_range(-0.6, 0.6), 0.0, randf_range(-0.6, 0.6))
+			_crear_botin(str(b["objeto"]), entidad.position + desvio, -1.0)
+	_main.mostrar_estallido.rpc(entidad.position, Color(0.85, 0.75, 0.55))
+	_quitar_entidad(entidad, float(vida.get("reaparecer", -1.0)))
+
+
+## La quita del mundo y, si reaparecer >= 0, la vuelve a poner donde estaba.
+func _quitar_entidad(entidad: Node, reaparecer: float) -> void:
+	if reaparecer >= 0.0:
+		var tipo: String = entidad.tipo
+		var pos: Vector3 = entidad.position
+		var giro: float = entidad.rotation_degrees.y
+		get_tree().create_timer(maxf(reaparecer, 0.05)).timeout.connect(func() -> void: crear_entidad(tipo, pos, giro))
+	entidad.queue_free()
+
+
+## Los jugadores que tocan una entidad «recogible» se llevan su objeto.
+func _revisar_recogibles() -> void:
+	if _entidades_nodo == null:
+		return
+	for entidad in _entidades_nodo.get_children():
+		if entidad.is_queued_for_deletion() or not entidad.comps.has("recogible"):
+			continue
+		var r: Dictionary = entidad.comps["recogible"]
+		var tam: Vector3 = Entidades.tamano(entidad.comps) if entidad.comps.has("modelo") else Vector3.ZERO
+		var alcance := RADIO_ENTIDAD + maxf(tam.x, tam.z) / 2.0
+		for jugador in _jugadores.get_children():
+			if jugador.vida <= 0:
+				continue
+			var hacia: Vector3 = jugador.position - entidad.position
+			if Vector2(hacia.x, hacia.z).length() > alcance or absf(hacia.y) > 2.0 + tam.y:
+				continue
+			if jugador.dar_objeto(str(r["objeto"]), int(r.get("cantidad", 1))):
+				print("[Cardinal] %s recogió %s." % [jugador.nombre, entidad.nombre_visible])
+				_eventos.disparar("recoger", jugador, {"objeto": str(r["objeto"])})
+				_quitar_entidad(entidad, float(r.get("reaparecer", -1.0)))
 				break
 
 

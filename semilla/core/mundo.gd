@@ -345,6 +345,8 @@ func aplicar_recursos(recursos: Node) -> void:
 			base.add_child(modelo)
 	for enemigo in get_tree().get_nodes_in_group("enemigos"):
 		vestir_enemigo(enemigo)
+	for entidad in get_tree().get_nodes_in_group("entidades"):
+		vestir_entidad(entidad)
 	var musica: Variant = recursos.obtener(str(datos.get("musica", "")))
 	if musica is AudioStream and _musica == null:
 		if musica is AudioStreamOggVorbis or musica is AudioStreamMP3:
@@ -381,6 +383,18 @@ func reconstruir_terreno() -> void:
 
 
 ## Pone su modelo a un enemigo (si su tipo tiene "modelo" y ya llegó).
+## Una entidad con «modelo.recurso» (core/entidad.gd): le pone el modelo del mundo si ya llegó.
+func vestir_entidad(entidad: Node) -> void:
+	var nombre := str(entidad.comps.get("modelo", {}).get("recurso", ""))
+	if _recursos == null or nombre == "":
+		return
+	var plantilla: Variant = _recursos.obtener(nombre)
+	if plantilla is Node3D:
+		var modelo := (plantilla as Node3D).duplicate() as Node3D
+		animar_modelo(modelo)
+		entidad.poner_modelo(modelo)
+
+
 func vestir_enemigo(enemigo: Node) -> void:
 	if _recursos == null or str(enemigo.modelo) == "":
 		return
@@ -545,6 +559,15 @@ func npc(id: String) -> Dictionary:
 		if str(n.get("id")) == id:
 			return n
 	return {}
+
+
+## Tipos de entidad del creador (id -> {nombre, componentes}) y dónde están (especificacion/entidades.md).
+func tipos_entidad() -> Dictionary:
+	return datos.get("tipos_entidad", {})
+
+
+func entidades() -> Array:
+	return datos.get("entidades", [])
 
 
 ## Definiciones de misiones de este mundo (id -> {nombre, tipo, objetivo, ...}).

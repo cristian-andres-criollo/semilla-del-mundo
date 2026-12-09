@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T17:49:17-05:00",
+ "actualizado": "2026-12-09T17:55:16-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -654,16 +654,16 @@
     "titulo": "Entidades en el servidor y el cliente de Godot",
     "area": "motor",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "18:20",
      "19:30"
     ],
     "real": [
      "17:49",
-     null
+     "17:55"
     ],
-    "avance": 5,
+    "avance": 100,
     "detalle": "Aparecen, se ven, chocan, se rompen y se recogen."
    },
    {
@@ -847,9 +847,23 @@
    {
     "hora": "17:49",
     "restantes": 13
+   },
+   {
+    "hora": "17:55",
+    "restantes": 8
    }
   ],
   "pruebas": [
+   [
+    "prueba_red.sh",
+    "ok",
+    "17:55"
+   ],
+   [
+    "prueba_entidades_red.sh (Godot)",
+    "ok",
+    "17:55"
+   ],
    [
     "cargo test entidades",
     "ok",
@@ -929,11 +943,6 @@
     "prueba_avatares.gd (MToon)",
     "ok",
     "12:39"
-   ],
-   [
-    "prueba_red.sh",
-    "ok",
-    "12:34"
    ],
    [
     "prueba_vr_menu.gd",
@@ -1227,7 +1236,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 88,
+   "tareas_hechas": 89,
    "sprints": 14,
    "commits": 199,
    "suites_prueba": 27,
@@ -2064,7 +2073,7 @@
     "titulo": "Entidades en el servidor y el cliente de Godot",
     "sprint": 16,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-93",
