@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Prueba de rendimiento con un clic",
+  "ahora": "Personajes lejanos más simples (LOD) y sin sombra",
   "bloques": [
    {
     "desde": "07:00",
@@ -195,14 +195,17 @@
     "titulo": "Personajes lejanos más simples (LOD) y sin sombra",
     "area": "rendimiento",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "08:15",
      "09:15"
     ],
-    "real": null,
+    "real": [
+     "07:25",
+     null
+    ],
     "detalle": "A distancia, cada personaje se dibuja con menos piezas y sin sombra: menos trabajo para CPU y gráfica.",
-    "avance": 0
+    "avance": 5
    },
    {
     "id": "SEM-64",
@@ -319,6 +322,11 @@
   ],
   "commits": [
    [
+    "afda4a0",
+    "Prueba de rendimiento con un clic en Ajustes",
+    "07:25"
+   ],
+   [
     "284e763",
     "Mundo de ejemplo «Templo del código»",
     "07:22"
@@ -350,7 +358,7 @@
   "cifras": {
    "tareas_hechas": 61,
    "sprints": 13,
-   "commits": 145,
+   "commits": 146,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -980,6 +988,10 @@
   ],
   "commits": [
    [
+    "afda4a0",
+    "Prueba de rendimiento con un clic en Ajustes"
+   ],
+   [
     "284e763",
     "Mundo de ejemplo «Templo del código»"
    ],
@@ -1006,10 +1018,6 @@
    [
     "5f19f49",
     "Modelos GLB: animaciones en bucle y colisión por piezas (Godot y Rust)"
-   ],
-   [
-    "009437e",
-    "Avatares VRM que saltan, caen y mueren; el Nexus detecta mundos caídos"
    ]
   ]
  }
