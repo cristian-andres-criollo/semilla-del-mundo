@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-09T13:50:26-05:00",
+ "actualizado": "2026-12-09T13:53:44-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Trabajando",
-  "ahora": "VR: apuntar con el mando",
+  "estado": "Jornada terminada",
+  "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
@@ -518,16 +518,16 @@
     "titulo": "VR: apuntar a las teclas con el mando",
     "area": "motor",
     "puntos": 3,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "15:20",
      "16:20"
     ],
     "real": [
      "13:50",
-     null
+     "13:53"
     ],
-    "avance": 5,
+    "avance": 100,
     "detalle": "Un rayo desde el mando derecho elige la tecla o la fila del menú de la muñeca."
    }
   ],
@@ -651,9 +651,23 @@
    {
     "hora": "13:50",
     "restantes": 3
+   },
+   {
+    "hora": "13:53",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "prueba_vr.sh (Monado)",
+    "ok",
+    "13:53"
+   ],
+   [
+    "prueba_vr_menu.gd (rayo)",
+    "ok",
+    "13:53"
+   ],
    [
     "prueba_motor.sh",
     "ok",
@@ -686,11 +700,6 @@
    ],
    [
     "prueba_red.sh",
-    "ok",
-    "12:34"
-   ],
-   [
-    "prueba_vr.sh (Monado)",
     "ok",
     "12:34"
    ],
@@ -946,7 +955,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 80,
+   "tareas_hechas": 81,
    "sprints": 14,
    "commits": 191,
    "suites_prueba": 27,
@@ -1679,7 +1688,7 @@
     "titulo": "VR: apuntar a las teclas con el mando",
     "sprint": 15,
     "epica": "motor",
-    "estado": "pendiente"
+    "estado": "hecho"
    }
   ],
   "commits": [

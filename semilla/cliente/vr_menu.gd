@@ -143,15 +143,37 @@ func texto(datos: String, filas: Array) -> String:
 		"Teclado":
 			var filas_teclado := PackedStringArray(["> " + escrito.right(LARGO_LINEA) + "_"])
 			for y in TECLAS.size():
-				var fila := PackedStringArray()
-				for x in TECLAS[y].size():
-					var t: String = TECLAS[y][x]
-					if mayusculas and t.length() == 1:
-						t = t.to_upper()
-					fila.append("[%s]" % t if Vector2i(x, y) == tecla else " %s " % t)
-				filas_teclado.append("".join(fila))
+				filas_teclado.append("".join(segmentos_fila(y)))
 			cuerpo = "\n".join(filas_teclado) + "\nGatillo derecho: pulsar la tecla"
 	return " · ".join(cabecera) + "\n" + cuerpo + "\n(X: cambiar de pestaña)"
+
+
+## Cómo se escribe cada tecla de una fila del teclado (la elegida, entre corchetes).
+func segmentos_fila(y: int) -> PackedStringArray:
+	var fila := PackedStringArray()
+	for x in TECLAS[y].size():
+		var t: String = TECLAS[y][x]
+		if mayusculas and t.length() == 1:
+			t = t.to_upper()
+		fila.append("[%s]" % t if Vector2i(x, y) == tecla else " %s " % t)
+	return fila
+
+
+## Apuntar con el mando: `linea` es la línea del panel (0 = las pestañas) y `columna`, la
+## tecla dentro de esa línea (-1 si no apunta a ninguna). Elige esa fila o esa tecla y
+## devuelve true si cambió algo. `total` es cuántas filas tiene el inventario.
+func apuntar(linea: int, columna: int, total: int) -> bool:
+	var antes := [seleccion, tecla]
+	match nombre_pestana():
+		"Inventario", "Frases":
+			var ventana := _ventana(total if nombre_pestana() == "Inventario" else FRASES.size())
+			if linea >= 1 and linea <= ventana.size():
+				seleccion = ventana[linea - 1]
+		"Teclado":
+			var y := linea - 2   # línea 1: lo escrito
+			if y >= 0 and y < TECLAS.size() and columna >= 0 and columna < TECLAS[y].size():
+				tecla = Vector2i(columna, y)
+	return antes != [seleccion, tecla]
 
 
 ## Los índices a la vista: una ventana de VISIBLES filas que sigue a la selección.

@@ -112,6 +112,18 @@ func _probar_vr(filas: Array) -> void:
 	k.confirmar([])
 	_comprobar(k.escrito.length() == Menu.MAX_ESCRITO and k.texto("", []).split("\n")[1].count("x") == Menu.LARGO_LINEA, "no pasa de %d letras y se ve el final" % Menu.MAX_ESCRITO)
 
+	print("Apuntar (qué fila o tecla queda elegida):")
+	var a := Menu.new()
+	a.pestana = Menu.PESTANAS.find("Frases")
+	_comprobar(a.apuntar(3, -1, 0) and a.seleccion == 2, "en Frases, la línea 3 es la tercera frase")
+	_comprobar(not a.apuntar(0, -1, 0) and not a.apuntar(40, -1, 0) and a.seleccion == 2, "las pestañas o fuera de la lista no cambian nada")
+	a.pestana = Menu.PESTANAS.find("Inventario")
+	a.seleccion = 0
+	_comprobar(a.apuntar(2, -1, 3) and a.seleccion == 1 and not a.apuntar(5, -1, 3), "en Inventario, solo filas que existen")
+	a.pestana = Menu.PESTANAS.find("Teclado")
+	_comprobar(a.apuntar(7, 3, 0) and Menu.TECLAS[a.tecla.y][a.tecla.x] == "Enviar", "en el Teclado, fila y columna dan la tecla")
+	_comprobar(not a.apuntar(7, 8, 0) and not a.apuntar(1, 0, 0), "una columna que esa fila no tiene, o lo escrito, no cambian la tecla")
+
 	print("En el visor (cliente/vr.gd, sin visor de verdad):")
 	var vr := VR.new()
 	root.add_child(vr)
@@ -136,6 +148,19 @@ func _probar_vr(filas: Array) -> void:
 	_comprobar(vr.menu.tecla == Vector2i(1, 2), "abajo baja de fila")
 	vr._gatillo_derecho()
 	_comprobar(vr._datos.text.contains("> s_"), "el gatillo pulsa la tecla y se ve al momento")
+	# Apuntar con el mando: un rayo que llega de frente al panel, sobre la tecla «ñ» (fila 3, columna 9).
+	var normal: Vector3 = vr._datos.global_basis.z.normalized()
+	var sobre_tecla: Vector2 = vr.posicion_de(4, 9)
+	var punto: Vector3 = vr._datos.global_transform * Vector3(sobre_tecla.x, sobre_tecla.y, 0.0)
+	var golpe: Dictionary = vr.tocar_panel(punto + normal * 0.4, -normal)
+	_comprobar(golpe.get("donde") == Vector2i(4, 9) and absf(golpe["distancia"] - 0.4) < 0.001, "el rayo del mando toca la tecla «ñ»")
+	vr.menu.apuntar(4, 9, 0)
+	vr._gatillo_derecho()
+	_comprobar(vr._datos.text.contains("> sñ_"), "y el gatillo la escribe")
+	_comprobar(vr.tocar_panel(punto + normal * 0.4, normal).is_empty() and vr.tocar_panel(punto + normal * 3.0, -normal).is_empty(),
+		"un rayo hacia otro lado o desde muy lejos no toca el menú")
+	var fuera: Vector3 = vr._datos.global_transform * Vector3(-0.3, 0.0, 0.0)
+	_comprobar(vr.tocar_panel(fuera + normal * 0.4, -normal).is_empty(), "ni uno que pasa al lado del panel")
 	vr.menu.pestana = 0
 	vr._mover_con_stick(0.0, 0.0)
 	vr._mover_con_stick(1.0, 0.0)
