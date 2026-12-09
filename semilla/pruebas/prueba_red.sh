@@ -90,6 +90,7 @@ arrancar "$TMP/intruso.log" 20 --server --mundo=res://pruebas/arena_b.seed --pue
 arrancar "$TMP/sin_cert_nexus.log" 20 --server --mundo=res://pruebas/arena_b.seed --puerto=7910 --nexus="$NX" --nexus-clave="$CLAVE_NEXUS"
 # --- 7. NPC con IA: un Ollama falso (no hace falta Ollama), y otro --ia sin nada ---
 N9="$(ruta "$TMP/nexus9")"
+esperar "$TMP/ia_ollama_falso.log" "Escuchando en" 30   # en GitHub, Godot tarda en arrancar
 arrancar "$TMP/ia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7911 --nexus="$N9" --ia=http://127.0.0.1:7990 --ia-espera=3
 N10="$(ruta "$TMP/nexus10")"
 arrancar "$TMP/ia_caida_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7912 --nexus="$N10" --ia=http://127.0.0.1:7991 --ia-espera=3

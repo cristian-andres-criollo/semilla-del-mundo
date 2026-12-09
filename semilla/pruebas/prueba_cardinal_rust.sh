@@ -103,6 +103,7 @@ cardinal "$TMP/castillo.log" $((DURACION + 10)) --mundo="$TMP/mundos/castillo.se
 # --- 11. Avatares VRM: dos jugadores con avatar propio y uno sin avatar --------------
 cardinal "$TMP/avatar_servidor.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7996 --nexus="$TMP/nexus12" --avatares="$TMP/av_servidor" "${CERT[@]}"
 # --- 12. NPC con IA: un Ollama falso, otro --ia sin nada y otro sin --ia --------------
+esperar_linea "$TMP/ia_ollama_falso.log" "Escuchando en" 30   # en GitHub, Godot tarda en arrancar
 cardinal "$TMP/ia_servidor.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=7999 --nexus="$TMP/nexus13" \
 	--ia=http://127.0.0.1:7998 --ia-espera=3 "${CERT[@]}"
 cardinal "$TMP/ia_caida_servidor.log" $((DURACION + 10)) --mundo=pruebas/arena_a.seed --puerto=8000 --nexus="$TMP/nexus14" \
