@@ -61,7 +61,7 @@ mejora continua.
 |---|---|
 | Año 1: interfaz nueva, F1, teclas reasignables, tutorial, certificados automáticos, publicar en un paso, IA en cadena | ✅ Hecho |
 | Años 2-3: editor estilo Unity, biblioteca, lógica con bloques, supervisor de fallos | ✅ Hecho |
-| Lógica **con código** (scripts en el `.seed`, Godot y Rust, editor) | 🔜 Jornada del 2026-12-09 (SEM-53 a SEM-60) |
+| Lógica **con código** (`codigo` en los eventos, Godot y Rust, editor con colores) | ✅ Hecho el 2026-12-09 (`especificacion/codigo.md`, 51 casos compartidos en `especificacion/casos_codigo.json`) |
 | Gráficos, sonido, animación, VRM, 2D plano | 🟡 Primera versión |
 | Red con cientos de jugadores | 🟡 150 bots en Rust; falta con personas reales |
 | Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`); falta un panel del dueño en la app |
@@ -73,7 +73,7 @@ mejora continua.
 
 Sprints cerrados (S1-S12): avatares y VR · reglas · eventos · contenido propio · motor propio y Rust · editor estilo
 Unity · editor avanzado · robustez y aspecto · tipo de juego y mecánicas · publicar y aguantar · crear fácil ·
-pulido y rendimiento. S13 en curso: scripts con código.
+pulido y rendimiento · scripts con código (S13).
 
 ## Rendimiento en el i5 del dueño
 

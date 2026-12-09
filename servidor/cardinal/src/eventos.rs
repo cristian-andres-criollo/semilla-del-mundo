@@ -443,6 +443,18 @@ mod pruebas {
     }
 
     #[test]
+    fn compila_el_templo_del_codigo() {
+        let d: Value = serde_json::from_str(include_str!("../../../semilla/pruebas/templo_codigo.seed")).unwrap();
+        let mut catalogo = crate::mundo::catalogo_base();
+        for (k, v) in d["objetos"].as_object().unwrap() {
+            catalogo.insert(k.clone(), v.clone());
+        }
+        let e = compilar(d.as_object().unwrap(), &catalogo, &["vida".into(), "ataque".into(), "defensa".into()]).unwrap();
+        assert_eq!(e.eventos.len(), 5);
+        assert!(e.eventos.iter().all(|ev| ev.codigo.is_some() && ev.hacer.is_empty()));
+    }
+
+    #[test]
     fn errores_claros() {
         for (eventos, parte) in [
             (json!([{"cuando": "nunca", "hacer": [{"esperar": 1}]}]), "necesita 'cuando'"),

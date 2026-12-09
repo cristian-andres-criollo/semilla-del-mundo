@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-09T07:20:40-05:00",
+ "actualizado": "2026-12-09T07:22:14-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Trabajando",
-  "ahora": "Mundo de ejemplo con código",
+  "estado": "Jornada terminada",
+  "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
@@ -161,17 +161,17 @@
     "titulo": "Mundo de ejemplo y guía",
     "area": "contenido",
     "puntos": 2,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "18:40",
      "19:00"
     ],
     "real": [
      "07:20",
-     null
+     "07:22"
     ],
     "detalle": "Un mundo pequeño que usa scripts, y la sección en la guía del creador.",
-    "avance": 5
+    "avance": 100
    }
   ],
   "burndown": [
@@ -206,9 +206,18 @@
    {
     "hora": "07:20",
     "restantes": 2
+   },
+   {
+    "hora": "07:22",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "Templo del código: válido en Godot y Rust",
+    "ok",
+    "07:22"
+   ],
    [
     "Editor: pasar a código, colores y línea del error",
     "ok",
@@ -266,7 +275,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 59,
+   "tareas_hechas": 60,
    "sprints": 12,
    "commits": 144,
    "suites_prueba": 34,
@@ -819,7 +828,7 @@
     "titulo": "Mundo de ejemplo y guía",
     "sprint": 13,
     "epica": "contenido",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-63",

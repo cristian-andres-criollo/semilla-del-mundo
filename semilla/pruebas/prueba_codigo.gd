@@ -30,6 +30,8 @@ func _init() -> void:
 			if archivo.ends_with(".seed"):
 				convertidos += _convertir_mundo(carpeta.path_join(archivo))
 	_comprobar(convertidos >= 10, "%d eventos de bloques pasados a código hacen lo mismo" % convertidos)
+	var templo: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://pruebas/templo_codigo.seed"))
+	_comprobar(templo is Dictionary and Mundo.validar(templo) == "", "el mundo de ejemplo «Templo del código» es válido")
 	var r := Codigo.desde_hacer([{"mensaje": "Dijo \"hola\""}])
 	_comprobar(not r["ok"] and str(r["motivo"]).contains("comillas"), "un texto con comillas dobles no se convierte (y se explica)")
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])

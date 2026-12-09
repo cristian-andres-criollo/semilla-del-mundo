@@ -785,7 +785,9 @@ fin
 - En el `.seed` va como un texto JSON (los saltos de línea son `\n`); el editor de código lo escribe por ti.
 - **Seguro**: no puede tocar archivos ni la red, y se corta solo si da más de 10 000 pasos o 100 acciones.
 - Los errores dicen la línea: `eventos: el evento 'puerta', código, línea 3: falta 'entonces' al final`.
-- Ejemplo jugable: `pruebas/arena_eventos.seed` (la bienvenida, el regalo y la puerta están escritos en código).
+- Ejemplos: `pruebas/templo_codigo.seed` (todo en código: saludos que cambian con las visitas, una llave, una reja con
+  cuenta regresiva, oleadas de guardianes con bucles anidados y un logro) y `pruebas/arena_eventos.seed` (mezcla
+  bloques y código). Para jugarlo: `godot --path . -- --host --mundo=pruebas/templo_codigo.seed` (o ábrelo en el editor).
 
 ## Pasaporte universal: lo que hiciste en otros mundos
 El personaje es el mismo en toda la Semilla, y el Nexus guarda su **pasaporte**: los mundos que visitó (cuántas
