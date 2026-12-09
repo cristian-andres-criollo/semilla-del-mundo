@@ -35,6 +35,9 @@ var _expresiones := {}
 var _proximo_parpadeo := randf_range(1.5, 4.0)
 var _parpadeo := 0.0         # 0 abierto → 1 cerrado → 0
 var _hablando := 0.0         # segundos que le quedan moviendo la boca
+var _vocales := ""           # las vocales de lo que dijo (la boca las sigue)
+var _vocal_tiempo := 0.0
+const VOCALES_POR_SEGUNDO := 7.0
 var _emocion := ""           # alegria, enojo, sorpresa (un rato); tristeza al caer
 var _emocion_queda := 0.0
 var _emocion_peso := {}       # emoción -> 0..1 (sube y baja suave)
@@ -77,9 +80,29 @@ func preparar(esqueleto: Skeleton3D, huesos: Dictionary, version: int) -> void:
 	_aplicar(0.0)
 
 
-## Mueve la boca un rato (cuando su jugador escribe en el chat).
-func hablar(segundos: float) -> void:
+## Mueve la boca un rato (cuando su jugador escribe en el chat). Con el texto, la boca
+## sigue sus vocales (a, e, i, o, u) si el VRM trae esas formas; si no, solo abre y cierra.
+func hablar(segundos: float, texto := "") -> void:
 	_hablando = clampf(segundos, 0.3, 4.0)
+	_vocales = vocales(texto)
+	_vocal_tiempo = 0.0
+
+
+## Las vocales de un texto, sin tildes: "¡Hola, qué tal!" → "oaeaa".
+static func vocales(texto: String) -> String:
+	var salida := ""
+	for c in texto.to_lower():
+		var v: String = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u"}.get(c, c)
+		if v in ["a", "e", "i", "o", "u"]:
+			salida += v
+	return salida.left(64)
+
+
+## La vocal que forma la boca ahora ("" si no habla o no hay texto).
+func vocal_actual() -> String:
+	if _hablando <= 0.0 or _vocales == "":
+		return ""
+	return _vocales[mini(int(_vocal_tiempo * VOCALES_POR_SEGUNDO), _vocales.length() - 1)]
 
 
 ## Pone una cara un rato (la del momento gana: subir de nivel tapa al enojo de un ataque).
@@ -114,7 +137,19 @@ func _cara(delta: float) -> void:
 	var boca := (0.5 + 0.5 * sin(_tiempo * 18.0)) * minf(1.0, _hablando * 4.0) if _hablando > 0.0 else 0.0
 	_emocion_queda = maxf(0.0, _emocion_queda - delta)
 	var ahora := "tristeza" if muerto else (_emocion if _emocion_queda > 0.0 else "")
-	var pares := [["parpadeo", ojos], ["boca", boca]]
+	_vocal_tiempo += delta
+	# Con vocales: la forma de la vocal actual (la «a» es la boca abierta); sin ellas, solo abrir.
+	var vocal := vocal_actual()
+	var pares := [["parpadeo", ojos]]
+	for v in ["a", "i", "u", "e", "o"]:
+		var forma: String = "boca" if v == "a" else v
+		var con_forma: bool = not _expresiones.get(vocal if vocal != "a" else "boca", []).is_empty()
+		var cuanto := 0.0
+		if vocal == "" or not con_forma:
+			cuanto = boca if v == "a" else 0.0
+		elif v == vocal:
+			cuanto = 0.35 + 0.65 * boca
+		pares.append([forma, cuanto])
 	for e in EMOCIONES:
 		var peso := move_toward(float(_emocion_peso.get(e, 0.0)), 1.0 if e == ahora else 0.0, delta / 0.15)
 		_emocion_peso[e] = peso

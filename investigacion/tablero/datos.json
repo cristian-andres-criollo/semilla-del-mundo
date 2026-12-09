@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T13:54:56-05:00",
+ "actualizado": "2026-12-09T13:57:52-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -546,6 +546,23 @@
     ],
     "avance": 100,
     "detalle": "La sombra usa la textura que pintó el autor (shadeMultiplyTexture / _ShadeTexture), no solo un color."
+   },
+   {
+    "id": "SEM-86",
+    "titulo": "Avatares VRM: la boca sigue las vocales del chat",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "15:00",
+     "15:40"
+    ],
+    "real": [
+     "13:55",
+     "13:57"
+    ],
+    "avance": 100,
+    "detalle": "Al hablar en el chat, la boca del avatar forma a, e, i, o, u según el texto (si el VRM trae esas formas)."
    }
   ],
   "burndown": [
@@ -676,9 +693,18 @@
    {
     "hora": "13:54",
     "restantes": 0
+   },
+   {
+    "hora": "13:57",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "prueba_avatares.gd (vocales)",
+    "ok",
+    "13:57"
+   ],
    [
     "prueba_avatares.gd (textura de sombra)",
     "ok",
@@ -991,7 +1017,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 82,
+   "tareas_hechas": 83,
    "sprints": 14,
    "commits": 193,
    "suites_prueba": 27,
@@ -1729,6 +1755,13 @@
    {
     "id": "SEM-85",
     "titulo": "MToon: textura de sombra de los VRM",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-86",
+    "titulo": "Avatares VRM: la boca sigue las vocales del chat",
     "sprint": 15,
     "epica": "motor",
     "estado": "hecho"

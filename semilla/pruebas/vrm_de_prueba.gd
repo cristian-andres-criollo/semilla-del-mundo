@@ -108,7 +108,7 @@ static func _con_expresiones(base: ArrayMesh, hueso_cabeza: int) -> ArrayMesh:
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var huesos: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 	var formas := []
-	for cambio in [Vector3(0, -0.04, 0), Vector3(0, 0.04, 0), Vector3(0.03, 0, 0), Vector3(-0.03, 0, 0)]:
+	for cambio in [Vector3(0, -0.04, 0), Vector3(0, 0.04, 0), Vector3(0.03, 0, 0), Vector3(-0.03, 0, 0), Vector3(0, 0, 0.03)]:
 		var movidos := vertices.duplicate()
 		for i in movidos.size():
 			if huesos[i * 4] == hueso_cabeza and movidos[i].y > HUESOS["head"][1].y:
@@ -123,6 +123,7 @@ static func _con_expresiones(base: ArrayMesh, hueso_cabeza: int) -> ArrayMesh:
 	malla.add_blend_shape("boca")
 	malla.add_blend_shape("alegria")
 	malla.add_blend_shape("tristeza")
+	malla.add_blend_shape("o")
 	malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, formas)
 	return malla
 
@@ -149,6 +150,7 @@ static func _con_vrm(glb: PackedByteArray, titulo: String) -> PackedByteArray:
 			"aa": {"morphTargetBinds": [{"node": indices["Cuerpo"], "index": 1, "weight": 1.0}]},
 			"happy": {"morphTargetBinds": [{"node": indices["Cuerpo"], "index": 2, "weight": 1.0}]},
 			"sad": {"morphTargetBinds": [{"node": indices["Cuerpo"], "index": 3, "weight": 0.8}]},
+			"oh": {"morphTargetBinds": [{"node": indices["Cuerpo"], "index": 4, "weight": 1.0}]},
 		}},
 	}
 	# El mechón de pelo cuelga y se mueve; la cabeza es una esfera con la que choca.

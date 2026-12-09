@@ -164,6 +164,23 @@ func _init() -> void:
 		await process_frame
 		boca_max = maxf(boca_max, animador_cara.expresion("boca"))
 	_comprobar(boca_max > 0.3, "al hablar en el chat mueve la boca (%.2f)" % boca_max)
+	_comprobar(animador_cara.vocales("¡Hóla, QUÉ tal!") == "oauea",
+		"las vocales de un texto, sin tildes (%s)" % animador_cara.vocales("¡Hóla, QUÉ tal!"))
+	animador_cara.hablar(2.0, "ooooo")
+	var o_max := 0.0
+	var a_con_o := 0.0
+	for i in 20:
+		await process_frame
+		o_max = maxf(o_max, animador_cara.expresion("o"))
+		a_con_o = maxf(a_con_o, animador_cara.expresion("boca"))
+	_comprobar(o_max > 0.3 and a_con_o < 0.01, "al decir «o» la boca forma la o (%.2f), no la a" % o_max)
+	animador_cara.hablar(2.0, "iiiii")
+	var a_con_i := 0.0
+	for i in 20:
+		await process_frame
+		a_con_i = maxf(a_con_i, animador_cara.expresion("boca"))
+	_comprobar(a_con_i > 0.3 and animador_cara.expresion("o") < 0.01, "si el VRM no trae la «i», solo abre la boca")
+	animador_cara._hablando = 0.0
 	_comprobar(info_cara["expresiones"]["alegria"].size() == 1 and info_cara["expresiones"]["tristeza"].size() == 1
 		and info_cara["expresiones"]["enojo"].is_empty(), "se leen la alegría y la tristeza (el enojo no lo trae)")
 	animador_cara.subir_nivel()

@@ -1137,7 +1137,7 @@ func recibir_chat(canal: String, autor: String, texto: String) -> void:
 	if canal in ["general", "grupo", "privado_de"]:
 		for j in get_tree().get_nodes_in_group("jugadores"):
 			if str(j.nombre) == autor and j.get("_animador") and j._animador.has_method("hablar"):
-				j._animador.hablar(texto.length() / 12.0)
+				j._animador.hablar(texto.length() / 12.0, texto)
 	if _modo_bot == "grupo":
 		_bot_leer_chat(canal, texto)
 

@@ -100,13 +100,14 @@ static func validar(bytes: PackedByteArray) -> Dictionary:
 ## enojo, tristeza, sorpresa: [...]} (en 0.x no hay «sorpresa»).
 static func _expresiones(json: Dictionary, extensiones: Dictionary, version: int) -> Dictionary:
 	var nodos := _lista(json, "nodes")
-	var r := {"parpadeo": [], "boca": [], "alegria": [], "enojo": [], "tristeza": [], "sorpresa": []}
+	var r := {"parpadeo": [], "boca": [], "i": [], "u": [], "e": [], "o": [], "alegria": [], "enojo": [], "tristeza": [],
+		"sorpresa": []}
 	if version == 1:
 		var preset: Variant = extensiones["VRMC_vrm"].get("expressions", {})
 		preset = preset.get("preset", {}) if preset is Dictionary else {}
 		if not preset is Dictionary:
 			return r
-		for par in [["parpadeo", "blink"], ["boca", "aa"], ["alegria", "happy"], ["enojo", "angry"], ["tristeza", "sad"],
+		for par in [["parpadeo", "blink"], ["boca", "aa"], ["i", "ih"], ["u", "ou"], ["e", "ee"], ["o", "oh"], ["alegria", "happy"], ["enojo", "angry"], ["tristeza", "sad"],
 				["sorpresa", "surprised"]]:
 			var e: Variant = preset.get(par[1], {})
 			var binds: Variant = e.get("morphTargetBinds", []) if e is Dictionary else []
@@ -121,7 +122,7 @@ static func _expresiones(json: Dictionary, extensiones: Dictionary, version: int
 		for g in grupos if grupos is Array else []:
 			if not g is Dictionary:
 				continue
-			var cual: String = {"blink": "parpadeo", "a": "boca", "joy": "alegria", "angry": "enojo", "sorrow": "tristeza"}.get(
+			var cual: String = {"blink": "parpadeo", "a": "boca", "i": "i", "u": "u", "e": "e", "o": "o", "joy": "alegria", "angry": "enojo", "sorrow": "tristeza"}.get(
 				str(g.get("presetName", "")).to_lower(), "")
 			if cual == "" or not g.get("binds") is Array:
 				continue
