@@ -852,6 +852,11 @@
   ],
   "commits": [
    [
+    "ce7bd56",
+    "Textura de sombra MToon",
+    "13:54"
+   ],
+   [
     "2fff45c",
     "VR: apuntar con el mando",
     "13:53"
@@ -988,7 +993,7 @@
   "cifras": {
    "tareas_hechas": 82,
    "sprints": 14,
-   "commits": 192,
+   "commits": 193,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1731,6 +1736,10 @@
   ],
   "commits": [
    [
+    "ce7bd56",
+    "Textura de sombra MToon"
+   ],
+   [
     "2fff45c",
     "VR: apuntar con el mando"
    ],
@@ -1757,10 +1766,6 @@
    [
     "f6ace30",
     "Encargos del Cardinal también en Godot"
-   ],
-   [
-    "a89337e",
-    "Equilibrio automático del Cardinal en Godot"
    ]
   ]
  }
