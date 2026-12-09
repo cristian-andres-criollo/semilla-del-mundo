@@ -465,6 +465,11 @@
   ],
   "commits": [
    [
+    "fc9ff44",
+    "Avatares VRM: pelo y ropa con movimiento",
+    "08:23"
+   ],
+   [
     "aba472a",
     "/bloquear también en el servidor de Godot",
     "08:19"
@@ -541,7 +546,7 @@
   "cifras": {
    "tareas_hechas": 68,
    "sprints": 13,
-   "commits": 154,
+   "commits": 155,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -1178,6 +1183,10 @@
   ],
   "commits": [
    [
+    "fc9ff44",
+    "Avatares VRM: pelo y ropa con movimiento"
+   ],
+   [
     "aba472a",
     "/bloquear también en el servidor de Godot"
    ],
@@ -1204,10 +1213,6 @@
    [
     "ab5fd1d",
     "Bloques repetidos en un solo dibujo (−94 % con 400 bloques)"
-   ],
-   [
-    "c7bfad6",
-    "Personajes lejanos: una malla sin sombra (−23 % dibujos en baja)"
    ]
   ]
  }
