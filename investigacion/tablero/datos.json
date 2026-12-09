@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-09T12:43:53-05:00",
+ "actualizado": "2026-12-09T12:45:34-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Trabajando",
-  "ahora": "El jugador ve los encargos nuevos (aviso misiones)",
+  "estado": "Jornada terminada",
+  "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
@@ -450,16 +450,16 @@
     "titulo": "El jugador ve en pantalla los encargos nuevos (aviso «misiones» en Godot y Rust)",
     "area": "motor",
     "puntos": 3,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "12:40",
      "13:30"
     ],
     "real": [
      "12:43",
-     null
+     "12:45"
     ],
-    "avance": 5,
+    "avance": 100,
     "detalle": "Mensaje nuevo del protocolo: cuando el Cardinal crea o retira encargos, todos los jugadores los ven en el seguimiento y con «!» sobre el NPC."
    },
    {
@@ -467,13 +467,16 @@
     "titulo": "Teclado virtual para el chat dentro del visor VR",
     "area": "motor",
     "puntos": 3,
-    "estado": "pendiente",
+    "estado": "hecho",
     "plan": [
      "13:30",
      "14:30"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "12:45",
+     "12:45"
+    ],
+    "avance": 100,
     "detalle": "Escribir mensajes libres en el chat desde el visor, con los mandos."
    }
   ],
@@ -581,9 +584,27 @@
    {
     "hora": "12:39",
     "restantes": 0
+   },
+   {
+    "hora": "12:45",
+    "restantes": 3
+   },
+   {
+    "hora": "12:45",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "prueba_red.sh (aviso misiones)",
+    "ok",
+    "12:45"
+   ],
+   [
+    "prueba_cardinal_rust.sh",
+    "ok",
+    "12:45"
+   ],
    [
     "prueba_motor.sh",
     "ok",
@@ -727,6 +748,11 @@
   ],
   "commits": [
    [
+    "f8645ff",
+    "Encargos visibles y teclado VR",
+    "12:45"
+   ],
+   [
     "b67b4af",
     "Materiales MToon en los VRM",
     "12:39"
@@ -841,9 +867,9 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 76,
+   "tareas_hechas": 78,
    "sprints": 14,
-   "commits": 188,
+   "commits": 189,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1546,17 +1572,21 @@
     "titulo": "El jugador ve en pantalla los encargos nuevos (aviso «misiones» en Godot y Rust)",
     "sprint": 15,
     "epica": "motor",
-    "estado": "pendiente"
+    "estado": "hecho"
    },
    {
     "id": "SEM-81",
     "titulo": "Teclado virtual para el chat dentro del visor VR",
     "sprint": 15,
     "epica": "motor",
-    "estado": "pendiente"
+    "estado": "hecho"
    }
   ],
   "commits": [
+   [
+    "f8645ff",
+    "Encargos visibles y teclado VR"
+   ],
    [
     "b67b4af",
     "Materiales MToon en los VRM"
@@ -1584,10 +1614,6 @@
    [
     "536289b",
     "Avatares VRM: parpadeo y boca al hablar"
-   ],
-   [
-    "fc9ff44",
-    "Avatares VRM: pelo y ropa con movimiento"
    ]
   ]
  }
