@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Sin ! tras entregar un encargo",
+  "ahora": "Más expresiones en los VRM",
   "bloques": [
    {
     "desde": "07:00",
@@ -501,13 +501,16 @@
     "titulo": "Avatares VRM: más expresiones (alegría, enojo, tristeza, sorpresa)",
     "area": "motor",
     "puntos": 3,
-    "estado": "pendiente",
+    "estado": "en curso",
     "plan": [
      "14:20",
      "15:20"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "13:48",
+     null
+    ],
+    "avance": 5,
     "detalle": "El avatar pone cara según lo que pasa: alegría al subir de nivel, enojo al atacar, tristeza al caer, sorpresa al recibir un golpe."
    },
    {
@@ -802,6 +805,11 @@
   ],
   "commits": [
    [
+    "540f3b8",
+    "Encargo entregado sin «!»",
+    "13:48"
+   ],
+   [
     "f8645ff",
     "Encargos visibles y teclado VR",
     "12:45"
@@ -923,7 +931,7 @@
   "cifras": {
    "tareas_hechas": 79,
    "sprints": 14,
-   "commits": 189,
+   "commits": 190,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1659,6 +1667,10 @@
   ],
   "commits": [
    [
+    "540f3b8",
+    "Encargo entregado sin «!»"
+   ],
+   [
     "f8645ff",
     "Encargos visibles y teclado VR"
    ],
@@ -1685,10 +1697,6 @@
    [
     "e8e64ed",
     "Certificados de servidores desde Ajustes"
-   ],
-   [
-    "536289b",
-    "Avatares VRM: parpadeo y boca al hablar"
    ]
   ]
  }
