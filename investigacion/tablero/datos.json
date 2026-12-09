@@ -982,6 +982,11 @@
   ],
   "commits": [
    [
+    "216c412",
+    "Manos VR",
+    "14:24"
+   ],
+   [
     "37a8c92",
     "MatCap MToon",
     "14:22"
@@ -1143,7 +1148,7 @@
   "cifras": {
    "tareas_hechas": 87,
    "sprints": 14,
-   "commits": 197,
+   "commits": 198,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1921,6 +1926,10 @@
   ],
   "commits": [
    [
+    "216c412",
+    "Manos VR"
+   ],
+   [
     "37a8c92",
     "MatCap MToon"
    ],
@@ -1947,10 +1956,6 @@
    [
     "d2d3899",
     "Más expresiones en los VRM"
-   ],
-   [
-    "540f3b8",
-    "Encargo entregado sin «!»"
    ]
   ]
  }
