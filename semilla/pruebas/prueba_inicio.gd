@@ -184,7 +184,7 @@ func _init() -> void:
 	var base_mod := ProjectSettings.globalize_path("user://prueba_moderacion_%d" % Time.get_ticks_usec())
 	var carpeta_mod := base_mod.path_join("arena").path_join("cardinal-datos")
 	DirAccess.make_dir_recursive_absolute(carpeta_mod)
-	var ahora_mod := Time.get_unix_time_from_system()
+	var ahora_mod := float(int(Time.get_unix_time_from_system()))   # entero: JSON no le recorta decimales
 	var escribir := func(nombre: String, texto: String) -> void:
 		var f := FileAccess.open(carpeta_mod.path_join(nombre), FileAccess.WRITE)
 		f.store_string(texto)
