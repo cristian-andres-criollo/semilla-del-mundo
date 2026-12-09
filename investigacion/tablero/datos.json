@@ -1087,6 +1087,11 @@
   ],
   "commits": [
    [
+    "6eea1cb",
+    "S16: entidades en Rust",
+    "18:02"
+   ],
+   [
     "6ebe658",
     "S16: entidades en Godot",
     "17:55"
@@ -1263,7 +1268,7 @@
   "cifras": {
    "tareas_hechas": 90,
    "sprints": 14,
-   "commits": 200,
+   "commits": 201,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -2201,6 +2206,10 @@
   ],
   "commits": [
    [
+    "6eea1cb",
+    "S16: entidades en Rust"
+   ],
+   [
     "6ebe658",
     "S16: entidades en Godot"
    ],
@@ -2227,10 +2236,6 @@
    [
     "9b68ccd",
     "Boca con vocales"
-   ],
-   [
-    "ce7bd56",
-    "Textura de sombra MToon"
    ]
   ]
  }
