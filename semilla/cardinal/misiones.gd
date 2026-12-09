@@ -93,13 +93,25 @@ static func progreso(jugador: Node, def: Dictionary, estado: Dictionary) -> int:
 
 ## El jugador habla con un NPC: acepta, informa del progreso o entrega la
 ## primera misión no terminada que ofrece ese NPC. Devuelve el texto a mostrar.
-static func hablar(jugador: Node, npc: Dictionary, defs: Dictionary, catalogo: Dictionary, id_mundo: String) -> String:
+## Con `encargos` (cardinal/encargos.gd), los encargos del Cardinal se ofrecen
+## después de las misiones propias del NPC, y nadie repite uno que ya entregó.
+static func hablar(jugador: Node, npc: Dictionary, defs: Dictionary, catalogo: Dictionary, id_mundo: String, encargos: Object = null) -> String:
 	for mid in npc.get("misiones", []):
+		if not defs.has(str(mid)):
+			continue
 		var def: Dictionary = defs[str(mid)]
 		var k := clave(id_mundo, str(mid))
 		var estado: Dictionary = jugador.misiones.get(k, {})
 		var nombre := str(def.get("nombre", mid))
 		var cantidad := int(def.get("cantidad", 1))
+		var es_encargo: bool = encargos != null and encargos.es_encargo(str(mid))
+		if es_encargo and encargos.hecho(jugador.nombre, str(mid)):
+			continue
+		if estado.is_empty() and es_encargo:
+			# Las misiones propias del NPC ya están hechas: se despide y ofrece un encargo del Cardinal.
+			_poner_estado(jugador, k, {"estado": "activa", "progreso": 0})
+			print("[Cardinal] %s aceptó el encargo '%s'." % [jugador.nombre, nombre])
+			return "%s\nNuevo encargo: %s\n%s" % [npc.get("despedida", "Gracias por todo, viajero."), nombre, def.get("descripcion", "")]
 		if estado.is_empty():
 			_poner_estado(jugador, k, {"estado": "activa", "progreso": 0})
 			print("[Cardinal] %s aceptó la misión '%s'." % [jugador.nombre, nombre])
@@ -108,7 +120,10 @@ static func hablar(jugador: Node, npc: Dictionary, defs: Dictionary, catalogo: D
 			var hecho := progreso(jugador, def, estado)
 			if hecho < cantidad:
 				return "%s: %d/%d\n%s" % [nombre, hecho, cantidad, def.get("descripcion", "")]
-			return _entregar(jugador, def, k, catalogo)
+			var texto := _entregar(jugador, def, k, catalogo)
+			if es_encargo:
+				encargos.marcar_hecho(jugador.nombre, str(mid))
+			return texto
 	return str(npc.get("despedida", "Gracias por todo, viajero."))
 
 

@@ -162,11 +162,12 @@ func preguntar(peer_id: int, npc_id: String, sistema: String, texto: String, lis
 ## Recorre la cadena: el primer proveedor que contesta gana. Cada uno tiene como
 ## mucho el 60 % de la espera que queda, para que haya tiempo de probar el siguiente.
 ## Un proveedor que falla se salta un rato (sin cupo: 60 s; clave mala: 10 min).
-func conversar(mensajes: Array, max_tokens: int, temperatura: float, listo: Callable) -> void:
-	_probar(0, Time.get_ticks_msec() + int(espera * 1000.0), mensajes, max_tokens, temperatura, listo)
+## Con json = true se pide al proveedor que responda solo JSON (los encargos).
+func conversar(mensajes: Array, max_tokens: int, temperatura: float, listo: Callable, json := false) -> void:
+	_probar(0, Time.get_ticks_msec() + int(espera * 1000.0), mensajes, max_tokens, temperatura, listo, json)
 
 
-func _probar(i: int, limite_ms: int, mensajes: Array, max_tokens: int, temperatura: float, listo: Callable) -> void:
+func _probar(i: int, limite_ms: int, mensajes: Array, max_tokens: int, temperatura: float, listo: Callable, json := false) -> void:
 	var ahora := Time.get_ticks_msec()
 	while i < proveedores.size() and ahora < int(_castigo.get(proveedores[i]["nombre"], 0)):
 		i += 1
@@ -182,6 +183,10 @@ func _probar(i: int, limite_ms: int, mensajes: Array, max_tokens: int, temperatu
 		url += "/api/chat"
 		cuerpo = {"model": p["modelo"], "messages": mensajes, "stream": false, "keep_alive": "15m",
 			"options": {"num_predict": max_tokens, "temperature": temperatura}}
+		if json:
+			cuerpo["format"] = "json"
+	elif json:
+		cuerpo["response_format"] = {"type": "json_object"}
 	_enviar(url, p["clave"], cuerpo, segundos, func(ok: bool, codigo: int, datos: Dictionary) -> void:
 		var texto := ""
 		if ok and p["openai"] and datos.get("choices") is Array and not datos["choices"].is_empty() \
@@ -202,7 +207,7 @@ func _probar(i: int, limite_ms: int, mensajes: Array, max_tokens: int, temperatu
 		else:
 			print("[IA] %s no respondió; se prueba el siguiente." % p["nombre"])
 		_castigo[p["nombre"]] = Time.get_ticks_msec() + pausa * 1000
-		_probar(i + 1, limite_ms, mensajes, max_tokens, temperatura, listo))
+		_probar(i + 1, limite_ms, mensajes, max_tokens, temperatura, listo, json))
 
 
 ## El jugador se fue: se olvida su conversación.

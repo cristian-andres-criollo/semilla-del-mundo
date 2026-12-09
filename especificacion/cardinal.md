@@ -9,7 +9,8 @@ aunque su dueño no esté mirando. Las reglas del juego están en [mundo.md](mun
 hace la **moderación automática** (`semilla/cardinal/moderacion.gd`: filtro, faltas y sanciones, `/reportar`, vetos y
 órdenes del dueño y `/bloquear`, con los mismos textos; casos compartidos en `casos_moderacion.json`) y la
 **vigilancia** (`semilla/cardinal/vigilancia.gd`) y el **equilibrio automático** (`semilla/cardinal/equilibrio.gd`, casos
-compartidos en `casos_equilibrio.json`; `--equilibrio-cada=SEGUNDOS`), pero todavía no los encargos.
+compartidos en `casos_equilibrio.json`; `--equilibrio-cada=SEGUNDOS`) y los **encargos** (`semilla/cardinal/encargos.gd`,
+con las mismas reglas, textos, opciones y `encargos.json`). Los dos servidores hacen lo mismo.
 
 ## 1. Moderación automática
 

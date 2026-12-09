@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T12:20:22-05:00",
+ "actualizado": "2026-12-09T12:27:09-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -427,16 +427,16 @@
     "titulo": "Encargos del Cardinal en el servidor de Godot",
     "area": "motor",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "14:30",
      "15:00"
     ],
     "real": [
      "12:20",
-     null
+     "12:27"
     ],
-    "avance": 5,
+    "avance": 100,
     "detalle": "Misiones nuevas que crea el Cardinal para cada NPC (con la voz de la IA si está activa), igual que en Rust."
    }
   ],
@@ -532,9 +532,28 @@
    {
     "hora": "12:20",
     "restantes": 13
+   },
+   {
+    "hora": "12:27",
+    "restantes": 8
    }
   ],
   "pruebas": [
+   [
+    "prueba_red.sh",
+    "ok",
+    "12:27"
+   ],
+   [
+    "prueba_moderacion_godot.sh (con encargos)",
+    "ok",
+    "12:27"
+   ],
+   [
+    "prueba_encargos.gd",
+    "ok",
+    "12:27"
+   ],
    [
     "Equilibrio: 4 casos compartidos Godot = Rust y prueba en vivo",
     "ok",
@@ -742,7 +761,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 73,
+   "tareas_hechas": 74,
    "sprints": 14,
    "commits": 185,
    "suites_prueba": 27,
@@ -1426,7 +1445,7 @@
     "titulo": "Encargos del Cardinal en el servidor de Godot",
     "sprint": 15,
     "epica": "motor",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-68",

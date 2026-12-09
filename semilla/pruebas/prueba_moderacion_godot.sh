@@ -48,5 +48,42 @@ comprobar "$TMP/nexus/personajes/ana.json" '"bloqueados"' "el bloqueo se guarda 
 if grep -q "SCRIPT ERROR" "$TMP/servidor.log"; then
 	echo "  FALLO hay errores de script en el servidor"; fallos=$((fallos + 1))
 fi
+
+echo "Encargos (un mundo con NPC y una IA falsa):"
+timeout 40 "$PYTHON" -I pruebas/ollama_falso.py --puerto=7986 >"$TMP/ollama.log" 2>&1 &
+ollama=$!
+sleep 1
+timeout 25 "$GODOT" --headless --path . -- --server --mundo=res://mundos/inicio.seed --puerto=$((PUERTO + 1)) \
+	--nexus="$(ruta "$TMP/nexus_encargos")" --cardinal="$(ruta "$TMP/cardinal_encargos")" --ia=http://127.0.0.1:7986 \
+	--cert="$(ruta "$TMP/mundo.crt")" --llave="$(ruta "$TMP/mundo.key")" >"$TMP/encargos.log" 2>&1 &
+servidor=$!
+for i in $(seq 1 80); do grep -q "escribió su encargo" "$TMP/encargos.log" 2>/dev/null && break; sleep 0.25; done
+sleep 1
+kill -TERM $servidor 2>/dev/null
+wait $servidor 2>/dev/null
+comprobar "$TMP/encargos.log" "Nuevo encargo de Anciana Kaede: '.+' \((derrotar|recolectar) [0-9]+ × [a-z_]+, [0-9]+ EXP\)" \
+	"el Cardinal crea encargos con lo que hay en el mundo"
+comprobar "$TMP/encargos.log" "Nuevo encargo de Herrero Bran" "cada NPC recibe los suyos"
+comprobar "$TMP/encargos.log" "\[IA\] Anciana Kaede escribió su encargo: 'Limos en mi huerto'" "la IA le da la voz del NPC"
+comprobar "$TMP/cardinal_encargos/encargos.json" '"nombre": "Limos en mi huerto"' "los encargos se guardan para el próximo arranque"
+comprobar "$TMP/cardinal_encargos/registro.jsonl" '"tipo":"encargo"' "y quedan en el registro"
+timeout 25 "$GODOT" --headless --path . -- --server --mundo=res://mundos/inicio.seed --puerto=$((PUERTO + 1)) \
+	--nexus="$(ruta "$TMP/nexus_encargos")" --cardinal="$(ruta "$TMP/cardinal_encargos")" \
+	--cert="$(ruta "$TMP/mundo.crt")" --llave="$(ruta "$TMP/mundo.key")" >"$TMP/encargos_2.log" 2>&1 &
+servidor=$!
+for i in $(seq 1 80); do grep -q "en línea" "$TMP/encargos_2.log" 2>/dev/null && break; sleep 0.25; done
+sleep 6
+kill -TERM $servidor 2>/dev/null
+wait $servidor 2>/dev/null
+kill $ollama 2>/dev/null
+comprobar "$TMP/encargos_2.log" "4 encargos recuperados de la última vez" "al reiniciar recupera sus encargos"
+if grep -q "Nuevo encargo" "$TMP/encargos_2.log"; then
+	echo "  FALLO al reiniciar no debería crear más (ya tiene 2 por NPC)"; fallos=$((fallos + 1))
+else
+	echo "  OK    y no crea más (ya tiene 2 por NPC)"
+fi
+if grep -q "SCRIPT ERROR" "$TMP/encargos.log" "$TMP/encargos_2.log"; then
+	echo "  FALLO hay errores de script en el servidor con encargos"; fallos=$((fallos + 1))
+fi
 echo "RESULTADO: $([ $fallos -eq 0 ] && echo "TODO BIEN" || echo "HAY FALLOS") ($fallos fallos)"
 exit $fallos

@@ -16,6 +16,7 @@ const Equilibrio = preload("res://cardinal/equilibrio.gd")
 const ConexionNexus = preload("res://nexus/conexion.gd")
 const IA = preload("res://cardinal/ia.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
+const Encargos = preload("res://cardinal/encargos.gd")
 
 const RADIO_RECOGER := 2.5             # distancia para recoger un objeto del suelo
 const DURACION_BOTIN_MS := 60000       # el botín de enemigos desaparece tras 1 minuto
@@ -46,6 +47,10 @@ var _nexus: ConexionNexus
 var _presentando := {}     # peer_id -> nombre, mientras el Nexus responde
 var _ia: IA
 var _eventos: Eventos   # lógica programable del mundo (cardinal/eventos.gd)
+var encargos: Encargos  # misiones que crea el Cardinal (cardinal/encargos.gd)
+var _encargos_activos := true
+var _encargos_cada_s := 600.0
+var _proximo_encargo_ms := 0
 
 var _personajes := {}      # peer_id -> personaje (formato del Nexus)
 var _llegada_ms := {}      # peer_id -> momento en que apareció
@@ -90,6 +95,14 @@ func _ready() -> void:
 			ceili(_equilibrio_cada_s / 60.0), _equilibrio.tipos_ajustados()])
 	else:
 		print("[Cardinal] Equilibrio automático apagado (equilibrio.json).")
+	# Encargos: --encargos-cada=SEGUNDOS, --sin-encargos para apagarlos.
+	encargos = Encargos.new(ProjectSettings.globalize_path(carpeta_cardinal))
+	_encargos_activos = not Red.opciones.has("sin-encargos")
+	_encargos_cada_s = maxf(1.0, float(Red.opciones.get("encargos-cada", 600)))
+	_proximo_encargo_ms = Time.get_ticks_msec() + 5000
+	var recuperados := encargos.cargar(_mundo.datos, _mundo.catalogo_objetos())
+	if recuperados > 0:
+		print("[Cardinal] %d encargos recuperados de la última vez." % recuperados)
 	_nexus = ConexionNexus.new(_id_mundo, Red.nexus_url, Red.nexus_clave, Red.nexus_cert)
 	add_child(_nexus)
 	_ia = IA.new()
@@ -148,6 +161,9 @@ func _physics_process(delta: float) -> void:
 	if ahora - _vigilancia_ms >= 1000:
 		_vigilancia_ms = ahora
 		_vigilar()
+	if _encargos_activos and ahora >= _proximo_encargo_ms:
+		_proximo_encargo_ms = ahora + int(_encargos_cada_s * 1000.0)
+		revisar_encargos()
 	for jugador in _jugadores.get_children():
 		# Regla del mundo: quien cae por debajo del límite reaparece.
 		if jugador.position.y < _mundo.limite_caida():
@@ -281,6 +297,48 @@ func _revisar_equilibrio() -> void:
 
 
 ## Vigilancia (cardinal/vigilancia.gd): corrige lo imposible y lo anota para el dueño.
+## Retira los encargos viejos que nadie hace y da a cada NPC hasta dos nuevos.
+func revisar_encargos() -> void:
+	var activo := func(mid: String) -> bool:
+		var k := Misiones.clave(_id_mundo, mid)
+		for j in _jugadores.get_children():
+			if str(j.misiones.get(k, {}).get("estado", "")) == "activa":
+				return true
+		return false
+	var r := RandomNumberGenerator.new()
+	var ahora := Time.get_unix_time_from_system()
+	for nuevo in encargos.revisar(_mundo.datos, _mundo.catalogo_objetos(), activo, ahora, r):
+		var npc: Dictionary = nuevo[0]
+		var mid: String = nuevo[1]
+		var def: Dictionary = nuevo[2]
+		print("[Cardinal] Nuevo encargo de %s: '%s' (%s %d × %s, %d EXP)." % [str(npc.get("nombre", npc.get("id"))),
+			def["nombre"], def["tipo"], int(def["cantidad"]), def["objetivo"], int(def["recompensa"]["experiencia"])])
+		_moderacion.registrar({"tipo": "encargo", "npc": str(npc.get("id")), "mision": mid, "definicion": def})
+		_redactar_encargo(npc, mid, def)
+
+
+## Si la IA está activa, el NPC reescribe el encargo con su voz (solo el texto).
+func _redactar_encargo(npc: Dictionary, mid: String, def: Dictionary) -> void:
+	if not _ia.activa:
+		return
+	var pedido := Encargos.pedido_ia(npc, def)
+	_ia.conversar([{"role": "system", "content": pedido[0]}, {"role": "user", "content": pedido[1]}], 160, 0.8,
+		func(respuesta: String) -> void:
+			if respuesta == "" or not encargos.es_encargo(mid):
+				return
+			var texto := Encargos.leer_texto_ia(respuesta)
+			if texto.is_empty():
+				print("[IA] El texto del encargo '%s' no sirve; se queda el de la plantilla." % mid)
+				return
+			var n: Array = _moderacion.filtrar(texto[0])
+			var d: Array = _moderacion.filtrar(texto[1])
+			if n[1] or d[1]:
+				print("[IA] El texto del encargo '%s' tenía lenguaje ofensivo: se descarta." % mid)
+				return
+			if encargos.poner_texto(_mundo.datos, mid, n[0], d[0]):
+				print("[IA] %s escribió su encargo: '%s' — %s" % [str(npc.get("nombre", npc.get("id"))), n[0], d[0]]), true)
+
+
 func _vigilar() -> void:
 	var arreglos := []
 	for j in _jugadores.get_children():
@@ -402,7 +460,7 @@ func _on_quiere_hablar(jugador: Node, npc_id: String) -> void:
 	var p := Mundo.vector(npc["pos"])
 	if Vector2(jugador.position.x - p.x, jugador.position.z - p.z).length() > jugador.DISTANCIA_HABLAR + 0.5:
 		return
-	var texto := Misiones.hablar(jugador, npc, _mundo.misiones(), _mundo.catalogo_objetos(), _id_mundo)
+	var texto := Misiones.hablar(jugador, npc, _mundo.misiones(), _mundo.catalogo_objetos(), _id_mundo, encargos)
 	_eventos.disparar("hablar", jugador, {"npc": npc_id})
 	var lineas: PackedStringArray = []
 	for linea in npc.get("dialogo", []):
