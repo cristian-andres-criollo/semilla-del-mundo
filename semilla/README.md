@@ -278,11 +278,11 @@ archivo **`.vrm`** (VRM 0.x o 1.0), por ejemplo uno creado gratis con [VRoid Stu
   y triste (con los ojos cerrados) al caer. Las que el VRM no traiga simplemente no se usan (en 0.x no hay sorpresa).
 - **Estilo anime (MToon)**: los materiales MToon del VRM (VRMC_materials_mtoon en 1.0, `VRM/MToon` en 0.x) se
   dibujan como en su programa de origen (`core/mtoon.gd`): la sombra con **el color que eligió el autor** (no negra),
-  el paso luz → sombra con su dureza, la **textura de sombra** si la trae, el brillo del borde, la emisión y el **contorno** (en metros o en proporción
+  el paso luz → sombra con su dureza, la **textura de sombra** si la trae, el brillo **MatCap** (el reflejo de «esfera» del pelo y la ropa), el brillo del borde, la emisión y el **contorno** (en metros o en proporción
   a la pantalla, con su color). El grosor del contorno tiene un máximo (5 cm o 5 % de la pantalla) y cada número se
   recorta a un rango seguro. En calidad baja no se dibuja el contorno (es una pasada más por malla). Funciona igual
   en el modo de dibujo normal y en el liviano.
-- **Limitaciones**: de MToon no se usan todavía las texturas de borde y de grosor del contorno, MatCap ni las UV
+- **Limitaciones**: de MToon no se usan todavía las texturas de borde y de grosor del contorno ni las UV
   animadas. Un servidor guarda hasta 512 MB de avatares y borra los más viejos que no estén en uso.
 
 ## Realidad virtual (OpenXR)
@@ -890,5 +890,5 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
   ejecutable exportado.
 
 ## Después de los 5 hitos: ideas para seguir
-- **Avatares**: MatCap de MToon y ojos que miran con blend shapes (para VRM sin huesos de ojos).
+- **Avatares**: ojos que miran con blend shapes (para VRM sin huesos de ojos) y UV animadas de MToon.
 - **Realidad virtual**: manos que agarran y versión para Quest sin PC.
