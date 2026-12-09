@@ -66,6 +66,12 @@ trozos, S23 predicción) · **D** herramientas (S24 editor de entidades, S25 bib
 prueba de seis géneros. Código del creador en dos capas: Código Semilla (común) y WASM (avanzado). El rol actual
 pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas del motor**, no plantillas.
 
+- **S16 ✅ (2026-12-09)**: entidades por componentes (`especificacion/entidades.md`, `tipos_entidad` + `entidades`
+  en el `.seed`; componentes modelo, colision, vida, recogible, movimiento, etiqueta). Godot: `core/entidades.gd`
+  (validación), `core/entidad.gd` (nodo), clase de red `entidad`; Rust: `entidades.rs` + `juego.rs`. 44 casos
+  compartidos en `especificacion/casos_entidades.json`; prueba de red en los dos servidores
+  (`pruebas/prueba_entidades_red.sh`, mundo `pruebas/arena_entidades.seed`). **Siguiente: S17 (red general).**
+
 ## Estado del plan (actualizado el 2026-12-09)
 
 Hoja de ruta: 5 años de desarrollo con betas cerradas y publicación al público al final del año 5; luego 15 años de
