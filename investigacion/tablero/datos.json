@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Intérprete en Rust para el Cardinal",
+  "ahora": "Documentar los eventos con código",
   "bloques": [
    {
     "desde": "07:00",
@@ -93,28 +93,34 @@
     "titulo": "Pruebas cruzadas: mismos resultados en Godot y Rust",
     "area": "calidad",
     "puntos": 3,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "13:30",
      "14:15"
     ],
-    "real": null,
+    "real": [
+     "07:17",
+     "07:17"
+    ],
     "detalle": "Una batería de scripts que se ejecuta en los dos y compara resultado por resultado.",
-    "avance": 0
+    "avance": 100
    },
    {
     "id": "SEM-57",
     "titulo": "Scripts disparados por los eventos del mundo",
     "area": "logica",
     "puntos": 3,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "14:15",
      "15:00"
     ],
-    "real": null,
+    "real": [
+     "07:17",
+     null
+    ],
     "detalle": "Cuando pasa algo en el mundo (entra un jugador, se toca una zona...) se ejecuta el script.",
-    "avance": 0
+    "avance": 5
    },
    {
     "id": "SEM-58",
@@ -175,6 +181,10 @@
    {
     "hora": "07:17",
     "restantes": 16
+   },
+   {
+    "hora": "07:17",
+    "restantes": 13
    }
   ],
   "pruebas": [
@@ -201,6 +211,11 @@
   ],
   "commits": [
    [
+    "4fdfb35",
+    "Código Semilla en el Cardinal de Rust (51 casos iguales a Godot)",
+    "07:17"
+   ],
+   [
     "2d0f114",
     "Código Semilla: especificación, intérprete en GDScript y 51 casos",
     "07:06"
@@ -210,9 +225,9 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 55,
+   "tareas_hechas": 56,
    "sprints": 12,
-   "commits": 141,
+   "commits": 142,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -735,7 +750,7 @@
     "titulo": "Pruebas cruzadas: mismos resultados en Godot y Rust",
     "sprint": 13,
     "epica": "calidad",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-57",
@@ -837,6 +852,10 @@
    }
   ],
   "commits": [
+   [
+    "4fdfb35",
+    "Código Semilla en el Cardinal de Rust (51 casos iguales a Godot)"
+   ],
    [
     "2d0f114",
     "Código Semilla: especificación, intérprete en GDScript y 51 casos"
