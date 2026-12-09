@@ -1138,6 +1138,11 @@ func recibir_chat(canal: String, autor: String, texto: String) -> void:
 		for j in get_tree().get_nodes_in_group("jugadores"):
 			if str(j.nombre) == autor and j.get("_animador") and j._animador.has_method("hablar"):
 				j._animador.hablar(texto.length() / 12.0, texto)
+				# Los avatares cercanos giran la cabeza hacia quien habló.
+				for otro in get_tree().get_nodes_in_group("jugadores"):
+					if otro != j and otro.get("_animador") and otro._animador.has_method("mirar") \
+							and otro.global_position.distance_to(j.global_position) < 10.0:
+						otro._animador.mirar(j.global_position + Vector3(0.0, 1.5, 0.0))
 	if _modo_bot == "grupo":
 		_bot_leer_chat(canal, texto)
 

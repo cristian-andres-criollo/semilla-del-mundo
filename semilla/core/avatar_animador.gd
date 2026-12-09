@@ -35,6 +35,11 @@ var _expresiones := {}
 var _proximo_parpadeo := randf_range(1.5, 4.0)
 var _parpadeo := 0.0         # 0 abierto → 1 cerrado → 0
 var _hablando := 0.0         # segundos que le quedan moviendo la boca
+var _mirar_punto := Vector3.ZERO   # a dónde mira (mundo) un rato
+var _mirar_queda := 0.0
+var _mirar_peso := 0.0
+var _cabeza_girada := false
+const MIRAR_MAX := deg_to_rad(65.0)  # la cabeza gira como mucho esto
 var _vocales := ""           # las vocales de lo que dijo (la boca las sigue)
 var _vocal_tiempo := 0.0
 const VOCALES_POR_SEGUNDO := 7.0
@@ -161,6 +166,36 @@ func _cara(delta: float) -> void:
 				(b[0] as MeshInstance3D).set_blend_shape_value(b[1], float(par[1]) * float(b[2]))
 
 
+## Gira la cabeza hacia un punto del mundo un rato (alguien habló cerca).
+func mirar(punto: Vector3, segundos := 2.5) -> void:
+	_mirar_punto = punto
+	_mirar_queda = clampf(segundos, 0.2, 6.0)
+
+
+## El giro de la cabeza (en el espacio del modelo) hacia el punto, con límite; IDENTITY si no aplica.
+func _giro_cabeza() -> Quaternion:
+	if not _huesos.has("head") or not _esqueleto.is_inside_tree():
+		return Quaternion.IDENTITY
+	var cabeza := _esqueleto.get_bone_global_rest(_huesos["head"]).origin
+	var hacia := (_esqueleto.global_transform.affine_inverse() * _mirar_punto) - cabeza
+	if hacia.length() < 0.05:
+		return Quaternion.IDENTITY
+	hacia = hacia.normalized()
+	var angulo := _adelante.angle_to(hacia)
+	var giro := Quaternion(_adelante, hacia) if angulo > 0.001 else Quaternion.IDENTITY
+	if angulo > MIRAR_MAX:
+		giro = Quaternion.IDENTITY.slerp(giro, MIRAR_MAX / angulo)
+	return Quaternion.IDENTITY.slerp(giro, _mirar_peso)
+
+
+## Cuánto gira la cabeza ahora (radianes), para las pruebas.
+func giro_de_cabeza() -> float:
+	var i: int = _huesos.get("head", -1)
+	if i < 0:
+		return 0.0
+	return _esqueleto.get_bone_pose_rotation(i).angle_to(_reposo_local.get(i, Quaternion.IDENTITY))
+
+
 func atacar() -> void:
 	_ataque = 1.0
 	if _emocion_queda <= 0.0 or _emocion == "enojo":
@@ -226,6 +261,13 @@ func _aplicar(delta: float) -> void:
 	# Columna: se inclina al caminar y hacia atrás al recibir un golpe.
 	var inclinacion := 0.08 * _amplitud - 0.35 * _golpe + 0.15 * _ataque_curva()
 	_girar("spine", _hacia_adelante("spine", inclinacion))
+
+	# Cabeza: mira un rato a quien habló (sube y baja suave; tumbado, no).
+	_mirar_queda = maxf(0.0, _mirar_queda - delta)
+	_mirar_peso = move_toward(_mirar_peso, 1.0 if _mirar_queda > 0.0 and not muerto else 0.0, delta / 0.3)
+	if _mirar_peso > 0.0 or _cabeza_girada:
+		_girar("head", _giro_cabeza())   # con peso 0 vuelve justo al reposo
+		_cabeza_girada = _mirar_peso > 0.0
 
 
 ## Golpe rápido: sube enseguida y baja despacio.

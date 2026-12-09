@@ -181,6 +181,21 @@ func _init() -> void:
 		a_con_i = maxf(a_con_i, animador_cara.expresion("boca"))
 	_comprobar(a_con_i > 0.3 and animador_cara.expresion("o") < 0.01, "si el VRM no trae la «i», solo abre la boca")
 	animador_cara._hablando = 0.0
+	# Mirar a quien habla: alguien a la derecha del avatar (que mira hacia -Z).
+	_comprobar(animador_cara.giro_de_cabeza() < 0.01, "la cabeza empieza derecha")
+	animador_cara.mirar(con_cara.global_position + Vector3(3.0, 1.5, -1.0), 1.0)
+	for i in 30:
+		await process_frame
+	var giro: float = animador_cara.giro_de_cabeza()
+	_comprobar(giro > 0.5 and giro <= deg_to_rad(66.0), "gira la cabeza hacia quien habla, con límite (%.0f°)" % rad_to_deg(giro))
+	animador_cara.mirar(con_cara.global_position + Vector3(0.0, 1.5, 5.0), 1.0)   # justo detrás
+	for i in 30:
+		await process_frame
+	_comprobar(animador_cara.giro_de_cabeza() <= deg_to_rad(66.0), "aunque esté detrás, no gira más de 65°")
+	animador_cara._mirar_queda = 0.0
+	for i in 60:
+		await process_frame
+	_comprobar(animador_cara.giro_de_cabeza() < 0.01, "y luego vuelve a mirar al frente")
 	_comprobar(info_cara["expresiones"]["alegria"].size() == 1 and info_cara["expresiones"]["tristeza"].size() == 1
 		and info_cara["expresiones"]["enojo"].is_empty(), "se leen la alegría y la tristeza (el enojo no lo trae)")
 	animador_cara.subir_nivel()
