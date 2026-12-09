@@ -1,26 +1,26 @@
 {
- "actualizado": "2026-12-09T08:32:45-05:00",
+ "actualizado": "2026-12-09T12:02:55-05:00",
  "zona": "America/Bogota",
  "jornada": {
-  "titulo": "Scripts con código y rendimiento",
+  "titulo": "Código, rendimiento, moderación y avatares",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Jornada terminada",
+  "estado": "Mañana: 18 tareas hechas. Tarde: certificados desde el menú, Cardinal completo en Godot y realidad virtual",
   "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
-    "hasta": "09:30",
+    "hasta": "09:55",
     "tipo": "trabajo"
    },
    {
-    "desde": "09:30",
-    "hasta": "12:15",
+    "desde": "09:55",
+    "hasta": "12:00",
     "tipo": "recarga"
    },
    {
-    "desde": "12:15",
+    "desde": "12:00",
     "hasta": "15:00",
     "tipo": "trabajo"
    },
@@ -35,7 +35,7 @@
     "tipo": "trabajo"
    }
   ],
-  "nota_bloques": "Bloques estimados: el cupo del plan decide cuándo se pausa de verdad.",
+  "nota_bloques": "Mañana: real (el cupo se acabó a las 9:55 y volvió a las 12:00). Tarde: planeada; el cupo decide cuándo se pausa.",
   "tareas": [
    {
     "id": "SEM-53",
@@ -49,7 +49,7 @@
     ],
     "real": [
      "07:00",
-     "07:06"
+     "07:12"
     ],
     "detalle": "Qué puede y qué no puede hacer un script: sin archivos, sin red, con un tope de pasos por ejecución. Va en especificacion/.",
     "avance": 100
@@ -65,8 +65,8 @@
      "09:30"
     ],
     "real": [
-     "07:06",
-     "07:06"
+     "07:12",
+     "07:25"
     ],
     "detalle": "Lee, revisa y ejecuta los scripts del .seed dentro del servidor de Godot, con errores en español.",
     "avance": 100
@@ -82,8 +82,8 @@
      "13:30"
     ],
     "real": [
-     "07:06",
-     "07:17"
+     "07:25",
+     "07:40"
     ],
     "detalle": "El mismo lenguaje dentro del Cardinal de Rust, que es el que usa «Publicar».",
     "avance": 100
@@ -99,8 +99,8 @@
      "14:15"
     ],
     "real": [
-     "07:17",
-     "07:17"
+     "07:40",
+     "07:45"
     ],
     "detalle": "Una batería de scripts que se ejecuta en los dos y compara resultado por resultado.",
     "avance": 100
@@ -116,8 +116,8 @@
      "15:00"
     ],
     "real": [
-     "07:17",
-     "07:17"
+     "07:45",
+     "07:48"
     ],
     "detalle": "Cuando pasa algo en el mundo (entra un jugador, se toca una zona...) se ejecuta el script.",
     "avance": 100
@@ -133,8 +133,8 @@
      "18:00"
     ],
     "real": [
-     "07:17",
-     "07:20"
+     "07:48",
+     "07:55"
     ],
     "detalle": "La lógica hecha con bloques se puede abrir como código para seguir editándola.",
     "avance": 100
@@ -150,8 +150,8 @@
      "18:40"
     ],
     "real": [
-     "07:20",
-     "07:20"
+     "07:55",
+     "08:00"
     ],
     "detalle": "En el editor de mundos: colores, números de línea y el error señalado en su sitio.",
     "avance": 100
@@ -167,8 +167,8 @@
      "19:00"
     ],
     "real": [
-     "07:20",
-     "07:22"
+     "08:00",
+     "08:05"
     ],
     "detalle": "Un mundo pequeño que usa scripts, y la sección en la guía del creador.",
     "avance": 100
@@ -184,8 +184,8 @@
      "08:15"
     ],
     "real": [
-     "07:22",
-     "07:25"
+     "08:05",
+     "08:12"
     ],
     "detalle": "Un botón en Ajustes que recorre una escena con muchos personajes, mide FPS y tiempos, y guarda un informe para comparar en laptops reales.",
     "avance": 100
@@ -201,8 +201,8 @@
      "09:15"
     ],
     "real": [
-     "07:25",
-     "07:27"
+     "08:12",
+     "08:17"
     ],
     "detalle": "A distancia, cada personaje se dibuja con menos piezas y sin sombra: menos trabajo para CPU y gráfica.",
     "avance": 100
@@ -218,8 +218,8 @@
      "13:30"
     ],
     "real": [
-     "07:27",
-     "07:31"
+     "08:17",
+     "08:24"
     ],
     "detalle": "Los bloques iguales del mundo se dibujan juntos en una sola llamada.",
     "avance": 100
@@ -235,8 +235,8 @@
      "14:30"
     ],
     "real": [
-     "07:31",
-     "07:33"
+     "08:24",
+     "08:29"
     ],
     "detalle": "Opción en Ajustes para usar el renderizador «Mobile» de Godot, más liviano en gráficas Intel.",
     "avance": 100
@@ -252,8 +252,8 @@
      "16:00"
     ],
     "real": [
-     "07:37",
-     "07:37"
+     "08:29",
+     "08:37"
     ],
     "detalle": "Publicar → Moderación: ver reportes y sanciones de cada mundo publicado; vetar para siempre, quitar un veto o perdonar, sin detener el mundo.",
     "avance": 100
@@ -269,8 +269,8 @@
      "17:00"
     ],
     "real": [
-     "08:13",
-     "08:13"
+     "08:37",
+     "09:13"
     ],
     "detalle": "La misma moderación que el Cardinal de Rust (filtro, faltas, /reportar, vetos y órdenes del dueño), con casos compartidos.",
     "avance": 100
@@ -286,8 +286,8 @@
      "17:30"
     ],
     "real": [
-     "08:15",
-     "08:15"
+     "09:13",
+     "09:16"
     ],
     "detalle": "Rust: 65,9 % de las líneas solo con las pruebas unitarias (meta 60 %). GDScript: Godot no trae herramienta; queda anotado.",
     "avance": 100
@@ -303,8 +303,8 @@
      "18:30"
     ],
     "real": [
-     "08:23",
-     "08:23"
+     "09:16",
+     "09:24"
     ],
     "detalle": "Las cadenas elásticas del VRM (1.0 y 0.x) se simulan con el SpringBoneSimulator3D del motor; en calidad baja quedan quietas.",
     "avance": 100
@@ -320,81 +320,180 @@
      "19:00"
     ],
     "real": [
-     "08:32",
-     "08:32"
+     "09:24",
+     "09:33"
     ],
     "detalle": "Las expresiones del VRM (1.0 y 0.x): parpadea solo, mueve la boca al escribir en el chat y cierra los ojos al caer.",
     "avance": 100
+   },
+   {
+    "id": "SEM-78",
+    "titulo": "CI: 5 pruebas intermitentes arregladas y macOS apagado",
+    "area": "calidad",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "09:33",
+     "09:50"
+    ],
+    "real": [
+     "09:33",
+     "09:55"
+    ],
+    "avance": 100,
+    "detalle": "Pruebas de red que fallaban a veces por tiempos (saludo, misiones, cuentas, IA) ahora esperan lo que necesitan; la compilación para macOS quedó apagada por el límite de gasto de GitHub."
+   },
+   {
+    "id": "SEM-74",
+    "titulo": "Elegir el certificado del servidor desde el menú",
+    "area": "red",
+    "puntos": 3,
+    "estado": "por hacer",
+    "plan": [
+     "12:05",
+     "13:00"
+    ],
+    "real": null,
+    "detalle": "En vez de copiar archivos o usar --cert-servidor: un botón en el menú para elegir el certificado de un servidor de confianza.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-75",
+    "titulo": "Vigilancia del Cardinal también en el servidor de Godot",
+    "area": "motor",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "13:00",
+     "14:00"
+    ],
+    "real": null,
+    "detalle": "El «segundo núcleo» que revisa cada segundo que todo cumpla las reglas y corrige lo imposible, igual que en Rust.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-76",
+    "titulo": "Equilibrio y encargos del Cardinal en el servidor de Godot",
+    "area": "motor",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "14:00",
+     "15:00"
+    ],
+    "real": null,
+    "detalle": "Ajuste automático de la dificultad y misiones nuevas creadas por el Cardinal, igual que en Rust.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-73",
+    "titulo": "Chat e inventario dentro del visor de realidad virtual",
+    "area": "personajes",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "17:30",
+     "18:30"
+    ],
+    "real": null,
+    "detalle": "Que en el visor se pueda leer y escribir en el chat y usar el inventario sin quitárselo.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-77",
+    "titulo": "Avatares VRM con materiales MToon (estilo anime)",
+    "area": "graficos",
+    "puntos": 3,
+    "estado": "por hacer",
+    "plan": [
+     "18:30",
+     "19:00"
+    ],
+    "real": null,
+    "detalle": "Sombreado de dos tonos y contorno, como se ven los avatares VRM en otros programas.",
+    "avance": 0
    }
   ],
   "burndown": [
    {
     "hora": "07:00",
-    "restantes": 29
+    "restantes": 86
    },
    {
-    "hora": "07:06",
-    "restantes": 26
-   },
-   {
-    "hora": "07:06",
-    "restantes": 21
-   },
-   {
-    "hora": "07:17",
-    "restantes": 16
-   },
-   {
-    "hora": "07:17",
-    "restantes": 13
-   },
-   {
-    "hora": "07:17",
-    "restantes": 10
-   },
-   {
-    "hora": "07:20",
-    "restantes": 7
-   },
-   {
-    "hora": "07:20",
-    "restantes": 2
-   },
-   {
-    "hora": "07:22",
-    "restantes": 0
+    "hora": "07:12",
+    "restantes": 83
    },
    {
     "hora": "07:25",
-    "restantes": 13
+    "restantes": 78
    },
    {
-    "hora": "07:27",
-    "restantes": 8
+    "hora": "07:40",
+    "restantes": 73
    },
    {
-    "hora": "07:31",
-    "restantes": 3
+    "hora": "07:45",
+    "restantes": 70
    },
    {
-    "hora": "07:33",
-    "restantes": 0
+    "hora": "07:48",
+    "restantes": 67
    },
    {
-    "hora": "08:13",
-    "restantes": 0
+    "hora": "07:55",
+    "restantes": 64
    },
    {
-    "hora": "08:15",
-    "restantes": 0
+    "hora": "08:00",
+    "restantes": 59
    },
    {
-    "hora": "08:23",
-    "restantes": 0
+    "hora": "08:05",
+    "restantes": 57
    },
    {
-    "hora": "08:32",
-    "restantes": 0
+    "hora": "08:12",
+    "restantes": 54
+   },
+   {
+    "hora": "08:17",
+    "restantes": 49
+   },
+   {
+    "hora": "08:24",
+    "restantes": 44
+   },
+   {
+    "hora": "08:29",
+    "restantes": 41
+   },
+   {
+    "hora": "08:37",
+    "restantes": 36
+   },
+   {
+    "hora": "09:13",
+    "restantes": 31
+   },
+   {
+    "hora": "09:16",
+    "restantes": 29
+   },
+   {
+    "hora": "09:24",
+    "restantes": 26
+   },
+   {
+    "hora": "09:33",
+    "restantes": 23
+   },
+   {
+    "hora": "09:55",
+    "restantes": 21
+   },
+   {
+    "hora": "12:00",
+    "restantes": 21
    }
   ],
   "pruebas": [
@@ -575,16 +674,16 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 69,
-   "sprints": 13,
-   "commits": 156,
-   "suites_prueba": 34,
-   "pruebas_rust": 54,
-   "lineas_gd": 23961,
-   "lineas_rust": 11431
+   "tareas_hechas": 70,
+   "sprints": 14,
+   "commits": 182,
+   "suites_prueba": 27,
+   "pruebas_rust": 58,
+   "lineas_gd": 26410,
+   "lineas_rust": 12291
   },
   "ci": {
-   "commit": "61183fb",
+   "commit": "d47264c",
    "resultado": [
     [
      "pruebas",
@@ -608,7 +707,11 @@
     ],
     [
      "macos",
-     "cancelado"
+     "apagado (cupo)"
+    ],
+    [
+     "desde a467a45",
+     "sin cupo de GitHub: pruebas en local"
     ]
    ]
   },
@@ -709,7 +812,11 @@
    },
    {
     "n": 14,
-    "nombre": "Rendimiento 2",
+    "nombre": "Rendimiento, moderación y avatares"
+   },
+   {
+    "n": 15,
+    "nombre": "Realidad virtual y Cardinal en Godot",
     "actual": true
    }
   ],
@@ -1203,6 +1310,48 @@
     "sprint": 14,
     "epica": "personajes",
     "estado": "hecho"
+   },
+   {
+    "id": "SEM-78",
+    "titulo": "CI: pruebas intermitentes arregladas",
+    "sprint": 14,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-74",
+    "titulo": "Elegir el certificado del servidor desde el menú",
+    "sprint": 15,
+    "epica": "red",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-75",
+    "titulo": "Vigilancia del Cardinal también en el servidor de Godot",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-76",
+    "titulo": "Equilibrio y encargos del Cardinal en el servidor de Godot",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-73",
+    "titulo": "Chat e inventario dentro del visor de realidad virtual",
+    "sprint": 15,
+    "epica": "personajes",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-77",
+    "titulo": "Avatares VRM con materiales MToon (estilo anime)",
+    "sprint": 15,
+    "epica": "graficos",
+    "estado": "por hacer"
    },
    {
     "id": "SEM-68",

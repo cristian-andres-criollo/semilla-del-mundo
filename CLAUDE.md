@@ -43,6 +43,10 @@ completo), lo publica en internet y otros entran; el **Cardinal** (con IA opcion
 - Antes de medir rendimiento o correr pruebas de red, **cerrar los procesos viejos** (bots, servidores): si no,
   la máquina se satura y las pruebas fallan por tiempos.
 - La máquina de la nube no tiene GPU: los FPS no sirven; medir **conteos** (llamadas de dibujo, objetos, triángulos).
+- **GitHub Actions sin cupo (desde el 2026-12-09)**: la cuenta llegó a su límite de gasto y GitHub no arranca los
+  trabajos. Hasta que el dueño lo resuelva (Settings → Billing & plans) o se renueve el mes, correr **todas** las
+  pruebas afectadas en local antes de cada commit. La compilación para macOS quedó apagada (`if: false` en
+  `.github/workflows/publicar.yml`) por decisión del dueño.
 
 ## Tablero de avance
 
