@@ -1097,6 +1097,11 @@ func recibir_chat(canal: String, autor: String, texto: String) -> void:
 	print("[Chat] %s %s: %s" % [canal, autor, texto])
 	if _chat:
 		_chat.agregar(canal, autor, texto)
+	# Quien habla mueve la boca (si su avatar VRM tiene expresiones).
+	if canal in ["general", "grupo", "privado_de"]:
+		for j in get_tree().get_nodes_in_group("jugadores"):
+			if str(j.nombre) == autor and j.get("_animador") and j._animador.has_method("hablar"):
+				j._animador.hablar(texto.length() / 12.0)
 	if _modo_bot == "grupo":
 		_bot_leer_chat(canal, texto)
 

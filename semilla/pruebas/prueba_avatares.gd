@@ -144,6 +144,31 @@ func _init() -> void:
 	var info_raro := Avatar.validar(_con_json(raro, estropear))
 	_comprobar(info_raro["ok"] and info_raro["cadenas"].is_empty(), "unas cadenas mal escritas se ignoran (el avatar sigue sirviendo)")
 
+	print("Expresiones de la cara:")
+	var info_cara := Avatar.validar(bytes)
+	_comprobar(info_cara["expresiones"]["parpadeo"].size() == 1 and info_cara["expresiones"]["boca"].size() == 1,
+		"se leen el parpadeo y la boca del VRM")
+	var con_cara := Avatar.construir(bytes)
+	root.add_child(con_cara)
+	await process_frame
+	var animador_cara: Node = con_cara.get_node("Animador")
+	animador_cara._proximo_parpadeo = 0.0
+	var ojos_max := 0.0
+	for i in 12:
+		await process_frame
+		ojos_max = maxf(ojos_max, animador_cara.expresion("parpadeo"))
+	_comprobar(ojos_max > 0.5, "parpadea solo (%.2f)" % ojos_max)
+	animador_cara.hablar(2.0)
+	var boca_max := 0.0
+	for i in 20:
+		await process_frame
+		boca_max = maxf(boca_max, animador_cara.expresion("boca"))
+	_comprobar(boca_max > 0.3, "al hablar en el chat mueve la boca (%.2f)" % boca_max)
+	animador_cara.muerto = true
+	await process_frame
+	_comprobar(animador_cara.expresion("parpadeo") > 0.99, "al morir cierra los ojos")
+	con_cara.free()
+
 	print("Elegir el avatar propio:")
 	Avatares.carpeta = "user://prueba_avatares_%d" % Time.get_ticks_usec()
 	var ruta := Avatares.carpeta + "_origen.vrm"

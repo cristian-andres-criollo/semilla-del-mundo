@@ -269,8 +269,10 @@ archivo **`.vrm`** (VRM 0.x o 1.0), por ejemplo uno creado gratis con [VRoid Stu
   avatar más pequeño). El tamaño se ajusta entre 1,3 y 2 m.
 - **Pelo y ropa con movimiento**: los «huesos elásticos» del VRM (VRMC_springBone en 1.0, secondaryAnimation en
   0.x) se simulan con el motor y chocan con las esferas del avatar; en calidad baja quedan quietos (ahorra CPU).
-- **Limitaciones**: los materiales MToon (estilo anime) se ven como materiales normales con su textura; no hay
-  expresiones de la cara. Un servidor guarda hasta 512 MB de avatares y borra los más viejos que no estén en uso.
+- **Cara con vida**: si el VRM trae expresiones (parpadeo y boca, en 1.0 o 0.x), el avatar parpadea solo, mueve la
+  boca cuando su jugador escribe en el chat y cierra los ojos al caer.
+- **Limitaciones**: los materiales MToon (estilo anime) se ven como materiales normales con su textura; las demás
+  expresiones (alegría, enojo…) no se usan todavía. Un servidor guarda hasta 512 MB de avatares y borra los más viejos que no estén en uso.
 
 ## Realidad virtual (OpenXR)
 Se puede jugar con un **visor** en PC: Quest (con Link o Air Link), Index, Vive, Pico, Windows MR… cualquiera que
@@ -866,6 +868,6 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
   ejecutable exportado.
 
 ## Después de los 5 hitos: ideas para seguir
-- **Avatares**: expresiones de la cara y materiales MToon.
+- **Avatares**: más expresiones (alegría, enojo…) y materiales MToon.
 - **Realidad virtual**: chat e inventario dentro del visor, manos que agarran, y versión para Quest sin PC.
 - **Elegir el certificado del servidor desde el menú** (ahora se copia a `tls/confianza.crt` o se pasa con `--cert-servidor`).

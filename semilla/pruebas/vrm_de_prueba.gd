@@ -82,7 +82,7 @@ static func crear(titulo: String, variar := 0.0) -> PackedByteArray:
 			st.add_vertex(vertices[k] + centro)
 	var malla := MeshInstance3D.new()
 	malla.name = "Cuerpo"
-	malla.mesh = st.commit()
+	malla.mesh = _con_expresiones(st.commit(), esqueleto.find_bone("head"))
 	esqueleto.add_child(malla)
 	malla.skeleton = NodePath("..")
 	malla.skin = esqueleto.create_skin_from_rest_transforms()
@@ -93,6 +93,29 @@ static func crear(titulo: String, variar := 0.0) -> PackedByteArray:
 	var glb := documento.generate_buffer(estado)
 	raiz.free()
 	return _con_vrm(glb, titulo)
+
+
+## Dos expresiones en la malla (blend shapes): «parpadeo» achata la caja de la cabeza y «boca» la estira.
+static func _con_expresiones(base: ArrayMesh, hueso_cabeza: int) -> ArrayMesh:
+	var arrays := base.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var huesos: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var formas := []
+	for cambio in [Vector3(0, -0.04, 0), Vector3(0, 0.04, 0)]:
+		var movidos := vertices.duplicate()
+		for i in movidos.size():
+			if huesos[i * 4] == hueso_cabeza and movidos[i].y > HUESOS["head"][1].y:
+				movidos[i] += cambio
+		var forma := []
+		forma.resize(Mesh.ARRAY_MAX)
+		forma[Mesh.ARRAY_VERTEX] = movidos
+		forma[Mesh.ARRAY_NORMAL] = arrays[Mesh.ARRAY_NORMAL]
+		formas.append(forma)
+	var malla := ArrayMesh.new()
+	malla.add_blend_shape("parpadeo")
+	malla.add_blend_shape("boca")
+	malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, formas)
+	return malla
 
 
 ## Añade la extensión VRMC_vrm (humanoide y metadatos) al JSON del .glb.
@@ -112,6 +135,10 @@ static func _con_vrm(glb: PackedByteArray, titulo: String) -> PackedByteArray:
 		"specVersion": "1.0",
 		"meta": {"name": titulo, "authors": ["Semilla"], "licenseUrl": "https://vrm.dev/licenses/1.0/"},
 		"humanoid": {"humanBones": huesos},
+		"expressions": {"preset": {
+			"blink": {"morphTargetBinds": [{"node": indices["Cuerpo"], "index": 0, "weight": 1.0}]},
+			"aa": {"morphTargetBinds": [{"node": indices["Cuerpo"], "index": 1, "weight": 1.0}]},
+		}},
 	}
 	# El mechón de pelo cuelga y se mueve; la cabeza es una esfera con la que choca.
 	var juntas := []

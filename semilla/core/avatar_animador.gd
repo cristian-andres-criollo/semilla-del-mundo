@@ -30,6 +30,11 @@ var _muerte := 0.0           # 0 de pie, 1 tumbado
 var _raiz: Node3D            # el nodo "Avatar": se tumba entero al morir
 var _raiz_base := Transform3D.IDENTITY
 var _tumbando := false       # true mientras la raíz está girada por la muerte
+## Expresiones de la cara (blend shapes del VRM): {"parpadeo"|"boca": [[MeshInstance3D, índice, peso]]}.
+var _expresiones := {}
+var _proximo_parpadeo := randf_range(1.5, 4.0)
+var _parpadeo := 0.0         # 0 abierto → 1 cerrado → 0
+var _hablando := 0.0         # segundos que le quedan moviendo la boca
 
 
 func _ready() -> void:
@@ -56,7 +61,46 @@ func preparar(esqueleto: Skeleton3D, huesos: Dictionary, version: int) -> void:
 		var desde := esqueleto.get_bone_global_rest(huesos[par[0]]).origin
 		var hasta := esqueleto.get_bone_global_rest(huesos[par[1]]).origin
 		_direccion[par[0]] = (hasta - desde).normalized() if hasta != desde else Vector3.DOWN
+	if _raiz and _raiz.has_meta("expresiones"):
+		var datos: Dictionary = _raiz.get_meta("expresiones")
+		for cual in datos:
+			var lista := []
+			for b in datos[cual]:
+				var malla := _raiz.get_node_or_null(b[0]) as MeshInstance3D
+				if malla:
+					lista.append([malla, int(b[1]), float(b[2])])
+			_expresiones[cual] = lista
 	_aplicar(0.0)
+
+
+## Mueve la boca un rato (cuando su jugador escribe en el chat).
+func hablar(segundos: float) -> void:
+	_hablando = clampf(segundos, 0.3, 4.0)
+
+
+## Cuánto están cerradas los ojos y abierta la boca ahora (0 a 1), para las pruebas.
+func expresion(cual: String) -> float:
+	var lista: Array = _expresiones.get(cual, [])
+	if lista.is_empty() or not is_instance_valid(lista[0][0]):
+		return 0.0
+	return (lista[0][0] as MeshInstance3D).get_blend_shape_value(lista[0][1])
+
+
+func _cara(delta: float) -> void:
+	if _expresiones.is_empty():
+		return
+	_proximo_parpadeo -= delta
+	if _proximo_parpadeo <= 0.0:
+		_proximo_parpadeo = randf_range(2.5, 6.0)
+		_parpadeo = 1.0
+	_parpadeo = maxf(0.0, _parpadeo - delta / 0.18)
+	var ojos := 1.0 if muerto else sin(_parpadeo * PI)   # muerto: ojos cerrados
+	_hablando = maxf(0.0, _hablando - delta)
+	var boca := (0.5 + 0.5 * sin(_tiempo * 18.0)) * minf(1.0, _hablando * 4.0) if _hablando > 0.0 else 0.0
+	for par in [["parpadeo", ojos], ["boca", boca]]:
+		for b in _expresiones.get(par[0], []):
+			if is_instance_valid(b[0]):
+				(b[0] as MeshInstance3D).set_blend_shape_value(b[1], float(par[1]) * float(b[2]))
 
 
 func atacar() -> void:
@@ -71,6 +115,7 @@ func _process(delta: float) -> void:
 	if _esqueleto == null or not is_instance_valid(_esqueleto):
 		return
 	_aplicar(delta)
+	_cara(delta)
 
 
 func _aplicar(delta: float) -> void:

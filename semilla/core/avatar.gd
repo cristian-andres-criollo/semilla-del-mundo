@@ -10,6 +10,8 @@ extends RefCounted
 ## Huesos elásticos: las cadenas de pelo, ropa y accesorios (VRMC_springBone en 1.0,
 ## secondaryAnimation en 0.x) se mueven con el SpringBoneSimulator3D del motor, y chocan con
 ## las esferas del avatar. En calidad baja no se simulan (ahorra CPU).
+## Expresiones: el parpadeo y la boca abierta del VRM (blend shapes) los usa el animador:
+## parpadea solo y mueve la boca cuando el jugador habla en el chat.
 ##
 ## Los archivos llegan de otros jugadores por la red, así que NUNCA se confía
 ## en ellos: validar() revisa tamaño, estructura, límites y que no apunten a
@@ -88,7 +90,42 @@ static func validar(bytes: PackedByteArray) -> Dictionary:
 			return _error("Al avatar le falta el hueso '%s'." % nombre)
 	var elasticos := _elasticos(json, extensiones, version)
 	return {"ok": true, "version": version, "titulo": titulo.left(80), "huesos": huesos,
-		"cadenas": elasticos["cadenas"], "choques": elasticos["choques"]}
+		"cadenas": elasticos["cadenas"], "choques": elasticos["choques"], "expresiones": _expresiones(json, extensiones, version)}
+
+
+## El parpadeo y la boca: {parpadeo: [[nodo, índice de blend shape, peso 0-1]], boca: [...]}.
+static func _expresiones(json: Dictionary, extensiones: Dictionary, version: int) -> Dictionary:
+	var nodos := _lista(json, "nodes")
+	var r := {"parpadeo": [], "boca": []}
+	if version == 1:
+		var preset: Variant = extensiones["VRMC_vrm"].get("expressions", {})
+		preset = preset.get("preset", {}) if preset is Dictionary else {}
+		if not preset is Dictionary:
+			return r
+		for par in [["parpadeo", "blink"], ["boca", "aa"]]:
+			var e: Variant = preset.get(par[1], {})
+			var binds: Variant = e.get("morphTargetBinds", []) if e is Dictionary else []
+			for b in binds if binds is Array else []:
+				if b is Dictionary and (b.get("node") is int or b.get("node") is float) and int(b["node"]) >= 0 and int(b["node"]) < nodos.size() \
+						and (b.get("index") is int or b.get("index") is float) and r[par[0]].size() < 16:
+					r[par[0]].append([int(b["node"]), int(b["index"]), clampf(float(b.get("weight", 1.0)), 0.0, 1.0)])
+	else:
+		# 0.x: los grupos dicen la malla (no el nodo) y el peso va de 0 a 100.
+		var maestro: Variant = extensiones["VRM"].get("blendShapeMaster", {})
+		var grupos: Variant = maestro.get("blendShapeGroups", []) if maestro is Dictionary else []
+		for g in grupos if grupos is Array else []:
+			if not g is Dictionary:
+				continue
+			var cual: String = {"blink": "parpadeo", "a": "boca"}.get(str(g.get("presetName", "")).to_lower(), "")
+			if cual == "" or not g.get("binds") is Array:
+				continue
+			for b in g["binds"]:
+				if not b is Dictionary or not (b.get("mesh") is int or b.get("mesh") is float):
+					continue
+				for n in nodos.size():
+					if nodos[n] is Dictionary and nodos[n].get("mesh") != null and int(nodos[n]["mesh"]) == int(b["mesh"]) and r[cual].size() < 16:
+						r[cual].append([n, int(b.get("index", 0)), clampf(float(b.get("weight", 100.0)) / 100.0, 0.0, 1.0)])
+	return r
 
 
 ## Las cadenas elásticas del avatar: {cadenas: [{nodos, rigidez, arrastre, gravedad, direccion,
@@ -217,6 +254,15 @@ static func construir(bytes: PackedByteArray) -> Node3D:
 	modelo.scale = Vector3.ONE * escala
 
 	var simulador := _simular_elasticos(info, estado, esqueleto)
+	# Expresiones: [ruta de la malla desde la raíz, índice de blend shape, peso] (las usa el animador).
+	var expresiones := {}
+	for cual in info.get("expresiones", {}):
+		var lista := []
+		for b in info["expresiones"][cual]:
+			var malla := modelo.find_child((nodos[int(b[0])] as GLTFNode).resource_name, true, false) as MeshInstance3D
+			if malla and malla.mesh and int(b[1]) < malla.mesh.get_blend_shape_count():
+				lista.append([raiz.get_path_to(malla), int(b[1]), float(b[2])])
+		expresiones[cual] = lista
 
 	# El animador se prepara solo al entrar en la escena (también en las copias).
 	var animador := AnimadorAvatar.new()
@@ -227,6 +273,7 @@ static func construir(bytes: PackedByteArray) -> Node3D:
 	raiz.set_meta("titulo", info["titulo"])
 	raiz.set_meta("altura", altura * escala)
 	raiz.set_meta("cadenas", simulador.get_setting_count() if simulador else 0)
+	raiz.set_meta("expresiones", expresiones)
 	return raiz
 
 
