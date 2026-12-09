@@ -21,15 +21,16 @@ func _init() -> void:
 	print("Pestañas:")
 	var m := Menu.new()
 	_comprobar(m.nombre_pestana() == "Datos" and not m.usa_gatillo(), "empieza en Datos y el gatillo ataca")
-	_comprobar(m.texto("Ana · Nv 3", filas).begins_with("[Datos] · Chat · Inventario · Frases\nAna · Nv 3"), "la cabecera marca la pestaña")
+	_comprobar(m.texto("Ana · Nv 3", filas).begins_with("[Datos] · Chat · Inventario · Frases · Teclado\nAna · Nv 3"), "la cabecera marca la pestaña")
 	m.cambiar_pestana()
 	m.cambiar_pestana()
 	_comprobar(m.nombre_pestana() == "Inventario" and m.usa_gatillo(), "X pasa a Inventario y el gatillo confirma")
 	m.cambiar_pestana()
 	m.cambiar_pestana()
+	m.cambiar_pestana()
 	_comprobar(m.nombre_pestana() == "Datos", "y da la vuelta")
 	m.cambiar_pestana(-1)
-	_comprobar(m.nombre_pestana() == "Frases", "también hacia atrás")
+	_comprobar(m.nombre_pestana() == "Teclado", "también hacia atrás")
 
 	print("Chat:")
 	m.pestana = 1
@@ -81,6 +82,36 @@ func _init() -> void:
 
 ## Con el árbol ya en marcha (el nodo necesita su _ready).
 func _probar_vr(filas: Array) -> void:
+	print("Teclado virtual:")
+	var k := Menu.new()
+	k.pestana = Menu.PESTANAS.find("Teclado")
+	_comprobar(k.usa_gatillo() and k.usa_stick_lateral() and k.tecla == Vector2i(0, 1), "empieza en la «q» y el stick no gira")
+	k.confirmar([])   # q
+	k.mover_tecla(0, 1)   # a
+	k.confirmar([])
+	k.mover_tecla(-5, 5)   # última fila, primera tecla: Mayús
+	_comprobar(Menu.TECLAS[k.tecla.y][k.tecla.x] == "Mayús", "no se sale del teclado")
+	k.confirmar([])
+	k.mover_tecla(0, -4)   # fila de la q: «q»
+	k.confirmar([])
+	k.confirmar([])
+	_comprobar(k.escrito == "qaQq", "escribe y Mayús vale para una letra (%s)" % k.escrito)
+	k.mover_tecla(0, 9)
+	k.mover_tecla(2, 0)   # Borrar
+	k.confirmar([])
+	k.mover_tecla(-1, 0)  # Espacio
+	k.confirmar([])
+	k.confirmar([])
+	_comprobar(k.escrito == "qaQ ", "Borrar quita una y no hay espacios dobles")
+	_comprobar(k.texto("", []).contains("> qaQ _") and k.texto("", []).contains("[Espacio]"), "muestra lo escrito y la tecla elegida")
+	k.mover_tecla(2, 0)   # Enviar
+	_comprobar(k.confirmar([]) == {"decir": "qaQ"} and k.escrito == "", "Enviar lo dice en el chat y limpia")
+	_comprobar(k.confirmar([]).is_empty(), "sin nada escrito, Enviar no manda nada")
+	k.escrito = "x".repeat(Menu.MAX_ESCRITO)
+	k.mover_tecla(-3, -4)
+	k.confirmar([])
+	_comprobar(k.escrito.length() == Menu.MAX_ESCRITO and k.texto("", []).split("\n")[1].count("x") == Menu.LARGO_LINEA, "no pasa de %d letras y se ve el final" % Menu.MAX_ESCRITO)
+
 	print("En el visor (cliente/vr.gd, sin visor de verdad):")
 	var vr := VR.new()
 	root.add_child(vr)
@@ -95,7 +126,20 @@ func _probar_vr(filas: Array) -> void:
 	vr._gatillo_derecho()
 	vr.menu.cambiar_pestana()
 	vr._gatillo_derecho()
-	_comprobar(hechos == ["atacar", "usar espada", "decir ¡Hola!"], "el gatillo ataca, usa o dice según la pestaña (%s)" % ", ".join(hechos))
+	_comprobar(hechos.slice(0, 3) == ["atacar", "usar espada", "decir ¡Hola!"], "el gatillo ataca, usa o dice según la pestaña (%s)" % ", ".join(hechos))
+	vr.menu.pestana = Menu.PESTANAS.find("Teclado")
+	var giro_antes: float = vr._origen.rotation.y
+	vr._mover_con_stick(1.0, 0.0)
+	_comprobar(vr.menu.tecla == Vector2i(1, 1) and is_equal_approx(vr._origen.rotation.y, giro_antes), "en el Teclado el stick mueve por las teclas y no gira")
+	vr._mover_con_stick(0.0, 0.0)
+	vr._mover_con_stick(0.0, -1.0)
+	_comprobar(vr.menu.tecla == Vector2i(1, 2), "abajo baja de fila")
+	vr._gatillo_derecho()
+	_comprobar(vr._datos.text.contains("> s_"), "el gatillo pulsa la tecla y se ve al momento")
+	vr.menu.pestana = 0
+	vr._mover_con_stick(0.0, 0.0)
+	vr._mover_con_stick(1.0, 0.0)
+	_comprobar(not is_equal_approx(vr._origen.rotation.y, giro_antes), "fuera del Teclado, el stick gira")
 	vr.menu.pestana = 1
 	vr.agregar_chat("general", "Beto", "¿alguien por aquí?")
 	_comprobar(vr._datos.text.contains("Beto: ¿alguien por aquí?"), "un mensaje nuevo aparece en la pestaña Chat")

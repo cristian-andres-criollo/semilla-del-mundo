@@ -103,6 +103,7 @@ posiciones, daño ni inventario: solo muestra lo que dice el servidor.
 | `dialogo` | `npc` (su nombre), `lineas`, `texto` (estado de la misión) | Ventana de diálogo de un NPC |
 | `viajar` | `ip`, `puerto`, `nombre`, `pase`, `cert` | Conectarse a otro mundo (portal). El personaje ya está guardado y su sesión pasó al destino. `pase` (opcional): se manda en el `hola` del destino en lugar de la contraseña (una vez, 60 s). `cert` (opcional, PEM): el certificado del mundo de destino cuando es de otra Semilla ([federacion.md](federacion.md)); el cliente confía en él para ese viaje |
 | `bloque` | `id`, `visible`, `pos`, `duracion` | Un evento mostró, ocultó o movió un bloque |
+| `misiones` | `misiones` (todas las del mundo, como en `mundo.md`), `ofrece` (`{npc: [ids]}`) | Cambiaron las misiones del mundo: el Cardinal creó o retiró encargos, o la IA les cambió el texto ([cardinal.md](cardinal.md)). El cliente las cambia en su copia del mundo (seguimiento en pantalla y «!» sobre los NPC). Quien entra después las recibe en el `mundo` (Rust) o en este mensaje justo después (Godot) |
 | `sonido` | `recurso` | Un evento hace sonar un sonido del mundo |
 
 ## 6. Archivos: avatares y recursos

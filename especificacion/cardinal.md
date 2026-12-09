@@ -106,6 +106,8 @@ Cardinal da a cada NPC hasta **2 encargos**:
 - El NPC los ofrece **después de sus propias misiones**: al terminarlas, se despide y propone un encargo.
 - Cada jugador hace cada encargo una vez. Un encargo que nadie está haciendo se retira a las **2 horas** y llega otro.
 - Se guardan en `encargos.json` (con quién los hizo) y siguen al reiniciar. Su id es `encargo_<npc>_<n>`.
+- Cada vez que cambian (nuevos, retirados o con texto nuevo de la IA) el servidor avisa a todos con el mensaje
+  `misiones` ([protocolo.md](protocolo.md)), así el jugador ve el encargo en su pantalla y el «!» sobre el NPC.
 
 ## 5. Auto-mantenimiento
 

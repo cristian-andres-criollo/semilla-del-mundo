@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-09T12:39:28-05:00",
+ "actualizado": "2026-12-09T12:43:53-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Jornada terminada",
-  "ahora": "",
+  "estado": "Trabajando",
+  "ahora": "El jugador ve los encargos nuevos (aviso misiones)",
   "bloques": [
    {
     "desde": "07:00",
@@ -444,6 +444,37 @@
     ],
     "avance": 100,
     "detalle": "Misiones nuevas que crea el Cardinal para cada NPC (con la voz de la IA si está activa), igual que en Rust."
+   },
+   {
+    "id": "SEM-80",
+    "titulo": "El jugador ve en pantalla los encargos nuevos (aviso «misiones» en Godot y Rust)",
+    "area": "motor",
+    "puntos": 3,
+    "estado": "en curso",
+    "plan": [
+     "12:40",
+     "13:30"
+    ],
+    "real": [
+     "12:43",
+     null
+    ],
+    "avance": 5,
+    "detalle": "Mensaje nuevo del protocolo: cuando el Cardinal crea o retira encargos, todos los jugadores los ven en el seguimiento y con «!» sobre el NPC."
+   },
+   {
+    "id": "SEM-81",
+    "titulo": "Teclado virtual para el chat dentro del visor VR",
+    "area": "motor",
+    "puntos": 3,
+    "estado": "pendiente",
+    "plan": [
+     "13:30",
+     "14:30"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Escribir mensajes libres en el chat desde el visor, con los mandos."
    }
   ],
   "burndown": [
@@ -1509,6 +1540,20 @@
     "sprint": null,
     "epica": "motor",
     "estado": "dueño"
+   },
+   {
+    "id": "SEM-80",
+    "titulo": "El jugador ve en pantalla los encargos nuevos (aviso «misiones» en Godot y Rust)",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "pendiente"
+   },
+   {
+    "id": "SEM-81",
+    "titulo": "Teclado virtual para el chat dentro del visor VR",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "pendiente"
    }
   ],
   "commits": [

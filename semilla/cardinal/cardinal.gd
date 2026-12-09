@@ -307,6 +307,7 @@ func revisar_encargos() -> void:
 		return false
 	var r := RandomNumberGenerator.new()
 	var ahora := Time.get_unix_time_from_system()
+	var antes := encargos.encargos.keys()
 	for nuevo in encargos.revisar(_mundo.datos, _mundo.catalogo_objetos(), activo, ahora, r):
 		var npc: Dictionary = nuevo[0]
 		var mid: String = nuevo[1]
@@ -315,6 +316,22 @@ func revisar_encargos() -> void:
 			def["nombre"], def["tipo"], int(def["cantidad"]), def["objetivo"], int(def["recompensa"]["experiencia"])])
 		_moderacion.registrar({"tipo": "encargo", "npc": str(npc.get("id")), "mision": mid, "definicion": def})
 		_redactar_encargo(npc, mid, def)
+	if encargos.encargos.keys() != antes:
+		enviar_misiones()
+
+
+## Las misiones del mundo y qué ofrece cada NPC, a un jugador (peer) o a todos (0).
+## Solo hace falta cuando el Cardinal tiene encargos: si no, el .seed ya lo dice.
+func enviar_misiones(peer := 0) -> void:
+	if encargos == null or (peer != 0 and encargos.encargos.is_empty()):
+		return
+	var ofrece := {}
+	for n in _mundo.npcs():
+		ofrece[str(n.get("id", ""))] = n.get("misiones", [])
+	if peer == 0:
+		_main.actualizar_misiones.rpc(_mundo.misiones(), ofrece)
+	else:
+		_main.actualizar_misiones.rpc_id(peer, _mundo.misiones(), ofrece)
 
 
 ## Si la IA está activa, el NPC reescribe el encargo con su voz (solo el texto).
@@ -336,7 +353,8 @@ func _redactar_encargo(npc: Dictionary, mid: String, def: Dictionary) -> void:
 				print("[IA] El texto del encargo '%s' tenía lenguaje ofensivo: se descarta." % mid)
 				return
 			if encargos.poner_texto(_mundo.datos, mid, n[0], d[0]):
-				print("[IA] %s escribió su encargo: '%s' — %s" % [str(npc.get("nombre", npc.get("id"))), n[0], d[0]]), true)
+				print("[IA] %s escribió su encargo: '%s' — %s" % [str(npc.get("nombre", npc.get("id"))), n[0], d[0]])
+				enviar_misiones(), true)
 
 
 func _vigilar() -> void:

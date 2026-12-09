@@ -1148,7 +1148,21 @@ impl Juego {
         }
         if nuevos > 0 || !viejos.is_empty() {
             self.guardar_encargos();
+            self.anunciar_misiones();
         }
+    }
+
+    /// Avisa a todos que cambiaron las misiones del mundo (los que entran después ya las
+    /// reciben en el mundo): `{t: "misiones", misiones, ofrece: {npc: [misiones]}}`.
+    fn anunciar_misiones(&mut self) {
+        let mut ofrece = Map::new();
+        for n in self.mundo.lista("npcs") {
+            if let Some(id) = n.get("id").and_then(Value::as_str) {
+                ofrece.insert(id.to_string(), n.get("misiones").cloned().unwrap_or(json!([])));
+            }
+        }
+        let misiones = Value::Object(self.mundo.misiones());
+        self.enviar(Destino::Todos, json!({"t": "misiones", "misiones": misiones, "ofrece": ofrece}));
     }
 
     /// Añade un encargo a las misiones del mundo y del NPC, si pasa la revisión de las misiones.
@@ -1206,6 +1220,7 @@ impl Juego {
             let nombre_npc = self.mundo.npc(&npc).and_then(|x| x.get("nombre").and_then(Value::as_str).map(String::from)).unwrap_or(npc);
             println!("[IA] {nombre_npc} escribió su encargo: '{n}' — {d}");
             self.guardar_encargos();
+            self.anunciar_misiones();
         }
     }
 
@@ -3448,7 +3463,8 @@ mod pruebas {
         assert_eq!(juego.encargos.len(), crate::encargos::MAX_POR_NPC);
         let ofrece = juego.mundo.npc("kaede").unwrap()["misiones"].as_array().unwrap().len();
         assert_eq!(ofrece, crate::encargos::MAX_POR_NPC);
-        juego.tomar_salida();
+        let t = textos(&mut juego);
+        assert!(t.contains("\"t\":\"misiones\"") && t.contains("\"kaede\":[\"encargo_kaede_"), "avisa a todos de los encargos nuevos: {t}");
         // Kaede no tiene misiones propias: se despide y ofrece un encargo.
         juego.mensaje(2, json!({"t": "hablar", "npc": "kaede"}).as_object().unwrap());
         let t = textos(&mut juego);

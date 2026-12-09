@@ -16,8 +16,9 @@ extends Node3D
 ##   gatillo izquierdo beber una poción
 ##   botón X           cambiar la pestaña del menú de la muñeca
 ## En la mano izquierda llevas un menú (cliente/vr_menu.gd) con tus datos, el chat,
-## el inventario y frases rápidas. En Inventario y Frases, el stick derecho
-## arriba/abajo elige y el gatillo derecho usa el objeto o dice la frase.
+## el inventario, frases rápidas y un teclado. En Inventario y Frases, el stick derecho
+## arriba/abajo elige y el gatillo derecho usa el objeto o dice la frase; en el
+## Teclado el stick se mueve por las teclas y el gatillo las pulsa.
 ## Lo que dicen los NPC (y «Hablar con…») flota delante de ti.
 ##
 ## Solo cambia la cámara y los controles del jugador LOCAL: el servidor no
@@ -98,6 +99,7 @@ func _ready() -> void:
 	_datos.outline_size = 8
 	_datos.position = Vector3(0.0, 0.08, -0.05)
 	_datos.rotation_degrees = Vector3(-50.0, 0.0, 0.0)
+	_datos.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT   # listas y teclado se leen mejor así
 	_izquierda.add_child(_datos)
 	_dialogo = Label3D.new()
 	_dialogo.pixel_size = 0.0012
@@ -193,6 +195,7 @@ func _gatillo_derecho() -> void:
 		usar.emit(accion["usar"])
 	elif accion.has("decir"):
 		decir.emit(accion["decir"])
+	_redibujar()   # el teclado cambia con cada tecla
 
 
 func _process(_delta: float) -> void:
@@ -201,18 +204,29 @@ func _process(_delta: float) -> void:
 		_cabeza_avisada = true
 		print("[VR] Cabeza a %.2f m del suelo; mandos: %s / %s." % [_camara.position.y,
 			"sí" if _izquierda.get_has_tracking_data() else "no", "sí" if _derecha.get_has_tracking_data() else "no"])
-	# Giro por pasos (marea menos que girar suave).
-	var x := _derecha.get_vector2("primary").x
+	var stick := _derecha.get_vector2("primary")
+	_mover_con_stick(stick.x, stick.y)
+
+
+## El stick derecho: gira por pasos (marea menos que girar suave) o, con el menú
+## abierto en Inventario, Frases o Teclado, elige.
+func _mover_con_stick(x: float, y: float) -> void:
 	if absf(x) > 0.7 and _giro_listo:
 		_giro_listo = false
-		_origen.rotate_y(deg_to_rad(-GIRO_GRADOS * signf(x)))
+		if menu.usa_stick_lateral():
+			menu.mover_tecla(int(signf(x)), 0)
+			_redibujar()
+		else:
+			_origen.rotate_y(deg_to_rad(-GIRO_GRADOS * signf(x)))
 	elif absf(x) < 0.3:
 		_giro_listo = true
-	# Elegir en el menú (Inventario y Frases) con el stick derecho arriba/abajo.
-	var y := _derecha.get_vector2("primary").y
 	if menu.usa_gatillo() and absf(y) > 0.7 and _eleccion_lista:
 		_eleccion_lista = false
-		menu.mover(-1 if y > 0.0 else 1, _filas.size() if menu.nombre_pestana() == "Inventario" else Menu.FRASES.size())
+		var paso := -1 if y > 0.0 else 1
+		if menu.nombre_pestana() == "Teclado":
+			menu.mover_tecla(0, paso)
+		else:
+			menu.mover(paso, _filas.size() if menu.nombre_pestana() == "Inventario" else Menu.FRASES.size())
 		_redibujar()
 	elif absf(y) < 0.3:
 		_eleccion_lista = true

@@ -64,6 +64,7 @@ const S_C := {
 	"viajar": {"t": "viajar", "destino": "main", "campos": [["ip", T], ["puerto", I], ["nombre", T], ["pase", T], ["cert", T]]},
 	"reproducir_sonido": {"t": "sonido", "destino": "main", "campos": [["recurso", T]]},
 	"cambiar_bloque": {"t": "bloque", "destino": "main", "campos": [["id", T], ["visible", B], ["pos", V3], ["duracion", F]]},
+	"actualizar_misiones": {"t": "misiones", "destino": "main", "campos": [["misiones", D], ["ofrece", D]]},
 	"mostrar_texto": {"t": "efecto", "tipo": "texto", "destino": "entidad", "campos": [["texto", T], ["color", C]]},
 	"mostrar_golpe": {"t": "efecto", "tipo": "golpe", "destino": "entidad", "campos": [["cantidad", I]]},
 	"mostrar_habilidad": {"t": "efecto", "tipo": "habilidad", "destino": "entidad", "campos": [["texto", T], ["color", C], ["radio", F]]},

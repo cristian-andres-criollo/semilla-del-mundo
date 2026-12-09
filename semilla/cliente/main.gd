@@ -459,6 +459,7 @@ func _enviar_mundo(id: int) -> void:
 	recibir_mundo.rpc_id(id, _texto_mundo)
 	if _cardinal:
 		_cardinal.enviar_estado_bloques(id)  # puertas abiertas, bloques movidos...
+		_cardinal.enviar_misiones(id)        # los encargos que creó el Cardinal
 
 
 ## Servidor → jugador: un evento del mundo hace sonar uno de sus sonidos.
@@ -471,6 +472,26 @@ func reproducir_sonido(nombre_recurso: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func cambiar_bloque(id: String, visible: bool, posicion: Vector3, duracion: float) -> void:
 	_mundo.aplicar_estado_bloque(id, visible, posicion, duracion)
+
+
+## Servidor → todos: cambiaron las misiones del mundo (el Cardinal creó o retiró encargos).
+## `misiones` son todas las del mundo; `ofrece`, qué misiones ofrece cada NPC.
+@rpc("authority", "call_local", "reliable")
+func actualizar_misiones(misiones: Dictionary, ofrece: Dictionary) -> void:
+	if multiplayer.is_server():
+		return   # el servidor ya tiene su mundo al día
+	var limpias := {}
+	for mid in misiones:
+		if misiones[mid] is Dictionary and limpias.size() < 500:
+			limpias[str(mid)] = misiones[mid]
+	_mundo.datos["misiones"] = limpias
+	for n in _mundo.npcs():
+		var lista: Variant = ofrece.get(str(n.get("id", "")))
+		if n is Dictionary and lista is Array:
+			n["misiones"] = lista.filter(func(m: Variant) -> bool: return limpias.has(str(m))).map(func(m: Variant) -> String: return str(m))
+	for j in get_tree().get_nodes_in_group("jugadores"):
+		j.set("_misiones_def", limpias)
+	print("[Cliente] Misiones del mundo al día (%d)." % limpias.size())
 
 
 ## Cliente: valida y construye el mundo que mandó el servidor.

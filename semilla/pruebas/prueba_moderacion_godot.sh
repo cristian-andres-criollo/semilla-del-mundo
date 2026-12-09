@@ -58,7 +58,9 @@ timeout 25 "$GODOT" --headless --path . -- --server --mundo=res://mundos/inicio.
 	--cert="$(ruta "$TMP/mundo.crt")" --llave="$(ruta "$TMP/mundo.key")" >"$TMP/encargos.log" 2>&1 &
 servidor=$!
 for i in $(seq 1 80); do grep -q "escribió su encargo" "$TMP/encargos.log" 2>/dev/null && break; sleep 0.25; done
-sleep 1
+# Un jugador que entra después recibe los encargos (el .seed no los tiene).
+timeout 15 "$GODOT" --headless --path . -- --join=127.0.0.1 --puerto=$((PUERTO + 1)) --nombre=Curioso --contrasena=secreto1 \
+	--cert-servidor="$(ruta "$TMP/mundo.crt")" --bot=quieto --salir-tras=5 >"$TMP/encargos_cliente.log" 2>&1
 kill -TERM $servidor 2>/dev/null
 wait $servidor 2>/dev/null
 comprobar "$TMP/encargos.log" "Nuevo encargo de Anciana Kaede: '.+' \((derrotar|recolectar) [0-9]+ × [a-z_]+, [0-9]+ EXP\)" \
@@ -67,6 +69,7 @@ comprobar "$TMP/encargos.log" "Nuevo encargo de Herrero Bran" "cada NPC recibe l
 comprobar "$TMP/encargos.log" "\[IA\] Anciana Kaede escribió su encargo: 'Limos en mi huerto'" "la IA le da la voz del NPC"
 comprobar "$TMP/cardinal_encargos/encargos.json" '"nombre": "Limos en mi huerto"' "los encargos se guardan para el próximo arranque"
 comprobar "$TMP/cardinal_encargos/registro.jsonl" '"tipo":"encargo"' "y quedan en el registro"
+comprobar "$TMP/encargos_cliente.log" "Misiones del mundo al día \(([4-9]|[1-9][0-9])\)" "quien entra después recibe los encargos"
 timeout 25 "$GODOT" --headless --path . -- --server --mundo=res://mundos/inicio.seed --puerto=$((PUERTO + 1)) \
 	--nexus="$(ruta "$TMP/nexus_encargos")" --cardinal="$(ruta "$TMP/cardinal_encargos")" \
 	--cert="$(ruta "$TMP/mundo.crt")" --llave="$(ruta "$TMP/mundo.key")" >"$TMP/encargos_2.log" 2>&1 &
