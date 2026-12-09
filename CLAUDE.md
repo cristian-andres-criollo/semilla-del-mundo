@@ -56,6 +56,16 @@ completo), lo publica en internet y otros entran; el **Cardinal** (con IA opcion
   publicar el Artifact con esa URL, pasando `datos.json` en `files`.
 - El plan general **no muestra fechas ni duración**: se mide en sprints (S1, S2…).
 
+## El giro: motor para cualquier género (decidido por el dueño el 2026-12-09)
+
+La Semilla de SAO era un motor con el que se hicieron juegos de muchos géneros; la nuestra debe servir igual, no
+ser un juego de rol configurable. Plan en `especificacion/hoja-de-ruta.md` («El giro»), por sprints:
+**A** núcleo general (S16 entidades por componentes, S17 red general, S18 código por entidad) · **B** juego
+programable (S19 HUD/puntos/equipos/rondas, S20 WASM) · **C** mundos y física (S21 física, S22 vóxeles por
+trozos, S23 predicción) · **D** herramientas (S24 editor de entidades, S25 biblioteca) · **E** S26 mundos de
+prueba de seis géneros. Código del creador en dos capas: Código Semilla (común) y WASM (avanzado). El rol actual
+pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas del motor**, no plantillas.
+
 ## Estado del plan (actualizado el 2026-12-09)
 
 Hoja de ruta: 5 años de desarrollo con betas cerradas y publicación al público al final del año 5; luego 15 años de

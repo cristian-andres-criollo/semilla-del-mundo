@@ -1,12 +1,12 @@
 # Hoja de ruta (20 años) — Semilla del Mundo y la investigación MVJM
 
-Horizonte: **5 años de desarrollo** con **betas cerradas** (amigos y compañeros, cada
-pocos meses) y **publicación al público al terminar el año 5**; después, **15 años de
-mejora continua**. Todo el plan sirve a dos fines a la vez:
+Horizonte: **5 años de desarrollo** con **betas cerradas** (amigos y compañeros, cuando
+el dueño lo decida) y **publicación al público al terminar el año 5**; después, **15 años de
+mejora continua**. El plan se mide en sprints (S1, S2…), sin fechas. Todo el plan sirve a dos fines a la vez:
 
-1. **El motor** — algo como «La Semilla» de SAO: cualquiera instala, crea un mundo
-   (un juego completo, no un mapa fijo), lo publica en internet y otros entran;
-   Cardinal (IA) lo cuida solo.
+1. **El motor** — algo como «La Semilla» de SAO: cualquiera instala, crea **un juego de
+   cualquier género** (no un mapa ni una variante de un juego fijo), lo publica en internet y
+   otros entran; Cardinal (IA) lo cuida solo; el personaje viaja entre juegos con su pasaporte.
 2. **La investigación** — el tratado *Evaluación de resiliencia y acoplamiento en
    arquitecturas de motores (MVJM)* reconoce su límite principal: **no hay prototipo
    ejecutable** (IV.6, V.4). Semilla puede ser ese prototipo y medir de verdad lo
@@ -38,39 +38,64 @@ El tratado MVJM se adapta para que la Semilla sea su caso de estudio:
 Las mediciones quedan en `investigacion/` (datos crudos + scripts), para que cualquier
 capítulo de la tesis se pueda reproducir.
 
-## Etapas
+## El giro: un motor para cualquier género (decidido el 2026-12-09)
 
-### Año 1 — Que se entienda y se pueda publicar
-- **Fase 1. Interfaz nueva**: inicio con 4 botones grandes (Jugar, Crear, Publicar,
-  Mi cuenta); lo técnico en «Avanzado»; tutorial la primera vez; ayuda con F1;
-  controles reasignables; HUD más limpio.
-- **Fase 1b. Certificados automáticos**: el directorio entrega el certificado del
-  mundo; al entrar por IP se pregunta una vez «¿Confías en este mundo?» (TOFU).
-  Publicar en internet en un paso (VPS / Docker).
-- **Fase 2. Cardinal con IA abierta y respaldos**: cadena de proveedores
-  Groq → OpenRouter (modelos gratis) → Gemini → Ollama local → diálogo fijo.
-  Las claves viven solo en el servidor.
-- **Investigación**: camino A (métricas sobre el código real de la Semilla y de
-  Godot) y bus de eventos instrumentado (línea 1). Primer borrador de los capítulos
-  nuevos de la tesis.
-- **Beta cerrada 1** al terminar la interfaz nueva.
+La Semilla de SAO no era un juego: era un **motor general** con el que se hicieron juegos de todos los géneros, que
+compartían el formato y el personaje. Hasta ahora nuestra Semilla era un **juego de rol muy configurable**: el
+motor trae fijos el jugador, el enemigo, el NPC y el botín, y el creador solo cambia números, reglas y mapas.
+Desde S16 el centro del plan es convertirla en un motor general. Lo que ya existe (rol, Cardinal, Nexus,
+pasaporte universal, federación, publicar, avatares, VR) no se tira: se pasa al núcleo nuevo y el rol queda como
+un juego más hecho con la Semilla.
 
-### Años 2–3 — El creador de juegos (estilo Unity)
-- Vista 3D, jerarquía, inspector, barra de herramientas, deshacer/rehacer.
-- Biblioteca de recursos libres (CC0), plantillas de juego (rol, aventura, arena,
-  novela visual — los módulos VN/M2D/M3D del MVJM).
-- Scripts de lógica sin código (bloques) y con código.
-- **Investigación**: camino B — ECS orientado a datos (línea 2) y supervisor de
-  fallos (línea 3). Con esto la tesis de maestría puede cerrarse.
-- Betas cerradas cada pocos meses.
+Reglas que se mantienen: lo mismo en los dos servidores (Godot y Rust) con casos compartidos; todo con pruebas;
+fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de cada género son pruebas del motor).
 
-### Años 4–5 — Calidad para publicar
-- Gráficos, animación, sonido, red con cientos de jugadores, moderación.
-- Pruebas automáticas con cobertura ≥ 60 % (Documento 06 del MVJM).
-- **Investigación**: benchmarking comparativo (línea 4) y artículo/tesis con datos reales.
-- **Fin del año 5: publicación al público.**
+### Fase A — Núcleo general (S16–S18)
+- **S16. Entidades por componentes**: el creador define sus propios tipos de cosas en el `.seed`
+  (`tipos_entidad`) armados con componentes (modelo, colisión, cuerpo, vida, recogible…) y las pone en el mundo
+  (`entidades`). Validación con casos compartidos Godot/Rust, aparecen y se replican por la red
+  ([entidades.md](entidades.md)).
+- **S17. Red general**: cualquier componente se replica (no campos fijos); interés por zonas para las entidades;
+  el editor las coloca y edita.
+- **S18. Código por entidad**: cada tipo de entidad puede tener código (Código Semilla) que reacciona a sucesos
+  (tocar, usar, recibir daño, temporizador, tecla) y crea, cambia o borra entidades.
 
-### Años 6–20 — Mejora continua
-- Versiones pequeñas y frecuentes; comunidad de mundos; federación entre servidores.
-- Cada versión repite las mediciones para seguir la evolución de la arquitectura
-  (deuda técnica a lo largo del tiempo: dato que casi ningún motor publica).
+### Fase B — Juego programable (S19–S20)
+- **S19. Pantalla y reglas del juego**: HUD propio (marcadores, temporizador, textos), puntuaciones, equipos,
+  rondas, ganar/perder, datos guardados del creador.
+- **S20. Código avanzado en WebAssembly**: módulos WASM aislados (límite de memoria y de pasos) que corren igual
+  en los dos servidores, para lo que no quepa en Código Semilla. Dos capas: Código Semilla para lo común, WASM
+  para lo avanzado.
+
+### Fase C — Mundos y física (S21–S23)
+- **S21. Física general**: cuerpos rígidos, sensores, proyectiles y vehículos.
+- **S22. Mundos de cubos y terreno generado**: vóxeles por trozos que se cargan según dónde está cada jugador,
+  generación con «semilla» numérica, mundo que los jugadores rompen y construyen, guardado.
+- **S23. Juegos rápidos**: predicción en el cliente y corrección del servidor (disparos, carreras, plataformas).
+
+### Fase D — Herramientas (S24–S25)
+- **S24. Editor de entidades y componentes**: crear tipos, ponerles código, probar el juego dentro del editor,
+  depurador del código.
+- **S25. Biblioteca de piezas compartidas**: entidades, sistemas y recursos que los creadores publican y reutilizan.
+
+### Fase E — Comprobación (S26)
+- Mundos de prueba de seis géneros (construcción, disparos, carreras, plataformas, cartas, rol) hechos solo con
+  lo que tiene el creador, y el **pasaporte universal** llevando el personaje entre géneros distintos.
+
+## Lo ya hecho (S1–S15)
+
+- **Año 1 — Que se entienda y se pueda publicar** ✅: interfaz nueva, F1, teclas reasignables, tutorial,
+  certificados automáticos, publicar en un paso, IA del Cardinal en cadena.
+- **Años 2–3 — El creador de juegos (estilo Unity)** ✅: editor estilo Unity, biblioteca, lógica con bloques y
+  con código, supervisor de fallos.
+- **Calidad** 🟡: gráficos, sonido, animación, avatares VRM, realidad virtual, 2D, rendimiento en i5,
+  moderación y Cardinal autónomo en los dos servidores, cobertura de Rust ≥ 60 %.
+
+## Después de la fase E
+
+- **Calidad para publicar**: red con cientos de personas reales, betas cerradas (las decide el dueño),
+  firma de código, publicación al público.
+- **Investigación** (en pausa con la tesis): la fase A es justo la línea 2 (ECS); cuando la tesis vuelva, el
+  núcleo de entidades se puede medir (fallos de caché, tiempo por sistema) y comparar con otros motores (línea 4).
+- **Mejora continua**: versiones pequeñas y frecuentes; comunidad de mundos; federación entre servidores. Cada
+  versión repite las mediciones para seguir la evolución de la arquitectura.

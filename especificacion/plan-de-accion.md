@@ -1,5 +1,10 @@
 # Plan de acción después de la v0.2.0
 
+> **Desde S16 (2026-12-09) el plan es el de la [hoja de ruta](hoja-de-ruta.md#el-giro-un-motor-para-cualquier-género-decidido-el-2026-12-09):**
+> convertir la Semilla en un motor para juegos de cualquier género (entidades por componentes, código por entidad,
+> red general, física, mundos de cubos, herramientas). Lo de abajo es el plan anterior, ya hecho en su mayoría;
+> las betas las decide el dueño.
+
 Estado: **prototipo funcional (alfa)**. El recorrido completo funciona (instalar → crear → editar → probar →
 publicar → otros entran, con Cardinal cuidando el mundo), pero falta probarlo con personas reales y en Windows, y
 quitar las barreras que hoy impedirían a alguien común usarlo. Orden de prioridad: primero **escuchar a quien lo usa**,

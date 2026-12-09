@@ -1189,6 +1189,10 @@
     },
     "epicas": [
       {
+        "id": "general",
+        "nombre": "Motor para cualquier género"
+      },
+      {
         "id": "logica",
         "nombre": "Reglas y lógica"
       },
@@ -1288,8 +1292,52 @@
       },
       {
         "n": 15,
-        "nombre": "Realidad virtual y Cardinal en Godot",
+        "nombre": "Realidad virtual y Cardinal en Godot"
+      },
+      {
+        "n": 16,
+        "nombre": "Entidades por componentes",
         "actual": true
+      },
+      {
+        "n": 17,
+        "nombre": "Red general"
+      },
+      {
+        "n": 18,
+        "nombre": "Código por entidad"
+      },
+      {
+        "n": 19,
+        "nombre": "Pantalla y reglas del juego"
+      },
+      {
+        "n": 20,
+        "nombre": "Código avanzado (WASM)"
+      },
+      {
+        "n": 21,
+        "nombre": "Física general"
+      },
+      {
+        "n": 22,
+        "nombre": "Mundos de cubos"
+      },
+      {
+        "n": 23,
+        "nombre": "Juegos rápidos"
+      },
+      {
+        "n": 24,
+        "nombre": "Editor de entidades"
+      },
+      {
+        "n": 25,
+        "nombre": "Biblioteca de piezas"
+      },
+      {
+        "n": 26,
+        "nombre": "Comprobación por géneros"
       }
     ],
     "tareas": [
@@ -1922,6 +1970,118 @@
         "sprint": 15,
         "epica": "motor",
         "estado": "hecho"
+      },
+      {
+        "id": "SEM-91",
+        "titulo": "Especificación de entidades y componentes (entidades.md) y casos compartidos",
+        "sprint": 16,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-92",
+        "titulo": "Entidades en el servidor y el cliente de Godot",
+        "sprint": 16,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-93",
+        "titulo": "Entidades en el Cardinal de Rust",
+        "sprint": 16,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-94",
+        "titulo": "Mundo de prueba con entidades propias y pruebas de red",
+        "sprint": 16,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-95",
+        "titulo": "Replicar cualquier componente por la red e interés por zonas",
+        "sprint": 17,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-96",
+        "titulo": "Colocar y editar entidades en el editor",
+        "sprint": 17,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-97",
+        "titulo": "Código por tipo de entidad con sucesos (tocar, usar, daño, temporizador, tecla)",
+        "sprint": 18,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-98",
+        "titulo": "Crear, cambiar y borrar entidades desde el código",
+        "sprint": 18,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-99",
+        "titulo": "HUD propio del juego, puntuaciones, equipos y rondas",
+        "sprint": 19,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-100",
+        "titulo": "Módulos WebAssembly aislados en los dos servidores",
+        "sprint": 20,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-101",
+        "titulo": "Cuerpos rígidos, sensores, proyectiles y vehículos",
+        "sprint": 21,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-102",
+        "titulo": "Vóxeles por trozos, terreno generado y mundo modificable",
+        "sprint": 22,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-103",
+        "titulo": "Predicción en el cliente para juegos rápidos",
+        "sprint": 23,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-104",
+        "titulo": "Editor de tipos de entidad y probar dentro del editor",
+        "sprint": 24,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-105",
+        "titulo": "Biblioteca de piezas compartidas",
+        "sprint": 25,
+        "epica": "general",
+        "estado": "por hacer"
+      },
+      {
+        "id": "SEM-106",
+        "titulo": "Mundos de prueba de seis géneros y pasaporte entre géneros",
+        "sprint": 26,
+        "epica": "general",
+        "estado": "por hacer"
       }
     ],
     "commits": [
