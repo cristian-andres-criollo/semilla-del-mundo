@@ -1,0 +1,806 @@
+{
+ "actualizado": "2026-12-09T01:00:00-05:00",
+ "zona": "America/Bogota",
+ "jornada": {
+  "titulo": "Scripts con código",
+  "fecha": "2026-12-09",
+  "inicio": "07:00",
+  "fin": "19:00",
+  "estado": "Programada: empieza sola a las 7:00 am",
+  "ahora": "",
+  "bloques": [
+   {
+    "desde": "07:00",
+    "hasta": "09:30",
+    "tipo": "trabajo"
+   },
+   {
+    "desde": "09:30",
+    "hasta": "12:15",
+    "tipo": "recarga"
+   },
+   {
+    "desde": "12:15",
+    "hasta": "15:00",
+    "tipo": "trabajo"
+   },
+   {
+    "desde": "15:00",
+    "hasta": "17:30",
+    "tipo": "recarga"
+   },
+   {
+    "desde": "17:30",
+    "hasta": "19:00",
+    "tipo": "trabajo"
+   }
+  ],
+  "nota_bloques": "Bloques estimados: el cupo del plan decide cuándo se pausa de verdad.",
+  "tareas": [
+   {
+    "id": "SEM-53",
+    "titulo": "Especificación del lenguaje: sintaxis, tipos y límites de seguridad",
+    "area": "logica",
+    "puntos": 3,
+    "estado": "por hacer",
+    "plan": [
+     "07:00",
+     "07:45"
+    ],
+    "real": null,
+    "detalle": "Qué puede y qué no puede hacer un script: sin archivos, sin red, con un tope de pasos por ejecución. Va en especificacion/.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-54",
+    "titulo": "Intérprete en GDScript (servidor Godot)",
+    "area": "logica",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "07:45",
+     "09:30"
+    ],
+    "real": null,
+    "detalle": "Lee, revisa y ejecuta los scripts del .seed dentro del servidor de Godot, con errores en español.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-55",
+    "titulo": "Intérprete en Rust (Cardinal)",
+    "area": "motor",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "12:15",
+     "13:30"
+    ],
+    "real": null,
+    "detalle": "El mismo lenguaje dentro del Cardinal de Rust, que es el que usa «Publicar».",
+    "avance": 0
+   },
+   {
+    "id": "SEM-56",
+    "titulo": "Pruebas cruzadas: mismos resultados en Godot y Rust",
+    "area": "calidad",
+    "puntos": 3,
+    "estado": "por hacer",
+    "plan": [
+     "13:30",
+     "14:15"
+    ],
+    "real": null,
+    "detalle": "Una batería de scripts que se ejecuta en los dos y compara resultado por resultado.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-57",
+    "titulo": "Scripts disparados por los eventos del mundo",
+    "area": "logica",
+    "puntos": 3,
+    "estado": "por hacer",
+    "plan": [
+     "14:15",
+     "15:00"
+    ],
+    "real": null,
+    "detalle": "Cuando pasa algo en el mundo (entra un jugador, se toca una zona...) se ejecuta el script.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-58",
+    "titulo": "Pasar de bloques a código",
+    "area": "editor",
+    "puntos": 3,
+    "estado": "por hacer",
+    "plan": [
+     "17:30",
+     "18:00"
+    ],
+    "real": null,
+    "detalle": "La lógica hecha con bloques se puede abrir como código para seguir editándola.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-59",
+    "titulo": "Editor de código con colores y errores",
+    "area": "editor",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "18:00",
+     "18:40"
+    ],
+    "real": null,
+    "detalle": "En el editor de mundos: colores, números de línea y el error señalado en su sitio.",
+    "avance": 0
+   },
+   {
+    "id": "SEM-60",
+    "titulo": "Mundo de ejemplo y guía",
+    "area": "contenido",
+    "puntos": 2,
+    "estado": "por hacer",
+    "plan": [
+     "18:40",
+     "19:00"
+    ],
+    "real": null,
+    "detalle": "Un mundo pequeño que usa scripts, y la sección en la guía del creador.",
+    "avance": 0
+   }
+  ],
+  "burndown": [],
+  "pruebas": [],
+  "commits": []
+ },
+ "semilla": {
+  "nombre": "La Semilla del Mundo",
+  "cifras": {
+   "tareas_hechas": 52,
+   "sprints": 12,
+   "commits": 140,
+   "suites_prueba": 34,
+   "pruebas_rust": 54,
+   "lineas_gd": 23961,
+   "lineas_rust": 11431
+  },
+  "ci": {
+   "commit": "61183fb",
+   "resultado": [
+    [
+     "pruebas",
+     "ok"
+    ],
+    [
+     "servidor",
+     "ok"
+    ],
+    [
+     "especificacion",
+     "ok"
+    ],
+    [
+     "docker",
+     "ok"
+    ],
+    [
+     "ejecutables",
+     "ok"
+    ],
+    [
+     "macos",
+     "cancelado"
+    ]
+   ]
+  },
+  "epicas": [
+   {
+    "id": "logica",
+    "nombre": "Reglas y lógica"
+   },
+   {
+    "id": "editor",
+    "nombre": "Editor de mundos"
+   },
+   {
+    "id": "red",
+    "nombre": "Red y publicar"
+   },
+   {
+    "id": "motor",
+    "nombre": "Motor y servidores"
+   },
+   {
+    "id": "graficos",
+    "nombre": "Gráficos y sonido"
+   },
+   {
+    "id": "personajes",
+    "nombre": "Personajes y VR"
+   },
+   {
+    "id": "contenido",
+    "nombre": "Contenido propio"
+   },
+   {
+    "id": "calidad",
+    "nombre": "Pruebas y calidad"
+   },
+   {
+    "id": "rendimiento",
+    "nombre": "Rendimiento"
+   },
+   {
+    "id": "comunidad",
+    "nombre": "Comunidad y moderación"
+   }
+  ],
+  "sprints": [
+   {
+    "n": 1,
+    "nombre": "Avatares y VR"
+   },
+   {
+    "n": 2,
+    "nombre": "Reglas del mundo"
+   },
+   {
+    "n": 3,
+    "nombre": "Eventos"
+   },
+   {
+    "n": 4,
+    "nombre": "Contenido propio"
+   },
+   {
+    "n": 5,
+    "nombre": "Motor propio y Rust"
+   },
+   {
+    "n": 6,
+    "nombre": "Editor estilo Unity"
+   },
+   {
+    "n": 7,
+    "nombre": "Editor avanzado"
+   },
+   {
+    "n": 8,
+    "nombre": "Robustez y aspecto"
+   },
+   {
+    "n": 9,
+    "nombre": "Tipo de juego y mecánicas"
+   },
+   {
+    "n": 10,
+    "nombre": "Publicar y aguantar"
+   },
+   {
+    "n": 11,
+    "nombre": "Crear fácil"
+   },
+   {
+    "n": 12,
+    "nombre": "Pulido y rendimiento"
+   },
+   {
+    "n": 13,
+    "nombre": "Scripts con código",
+    "actual": true
+   }
+  ],
+  "tareas": [
+   {
+    "id": "SEM-1",
+    "titulo": "Leer y validar archivos VRM",
+    "sprint": 1,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-2",
+    "titulo": "Animación procedural del avatar",
+    "sprint": 1,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-3",
+    "titulo": "Subida y reparto de avatares por la red",
+    "sprint": 1,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-4",
+    "titulo": "Modo realidad virtual (OpenXR)",
+    "sprint": 1,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-5",
+    "titulo": "Pruebas y documentación de avatares y VR",
+    "sprint": 1,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-6",
+    "titulo": "Evaluador seguro de fórmulas",
+    "sprint": 2,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-7",
+    "titulo": "Reglas por mundo y formato .seed v2",
+    "sprint": 2,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-8",
+    "titulo": "Cardinal, jugador, enemigos y objetos usan las reglas",
+    "sprint": 2,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-9",
+    "titulo": "Mundo de ejemplo con reglas propias",
+    "sprint": 2,
+    "epica": "contenido",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-10",
+    "titulo": "Motor de eventos por mundo",
+    "sprint": 3,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-11",
+    "titulo": "Bloques con id: ocultar, mostrar y mover en red",
+    "sprint": 3,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-12",
+    "titulo": "Pruebas y documentación de los eventos",
+    "sprint": 3,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-13",
+    "titulo": "Revisión y construcción de recursos (GLB)",
+    "sprint": 4,
+    "epica": "contenido",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-14",
+    "titulo": "Recursos en el .seed y reparto por la red",
+    "sprint": 4,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-15",
+    "titulo": "Pruebas, ejemplo y guía del contenido propio",
+    "sprint": 4,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-16",
+    "titulo": "Motor Semilla: nombre, identidad y compilación propia",
+    "sprint": 5,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-17",
+    "titulo": "Motor Semilla: solo los módulos necesarios",
+    "sprint": 5,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-18",
+    "titulo": "Cliente que habla el protocolo propio",
+    "sprint": 5,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-19",
+    "titulo": "Servidor Cardinal y Nexus en Rust",
+    "sprint": 5,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-20",
+    "titulo": "Operación «cambiar» en el editor",
+    "sprint": 6,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-21",
+    "titulo": "Selección de objetos en el editor",
+    "sprint": 6,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-22",
+    "titulo": "Interfaz estilo Unity",
+    "sprint": 6,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-23",
+    "titulo": "Pruebas, capturas y documentación del editor",
+    "sprint": 6,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-24",
+    "titulo": "Rehacer y operación «lote»",
+    "sprint": 7,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-25",
+    "titulo": "Flechas 3D para mover, girar y escalar",
+    "sprint": 7,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-26",
+    "titulo": "Selección múltiple y copiar/pegar",
+    "sprint": 7,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-27",
+    "titulo": "Terreno esculpible",
+    "sprint": 7,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-28",
+    "titulo": "Supervisor de subsistemas en el servidor Rust",
+    "sprint": 8,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-29",
+    "titulo": "Experimento de aislamiento de fallos",
+    "sprint": 8,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-30",
+    "titulo": "Ambiente gráfico y niveles de calidad",
+    "sprint": 8,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-31",
+    "titulo": "Materiales con textura",
+    "sprint": 8,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-32",
+    "titulo": "Personajes con cuerpo y animación",
+    "sprint": 8,
+    "epica": "personajes",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-33",
+    "titulo": "Menú con mundo vivo de fondo",
+    "sprint": 8,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-34",
+    "titulo": "Sonidos y partículas",
+    "sprint": 8,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-35",
+    "titulo": "Tipo de juego en el .seed (vista, cámara, modo, física)",
+    "sprint": 9,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-36",
+    "titulo": "Mecánicas en el servidor Godot y el cliente",
+    "sprint": 9,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-37",
+    "titulo": "Mecánicas en el Cardinal de Rust",
+    "sprint": 9,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-38",
+    "titulo": "Crear desde cero: asistente y editor",
+    "sprint": 9,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-39",
+    "titulo": "Arreglar pruebas intermitentes",
+    "sprint": 10,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-40",
+    "titulo": "Autoguardado y recuperación en el editor",
+    "sprint": 10,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-41",
+    "titulo": "UPnP automático al publicar",
+    "sprint": 10,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-42",
+    "titulo": "Prueba de carga e interés por zonas",
+    "sprint": 10,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-43",
+    "titulo": "Relevo con código corto y directorio público",
+    "sprint": 10,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-44",
+    "titulo": "Cuentas más sólidas en el Nexus",
+    "sprint": 10,
+    "epica": "red",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-45",
+    "titulo": "Tutorial del editor y lógica con bloques",
+    "sprint": 11,
+    "epica": "editor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-46",
+    "titulo": "Biblioteca más grande",
+    "sprint": 11,
+    "epica": "contenido",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-47",
+    "titulo": "Zonas con mecánica que siguen a los eventos",
+    "sprint": 11,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-48",
+    "titulo": "Habilidades en jugador contra jugador",
+    "sprint": 11,
+    "epica": "logica",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-49",
+    "titulo": "Agua con olas, música, sonido ambiente y animaciones",
+    "sprint": 11,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-50",
+    "titulo": "Estilo 2D plano",
+    "sprint": 11,
+    "epica": "graficos",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-51",
+    "titulo": "Pulir limitaciones conocidas",
+    "sprint": 12,
+    "epica": "calidad",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-52",
+    "titulo": "Bajar el consumo de CPU (i5, 16 GB)",
+    "sprint": 12,
+    "epica": "rendimiento",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-53",
+    "titulo": "Especificación del lenguaje: sintaxis, tipos y límites de seguridad",
+    "sprint": 13,
+    "epica": "logica",
+    "estado": "en curso"
+   },
+   {
+    "id": "SEM-54",
+    "titulo": "Intérprete en GDScript (servidor Godot)",
+    "sprint": 13,
+    "epica": "logica",
+    "estado": "en curso"
+   },
+   {
+    "id": "SEM-55",
+    "titulo": "Intérprete en Rust (Cardinal)",
+    "sprint": 13,
+    "epica": "motor",
+    "estado": "en curso"
+   },
+   {
+    "id": "SEM-56",
+    "titulo": "Pruebas cruzadas: mismos resultados en Godot y Rust",
+    "sprint": 13,
+    "epica": "calidad",
+    "estado": "en curso"
+   },
+   {
+    "id": "SEM-57",
+    "titulo": "Scripts disparados por los eventos del mundo",
+    "sprint": 13,
+    "epica": "logica",
+    "estado": "en curso"
+   },
+   {
+    "id": "SEM-58",
+    "titulo": "Pasar de bloques a código",
+    "sprint": 13,
+    "epica": "editor",
+    "estado": "en curso"
+   },
+   {
+    "id": "SEM-59",
+    "titulo": "Editor de código con colores y errores",
+    "sprint": 13,
+    "epica": "editor",
+    "estado": "en curso"
+   },
+   {
+    "id": "SEM-60",
+    "titulo": "Mundo de ejemplo y guía",
+    "sprint": 13,
+    "epica": "contenido",
+    "estado": "en curso"
+   },
+   {
+    "id": "SEM-61",
+    "titulo": "Moderación: silenciar, expulsar, vetar y reportes",
+    "sprint": null,
+    "epica": "comunidad",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-62",
+    "titulo": "Filtro del chat",
+    "sprint": null,
+    "epica": "comunidad",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-63",
+    "titulo": "Personajes lejanos simplificados (LOD) y sin sombra",
+    "sprint": null,
+    "epica": "rendimiento",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-64",
+    "titulo": "Bloques repetidos en un solo dibujo (MultiMesh)",
+    "sprint": null,
+    "epica": "rendimiento",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-65",
+    "titulo": "Modo de dibujo Mobile para gráficas integradas",
+    "sprint": null,
+    "epica": "rendimiento",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-66",
+    "titulo": "Cobertura de pruebas de 60 % o más",
+    "sprint": null,
+    "epica": "calidad",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-67",
+    "titulo": "Núcleo orientado a datos (ECS)",
+    "sprint": null,
+    "epica": "motor",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-68",
+    "titulo": "Relevo oficial en un servidor",
+    "sprint": null,
+    "epica": "red",
+    "estado": "dueño"
+   },
+   {
+    "id": "SEM-69",
+    "titulo": "Firma de código en Windows",
+    "sprint": null,
+    "epica": "motor",
+    "estado": "dueño"
+   }
+  ],
+  "commits": [
+   [
+    "61183fb",
+    "Menos CPU y gráfica: muñecos fusionados, detalle según calidad, límite de FPS"
+   ],
+   [
+    "5f19f49",
+    "Modelos GLB: animaciones en bucle y colisión por piezas (Godot y Rust)"
+   ],
+   [
+    "009437e",
+    "Avatares VRM que saltan, caen y mueren; el Nexus detecta mundos caídos"
+   ],
+   [
+    "dddb8bb",
+    "Dibujo plano para 2D: colores planos, cámara sin perspectiva y paralaje"
+   ],
+   [
+    "46e0f43",
+    "Agua y lava con olas, música y sonido ambiente sintetizados"
+   ],
+   [
+    "f2f517e",
+    "Jugador contra jugador: las habilidades alcanzan a otros jugadores"
+   ]
+  ]
+ }
+}
