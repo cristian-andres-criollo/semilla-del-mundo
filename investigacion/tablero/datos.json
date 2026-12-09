@@ -251,6 +251,11 @@
   ],
   "commits": [
    [
+    "284e763",
+    "Mundo de ejemplo «Templo del código»",
+    "07:22"
+   ],
+   [
     "44aba0d",
     "Editor: pasar de bloques a código, colores y errores con su línea",
     "07:20"
@@ -277,7 +282,7 @@
   "cifras": {
    "tareas_hechas": 60,
    "sprints": 12,
-   "commits": 144,
+   "commits": 145,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -903,6 +908,10 @@
   ],
   "commits": [
    [
+    "284e763",
+    "Mundo de ejemplo «Templo del código»"
+   ],
+   [
     "44aba0d",
     "Editor: pasar de bloques a código, colores y errores con su línea"
    ],
@@ -929,10 +938,6 @@
    [
     "009437e",
     "Avatares VRM que saltan, caen y mueren; el Nexus detecta mundos caídos"
-   ],
-   [
-    "dddb8bb",
-    "Dibujo plano para 2D: colores planos, cámara sin perspectiva y paralaje"
    ]
   ]
  }
