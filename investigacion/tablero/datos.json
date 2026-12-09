@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T08:15:47-05:00",
+ "actualizado": "2026-12-09T08:19:12-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código y rendimiento",
@@ -356,6 +356,11 @@
    }
   ],
   "pruebas": [
+   [
+    "Godot: /bloquear de punta a punta",
+    "ok",
+    "08:19"
+   ],
    [
     "Moderación en el servidor de Godot (de punta a punta, Python)",
     "ok",

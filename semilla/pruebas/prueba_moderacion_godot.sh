@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Moderación automática en el servidor de Godot (cardinal/moderacion.gd), de punta a punta:
-# los mismos jugadores en Python que prueban el Cardinal de Rust (prueba_cardinal_autonomo.py,
-# sin /bloquear, que el servidor de Godot aún no tiene): insulto tapado y aviso, reporte con
-# las últimas frases, y el dueño veta desde el panel (ordenes.jsonl).
+# los mismos jugadores en Python que prueban el Cardinal de Rust (prueba_cardinal_autonomo.py):
+# insulto tapado y aviso, bloquear, reporte con las últimas frases, y el dueño veta desde el
+# panel (ordenes.jsonl).
 # Uso (desde la carpeta semilla):
 #   bash pruebas/prueba_moderacion_godot.sh
 #   GODOT=/ruta/a/godot bash pruebas/prueba_moderacion_godot.sh
@@ -30,7 +30,7 @@ timeout 60 "$GODOT" --headless --path . -- --server --mundo=res://pruebas/arena_
 servidor=$!
 for i in $(seq 1 120); do grep -q "en línea" "$TMP/servidor.log" 2>/dev/null && break; sleep 0.25; done
 timeout 40 "$PYTHON" -I pruebas/prueba_cardinal_autonomo.py --puerto=$PUERTO --cert="$TMP/mundo.crt" \
-	--cardinal="$TMP/cardinal" --sin-bloquear >"$TMP/python.log" 2>&1
+	--cardinal="$TMP/cardinal" >"$TMP/python.log" 2>&1
 sleep 1
 kill -TERM $servidor 2>/dev/null
 wait $servidor 2>/dev/null
@@ -44,6 +44,7 @@ comprobar "$TMP/servidor.log" "Autónomo: moderación con [0-9]+ palabras vigila
 comprobar "$TMP/cardinal/registro.jsonl" '"tipo":"aviso".*"jugador":"Beto"|"jugador":"Beto".*"tipo":"aviso"' "el registro guarda el aviso para el dueño"
 comprobar "$TMP/cardinal/reportes.jsonl" '"ultimas_frases":\["eres una \*\*\*\*\*\*"' "el reporte guarda las últimas frases del reportado"
 comprobar "$TMP/cardinal/registro.jsonl" '"tipo":"veto"' "el veto del dueño queda en el registro"
+comprobar "$TMP/nexus/personajes/ana.json" '"bloqueados"' "el bloqueo se guarda con el personaje (viaja entre mundos)"
 if grep -q "SCRIPT ERROR" "$TMP/servidor.log"; then
 	echo "  FALLO hay errores de script en el servidor"; fallos=$((fallos + 1))
 fi

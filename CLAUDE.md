@@ -64,7 +64,7 @@ mejora continua.
 | Lógica **con código** (`codigo` en los eventos, Godot y Rust, editor con colores) | ✅ Hecho el 2026-12-09 (`especificacion/codigo.md`, 51 casos compartidos en `especificacion/casos_codigo.json`) |
 | Gráficos, sonido, animación, VRM, 2D plano | 🟡 Primera versión |
 | Red con cientos de jugadores | 🟡 150 bots en Rust; falta con personas reales |
-| Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`) y panel del dueño en la app (Publicar → Moderación: vetar, perdonar, quitar veto vía `ordenes.jsonl`); el servidor de Godot también modera (filtro, sanciones, `/reportar`, vetos; casos compartidos en `especificacion/casos_moderacion.json`), menos `/bloquear` |
+| Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`) y panel del dueño en la app (Publicar → Moderación: vetar, perdonar, quitar veto vía `ordenes.jsonl`); el servidor de Godot también modera igual (filtro, sanciones, `/reportar`, `/bloquear`, vetos; casos compartidos en `especificacion/casos_moderacion.json`) |
 | Rendimiento en laptops i5 | ✅ Partes 1 y 2 hechas (fusión de muñecos, LOD lejano, MultiMesh de bloques, modo liviano Mobile, prueba de rendimiento con un clic); falta medir en una laptop real |
 | Cobertura de pruebas ≥ 60 % | 🟡 Rust: 65,9 % de las líneas solo con `cargo test` (`investigacion/cobertura.sh`, informe `investigacion/informes/cobertura-2026-12-09.md`); GDScript sin herramienta para medirlo |
 | Investigación: líneas 1 y 3 | 🟡 Primera versión (la tesis está en pausa) |

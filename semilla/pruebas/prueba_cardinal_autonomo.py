@@ -35,13 +35,18 @@ class Jugador:
         self.avisos = []
 
     def escuchar(self, segundos):
+        if getattr(self, "cerrado", False):
+            return
         fin = time.time() + segundos
         while time.time() < fin:
             try:
                 m = self.ws.recibir()
             except (socket.timeout, ssl.SSLError, TimeoutError):
                 continue
+            except (ConnectionError, OSError):
+                m = None  # el servidor cerró la conexión (por ejemplo, al vetarlo)
             if m is None:
+                self.cerrado = True
                 return
             if m.get("t") == "chat":
                 self.chats.append(m)

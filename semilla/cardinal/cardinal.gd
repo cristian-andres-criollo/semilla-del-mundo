@@ -71,6 +71,8 @@ func _ready() -> void:
 	_moderacion = Moderacion.new(ProjectSettings.globalize_path(carpeta_cardinal), _id_mundo)
 	_social.moderacion = _moderacion
 	_social.aplicar_medida = _aplicar_medida
+	_social.personajes = _personajes
+	_social.guardar = _guardar
 	print("[Cardinal] Autónomo: moderación con %d palabras vigiladas; registro en %s." % [
 		_moderacion.cantidad_de_palabras(), ProjectSettings.globalize_path(carpeta_cardinal)])
 	_nexus = ConexionNexus.new(_id_mundo, Red.nexus_url, Red.nexus_clave, Red.nexus_cert)
