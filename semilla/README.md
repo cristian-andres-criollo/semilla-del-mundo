@@ -481,7 +481,7 @@ Cómo funciona:
 - En una sesión no se puede usar Nuevo ni Probar (sal de la sesión primero). El nombre visible del
   mundo se envía al dejar de escribir y los colores del cielo al cerrar el selector de color.
 - Si el anfitrión cierra la sesión, los invitados siguen con una copia local que pueden guardar como suya.
-- Los NPC y las misiones todavía no se editan con el ratón (ni a solas ni en red): se escriben en el `.seed`.
+- Los NPC se ponen con el ratón y se editan, igual que las misiones, en «Juego del mundo» (pestañas NPC y Misiones).
 
 ## Pruebas automáticas
 Se ejecutan solas en **GitHub Actions** en cada push y Pull Request (`.github/workflows/pruebas.yml`).
@@ -859,8 +859,8 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
   `"animacion"`), también en los modelos de NPC y enemigos. Un modelo `"solido"` choca con una caja que lo contiene
   entero o, con `"colision": "piezas"`, con una caja por cada malla (un arco deja pasar por el hueco); el servidor de
   Rust calcula las mismas cajas.
-- **Limitaciones:** la colisión por piezas son cajas, no la malla exacta; el editor todavía no coloca
-  modelos ni texturas con el ratón (se escriben en el `.seed`) y muestra los bloques con sus colores.
+- **Limitaciones:** la colisión por piezas son cajas, no la malla exacta. (El editor sí coloca modelos con el
+  ratón, propios o de la Biblioteca, y muestra las texturas de los bloques.)
 - **Ejecutables:** la exportación incluye las carpetas `mundos/*/` del proyecto. No se ha probado todavía con un
   ejecutable exportado.
 
