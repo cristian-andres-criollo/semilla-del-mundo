@@ -509,6 +509,7 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar) y elegir o quitar el avatar propio (25 casos) |
 | `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
 | `prueba_eventos.gd` | Eventos: el mundo de ejemplo es válido, 26 errores del creador que se explican (disparadores, zonas, enemigos, objetos, NPC, variables, bloques, fórmulas, límites, logros y pasaporte) y lo que sí se permite (30 casos) |
+| `prueba_codigo.gd` | Código de los eventos: los 51 casos de `especificacion/casos_codigo.json` (si/sino, bucles, locales, acciones, esperar, topes de pasos y acciones, y 30 errores que se explican con su línea), los mismos que prueba el Cardinal de Rust |
 | `prueba_recursos.gd` | Contenido propio con archivos creados por código (`pruebas/recursos_de_prueba.gd`): construir un modelo, una textura y un sonido; rechazar archivos dañados, cambiados de tipo, gigantes o demasiado pesados; los errores del creador (archivos fuera de la carpeta, extensiones, recursos que no existen o de otro tipo) y que el servidor diga qué archivo falta o está dañado (23 casos) |
 | `prueba_kit.gd` | Kit del creador: las plantillas son válidas, crear un mundo desde una plantilla (sin sobrescribir), revisar (errores y avisos), empaquetar e instalar con recursos idénticos, y rechazar paquetes peligrosos o dañados (rutas con `..`, subcarpetas, código, archivos sin declarar, ids raros, recursos falsos o cambiados) sin dejar nada instalado (34 casos) |
 | `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos), reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) y eventos (zonas, puerta que se abre y se mueve, temporizador, enemigos que aparecen, trampa, marcas guardadas en el Nexus y quien llega tarde ve el estado actual) y contenido propio (el servidor revisa y reparte un castillo con modelos, textura y sonido; el jugador los descarga idénticos, los ve y oye, un evento hace sonar un sonido, y al volver los usa desde su caché) y pasaporte universal (logros, otro mundo que reconoce una marca, las visitas y los logros, `/pasaporte`, y quien no estuvo allí no tiene la llave) (51 comprobaciones) |
@@ -745,6 +746,46 @@ antes de que el mismo jugador pueda volver a dispararlo).
   vez, 400 acciones por segundo, sin bucles ni acceso al motor. Las marcas y variables son solo números.
 - Si algo está mal, el mundo no carga y la consola dice qué: `eventos: el evento 'abrir', acción 1: no hay ningún
   bloque con "id": "puertaa"`.
+
+### Eventos con código
+Cuando la lista `hacer` se queda corta (repetir algo, decidir entre varios caminos, llevar cuentas), un evento puede
+llevar **`codigo`** en su lugar: un lenguaje pequeño en español, una instrucción por línea. Usa las mismas fórmulas y
+las mismas acciones (escritas como funciones). Lo ejecutan igual los dos servidores (Godot y Rust).
+Referencia completa: [especificacion/codigo.md](../especificacion/codigo.md).
+
+```
+# "codigo" de un evento "entrar_zona" en la zona de la puerta
+si objeto.llave >= 1 entonces
+  ocultar_bloque("reja")
+  quedan = 3
+  repetir 3 veces
+    mensaje("La reja se cierra en {quedan}...", "todos")
+    quedan = quedan - 1
+    esperar(1)
+  fin
+  mostrar_bloque("reja")
+sino si marca.intentos >= 3 entonces
+  mensaje("Ya te lo dije: busca la llave en la cueva.")
+sino
+  marca.intentos = marca.intentos + 1
+  mensaje("Está cerrada.")
+fin
+```
+
+| Escribes | Qué hace |
+|---|---|
+| `si CONDICIÓN entonces` … `sino si …` … `sino` … `fin` | Elige un camino |
+| `mientras CONDICIÓN hacer` … `fin` / `repetir N veces` … `fin` | Repite |
+| `nombre = fórmula` | Variable local (solo en esta ejecución); `{nombre}` se rellena en los mensajes |
+| `mundo.V = fórmula` / `marca.M = fórmula` | Cambia una variable del mundo o una marca del jugador |
+| `mensaje("…")`, `dar_objeto("id", 2)`, `ocultar_bloque("id")`, `teletransportar(x, y, z)`… | Las acciones de siempre |
+| `esperar(segundos)` / `parar` | Pausa solo este código / termina |
+| `# comentario` | Se ignora hasta el final de la línea |
+
+- En el `.seed` va como un texto JSON (los saltos de línea son `\n`); el editor de código lo escribe por ti.
+- **Seguro**: no puede tocar archivos ni la red, y se corta solo si da más de 10 000 pasos o 100 acciones.
+- Los errores dicen la línea: `eventos: el evento 'puerta', código, línea 3: falta 'entonces' al final`.
+- Ejemplo jugable: `pruebas/arena_eventos.seed` (la bienvenida, el regalo y la puerta están escritos en código).
 
 ## Pasaporte universal: lo que hiciste en otros mundos
 El personaje es el mismo en toda la Semilla, y el Nexus guarda su **pasaporte**: los mundos que visitó (cuántas

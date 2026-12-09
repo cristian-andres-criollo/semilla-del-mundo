@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T07:17:00-05:00",
+ "actualizado": "2026-12-09T07:17:31-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código",
@@ -110,17 +110,17 @@
     "titulo": "Scripts disparados por los eventos del mundo",
     "area": "logica",
     "puntos": 3,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "14:15",
      "15:00"
     ],
     "real": [
      "07:17",
-     null
+     "07:17"
     ],
     "detalle": "Cuando pasa algo en el mundo (entra un jugador, se toca una zona...) se ejecuta el script.",
-    "avance": 5
+    "avance": 100
    },
    {
     "id": "SEM-58",
@@ -185,6 +185,10 @@
    {
     "hora": "07:17",
     "restantes": 13
+   },
+   {
+    "hora": "07:17",
+    "restantes": 10
    }
   ],
   "pruebas": [
@@ -225,7 +229,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 56,
+   "tareas_hechas": 57,
    "sprints": 12,
    "commits": 142,
    "suites_prueba": 34,
@@ -757,7 +761,7 @@
     "titulo": "Scripts disparados por los eventos del mundo",
     "sprint": 13,
     "epica": "logica",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-58",
