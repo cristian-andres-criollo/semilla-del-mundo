@@ -15,6 +15,7 @@ extends Node3D
 ##   botón B           hablar con el NPC cercano
 ##   gatillo izquierdo beber una poción
 ##   botón X           cambiar la pestaña del menú de la muñeca
+##   agarre (grip)     cierra la mano (las manos tienen dedos: cliente/vr_mano.gd)
 ## En la mano izquierda llevas un menú (cliente/vr_menu.gd) con tus datos, el chat,
 ## el inventario, frases rápidas y un teclado. En Inventario y Frases, el stick derecho
 ## arriba/abajo elige y el gatillo derecho usa el objeto o dice la frase; en el
@@ -26,6 +27,7 @@ extends Node3D
 ## sabe si juegas con visor. Los demás te ven con tu avatar o tu personaje de siempre.
 
 const Menu = preload("res://cliente/vr_menu.gd")
+const Mano = preload("res://cliente/vr_mano.gd")
 
 const GIRO_GRADOS := 30.0
 const ZONA_MUERTA := 0.15
@@ -133,16 +135,16 @@ func _crear_mano(rastreador: String, color: Color) -> XRController3D:
 	var mano := XRController3D.new()
 	mano.tracker = rastreador
 	_origen.add_child(mano)
-	var esfera := MeshInstance3D.new()
-	var malla := SphereMesh.new()
-	malla.radius = 0.04
-	malla.height = 0.08
-	esfera.mesh = malla
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	esfera.material_override = material
-	mano.add_child(esfera)
+	var forma := Mano.new()
+	forma.izquierda = rastreador == "left_hand"
+	forma.color = color
+	mano.add_child(forma)
 	return mano
+
+
+## La mano dibujada de un mando (cliente/vr_mano.gd).
+func mano(izquierda: bool) -> Node3D:
+	return (_izquierda if izquierda else _derecha).get_node_or_null("Mano")
 
 
 ## Dirección de caminar en el mundo (x, z), relativa a hacia dónde mira la cabeza.
@@ -219,6 +221,11 @@ func _process(_delta: float) -> void:
 		_cabeza_avisada = true
 		print("[VR] Cabeza a %.2f m del suelo; mandos: %s / %s." % [_camara.position.y,
 			"sí" if _izquierda.get_has_tracking_data() else "no", "sí" if _derecha.get_has_tracking_data() else "no"])
+	# Las manos se cierran con el agarre (grip) de cada mando.
+	for izq in [true, false]:
+		var m := mano(izq)
+		if m:
+			m.cerrar((_izquierda if izq else _derecha).get_float("grip"))
 	var stick := _derecha.get_vector2("primary")
 	_mover_con_stick(stick.x, stick.y)
 	_apuntar_con_el_mando()

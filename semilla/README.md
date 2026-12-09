@@ -77,6 +77,7 @@ semilla/
 ├── mundos/            # inicio.seed, desierto.seed, ...
 ├── cliente/chat.gd    # ventana de chat y panel de grupo (solo muestra y envía)
 ├── cliente/vr.gd      # realidad virtual: cámara del visor y mandos (OpenXR)
+├── cliente/vr_mano.gd # las manos del visor: palma y dedos que se cierran con el agarre
 ├── cliente/vr_menu.gd # el menú de la muñeca en VR: datos, chat, inventario, frases y teclado
 └── cliente/main.gd    # menú, modos de arranque y envío del mundo
 ```
@@ -306,6 +307,7 @@ godot --path . --xr-mode on -- --join=IP --nombre=TuNombre --contrasena=TuClave
 | Botón B | hablar con el NPC cercano (y cerrar lo que dice) |
 | Botón X | cambiar la pestaña del menú de la muñeca |
 | Gatillo izquierdo | beber una poción |
+| Agarre (grip) | cerrar la mano |
 
 - Ves en **primera persona**. En tu **mano izquierda** llevas un menú con cinco pestañas
   (`cliente/vr_menu.gd`): **Datos** (nivel, vida, ataque, defensa), **Chat** (los últimos 8 mensajes, con el canal),
@@ -891,4 +893,4 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
 
 ## Después de los 5 hitos: ideas para seguir
 - **Avatares**: ojos que miran con blend shapes (para VRM sin huesos de ojos) y UV animadas de MToon.
-- **Realidad virtual**: manos que agarran y versión para Quest sin PC.
+- **Realidad virtual**: tomar objetos con las manos y versión para Quest sin PC.

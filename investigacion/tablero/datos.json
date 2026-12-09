@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T14:22:13-05:00",
+ "actualizado": "2026-12-09T14:24:35-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -614,6 +614,23 @@
     ],
     "avance": 100,
     "detalle": "El brillo tipo esfera (matcapTexture / _SphereAdd) que muchos VRM usan en el pelo y la ropa."
+   },
+   {
+    "id": "SEM-90",
+    "titulo": "VR: manos con dedos que se cierran al agarrar",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "15:50",
+     "16:40"
+    ],
+    "real": [
+     "14:22",
+     "14:24"
+    ],
+    "avance": 100,
+    "detalle": "Las manos del visor dejan de ser esferas: palma y dedos que se cierran con el botón de agarre (grip)."
    }
   ],
   "burndown": [
@@ -760,9 +777,23 @@
    {
     "hora": "14:22",
     "restantes": 0
+   },
+   {
+    "hora": "14:24",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "prueba_vr.sh (Monado)",
+    "ok",
+    "14:24"
+   ],
+   [
+    "prueba_vr_menu.gd (manos)",
+    "ok",
+    "14:24"
+   ],
    [
     "prueba_avatares.gd (MatCap)",
     "ok",
@@ -787,11 +818,6 @@
     "prueba_avatares.gd (textura de sombra)",
     "ok",
     "13:54"
-   ],
-   [
-    "prueba_vr.sh (Monado)",
-    "ok",
-    "13:53"
    ],
    [
     "prueba_vr_menu.gd (rayo)",
@@ -1115,7 +1141,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 86,
+   "tareas_hechas": 87,
    "sprints": 14,
    "commits": 197,
    "suites_prueba": 27,
@@ -1881,6 +1907,13 @@
    {
     "id": "SEM-89",
     "titulo": "MToon: brillo MatCap de los VRM",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-90",
+    "titulo": "VR: manos con dedos que se cierran al agarrar",
     "sprint": 15,
     "epica": "motor",
     "estado": "hecho"
