@@ -66,9 +66,9 @@ mejora continua.
 | Año 1: interfaz nueva, F1, teclas reasignables, tutorial, certificados automáticos, publicar en un paso, IA en cadena | ✅ Hecho |
 | Años 2-3: editor estilo Unity, biblioteca, lógica con bloques, supervisor de fallos | ✅ Hecho |
 | Lógica **con código** (`codigo` en los eventos, Godot y Rust, editor con colores) | ✅ Hecho el 2026-12-09 (`especificacion/codigo.md`, 51 casos compartidos en `especificacion/casos_codigo.json`) |
-| Gráficos, sonido, animación, VRM, 2D plano | 🟡 Primera versión (VRM con pelo elástico, expresiones y MToon; VR con chat e inventario en la muñeca) |
+| Gráficos, sonido, animación, VRM, 2D plano | 🟡 Primera versión. VRM: pelo elástico, expresiones (parpadeo, vocales al hablar, alegría/enojo/tristeza/sorpresa), miran a quien habla (cabeza y ojos), MToon (sombra de color y con textura, MatCap, contorno). VR: menú de muñeca (datos, chat, inventario, frases, teclado), rayo del mando, manos con dedos. Sin probar con visor real |
 | Red con cientos de jugadores | 🟡 150 bots en Rust; falta con personas reales |
-| Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`) y panel del dueño en la app (Publicar → Moderación: vetar, perdonar, quitar veto vía `ordenes.jsonl`); el servidor de Godot también modera igual (filtro, sanciones, `/reportar`, `/bloquear`, vetos; casos compartidos en `especificacion/casos_moderacion.json`), y también tiene la vigilancia, el equilibrio automático y los encargos (`cardinal/encargos.gd`) como el de Rust |
+| Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`) y panel del dueño en la app (Publicar → Moderación: vetar, perdonar, quitar veto vía `ordenes.jsonl`); el servidor de Godot también modera igual (filtro, sanciones, `/reportar`, `/bloquear`, vetos; casos compartidos en `especificacion/casos_moderacion.json`), y también tiene la vigilancia, el equilibrio automático y los encargos (`cardinal/encargos.gd`) como el de Rust. Los encargos nuevos llegan al jugador con el mensaje `misiones` del protocolo |
 | Rendimiento en laptops i5 | ✅ Partes 1 y 2 hechas (fusión de muñecos, LOD lejano, MultiMesh de bloques, modo liviano Mobile, prueba de rendimiento con un clic); falta medir en una laptop real |
 | Cobertura de pruebas ≥ 60 % | 🟡 Rust: 65,9 % de las líneas solo con `cargo test` (`investigacion/cobertura.sh`, informe `investigacion/informes/cobertura-2026-12-09.md`); GDScript sin herramienta para medirlo |
 | Investigación: líneas 1 y 3 | 🟡 Primera versión (la tesis está en pausa) |
@@ -77,7 +77,7 @@ mejora continua.
 
 Sprints cerrados (S1-S12): avatares y VR · reglas · eventos · contenido propio · motor propio y Rust · editor estilo
 Unity · editor avanzado · robustez y aspecto · tipo de juego y mecánicas · publicar y aguantar · crear fácil ·
-pulido y rendimiento · scripts con código (S13) · rendimiento 2 (S14).
+pulido y rendimiento · scripts con código (S13) · rendimiento 2 (S14) · Cardinal en Godot, avatares y VR (S15: SEM-61..90).
 
 ## Rendimiento en el i5 del dueño
 
