@@ -879,7 +879,8 @@ func _refrescar_eventos() -> void:
 	for e in editor.datos.get("eventos", []):
 		if e is Dictionary:
 			var filtro := str(e.get("zona", e.get("enemigo", e.get("objeto", e.get("npc", "")))))
-			_eventos_lista.add_item("%s%s → %d acciones" % [e.get("cuando", "?"), " " + filtro if filtro != "" else "", e.get("hacer", []).size()])
+			_eventos_lista.add_item("%s%s → %s" % [e.get("cuando", "?"), " " + filtro if filtro != "" else "",
+				"código" if e.has("codigo") else "%d acciones" % e.get("hacer", []).size()])
 	if not antes.is_empty() and antes[0] < _eventos_lista.item_count:
 		_eventos_lista.select(antes[0])
 	_mostrar_evento()
@@ -1049,5 +1050,6 @@ func guardar_evento() -> bool:
 	if hacer.is_empty():
 		return _aviso("Un evento necesita al menos una acción.")
 	e["hacer"] = hacer
+	e.erase("codigo")  # el formulario escribe la lista de acciones
 	lista[i] = e
 	return _poner("eventos", lista, "Evento guardado.")

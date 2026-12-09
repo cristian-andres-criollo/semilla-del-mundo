@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T07:17:31-05:00",
+ "actualizado": "2026-12-09T07:20:40-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código",
@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Pasar de bloques a código en el editor",
+  "ahora": "Editor de código con colores y errores",
   "bloques": [
    {
     "desde": "07:00",
@@ -127,31 +127,34 @@
     "titulo": "Pasar de bloques a código",
     "area": "editor",
     "puntos": 3,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "17:30",
      "18:00"
     ],
     "real": [
      "07:17",
-     null
+     "07:20"
     ],
     "detalle": "La lógica hecha con bloques se puede abrir como código para seguir editándola.",
-    "avance": 5
+    "avance": 100
    },
    {
     "id": "SEM-59",
     "titulo": "Editor de código con colores y errores",
     "area": "editor",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "18:00",
      "18:40"
     ],
-    "real": null,
+    "real": [
+     "07:20",
+     null
+    ],
     "detalle": "En el editor de mundos: colores, números de línea y el error señalado en su sitio.",
-    "avance": 0
+    "avance": 5
    },
    {
     "id": "SEM-60",
@@ -192,9 +195,23 @@
    {
     "hora": "07:17",
     "restantes": 10
+   },
+   {
+    "hora": "07:20",
+    "restantes": 7
    }
   ],
   "pruebas": [
+   [
+    "Editor: pasar a código, colores y línea del error",
+    "ok",
+    "07:20"
+   ],
+   [
+    "Bloques → código: 15 eventos de los mundos incluidos",
+    "ok",
+    "07:20"
+   ],
    [
     "Eventos con código en el servidor Godot",
     "ok",
@@ -237,7 +254,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 57,
+   "tareas_hechas": 58,
    "sprints": 12,
    "commits": 143,
    "suites_prueba": 34,
@@ -776,7 +793,7 @@
     "titulo": "Pasar de bloques a código",
     "sprint": 13,
     "epica": "editor",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-59",

@@ -9,6 +9,9 @@ extends SceneTree
 const Eventos = preload("res://cardinal/eventos.gd")
 const Codigo = preload("res://core/codigo.gd")
 const Formula = preload("res://core/formula.gd")
+const Mundo = preload("res://core/mundo.gd")
+const Reglas = preload("res://core/reglas.gd")
+const Objetos = preload("res://core/objetos.gd")
 
 var _fallos := 0
 
@@ -20,6 +23,15 @@ func _init() -> void:
 	var mundo: Dictionary = datos["mundo"]
 	for caso in datos["casos"]:
 		_probar(caso, mundo)
+	print("De bloques a código (todos los mundos incluidos):")
+	var convertidos := 0
+	for carpeta in ["res://mundos", "res://plantillas", "res://pruebas"]:
+		for archivo in DirAccess.get_files_at(carpeta):
+			if archivo.ends_with(".seed"):
+				convertidos += _convertir_mundo(carpeta.path_join(archivo))
+	_comprobar(convertidos >= 10, "%d eventos de bloques pasados a código hacen lo mismo" % convertidos)
+	var r := Codigo.desde_hacer([{"mensaje": "Dijo \"hola\""}])
+	_comprobar(not r["ok"] and str(r["motivo"]).contains("comillas"), "un texto con comillas dobles no se convierte (y se explica)")
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
 
@@ -154,3 +166,53 @@ func _comprobar(condicion: bool, descripcion: String) -> void:
 	else:
 		_fallos += 1
 		print("  FALLO " + descripcion)
+
+
+## Pasa a código cada evento de bloques del mundo y comprueba que el mundo sigue siendo válido
+## y que el código hace las mismas acciones, en el mismo orden. Devuelve cuántos convirtió.
+func _convertir_mundo(ruta: String) -> int:
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(ruta))
+	if not d is Dictionary or not d.get("eventos") is Array or Mundo.validar(d) != "":
+		return 0
+	var catalogo := Objetos.catalogo(d)
+	var estadisticas: Array = Reglas.desde_mundo(d).estadisticas()
+	var antes: Variant = Eventos._compilar(d, catalogo, estadisticas)
+	var nuevo: Dictionary = d.duplicate(true)
+	var cuantos := 0
+	for e in nuevo["eventos"]:
+		if e.has("hacer"):
+			var r := Codigo.desde_hacer(e["hacer"])
+			if not r["ok"]:
+				_comprobar(false, "%s: no se pudo convertir: %s" % [ruta.get_file(), r["motivo"]])
+				continue
+			e.erase("hacer")
+			e["codigo"] = r["codigo"]
+			cuantos += 1
+	var error := Mundo.validar(nuevo)
+	if error != "":
+		_comprobar(false, "%s con código no es válido: %s" % [ruta.get_file(), error])
+		return 0
+	var despues: Variant = Eventos._compilar(nuevo, catalogo, estadisticas)
+	for i in antes["eventos"].size():
+		var ev_antes: Dictionary = antes["eventos"][i]
+		if not ev_antes.has("hacer"):
+			continue
+		var esperado := []
+		for a in ev_antes["hacer"]:
+			esperado.append({"tipo": "esperar", "segundos": a["segundos"]} if a["tipo"] == "esperar" else _normalizar(a, {}, "Ana"))
+		var obtenido := []
+		var estado := Codigo.nuevo_estado()
+		var anotar := func(a: Dictionary, _locales: Dictionary) -> bool:
+			obtenido.append(_normalizar(a, {}, "Ana"))
+			return true
+		while true:
+			var res := Codigo.avanzar(despues["eventos"][i]["codigo"], estado, func() -> Dictionary: return {}, anotar)
+			if res.has("esperar"):
+				obtenido.append({"tipo": "esperar", "segundos": res["esperar"]})
+				continue
+			break
+		if not _igual(obtenido, esperado):
+			_comprobar(false, "%s, evento %d: el código no hace lo mismo\n      bloques: %s\n      código:  %s" % [
+				ruta.get_file(), i + 1, JSON.stringify(esperado), JSON.stringify(obtenido)])
+			cuantos -= 1
+	return cuantos

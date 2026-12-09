@@ -327,6 +327,83 @@ static func _es_texto(a: String) -> bool:
 	return a.length() >= 2 and a.begins_with("\"") and a.ends_with("\"")
 
 
+# --- De bloques a código ----------------------------------------------------------
+
+## La lista "hacer" de un evento escrita como código (para pasar de bloques a código en el
+## editor). Devuelve {ok: true, codigo} o {ok: false, motivo} si algo no se puede escribir
+## (por ejemplo, un texto con comillas dobles).
+static func desde_hacer(hacer: Array) -> Dictionary:
+	var lineas := []
+	for a in hacer:
+		if not a is Dictionary:
+			return {"ok": false, "motivo": "una acción no es un objeto { }"}
+		var tipo := ""
+		for t in ACCIONES.keys() + ["variable", "marca", "esperar"]:
+			if a.has(t):
+				tipo = t
+		var v: Variant = a.get(tipo)
+		var t := func(x: Variant) -> String: return "\"%s\"" % str(x)
+		match tipo:
+			"mensaje", "sonido":
+				var linea := "%s(%s" % [tipo, t.call(v)]
+				if str(a.get("a", "")) == "todos":
+					linea += ", \"todos\""
+				lineas.append(linea + ")")
+			"dar_objeto", "quitar_objeto":
+				var cantidad := int(a.get("cantidad", 1))
+				lineas.append("%s(%s%s)" % [tipo, t.call(v), "" if cantidad == 1 else ", %d" % cantidad])
+			"dar_experiencia", "danio":
+				lineas.append("%s(%s)" % [tipo, _formula_texto(v)])
+			"restaurar":
+				if not v is Dictionary:
+					return {"ok": false, "motivo": "'restaurar' debe ser un objeto"}
+				for recurso in v:
+					lineas.append("restaurar(%s, %s)" % [t.call(recurso), _formula_texto(v[recurso])])
+			"teletransportar":
+				lineas.append("teletransportar(%s)" % _numeros(v))
+			"variable", "marca":
+				lineas.append("%s.%s = %s" % ["mundo" if tipo == "variable" else "marca", v, _formula_texto(a.get("valor", 1))])
+			"ocultar_bloque", "mostrar_bloque":
+				lineas.append("%s(%s)" % [tipo, t.call(v)])
+			"mover_bloque":
+				var linea := "mover_bloque(%s, %s" % [t.call(v), _numeros(a.get("a", []))]
+				if a.has("duracion"):
+					linea += ", " + _numero(a["duracion"])
+				lineas.append(linea + ")")
+			"aparecer_enemigo":
+				lineas.append("aparecer_enemigo(%s, %s)" % [t.call(v), _numeros(a.get("pos", []))])
+			"logro":
+				lineas.append("logro(%s, %s)" % [t.call(v), t.call(a.get("nombre", ""))])
+			"esperar":
+				lineas.append("esperar(%s)" % _numero(v))
+			_:
+				return {"ok": false, "motivo": "una acción que no se conoce"}
+	var codigo := "\n".join(lineas)
+	for l in lineas:
+		if (l as String).count("\"") % 2 == 1 or (l as String).contains("\n"):
+			return {"ok": false, "motivo": "un texto tiene comillas dobles o saltos de línea; cámbialos y vuelve a intentar"}
+	for a in hacer:
+		for k in ["mensaje", "logro"]:
+			if a.has(k) and (str(a[k]).contains("\"") or str(a.get("nombre", "")).contains("\"")):
+				return {"ok": false, "motivo": "un texto tiene comillas dobles («\"»); cámbialas por « » y vuelve a intentar"}
+	return {"ok": true, "codigo": codigo}
+
+
+static func _formula_texto(v: Variant) -> String:
+	return _numero(v) if (v is int or v is float) else str(v)
+
+
+static func _numero(v: Variant) -> String:
+	var x := float(v)
+	return str(int(x)) if x == roundf(x) and absf(x) < 1e15 else str(x)
+
+
+static func _numeros(v: Variant) -> String:
+	if not v is Array:
+		return "0, 0, 0"
+	return ", ".join((v as Array).map(func(x: Variant) -> String: return _numero(x)))
+
+
 # --- Ejecución --------------------------------------------------------------------
 
 static func nuevo_estado() -> Dictionary:

@@ -695,5 +695,25 @@ func _probar_logica() -> void:
 	_comprobar(not l.guardar() and editor.datos["eventos"].size() == 1, "una condición mal escrita se rechaza (con las reglas del juego)")
 	l.quitar_programa(1)
 	_comprobar(editor.deshacer() and editor.datos.get("eventos", []).is_empty(), "Ctrl+Z deshace la lógica guardada")
+	# Pasar a código: los bloques se escriben como código, se edita con colores y los errores marcan la línea.
+	l.cargar([{"cuando": "entrar_mundo", "hacer": [{"mensaje": "Hola {jugador}"}, {"dar_experiencia": "10"}]}])
+	_comprobar(l.pasar_a_codigo(0) and l.programas[0]["codigo"] == "mensaje(\"Hola {jugador}\")\ndar_experiencia(10)"
+		and not l.programas[0].has("hacer"), "«Pasar a código» escribe los bloques como código")
+	var ed: CodeEdit = l._editores.get(0)
+	_comprobar(ed != null and ed.text == l.programas[0]["codigo"] and ed.syntax_highlighter is CodeHighlighter,
+		"el evento se muestra en un editor de código con colores")
+	l._usar("hacer", "mostrar_bloque", 0)
+	_comprobar(str(l.programas[0]["codigo"]).ends_with("mostrar_bloque(\"\")"), "un bloque de la paleta se escribe como una línea más")
+	l.programas[0]["codigo"] = "repetir 3 veces\n  dar_experiencia(5)\nfin\nsi jugador.nivel > 2\n  mensaje(\"bien\")\nfin"
+	l._redibujar()
+	_comprobar(not l.guardar() and str(editor.ultimo_error).contains("línea 4: falta 'entonces'"),
+		"un error de código se explica con su línea")
+	ed = l._editores.get(0)
+	_comprobar(ed != null and ed.get_line_background_color(3).a > 0.0 and ed.get_line_background_color(0).a == 0.0,
+		"y la línea del error se marca en rojo")
+	l.programas[0]["codigo"] = "repetir 3 veces\n  dar_experiencia(5)\nfin\nsi jugador.nivel > 2 entonces\n  mensaje(\"bien\")\nfin"
+	l._redibujar()
+	_comprobar(l.guardar() and editor.datos["eventos"][0].has("codigo") and Mundo.validar(editor.datos) == "",
+		"corregido, se guarda en el .seed como código y el mundo es válido")
 	editor.queue_free()
 	await process_frame
