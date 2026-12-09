@@ -491,6 +491,11 @@
   ],
   "commits": [
    [
+    "536289b",
+    "Avatares VRM: parpadeo y boca al hablar",
+    "08:32"
+   ],
+   [
     "fc9ff44",
     "Avatares VRM: pelo y ropa con movimiento",
     "08:23"
@@ -572,7 +577,7 @@
   "cifras": {
    "tareas_hechas": 69,
    "sprints": 13,
-   "commits": 155,
+   "commits": 156,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -1216,6 +1221,10 @@
   ],
   "commits": [
    [
+    "536289b",
+    "Avatares VRM: parpadeo y boca al hablar"
+   ],
+   [
     "fc9ff44",
     "Avatares VRM: pelo y ropa con movimiento"
    ],
@@ -1242,10 +1251,6 @@
    [
     "7254f29",
     "Modo de dibujo liviano (Mobile) en Ajustes"
-   ],
-   [
-    "ab5fd1d",
-    "Bloques repetidos en un solo dibujo (−94 % con 400 bloques)"
    ]
   ]
  }
