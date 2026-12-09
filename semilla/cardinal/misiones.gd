@@ -123,6 +123,8 @@ static func hablar(jugador: Node, npc: Dictionary, defs: Dictionary, catalogo: D
 			var texto := _entregar(jugador, def, k, catalogo)
 			if es_encargo:
 				encargos.marcar_hecho(jugador.nombre, str(mid))
+				# Queda «completado» (sin «!» sobre el NPC); se borra cuando el Cardinal lo retira.
+				_poner_estado(jugador, k, {"estado": "completada"})
 			return texto
 	return str(npc.get("despedida", "Gracias por todo, viajero."))
 

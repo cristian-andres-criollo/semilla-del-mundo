@@ -317,7 +317,26 @@ func revisar_encargos() -> void:
 		_moderacion.registrar({"tipo": "encargo", "npc": str(npc.get("id")), "mision": mid, "definicion": def})
 		_redactar_encargo(npc, mid, def)
 	if encargos.encargos.keys() != antes:
+		# Los retirados se borran de los personajes que están jugando.
+		for mid in antes:
+			if not encargos.es_encargo(mid):
+				var k := Misiones.clave(_id_mundo, mid)
+				for j in _jugadores.get_children():
+					if j.misiones.has(k):
+						var sin: Dictionary = j.misiones.duplicate()
+						sin.erase(k)
+						j.misiones = sin
 		enviar_misiones()
+
+
+## Las misiones de un personaje que llega, sin los encargos de este mundo que ya no existen.
+func sin_encargos_viejos(misiones: Dictionary) -> Dictionary:
+	var prefijo := _id_mundo + "/encargo_"
+	var limpias := {}
+	for k in misiones:
+		if not str(k).begins_with(prefijo) or encargos.es_encargo(str(k).substr(_id_mundo.length() + 1)):
+			limpias[k] = misiones[k]
+	return limpias
 
 
 ## Las misiones del mundo y qué ofrece cada NPC, a un jugador (peer) o a todos (0).
@@ -419,7 +438,7 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 		"inventario": personaje.get("inventario", {}),
 		"equipo": personaje.get("equipo", {}),
 		"catalogo": _mundo.catalogo_objetos(),
-		"misiones": personaje.get("misiones", {}),
+		"misiones": sin_encargos_viejos(personaje.get("misiones", {})),
 		"marcas": personaje.get("marcas", {}),
 		"visitados": personaje.get("visitados", {}),
 		"logros": personaje.get("logros", {}),

@@ -106,7 +106,8 @@ func _init() -> void:
 		ana.dar_objeto(str(def["objetivo"]), cantidad)
 	t = Misiones.hablar(ana, datos["npcs"][0], datos["misiones"], catalogo, "mundo", e)
 	_comprobar(t.contains("Misión completada") and ana.experiencia > 0, "se entrega y da experiencia")
-	_comprobar(e.hecho("ANA", mid) and not ana.misiones.has("mundo/" + mid), "el Cardinal recuerda que Ana lo hizo")
+	_comprobar(e.hecho("ANA", mid) and ana.misiones.get("mundo/" + mid, {}) == {"estado": "completada"},
+		"el Cardinal recuerda que Ana lo hizo y queda completado (sin «!» sobre el NPC)")
 	t = Misiones.hablar(ana, datos["npcs"][0], datos["misiones"], catalogo, "mundo", e)
 	_comprobar(not t.contains(str(def["nombre"])) or mid != ana.misiones.keys()[0].get_slice("/", 1), "no se le vuelve a ofrecer el mismo")
 

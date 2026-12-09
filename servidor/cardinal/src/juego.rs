@@ -671,7 +671,7 @@ impl Juego {
             recursos: Map::new(),
             inventario: personaje.get("inventario").and_then(Value::as_object).cloned().unwrap_or_default(),
             equipo: personaje.get("equipo").and_then(Value::as_object).cloned().unwrap_or_default(),
-            misiones: personaje.get("misiones").cloned().filter(Value::is_object).unwrap_or(json!({})),
+            misiones: self.sin_encargos_viejos(personaje.get("misiones").cloned().filter(Value::is_object).unwrap_or(json!({}))),
             cuerpo: Cuerpo::nuevo(pos, 0.4, 1.8),
             entrada: (0.0, 0.0),
             saltar: false,
@@ -1186,8 +1186,23 @@ impl Juego {
         true
     }
 
+    /// Las misiones de un personaje que llega, sin los encargos de este mundo que ya no existen.
+    fn sin_encargos_viejos(&self, mut misiones: Value) -> Value {
+        let prefijo = format!("{}/encargo_", self.mundo.id);
+        if let Some(m) = misiones.as_object_mut() {
+            m.retain(|k, _| !k.starts_with(&prefijo) || self.encargos.contains_key(&k[self.mundo.id.len() + 1..]));
+        }
+        misiones
+    }
+
     fn quitar_encargo(&mut self, mid: &str) {
         self.encargos.remove(mid);
+        let clave = format!("{}/{mid}", self.mundo.id);
+        for j in self.jugadores.values_mut() {
+            if let Some(m) = j.misiones.as_object_mut() {
+                m.remove(&clave);
+            }
+        }
         self.encargos_hechos.retain(|(_, m)| m != mid);
         if let Some(m) = self.mundo.datos.get_mut("misiones").and_then(Value::as_object_mut) {
             m.remove(mid);
@@ -2544,7 +2559,10 @@ impl Juego {
             self.ganar_experiencia(id, experiencia);
             partes.push(format!("{experiencia} EXP"));
         }
-        if def.get("repetible").and_then(Value::as_bool).unwrap_or(false) {
+        let es_encargo = clave.split_once('/').is_some_and(|(_, m)| self.encargos.contains_key(m));
+        // Un encargo queda «completado» en el personaje (el cliente no vuelve a poner «!» sobre el
+        // NPC); se borra cuando el Cardinal lo retira. Las repetibles del creador se borran ya.
+        if def.get("repetible").and_then(Value::as_bool).unwrap_or(false) && !es_encargo {
             if let Some(m) = self.jugadores.get_mut(&id).unwrap().misiones.as_object_mut() {
                 m.remove(clave);
             }
@@ -3490,15 +3508,23 @@ mod pruebas {
         assert!(textos(&mut juego).contains("Misión completada"));
         assert!(juego.jugadores[&2].experiencia + juego.jugadores[&2].nivel * 100_000 > antes, "recibe la experiencia");
         assert!(juego.encargos_hechos.contains(&("ana".to_string(), mid.clone())));
+        let clave = format!("{}/{mid}", juego.mundo.id);
+        assert_eq!(juego.jugadores[&2].misiones[&clave], json!({"estado": "completada"}), "queda completado: sin «!» sobre el NPC");
         juego.reloj += Duration::from_secs(3);
         juego.mensaje(2, json!({"t": "hablar", "npc": "kaede"}).as_object().unwrap());
         let t = textos(&mut juego);
         assert!(!t.contains(&def["nombre"].as_str().unwrap().to_string()) || t.contains("Nuevo encargo"), "{t}");
         // Los encargos viejos que nadie hace se retiran y llegan otros.
         juego.unix_inicio += 3.0 * 3600.0; // pasan 3 horas
-        juego.jugadores.get_mut(&2).unwrap().misiones = json!({});
+        let otros: Vec<String> = juego.jugadores[&2].misiones.as_object().unwrap().keys().filter(|k| **k != clave).cloned().collect();
+        for k in otros {
+            juego.jugadores.get_mut(&2).unwrap().misiones.as_object_mut().unwrap().remove(&k);
+        }
         juego.revisar_encargos();
         assert!(!juego.encargos.contains_key(&mid));
+        assert!(juego.jugadores[&2].misiones.get(&clave).is_none(), "al retirarlo se borra del personaje");
+        let llega = juego.sin_encargos_viejos(json!({clave.clone(): {"estado": "completada"}, "otro/encargo_x_1": {"estado": "activa"}}));
+        assert_eq!(llega, json!({"otro/encargo_x_1": {"estado": "activa"}}), "quien vuelve tampoco lo trae (los de otros mundos, sí)");
         assert_eq!(juego.encargos.len(), crate::encargos::MAX_POR_NPC);
     }
 

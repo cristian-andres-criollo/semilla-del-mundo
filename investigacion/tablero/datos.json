@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-09T12:45:34-05:00",
+ "actualizado": "2026-12-09T13:48:21-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Jornada terminada",
-  "ahora": "",
+  "estado": "Trabajando",
+  "ahora": "Sin ! tras entregar un encargo",
   "bloques": [
    {
     "desde": "07:00",
@@ -478,6 +478,51 @@
     ],
     "avance": 100,
     "detalle": "Escribir mensajes libres en el chat desde el visor, con los mandos."
+   },
+   {
+    "id": "SEM-82",
+    "titulo": "Sin «!» sobre el NPC tras entregar un encargo (Godot y Rust)",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "13:50",
+     "14:20"
+    ],
+    "real": [
+     "13:48",
+     "13:48"
+    ],
+    "avance": 100,
+    "detalle": "El encargo entregado queda completado en el personaje y se borra cuando el Cardinal lo retira."
+   },
+   {
+    "id": "SEM-83",
+    "titulo": "Avatares VRM: más expresiones (alegría, enojo, tristeza, sorpresa)",
+    "area": "motor",
+    "puntos": 3,
+    "estado": "pendiente",
+    "plan": [
+     "14:20",
+     "15:20"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "El avatar pone cara según lo que pasa: alegría al subir de nivel, enojo al atacar, tristeza al caer, sorpresa al recibir un golpe."
+   },
+   {
+    "id": "SEM-84",
+    "titulo": "VR: apuntar a las teclas con el mando",
+    "area": "motor",
+    "puntos": 3,
+    "estado": "pendiente",
+    "plan": [
+     "15:20",
+     "16:20"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Un rayo desde el mando derecho elige la tecla o la fila del menú de la muñeca."
    }
   ],
   "burndown": [
@@ -592,9 +637,18 @@
    {
     "hora": "12:45",
     "restantes": 0
+   },
+   {
+    "hora": "13:48",
+    "restantes": 6
    }
   ],
   "pruebas": [
+   [
+    "prueba_encargos.gd + cargo test",
+    "ok",
+    "13:48"
+   ],
    [
     "prueba_red.sh (aviso misiones)",
     "ok",
@@ -867,7 +921,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 78,
+   "tareas_hechas": 79,
    "sprints": 14,
    "commits": 189,
    "suites_prueba": 27,
@@ -1580,6 +1634,27 @@
     "sprint": 15,
     "epica": "motor",
     "estado": "hecho"
+   },
+   {
+    "id": "SEM-82",
+    "titulo": "Sin «!» sobre el NPC tras entregar un encargo (Godot y Rust)",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-83",
+    "titulo": "Avatares VRM: más expresiones (alegría, enojo, tristeza, sorpresa)",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "pendiente"
+   },
+   {
+    "id": "SEM-84",
+    "titulo": "VR: apuntar a las teclas con el mando",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "pendiente"
    }
   ],
   "commits": [
