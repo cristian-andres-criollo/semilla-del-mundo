@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Personajes lejanos más simples (LOD) y sin sombra",
+  "ahora": "Bloques repetidos en un solo dibujo (MultiMesh)",
   "bloques": [
    {
     "desde": "07:00",
@@ -212,14 +212,17 @@
     "titulo": "Bloques repetidos en un solo dibujo (MultiMesh)",
     "area": "rendimiento",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "12:15",
      "13:30"
     ],
-    "real": null,
+    "real": [
+     "07:27",
+     null
+    ],
     "detalle": "Los bloques iguales del mundo se dibujan juntos en una sola llamada.",
-    "avance": 0
+    "avance": 5
    },
    {
     "id": "SEM-65",
@@ -331,6 +334,11 @@
   ],
   "commits": [
    [
+    "c7bfad6",
+    "Personajes lejanos: una malla sin sombra (−23 % dibujos en baja)",
+    "07:27"
+   ],
+   [
     "afda4a0",
     "Prueba de rendimiento con un clic en Ajustes",
     "07:25"
@@ -367,7 +375,7 @@
   "cifras": {
    "tareas_hechas": 62,
    "sprints": 13,
-   "commits": 146,
+   "commits": 147,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -997,6 +1005,10 @@
   ],
   "commits": [
    [
+    "c7bfad6",
+    "Personajes lejanos: una malla sin sombra (−23 % dibujos en baja)"
+   ],
+   [
     "afda4a0",
     "Prueba de rendimiento con un clic en Ajustes"
    ],
@@ -1023,10 +1035,6 @@
    [
     "61183fb",
     "Menos CPU y gráfica: muñecos fusionados, detalle según calidad, límite de FPS"
-   ],
-   [
-    "5f19f49",
-    "Modelos GLB: animaciones en bucle y colisión por piezas (Godot y Rust)"
    ]
   ]
  }
