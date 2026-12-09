@@ -413,6 +413,11 @@
   ],
   "commits": [
    [
+    "f5e0796",
+    "Moderación automática en el servidor de Godot",
+    "08:13"
+   ],
+   [
     "cf33df2",
     "Pruebas de red: dos fallos intermitentes arreglados",
     "07:40"
@@ -474,7 +479,7 @@
   "cifras": {
    "tareas_hechas": 66,
    "sprints": 13,
-   "commits": 151,
+   "commits": 152,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -1104,6 +1109,10 @@
   ],
   "commits": [
    [
+    "f5e0796",
+    "Moderación automática en el servidor de Godot"
+   ],
+   [
     "cf33df2",
     "Pruebas de red: dos fallos intermitentes arreglados"
    ],
@@ -1130,10 +1139,6 @@
    [
     "284e763",
     "Mundo de ejemplo «Templo del código»"
-   ],
-   [
-    "44aba0d",
-    "Editor: pasar de bloques a código, colores y errores con su línea"
    ]
   ]
  }
