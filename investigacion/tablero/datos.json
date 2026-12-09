@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T01:00:00-05:00",
+ "actualizado": "2026-12-09T01:15:00-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código",
@@ -713,20 +713,6 @@
     "estado": "en curso"
    },
    {
-    "id": "SEM-61",
-    "titulo": "Moderación: silenciar, expulsar, vetar y reportes",
-    "sprint": null,
-    "epica": "comunidad",
-    "estado": "por hacer"
-   },
-   {
-    "id": "SEM-62",
-    "titulo": "Filtro del chat",
-    "sprint": null,
-    "epica": "comunidad",
-    "estado": "por hacer"
-   },
-   {
     "id": "SEM-63",
     "titulo": "Personajes lejanos simplificados (LOD) y sin sombra",
     "sprint": null,
@@ -759,6 +745,27 @@
     "titulo": "Núcleo orientado a datos (ECS)",
     "sprint": null,
     "epica": "motor",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-61",
+    "titulo": "Panel de moderación del dueño en la app (reportes, sanciones, vetar)",
+    "sprint": null,
+    "epica": "comunidad",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-70",
+    "titulo": "Prueba de rendimiento con un clic (informe para medir en laptops reales)",
+    "sprint": null,
+    "epica": "rendimiento",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-62",
+    "titulo": "Moderación automática también en el servidor de Godot",
+    "sprint": null,
+    "epica": "comunidad",
     "estado": "por hacer"
    },
    {

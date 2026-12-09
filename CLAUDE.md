@@ -1,0 +1,88 @@
+# Memoria del proyecto: La Semilla del Mundo
+
+Este archivo se carga solo al empezar cada sesión de Claude Code en este repositorio. Es la memoria del proyecto:
+qué es, cómo se trabaja, qué decidió el dueño y en qué va el plan. **Mantenerlo al día** cuando cambie algo
+importante (una decisión, una fase terminada, una regla nueva).
+
+## Qué es
+
+Un motor y una app al estilo de «La Semilla» (The Seed) de SAO: cualquiera instala, crea un mundo (un juego
+completo), lo publica en internet y otros entran; el **Cardinal** (con IA opcional) lo cuida solo.
+
+- `semilla/`: el juego y el editor en GDScript, sobre el **motor propio «Semilla»** (fork de Godot 4.7.2,
+  repo `cristian-andres-criollo/Godot-semilla`, versión en `SEMILLA_VERSION` de `.github/workflows/pruebas.yml`).
+- `servidor/`: servidores en Rust: `semilla-cardinal` (el mundo; el que usa «Publicar»), `semilla-nexus`
+  (cuentas, viajes, federación) y `semilla-relevo` (entrar con código corto sin abrir puertos).
+- `especificacion/`: formato `.seed`, protocolo (WebSocket + TLS + JSON), Cardinal, Nexus, federación,
+  **hoja de ruta (`hoja-de-ruta.md`) y plan de acción (`plan-de-accion.md`)**.
+- `investigacion/`: mediciones e informes (acoplamiento, fallos, carga, CPU) y el **tablero de avance**.
+
+## Reglas del dueño (respetarlas siempre)
+
+- **Responder siempre en español**, claro y sin jerga innecesaria.
+- **Commits autorizados**: «tienes autorización para subir los commits; no me estés preguntando, subes un commit y
+  sigues con la siguiente tarea». Rama de trabajo: la que indique la sesión (la última fue `claude/stoic-meitner-xn86m1`).
+- **No** publicar releases, **no** fusionar PRs, **no** lanzar la beta sin que el dueño lo pida.
+- **La tesis está en pausa**: «no hagas nada de la tesis por ahora, solo del proyecto».
+- **Solo el programa y el motor**: nada de plantillas de juego por ahora.
+- **La beta cerrada la decide el dueño**: no insistir con eso.
+- **Decisiones de presupuesto del dueño**: firma de código en Windows, relevo y directorio oficiales en la nube.
+- El dueño trabaja en una **laptop Intel Core i5 con 16 GB de RAM**: todo debe correr fluido ahí.
+- Zona horaria del dueño: **Colombia (America/Bogota)**. Plan de Claude: **Pro** (el cupo se recarga en bloques
+  de ~5 horas).
+
+## Cómo se trabaja
+
+- Lo mismo se implementa **en los dos servidores** (Godot y Rust) con los mismos resultados, y se prueba en los dos.
+- Cada cambio va con pruebas (`semilla/pruebas/`) y documentación (README, `especificacion/`).
+- Motor para probar en local: `bash .github/scripts/descargar_motor.sh` (deja el binario en `/tmp/motor-semilla/`),
+  y `GODOT=<ese binario>`. Pruebas GDScript: `$GODOT --headless --path semilla -s res://pruebas/prueba_X.gd`;
+  pruebas de red: `bash semilla/pruebas/prueba_X.sh`; Rust: `cd servidor && cargo test`.
+- Correr las pruebas **en headless**, como el CI. Con ventana (xvfb), 3 casos de copiar/pegar del editor fallan
+  porque usan el portapapeles real: no es un error.
+- Antes de medir rendimiento o correr pruebas de red, **cerrar los procesos viejos** (bots, servidores): si no,
+  la máquina se satura y las pruebas fallan por tiempos.
+- La máquina de la nube no tiene GPU: los FPS no sirven; medir **conteos** (llamadas de dibujo, objetos, triángulos).
+
+## Tablero de avance
+
+- Publicado en https://claude.ai/artifact/F9sQHJmRzSatq5j1J58r7Y (pestañas Jornada y Proyecto).
+- Fuente: `investigacion/tablero/tablero.html` + `investigacion/tablero/datos.json`. La página relee `datos.json`
+  cada minuto. Para actualizarlo: editar `datos.json` (estados, avance, burndown, commits, cifras) y volver a
+  publicar el Artifact con esa URL, pasando `datos.json` en `files`.
+- El plan general **no muestra fechas ni duración**: se mide en sprints (S1, S2…).
+
+## Estado del plan (actualizado el 2026-12-09)
+
+Hoja de ruta: 5 años de desarrollo con betas cerradas y publicación al público al final del año 5; luego 15 años de
+mejora continua.
+
+| Bloque | Estado |
+|---|---|
+| Año 1: interfaz nueva, F1, teclas reasignables, tutorial, certificados automáticos, publicar en un paso, IA en cadena | ✅ Hecho |
+| Años 2-3: editor estilo Unity, biblioteca, lógica con bloques, supervisor de fallos | ✅ Hecho |
+| Lógica **con código** (scripts en el `.seed`, Godot y Rust, editor) | 🔜 Jornada del 2026-12-09 (SEM-53 a SEM-60) |
+| Gráficos, sonido, animación, VRM, 2D plano | 🟡 Primera versión |
+| Red con cientos de jugadores | 🟡 150 bots en Rust; falta con personas reales |
+| Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`); falta un panel del dueño en la app |
+| Rendimiento en laptops i5 | 🟡 Parte 1 hecha (−55 % llamadas de dibujo); falta parte 2 |
+| Cobertura de pruebas ≥ 60 % | 🟡 Muchas pruebas, porcentaje sin medir |
+| Investigación: líneas 1 y 3 | 🟡 Primera versión (la tesis está en pausa) |
+| Investigación: líneas 2 (ECS) y 4 (comparar motores) | ❌ Pendiente |
+| Betas cerradas, firma de código, relevo oficial, publicación | ⏸️ Las decide el dueño |
+
+Sprints cerrados (S1-S12): avatares y VR · reglas · eventos · contenido propio · motor propio y Rust · editor estilo
+Unity · editor avanzado · robustez y aspecto · tipo de juego y mecánicas · publicar y aguantar · crear fácil ·
+pulido y rendimiento. S13 en curso: scripts con código.
+
+## Rendimiento en el i5 del dueño
+
+Informe: `investigacion/informes/cpu-i5-2026-12-07.md`.
+
+- Hecho: muñecos fusionados (de ~20 mallas a 7-8), detalle según la calidad, límite de FPS (30/60/sin límite),
+  12 FPS en segundo plano, calidad baja con 3D al 75 % y FSR, nombres con distancia máxima.
+- Parte 2 (pendiente): personajes lejanos simplificados (LOD) y sin sombra, bloques repetidos en un solo dibujo
+  (MultiMesh), modo de dibujo Mobile para gráficas integradas, y una **prueba de rendimiento con un clic** que el
+  dueño corra en su laptop para tener números reales.
+- Para jugar en el i5: calidad baja si la gráfica es integrada, límite de 30 FPS en batería; para publicar,
+  el Cardinal de Rust (4× menos CPU y 13× menos memoria que el servidor de Godot).
