@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Más expresiones en los VRM",
+  "ahora": "VR: apuntar con el mando",
   "bloques": [
    {
     "desde": "07:00",
@@ -518,13 +518,16 @@
     "titulo": "VR: apuntar a las teclas con el mando",
     "area": "motor",
     "puntos": 3,
-    "estado": "pendiente",
+    "estado": "en curso",
     "plan": [
      "15:20",
      "16:20"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "13:50",
+     null
+    ],
+    "avance": 5,
     "detalle": "Un rayo desde el mando derecho elige la tecla o la fila del menú de la muñeca."
    }
   ],
@@ -814,6 +817,11 @@
   ],
   "commits": [
    [
+    "d2d3899",
+    "Más expresiones en los VRM",
+    "13:50"
+   ],
+   [
     "540f3b8",
     "Encargo entregado sin «!»",
     "13:48"
@@ -940,7 +948,7 @@
   "cifras": {
    "tareas_hechas": 80,
    "sprints": 14,
-   "commits": 190,
+   "commits": 191,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1676,6 +1684,10 @@
   ],
   "commits": [
    [
+    "d2d3899",
+    "Más expresiones en los VRM"
+   ],
+   [
     "540f3b8",
     "Encargo entregado sin «!»"
    ],
@@ -1702,10 +1714,6 @@
    [
     "9b0b832",
     "Vigilancia del Cardinal en Godot"
-   ],
-   [
-    "e8e64ed",
-    "Certificados de servidores desde Ajustes"
    ]
   ]
  }
