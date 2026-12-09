@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T07:31:31-05:00",
+ "actualizado": "2026-12-09T07:31:32-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código y rendimiento",
@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Bloques repetidos en un solo dibujo (MultiMesh)",
+  "ahora": "Modo de dibujo liviano para gráficas integradas",
   "bloques": [
    {
     "desde": "07:00",
@@ -229,14 +229,17 @@
     "titulo": "Modo de dibujo liviano para gráficas integradas",
     "area": "rendimiento",
     "puntos": 3,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "13:30",
      "14:30"
     ],
-    "real": null,
+    "real": [
+     "07:31",
+     null
+    ],
     "detalle": "Opción en Ajustes para usar el renderizador «Mobile» de Godot, más liviano en gráficas Intel.",
-    "avance": 0
+    "avance": 5
    }
   ],
   "burndown": [
@@ -343,6 +346,11 @@
   ],
   "commits": [
    [
+    "ab5fd1d",
+    "Bloques repetidos en un solo dibujo (−94 % con 400 bloques)",
+    "07:31"
+   ],
+   [
     "c7bfad6",
     "Personajes lejanos: una malla sin sombra (−23 % dibujos en baja)",
     "07:27"
@@ -384,7 +392,7 @@
   "cifras": {
    "tareas_hechas": 63,
    "sprints": 13,
-   "commits": 147,
+   "commits": 148,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -1014,6 +1022,10 @@
   ],
   "commits": [
    [
+    "ab5fd1d",
+    "Bloques repetidos en un solo dibujo (−94 % con 400 bloques)"
+   ],
+   [
     "c7bfad6",
     "Personajes lejanos: una malla sin sombra (−23 % dibujos en baja)"
    ],
@@ -1040,10 +1052,6 @@
    [
     "2d0f114",
     "Código Semilla: especificación, intérprete en GDScript y 51 casos"
-   ],
-   [
-    "61183fb",
-    "Menos CPU y gráfica: muñecos fusionados, detalle según calidad, límite de FPS"
    ]
   ]
  }
