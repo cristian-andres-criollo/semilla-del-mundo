@@ -826,6 +826,11 @@
   ],
   "commits": [
    [
+    "2fff45c",
+    "VR: apuntar con el mando",
+    "13:53"
+   ],
+   [
     "d2d3899",
     "Más expresiones en los VRM",
     "13:50"
@@ -957,7 +962,7 @@
   "cifras": {
    "tareas_hechas": 81,
    "sprints": 14,
-   "commits": 191,
+   "commits": 192,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1693,6 +1698,10 @@
   ],
   "commits": [
    [
+    "2fff45c",
+    "VR: apuntar con el mando"
+   ],
+   [
     "d2d3899",
     "Más expresiones en los VRM"
    ],
@@ -1719,10 +1728,6 @@
    [
     "a89337e",
     "Equilibrio automático del Cardinal en Godot"
-   ],
-   [
-    "9b0b832",
-    "Vigilancia del Cardinal en Godot"
    ]
   ]
  }
