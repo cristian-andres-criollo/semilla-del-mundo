@@ -84,6 +84,8 @@ con el personaje.
 
 `cuando`, filtros (`zona`, `enemigo`, `objeto`, `npc`, `segundos`), `si`, `una_vez` (en todo el mundo),
 `una_vez_por_jugador`, `espera` (segundos por jugador antes de repetir) y `hacer` (1 a 20 acciones, en orden).
+En lugar de `hacer`, un evento puede llevar `codigo`: un texto con el **código Semilla** (condiciones, bucles,
+variables locales y las mismas acciones), definido en [codigo.md](codigo.md). Un evento tiene uno de los dos.
 
 - **Variables de `si` y de los valores**: `jugadores`, `mundo.V` (declaradas en `variables`) y, en eventos con
   jugador: `jugador.nivel`, `jugador.X`, `jugador.X_actual`, `jugador.logros`, `objeto.ID` (cantidad en el

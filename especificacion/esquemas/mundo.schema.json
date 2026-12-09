@@ -232,8 +232,10 @@
 			]
 		},
 		"evento": {
-			"type": "object", "required": ["cuando", "hacer"],
+			"type": "object", "required": ["cuando"],
+			"oneOf": [ { "required": ["hacer"], "not": { "required": ["codigo"] } }, { "required": ["codigo"], "not": { "required": ["hacer"] } } ],
 			"properties": {
+				"codigo": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Código Semilla en lugar de 'hacer' (ver especificacion/codigo.md)" },
 				"id": { "type": "string" },
 				"cuando": { "enum": ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir"] },
 				"zona": { "type": "string" }, "enemigo": { "type": "string" }, "objeto": { "type": "string" }, "npc": { "type": "string" },

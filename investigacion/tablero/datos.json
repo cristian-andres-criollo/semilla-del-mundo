@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-09T01:15:00-05:00",
+ "actualizado": "2026-12-09T07:06:50-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código",
   "fecha": "2026-12-09",
   "inicio": "07:00",
   "fin": "19:00",
-  "estado": "Programada: empieza sola a las 7:00 am",
-  "ahora": "",
+  "estado": "Trabajando",
+  "ahora": "Intérprete en GDScript",
   "bloques": [
    {
     "desde": "07:00",
@@ -42,28 +42,34 @@
     "titulo": "Especificación del lenguaje: sintaxis, tipos y límites de seguridad",
     "area": "logica",
     "puntos": 3,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "07:00",
      "07:45"
     ],
-    "real": null,
+    "real": [
+     "07:00",
+     "07:06"
+    ],
     "detalle": "Qué puede y qué no puede hacer un script: sin archivos, sin red, con un tope de pasos por ejecución. Va en especificacion/.",
-    "avance": 0
+    "avance": 100
    },
    {
     "id": "SEM-54",
     "titulo": "Intérprete en GDScript (servidor Godot)",
     "area": "logica",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "07:45",
      "09:30"
     ],
-    "real": null,
+    "real": [
+     "07:06",
+     null
+    ],
     "detalle": "Lee, revisa y ejecuta los scripts del .seed dentro del servidor de Godot, con errores en español.",
-    "avance": 0
+    "avance": 5
    },
    {
     "id": "SEM-55",
@@ -150,14 +156,29 @@
     "avance": 0
    }
   ],
-  "burndown": [],
-  "pruebas": [],
+  "burndown": [
+   {
+    "hora": "07:00",
+    "restantes": 29
+   },
+   {
+    "hora": "07:06",
+    "restantes": 26
+   }
+  ],
+  "pruebas": [
+   [
+    "Código: 51 casos en Godot",
+    "ok",
+    "07:06"
+   ]
+  ],
   "commits": []
  },
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 52,
+   "tareas_hechas": 53,
    "sprints": 12,
    "commits": 140,
    "suites_prueba": 34,
@@ -661,7 +682,7 @@
     "titulo": "Especificación del lenguaje: sintaxis, tipos y límites de seguridad",
     "sprint": 13,
     "epica": "logica",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-54",

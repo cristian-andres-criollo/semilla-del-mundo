@@ -19,6 +19,7 @@ extends Node
 ## Ver la guía en el README («Eventos: la lógica de cada mundo»).
 
 const Formula = preload("res://core/formula.gd")
+const Codigo = preload("res://core/codigo.gd")
 const Recursos = preload("res://core/recursos.gd")
 
 const MAX_EVENTOS := 200
@@ -151,6 +152,19 @@ static func _compilar(d: Dictionary, catalogo: Dictionary, estadisticas: Array) 
 			if c is String:
 				return c
 			ev["si"] = c
+		if e.has("codigo"):
+			if e.has("hacer"):
+				return "%s: usa 'hacer' o 'codigo', no los dos" % nombre_evento
+			var compilar_accion := func(fuente: Dictionary, donde: String, vars: Array) -> Variant:
+				return _compilar_accion(fuente, donde, con_jugador, vars, variables, catalogo, estadisticas,
+					ids_bloques, tipos_enemigo)
+			var cod := Codigo.compilar(e["codigo"], "%s, código" % nombre_evento, permitidas, compilar_accion,
+				func(texto: Variant, vars: Array, donde: String) -> Variant: return _formula(texto, vars, donde))
+			if not cod["ok"]:
+				return cod["motivo"]
+			ev["codigo"] = cod["programa"]
+			compilados.append(ev)
+			continue
 		var hacer: Variant = e.get("hacer", [])
 		if not hacer is Array or hacer.is_empty() or hacer.size() > MAX_ACCIONES:
 			return "%s necesita 'hacer': una lista de 1 a %d acciones" % [nombre_evento, MAX_ACCIONES]
@@ -376,7 +390,10 @@ func _disparar_uno(ev: Dictionary, jugador: Node) -> void:
 	if ev["espera"] > 0.0:
 		_espera_hasta[clave_espera] = ahora + int(ev["espera"] * 1000.0)
 	print("[Eventos] '%s'%s." % [ev["id"], " por %s" % jugador.nombre if jugador else ""])
-	_ejecutar(ev["hacer"], jugador.peer_id if jugador else 0)
+	if ev.has("codigo"):
+		_ejecutar_codigo(ev["codigo"], jugador.peer_id if jugador else 0, ev["id"])
+	else:
+		_ejecutar(ev["hacer"], jugador.peer_id if jugador else 0)
 
 
 ## Ejecuta las acciones en orden. "esperar" pausa solo esta secuencia.
@@ -403,8 +420,42 @@ func _ejecutar(acciones: Array, peer: int) -> void:
 	_en_curso -= 1
 
 
-func _accion(a: Dictionary, jugador: Node) -> void:
+## Ejecuta el código de un evento (core/codigo.gd). "esperar" pausa solo este código.
+func _ejecutar_codigo(programa: Array, peer: int, id_evento: String) -> void:
+	_en_curso += 1
+	var estado := Codigo.nuevo_estado()
+	var leer := func() -> Dictionary:
+		return _variables_para(_cardinal.jugador_de(peer) if peer != 0 else null)
+	while is_inside_tree():
+		var r := Codigo.avanzar(programa, estado, leer, _accion_de_codigo.bind(peer))
+		if r.has("esperar"):
+			await get_tree().create_timer(r["esperar"]).timeout
+			continue
+		if r.has("cortado"):
+			push_warning("[Eventos] El código de '%s' se cortó: %s." % [id_evento, {"pasos": "demasiados pasos",
+				"acciones": "demasiadas acciones", "segundo": "demasiadas acciones por segundo en el mundo"}[r["cortado"]]])
+		break
+	_en_curso -= 1
+
+
+func _accion_de_codigo(a: Dictionary, locales: Dictionary, peer: int) -> bool:
+	var ahora_s := int(Time.get_ticks_msec() / 1000)
+	if ahora_s != _segundo:
+		_segundo = ahora_s
+		_acciones_segundo = 0
+	_acciones_segundo += 1
+	if _acciones_segundo > MAX_ACCIONES_POR_SEGUNDO:
+		return false
+	var jugador: Node = _cardinal.jugador_de(peer) if peer != 0 else null
+	if a["tipo"] in DEL_JUGADOR and jugador == null:
+		return true  # se fue mientras tanto
+	_accion(a, jugador, locales)
+	return true
+
+
+func _accion(a: Dictionary, jugador: Node, locales := {}) -> void:
 	var v := _variables_para(jugador)
+	v.merge(locales, true)
 	match a["tipo"]:
 		"mensaje":
 			var texto := _rellenar(a["texto"], v, jugador)

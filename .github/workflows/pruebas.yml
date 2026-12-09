@@ -149,6 +149,9 @@ jobs:
       - name: Prueba de los eventos de los mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_eventos.gd
 
+      - name: Prueba del código de los eventos (casos compartidos con Rust)
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_codigo.gd
+
       - name: Prueba del contenido propio de los mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_recursos.gd
 

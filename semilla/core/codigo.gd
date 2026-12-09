@@ -1,0 +1,382 @@
+extends RefCounted
+## Código en los eventos («código Semilla»): un lenguaje pequeño, en español, con
+## una instrucción por línea. Ver especificacion/codigo.md.
+##
+##   si objeto.llave >= 1 entonces
+##     ocultar_bloque("reja")
+##     esperar(5)
+##     mostrar_bloque("reja")
+##   sino
+##     mensaje("Está cerrada.")
+##   fin
+##
+## Se compila una vez (al cargar el mundo) a una lista de instrucciones:
+##   ["accion", acción compilada, {campo: fórmula}]   ["local", nombre, fórmula]
+##   ["si_no", fórmula, destino]   ["ir", destino]   ["esperar", fórmula]   ["parar"]
+## y se ejecuta con avanzar(), que se detiene en cada «esperar» y puede seguir
+## después (guarda la instrucción y las locales en el estado).
+##
+## Es seguro por construcción: solo existen estas instrucciones, las condiciones son
+## fórmulas de core/formula.gd (solo cuentas) y hay un tope de pasos y de acciones.
+
+const Formula = preload("res://core/formula.gd")
+
+const MAX_LARGO := 4000
+const MAX_LINEAS := 200
+const MAX_INSTRUCCIONES := 500
+const MAX_PROFUNDIDAD := 10
+const MAX_PASOS := 10000
+const MAX_ACCIONES := 100
+const MAX_ESPERA_S := 300.0
+
+const RESERVADAS := ["si", "sino", "entonces", "fin", "mientras", "hacer", "repetir", "veces", "parar",
+	"y", "o", "no"]
+const FUNCIONES_FORMULA := ["min", "max", "abs", "redondear", "piso", "techo", "raiz", "limitar", "si",
+	"aleatorio", "azar"]
+
+## Acción -> [argumentos mínimos, máximos, tipos («t» texto, «f» fórmula, «n» número)]
+const ACCIONES := {
+	"mensaje": [1, 2, "tt"], "dar_objeto": [1, 2, "tf"], "quitar_objeto": [1, 2, "tf"],
+	"dar_experiencia": [1, 1, "f"], "danio": [1, 1, "f"], "restaurar": [2, 2, "tf"],
+	"teletransportar": [3, 3, "nnn"], "mover_bloque": [4, 5, "tnnnn"], "ocultar_bloque": [1, 1, "t"],
+	"mostrar_bloque": [1, 1, "t"], "aparecer_enemigo": [4, 4, "tnnn"], "sonido": [1, 2, "tt"],
+	"logro": [2, 2, "tt"],
+}
+
+static var _re_local := RegEx.create_from_string("^[a-z][a-z0-9_]{0,29}$")
+static var _re_asignar := RegEx.create_from_string("^([A-Za-z_][A-Za-z0-9_.]*)\\s*=(?!=)\\s*(.*)$")
+static var _re_llamada := RegEx.create_from_string("^([a-z_]+)\\s*\\((.*)\\)$")
+static var _re_numero := RegEx.create_from_string("^-?[0-9]+(\\.[0-9]+)?$")
+
+
+## Compila el código de un evento.
+##   prefijo: «el evento 'x', código» (para los errores).
+##   permitidas: las variables que pueden usar las fórmulas del evento.
+##   compilar_accion(fuente: Dictionary, donde: String, permitidas: Array) -> acción compilada o String (error).
+##   formula(texto, permitidas: Array, donde: String) -> árbol o String (error).
+## Devuelve {ok: true, programa} o {ok: false, motivo}.
+static func compilar(texto: Variant, prefijo: String, permitidas: Array, compilar_accion: Callable,
+		formula: Callable) -> Dictionary:
+	if not texto is String:
+		return _mal(prefijo, 0, "'codigo' debe ser un texto")
+	if texto.length() > MAX_LARGO:
+		return _mal(prefijo, 0, "es muy largo (máximo %d caracteres)" % MAX_LARGO)
+	var lineas: PackedStringArray = texto.split("\n")
+	if lineas.size() > MAX_LINEAS:
+		return _mal(prefijo, 0, "tiene demasiadas líneas (máximo %d)" % MAX_LINEAS)
+	var programa := []
+	var bloques := []          # {tipo, linea, pendiente, saltos, tuvo_sino, inicio, contador}
+	var locales := []          # nombres creados hasta ahora
+	var contadores := 0
+	var alguna := false
+	for n in lineas.size():
+		var linea := lineas[n]
+		var num := n + 1
+		var donde := "%s, línea %d" % [prefijo, num]
+		var l := _sin_comentario(linea).strip_edges()
+		if l.count("\"") % 2 == 1:
+			return _mal(prefijo, num, "falta cerrar las comillas")
+		if l == "":
+			continue
+		alguna = true
+		var vars := permitidas + locales
+		for b in bloques:
+			if b.has("contador"):
+				vars.append(b["contador"])
+		var palabra := l.get_slice(" ", 0)
+		if _re_asignar.search(l):
+			var m := _re_asignar.search(l)
+			var destino := m.get_string(1)
+			var valor := m.get_string(2).strip_edges()
+			if valor == "":
+				return _mal(prefijo, num, "falta el valor después de '='")
+			if destino.begins_with("mundo.") or destino.begins_with("marca."):
+				var tipo := "variable" if destino.begins_with("mundo.") else "marca"
+				var a: Variant = compilar_accion.call({tipo: destino.substr(6), "valor": valor}, donde, vars)
+				if a is String:
+					return {"ok": false, "motivo": a}
+				programa.append(["accion", a, {}])
+			elif destino in RESERVADAS:
+				return _mal(prefijo, num, "'%s' es una palabra del lenguaje y no puede ser una variable" % destino)
+			elif destino in FUNCIONES_FORMULA:
+				return _mal(prefijo, num, "'%s' es una función de las fórmulas y no puede ser una variable" % destino)
+			elif not _re_local.search(destino):
+				return _mal(prefijo, num, "no se puede guardar en '%s' (una variable local va en minúsculas, mundo.V o marca.M)" % destino)
+			else:
+				var c: Variant = formula.call(valor, vars, donde)
+				if c is String:
+					return {"ok": false, "motivo": c}
+				if not destino in locales:
+					locales.append(destino)
+				programa.append(["local", destino, c])
+		elif palabra == "si":
+			if not l.ends_with(" entonces"):
+				return _mal(prefijo, num, "falta 'entonces' al final")
+			if bloques.size() >= MAX_PROFUNDIDAD:
+				return _mal(prefijo, num, "hay más de %d bloques uno dentro de otro" % MAX_PROFUNDIDAD)
+			var c: Variant = formula.call(_entre(l, "si", "entonces"), vars, donde)
+			if c is String:
+				return {"ok": false, "motivo": c}
+			bloques.append({"tipo": "si", "linea": num, "pendiente": programa.size(), "saltos": [], "tuvo_sino": false})
+			programa.append(["si_no", c, -1])
+		elif palabra == "sino":
+			if bloques.is_empty() or bloques[-1]["tipo"] != "si" or bloques[-1]["tuvo_sino"]:
+				return _mal(prefijo, num, "'sino' sin un 'si' antes")
+			var b: Dictionary = bloques[-1]
+			b["saltos"].append(programa.size())
+			programa.append(["ir", -1])
+			programa[b["pendiente"]][2] = programa.size()
+			b["pendiente"] = -1
+			if l == "sino":
+				b["tuvo_sino"] = true
+			else:
+				var resto := l.substr(4).strip_edges()
+				if not resto.begins_with("si ") or not resto.ends_with(" entonces"):
+					return _mal(prefijo, num, "después de 'sino' va el fin de la línea o 'si ... entonces'")
+				var c: Variant = formula.call(_entre(resto, "si", "entonces"), vars, donde)
+				if c is String:
+					return {"ok": false, "motivo": c}
+				b["pendiente"] = programa.size()
+				programa.append(["si_no", c, -1])
+		elif palabra == "mientras":
+			if not l.ends_with(" hacer"):
+				return _mal(prefijo, num, "falta 'hacer' al final")
+			if bloques.size() >= MAX_PROFUNDIDAD:
+				return _mal(prefijo, num, "hay más de %d bloques uno dentro de otro" % MAX_PROFUNDIDAD)
+			var c: Variant = formula.call(_entre(l, "mientras", "hacer"), vars, donde)
+			if c is String:
+				return {"ok": false, "motivo": c}
+			bloques.append({"tipo": "mientras", "linea": num, "inicio": programa.size(), "pendiente": programa.size()})
+			programa.append(["si_no", c, -1])
+		elif palabra == "repetir":
+			if not l.ends_with(" veces"):
+				return _mal(prefijo, num, "falta 'veces' al final")
+			if bloques.size() >= MAX_PROFUNDIDAD:
+				return _mal(prefijo, num, "hay más de %d bloques uno dentro de otro" % MAX_PROFUNDIDAD)
+			contadores += 1
+			var contador := "_r%d" % contadores
+			var c: Variant = formula.call("redondear(%s)" % _entre(l, "repetir", "veces"), vars, donde)
+			if c is String:
+				return {"ok": false, "motivo": c}
+			programa.append(["local", contador, c])
+			var arriba := programa.size()
+			programa.append(["si_no", Formula.compilar("%s > 0" % contador)["arbol"], -1])
+			bloques.append({"tipo": "repetir", "linea": num, "inicio": arriba, "pendiente": arriba, "contador": contador})
+		elif l == "fin":
+			if bloques.is_empty():
+				return _mal(prefijo, num, "'fin' sin un bloque que cerrar")
+			var b: Dictionary = bloques.pop_back()
+			if b["tipo"] == "mientras":
+				programa.append(["ir", b["inicio"]])
+			elif b["tipo"] == "repetir":
+				programa.append(["local", b["contador"], Formula.compilar("%s - 1" % b["contador"])["arbol"]])
+				programa.append(["ir", b["inicio"]])
+			if b["pendiente"] >= 0:
+				programa[b["pendiente"]][2] = programa.size()
+			for s in b.get("saltos", []):
+				programa[s][1] = programa.size()
+		elif l == "parar":
+			programa.append(["parar"])
+		elif _re_llamada.search(l):
+			var m := _re_llamada.search(l)
+			var nombre := m.get_string(1)
+			var args := _argumentos(m.get_string(2))
+			if nombre == "esperar":
+				if args.size() != 1 or _es_texto(args[0]):
+					return _mal(prefijo, num, "'esperar' lleva un número de segundos")
+				var c: Variant = formula.call(args[0], vars, donde)
+				if c is String:
+					return {"ok": false, "motivo": c}
+				programa.append(["esperar", c])
+			elif ACCIONES.has(nombre):
+				var r: Variant = _accion(nombre, args, prefijo, num)
+				if r is String:
+					return {"ok": false, "motivo": r}
+				var dinamicos := {}
+				if r.has("_cantidad"):
+					var c: Variant = formula.call(r["_cantidad"], vars, donde)
+					if c is String:
+						return {"ok": false, "motivo": c}
+					dinamicos["cantidad"] = c
+					r.erase("_cantidad")
+				var a: Variant = compilar_accion.call(r, donde, vars)
+				if a is String:
+					return {"ok": false, "motivo": a}
+				programa.append(["accion", a, dinamicos])
+			else:
+				return _mal(prefijo, num, "no se entiende '%s': no es una acción ni una instrucción" % nombre)
+		else:
+			return _mal(prefijo, num, "no se entiende '%s'" % (palabra if palabra.length() <= 30 else palabra.left(30) + "…"))
+		if programa.size() > MAX_INSTRUCCIONES:
+			return _mal(prefijo, num, "el código es muy largo (más de %d instrucciones)" % MAX_INSTRUCCIONES)
+	if not bloques.is_empty():
+		var b: Dictionary = bloques[-1]
+		return _mal(prefijo, int(b["linea"]), "falta 'fin' para cerrar el '%s'" % b["tipo"])
+	if not alguna:
+		return _mal(prefijo, 0, "el código está vacío")
+	return {"ok": true, "programa": programa}
+
+
+## Una acción con sus argumentos -> la acción como en "hacer" (o un error).
+static func _accion(nombre: String, args: Array, prefijo: String, num: int) -> Variant:
+	var spec: Array = ACCIONES[nombre]
+	if args.size() < spec[0] or args.size() > spec[1]:
+		var cuantos := str(spec[0]) if spec[0] == spec[1] else "%d o %d" % [spec[0], spec[1]]
+		return _mal(prefijo, num, "'%s' lleva %s argumentos" % [nombre, cuantos])["motivo"]
+	var valores := []
+	for i in args.size():
+		var a: String = args[i]
+		var tipo: String = spec[2][i]
+		if tipo == "t":
+			if not _es_texto(a):
+				return _mal(prefijo, num, "'%s': el argumento %d debe ser un texto entre comillas" % [nombre, i + 1])["motivo"]
+			valores.append(a.substr(1, a.length() - 2))
+		elif tipo == "n":
+			if not _re_numero.search(a):
+				return _mal(prefijo, num, "'%s': el argumento %d debe ser un número" % [nombre, i + 1])["motivo"]
+			valores.append(a.to_float())
+		else:
+			if _es_texto(a) or a == "":
+				return _mal(prefijo, num, "'%s': el argumento %d debe ser una fórmula, no un texto" % [nombre, i + 1])["motivo"]
+			valores.append(a)
+	match nombre:
+		"mensaje":
+			var r := {"mensaje": valores[0]}
+			if valores.size() > 1:
+				r["a"] = valores[1]
+			return r
+		"sonido":
+			var r := {"sonido": valores[0]}
+			if valores.size() > 1:
+				r["a"] = valores[1]
+			return r
+		"dar_objeto", "quitar_objeto":
+			var r := {nombre: valores[0], "cantidad": 1}
+			if valores.size() > 1:
+				r["_cantidad"] = valores[1]
+			return r
+		"dar_experiencia", "danio":
+			return {nombre: valores[0]}
+		"restaurar":
+			return {"restaurar": {valores[0]: valores[1]}}
+		"teletransportar":
+			return {"teletransportar": [valores[0], valores[1], valores[2]]}
+		"mover_bloque":
+			var r := {"mover_bloque": valores[0], "a": [valores[1], valores[2], valores[3]]}
+			if valores.size() > 4:
+				r["duracion"] = valores[4]
+			return r
+		"ocultar_bloque", "mostrar_bloque":
+			return {nombre: valores[0]}
+		"aparecer_enemigo":
+			return {"aparecer_enemigo": valores[0], "pos": [valores[1], valores[2], valores[3]]}
+		"logro":
+			return {"logro": valores[0], "nombre": valores[1]}
+	return "acción desconocida"
+
+
+static func _mal(prefijo: String, linea: int, motivo: String) -> Dictionary:
+	if linea <= 0:
+		return {"ok": false, "motivo": "%s: %s" % [prefijo, motivo]}
+	return {"ok": false, "motivo": "%s, línea %d: %s" % [prefijo, linea, motivo]}
+
+
+## Quita el comentario (# fuera de los textos).
+static func _sin_comentario(linea: String) -> String:
+	var en_texto := false
+	for i in linea.length():
+		var c := linea[i]
+		if c == "\"":
+			en_texto = not en_texto
+		elif c == "#" and not en_texto:
+			return linea.left(i)
+	return linea
+
+
+## "si X entonces" -> "X"
+static func _entre(l: String, inicio: String, final: String) -> String:
+	return l.substr(inicio.length(), l.length() - inicio.length() - final.length()).strip_edges()
+
+
+## Separa los argumentos por las comas de primer nivel (fuera de textos y paréntesis).
+static func _argumentos(texto: String) -> Array:
+	var args := []
+	if texto.strip_edges() == "":
+		return args
+	var nivel := 0
+	var en_texto := false
+	var actual := ""
+	for i in texto.length():
+		var c := texto[i]
+		if c == "\"":
+			en_texto = not en_texto
+		elif not en_texto and c == "(":
+			nivel += 1
+		elif not en_texto and c == ")":
+			nivel -= 1
+		elif not en_texto and nivel == 0 and c == ",":
+			args.append(actual.strip_edges())
+			actual = ""
+			continue
+		actual += c
+	args.append(actual.strip_edges())
+	return args
+
+
+static func _es_texto(a: String) -> bool:
+	return a.length() >= 2 and a.begins_with("\"") and a.ends_with("\"")
+
+
+# --- Ejecución --------------------------------------------------------------------
+
+static func nuevo_estado() -> Dictionary:
+	return {"pc": 0, "locales": {}, "pasos": 0, "acciones": 0}
+
+
+## Ejecuta desde donde iba hasta el final, un «esperar» o un tope.
+##   leer() -> Dictionary: las variables del evento en este momento.
+##   hacer(acción, locales) -> bool: ejecuta una acción; false corta el código.
+## Devuelve {fin: true}, {esperar: segundos} o {cortado: "pasos" | "acciones" | "segundo"}.
+static func avanzar(programa: Array, estado: Dictionary, leer: Callable, hacer: Callable) -> Dictionary:
+	var locales: Dictionary = estado["locales"]
+	while true:
+		var pc: int = estado["pc"]
+		if pc >= programa.size():
+			return {"fin": true}
+		estado["pasos"] += 1
+		if estado["pasos"] > MAX_PASOS:
+			return {"cortado": "pasos"}
+		var ins: Array = programa[pc]
+		match ins[0]:
+			"local":
+				locales[ins[1]] = Formula.evaluar(ins[2], _con_locales(leer, locales))
+				estado["pc"] = pc + 1
+			"si_no":
+				estado["pc"] = ins[2] if Formula.evaluar(ins[1], _con_locales(leer, locales)) == 0.0 else pc + 1
+			"ir":
+				estado["pc"] = ins[1]
+			"parar":
+				estado["pc"] = programa.size()
+				return {"fin": true}
+			"esperar":
+				estado["pc"] = pc + 1
+				return {"esperar": clampf(Formula.evaluar(ins[1], _con_locales(leer, locales)), 0.0, MAX_ESPERA_S)}
+			"accion":
+				estado["acciones"] += 1
+				if estado["acciones"] > MAX_ACCIONES:
+					return {"cortado": "acciones"}
+				var a: Dictionary = ins[1]
+				var dinamicos: Dictionary = ins[2]
+				if dinamicos.has("cantidad"):
+					a = a.duplicate()
+					a["cantidad"] = clampi(roundi(Formula.evaluar(dinamicos["cantidad"], _con_locales(leer, locales))), 1, 99)
+				estado["pc"] = pc + 1
+				if not hacer.call(a, locales):
+					return {"cortado": "segundo"}
+	return {"fin": true}
+
+
+static func _con_locales(leer: Callable, locales: Dictionary) -> Dictionary:
+	var v: Dictionary = leer.call()
+	v.merge(locales, true)
+	return v
