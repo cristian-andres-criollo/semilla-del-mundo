@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Editor de código con colores y errores",
+  "ahora": "Mundo de ejemplo con código",
   "bloques": [
    {
     "desde": "07:00",
@@ -144,31 +144,34 @@
     "titulo": "Editor de código con colores y errores",
     "area": "editor",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "18:00",
      "18:40"
     ],
     "real": [
      "07:20",
-     null
+     "07:20"
     ],
     "detalle": "En el editor de mundos: colores, números de línea y el error señalado en su sitio.",
-    "avance": 5
+    "avance": 100
    },
    {
     "id": "SEM-60",
     "titulo": "Mundo de ejemplo y guía",
     "area": "contenido",
     "puntos": 2,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "18:40",
      "19:00"
     ],
-    "real": null,
+    "real": [
+     "07:20",
+     null
+    ],
     "detalle": "Un mundo pequeño que usa scripts, y la sección en la guía del creador.",
-    "avance": 0
+    "avance": 5
    }
   ],
   "burndown": [
@@ -199,6 +202,10 @@
    {
     "hora": "07:20",
     "restantes": 7
+   },
+   {
+    "hora": "07:20",
+    "restantes": 2
    }
   ],
   "pruebas": [
@@ -235,6 +242,11 @@
   ],
   "commits": [
    [
+    "44aba0d",
+    "Editor: pasar de bloques a código, colores y errores con su línea",
+    "07:20"
+   ],
+   [
     "5b5c3bf",
     "Guía de los eventos con código",
     "07:17"
@@ -254,9 +266,9 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 58,
+   "tareas_hechas": 59,
    "sprints": 12,
-   "commits": 143,
+   "commits": 144,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -800,7 +812,7 @@
     "titulo": "Editor de código con colores y errores",
     "sprint": 13,
     "epica": "editor",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-60",
@@ -882,6 +894,10 @@
   ],
   "commits": [
    [
+    "44aba0d",
+    "Editor: pasar de bloques a código, colores y errores con su línea"
+   ],
+   [
     "5b5c3bf",
     "Guía de los eventos con código"
    ],
@@ -908,10 +924,6 @@
    [
     "dddb8bb",
     "Dibujo plano para 2D: colores planos, cámara sin perspectiva y paralaje"
-   ],
-   [
-    "46e0f43",
-    "Agua y lava con olas, música y sonido ambiente sintetizados"
    ]
   ]
  }
