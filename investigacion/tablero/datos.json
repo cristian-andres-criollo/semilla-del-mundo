@@ -696,6 +696,11 @@
   ],
   "commits": [
    [
+    "b67b4af",
+    "Materiales MToon en los VRM",
+    "12:39"
+   ],
+   [
     "aed8669",
     "Chat e inventario dentro del visor VR",
     "12:35"
@@ -807,7 +812,7 @@
   "cifras": {
    "tareas_hechas": 76,
    "sprints": 14,
-   "commits": 187,
+   "commits": 188,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1508,6 +1513,10 @@
   ],
   "commits": [
    [
+    "b67b4af",
+    "Materiales MToon en los VRM"
+   ],
+   [
     "aed8669",
     "Chat e inventario dentro del visor VR"
    ],
@@ -1534,10 +1543,6 @@
    [
     "fc9ff44",
     "Avatares VRM: pelo y ropa con movimiento"
-   ],
-   [
-    "aba472a",
-    "/bloquear también en el servidor de Godot"
    ]
   ]
  }
