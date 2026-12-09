@@ -434,6 +434,11 @@
   ],
   "commits": [
    [
+    "ecf8620",
+    "Cobertura medida: Rust 65,9 %",
+    "08:15"
+   ],
+   [
     "f5e0796",
     "Moderación automática en el servidor de Godot",
     "08:13"
@@ -500,7 +505,7 @@
   "cifras": {
    "tareas_hechas": 67,
    "sprints": 13,
-   "commits": 152,
+   "commits": 153,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -1130,6 +1135,10 @@
   ],
   "commits": [
    [
+    "ecf8620",
+    "Cobertura medida: Rust 65,9 %"
+   ],
+   [
     "f5e0796",
     "Moderación automática en el servidor de Godot"
    ],
@@ -1156,10 +1165,6 @@
    [
     "afda4a0",
     "Prueba de rendimiento con un clic en Ajustes"
-   ],
-   [
-    "284e763",
-    "Mundo de ejemplo «Templo del código»"
    ]
   ]
  }
