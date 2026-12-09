@@ -930,6 +930,11 @@
   ],
   "commits": [
    [
+    "e403f7f",
+    "Ojos que siguen",
+    "14:21"
+   ],
+   [
     "993fd3a",
     "Mirar a quien habla",
     "13:58"
@@ -1081,7 +1086,7 @@
   "cifras": {
    "tareas_hechas": 85,
    "sprints": 14,
-   "commits": 195,
+   "commits": 196,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1845,6 +1850,10 @@
   ],
   "commits": [
    [
+    "e403f7f",
+    "Ojos que siguen"
+   ],
+   [
     "993fd3a",
     "Mirar a quien habla"
    ],
@@ -1871,10 +1880,6 @@
    [
     "f8645ff",
     "Encargos visibles y teclado VR"
-   ],
-   [
-    "b67b4af",
-    "Materiales MToon en los VRM"
    ]
   ]
  }
