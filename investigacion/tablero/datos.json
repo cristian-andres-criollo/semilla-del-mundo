@@ -904,6 +904,11 @@
   ],
   "commits": [
    [
+    "993fd3a",
+    "Mirar a quien habla",
+    "13:58"
+   ],
+   [
     "9b68ccd",
     "Boca con vocales",
     "13:57"
@@ -1050,7 +1055,7 @@
   "cifras": {
    "tareas_hechas": 84,
    "sprints": 14,
-   "commits": 194,
+   "commits": 195,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1807,6 +1812,10 @@
   ],
   "commits": [
    [
+    "993fd3a",
+    "Mirar a quien habla"
+   ],
+   [
     "9b68ccd",
     "Boca con vocales"
    ],
@@ -1833,10 +1842,6 @@
    [
     "b67b4af",
     "Materiales MToon en los VRM"
-   ],
-   [
-    "aed8669",
-    "Chat e inventario dentro del visor VR"
    ]
   ]
  }
