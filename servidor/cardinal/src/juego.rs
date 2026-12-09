@@ -132,6 +132,8 @@ struct Secuencia {
     paso: usize,
     peer: u32, // 0 = sin jugador
     reanudar: Instant,
+    /// Por dónde va el código del evento (si el evento tiene código en lugar de "hacer").
+    codigo: Option<crate::codigo::Estado>,
 }
 
 enum Pendiente {
@@ -2837,7 +2839,7 @@ impl Juego {
             Some(j) => println!("[Eventos] '{id_evento}' por {}.", self.jugadores[&j].nombre),
             None => println!("[Eventos] '{id_evento}'."),
         }
-        self.secuencias.push(Secuencia { evento: i, paso: 0, peer: jugador.unwrap_or(0), reanudar: ahora });
+        self.secuencias.push(Secuencia { evento: i, paso: 0, peer: jugador.unwrap_or(0), reanudar: ahora, codigo: None });
         self.avanzar_secuencias();
     }
 
@@ -2897,7 +2899,11 @@ impl Juego {
                 k += 1;
                 continue;
             }
-            let Secuencia { evento, paso, peer, .. } = self.secuencias[k];
+            let (evento, paso, peer) = (self.secuencias[k].evento, self.secuencias[k].paso, self.secuencias[k].peer);
+            if let Some(programa) = self.mundo.eventos.eventos[evento].codigo.clone() {
+                self.avanzar_codigo(k, &programa, peer, ahora);
+                continue;
+            }
             let acciones = &self.mundo.eventos.eventos[evento].hacer;
             if paso >= acciones.len() {
                 self.secuencias.remove(k);
@@ -2923,12 +2929,57 @@ impl Juego {
             if accion.del_jugador() && jugador.is_none() {
                 continue; // se fue mientras tanto
             }
-            self.accion(&accion, jugador);
+            self.accion(&accion, jugador, &[]);
         }
     }
 
-    fn accion(&mut self, a: &Accion, jugador: Option<u32>) {
-        let v = self.variables_evento(jugador);
+    /// Un paso del código de la secuencia k: una acción, una espera o el final.
+    fn avanzar_codigo(&mut self, k: usize, programa: &[crate::codigo::Instr], peer: u32, ahora: Instant) {
+        use crate::codigo::Paso;
+        let mut estado = self.secuencias[k].codigo.take().unwrap_or_default();
+        let jugador = (peer != 0 && self.jugadores.contains_key(&peer)).then_some(peer);
+        let paso = crate::codigo::avanzar(programa, &mut estado, &mut || self.variables_evento(jugador));
+        match paso {
+            Paso::Fin => {
+                self.secuencias.remove(k);
+            }
+            Paso::Cortado(motivo) => {
+                let id = &self.mundo.eventos.eventos[self.secuencias[k].evento].id;
+                let motivo = if motivo == "pasos" { "demasiados pasos" } else { "demasiadas acciones" };
+                eprintln!("WARNING: [Eventos] El código de '{id}' se cortó: {motivo}.");
+                self.secuencias.remove(k);
+            }
+            Paso::Esperar(s) => {
+                self.secuencias[k].reanudar = ahora + Duration::from_secs_f64(s);
+                self.secuencias[k].codigo = Some(estado);
+            }
+            Paso::Accion(accion) => {
+                let segundo = self.reloj.as_secs();
+                if self.acciones_segundo.0 != segundo {
+                    self.acciones_segundo = (segundo, 0);
+                }
+                self.acciones_segundo.1 += 1;
+                if self.acciones_segundo.1 > MAX_ACCIONES_POR_SEGUNDO {
+                    let id = &self.mundo.eventos.eventos[self.secuencias[k].evento].id;
+                    eprintln!("WARNING: [Eventos] El código de '{id}' se cortó: demasiadas acciones por segundo en el mundo.");
+                    self.secuencias.remove(k);
+                    return;
+                }
+                let locales = estado.locales.clone();
+                self.secuencias[k].codigo = Some(estado);
+                if accion.del_jugador() && jugador.is_none() {
+                    return; // se fue mientras tanto
+                }
+                self.accion(&accion, jugador, &locales);
+            }
+        }
+    }
+
+    fn accion(&mut self, a: &Accion, jugador: Option<u32>, locales: &[(String, f64)]) {
+        let mut v = self.variables_evento(jugador);
+        for (k, x) in locales {
+            v.insert(k.clone(), *x);
+        }
         let calcular = |n: &crate::formula::Nodo| crate::formula::evaluar(n, &v);
         match a {
             Accion::Mensaje { texto, a_todos } => {

@@ -5,6 +5,7 @@
 use crate::fisica::V3;
 use crate::formula::{self, Nodo};
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 const MAX_EVENTOS: usize = 200;
 const MAX_ACCIONES: usize = 20;
@@ -82,6 +83,8 @@ pub struct Evento {
     pub segundos: f64,
     pub si: Option<Nodo>,
     pub hacer: Vec<Accion>,
+    /// El código del evento (especificacion/codigo.md), en lugar de `hacer`.
+    pub codigo: Option<Arc<Vec<crate::codigo::Instr>>>,
 }
 
 pub struct Eventos {
@@ -191,6 +194,7 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
             segundos: 0.0,
             si: None,
             hacer: vec![],
+            codigo: None,
         };
         match cuando.as_str() {
             "entrar_zona" | "salir_zona" => {
@@ -230,6 +234,21 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
         let permitidas = permitidas(&lista_variables, estadisticas, catalogo, con_jugador);
         if let Some(si) = e.get("si") {
             ev.si = Some(formula_con(si, &permitidas, &format!("{nombre_evento} ('si')"))?);
+        }
+        if let Some(fuente) = e.get("codigo") {
+            if e.contains_key("hacer") {
+                return Err(format!("{nombre_evento}: usa 'hacer' o 'codigo', no los dos"));
+            }
+            let programa = crate::codigo::compilar(
+                fuente,
+                &format!("{nombre_evento}, código"),
+                &permitidas,
+                &|texto, vars, donde| formula_con(&Value::String(texto.to_string()), vars, donde),
+                &|a, donde, vars| accion(a, donde, con_jugador, vars, variables, catalogo, estadisticas, &ids_bloques, &tipos_enemigo, d),
+            )?;
+            ev.codigo = Some(Arc::new(programa));
+            compilados.push(ev);
+            continue;
         }
         let hacer = match e.get("hacer") {
             Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_ACCIONES => a,
@@ -417,7 +436,8 @@ mod pruebas {
         let d: Value = serde_json::from_str(texto).unwrap();
         let e = compilar_json(d).unwrap();
         assert_eq!((e.eventos.len(), e.zonas.len(), e.variables.len()), (6, 2, 2));
-        assert!(matches!(e.eventos[3].hacer[2], Accion::Esperar(s) if s == 3.0));
+        assert!(e.eventos[3].codigo.as_ref().is_some_and(|c| c.iter().any(|i| matches!(i, crate::codigo::Instr::Esperar(_)))));
+        assert!(e.eventos[2].hacer.len() == 2 && e.eventos[0].codigo.is_some());
         let trampa = &e.zonas.iter().find(|(n, _)| n == "trampa").unwrap().1;
         assert!(trampa.contiene(&V3::new(7.0, 0.0, 0.0)) && !trampa.contiene(&V3::new(0.0, 0.0, 0.0)));
     }

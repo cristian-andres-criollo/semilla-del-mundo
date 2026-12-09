@@ -9,6 +9,7 @@
 //! mundo de Godot. Comparte el Nexus (una carpeta o el servicio en red) con los
 //! demás mundos.
 
+mod codigo;
 mod encargos;
 mod fisica;
 mod equilibrio;

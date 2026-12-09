@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T07:06:50-05:00",
+ "actualizado": "2026-12-09T07:17:00-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código",
@@ -76,17 +76,17 @@
     "titulo": "Intérprete en Rust (Cardinal)",
     "area": "motor",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "12:15",
      "13:30"
     ],
     "real": [
      "07:06",
-     null
+     "07:17"
     ],
     "detalle": "El mismo lenguaje dentro del Cardinal de Rust, que es el que usa «Publicar».",
-    "avance": 5
+    "avance": 100
    },
    {
     "id": "SEM-56",
@@ -171,9 +171,28 @@
    {
     "hora": "07:06",
     "restantes": 21
+   },
+   {
+    "hora": "07:17",
+    "restantes": 16
    }
   ],
   "pruebas": [
+   [
+    "Eventos con código en el servidor Godot",
+    "ok",
+    "07:17"
+   ],
+   [
+    "Eventos con código en el Cardinal de Rust (de punta a punta)",
+    "ok",
+    "07:17"
+   ],
+   [
+    "Código: 51 casos en Rust",
+    "ok",
+    "07:17"
+   ],
    [
     "Código: 51 casos en Godot",
     "ok",
@@ -191,7 +210,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 54,
+   "tareas_hechas": 55,
    "sprints": 12,
    "commits": 141,
    "suites_prueba": 34,
@@ -709,7 +728,7 @@
     "titulo": "Intérprete en Rust (Cardinal)",
     "sprint": 13,
     "epica": "motor",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-56",
