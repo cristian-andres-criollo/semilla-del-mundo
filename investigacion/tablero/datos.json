@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T14:22:12-05:00",
+ "actualizado": "2026-12-09T14:22:13-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -956,6 +956,11 @@
   ],
   "commits": [
    [
+    "37a8c92",
+    "MatCap MToon",
+    "14:22"
+   ],
+   [
     "e403f7f",
     "Ojos que siguen",
     "14:21"
@@ -1112,7 +1117,7 @@
   "cifras": {
    "tareas_hechas": 86,
    "sprints": 14,
-   "commits": 196,
+   "commits": 197,
    "suites_prueba": 27,
    "pruebas_rust": 58,
    "lineas_gd": 26410,
@@ -1883,6 +1888,10 @@
   ],
   "commits": [
    [
+    "37a8c92",
+    "MatCap MToon"
+   ],
+   [
     "e403f7f",
     "Ojos que siguen"
    ],
@@ -1909,10 +1918,6 @@
    [
     "540f3b8",
     "Encargo entregado sin «!»"
-   ],
-   [
-    "f8645ff",
-    "Encargos visibles y teclado VR"
    ]
   ]
  }
