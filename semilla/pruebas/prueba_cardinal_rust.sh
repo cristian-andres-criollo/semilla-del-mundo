@@ -138,7 +138,9 @@ godot "$TMP/charla.log" "$DURACION" --join=127.0.0.1 --puerto=7978 --nombre=Char
 godot "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7972 --nombre=Viajero --bot=portal --diagnostico --avatares="$(ruta "$TMP/av3")" \
 	--avatar="$(ruta "$TMP/avatar_a.vrm")" "${CLIENTE[@]}"
 godot "$TMP/mixto_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7974 --nombre=Mixto --bot=portal --diagnostico --avatares="$(ruta "$TMP/av4")" "${CLIENTE[@]}"
-godot "$TMP/persistencia_1.log" 18 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --bot=quieto --salir-tras=12 --avatares="$(ruta "$TMP/av5")" "${CLIENTE[@]}"
+# 20 s desde que arranca (no desde que entra): en GitHub tarda en entrar y debe alcanzar a subir de nivel
+# y seguir conectado cuando llegan el impostor y el de «dos mundos».
+godot "$TMP/persistencia_1.log" 26 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --bot=quieto --salir-tras=20 --avatares="$(ruta "$TMP/av5")" "${CLIENTE[@]}"
 # Cada cliente espera lo que necesita (no un tiempo fijo): en GitHub los primeros arrancan tarde.
 ( esperar_linea "$TMP/cuentas.log" "Persistente salió del mundo. Progreso guardado" 40; sleep 1
   godot "$TMP/persistencia_2.log" 16 --join=127.0.0.1 --puerto=7976 --nombre=Persistente --diagnostico --salir-tras=12 --avatares="$(ruta "$TMP/av6")" "${CLIENTE[@]}" ) &
@@ -309,6 +311,11 @@ comprobar "$TMP/persistencia_2.log" "Bienvenido de vuelta a Arena de pruebas A, 
 comprobar "$TMP/persistencia_2.log" "Persistente .*EQ\{\"arma\":\"espada_madera\"\}" "y el inventario y el equipo"
 comprobar "$TMP/impostor.log" "Contraseña incorrecta para 'Persistente'" "una contraseña equivocada no entra"
 comprobar "$TMP/unica_b.log" "'Persistente' ya está jugando en otro mundo \(arena_a\)" "no se puede jugar en dos mundos a la vez"
+if ! grep -qE "Bienvenido de vuelta a Arena de pruebas A, Persistente \(nivel [2-9]\)" "$TMP/persistencia_2.log" 2>/dev/null; then
+	echo "    (para investigar) cuentas.log:"; grep -E "Persistente" "$TMP/cuentas.log" | tail -8 | sed 's/^/      /'
+	echo "    persistencia_1.log:"; grep -E "Bienvenido|Saliendo|nivel" "$TMP/persistencia_1.log" | tail -4 | sed 's/^/      /'
+	echo "    persistencia_2.log:"; grep -E "Bienvenido|rechaz|ya está" "$TMP/persistencia_2.log" | tail -4 | sed 's/^/      /'
+fi
 
 echo "Protocolo abierto (cliente en Python contra Cardinal en Rust):"
 if [ -z "$PYTHON" ]; then
