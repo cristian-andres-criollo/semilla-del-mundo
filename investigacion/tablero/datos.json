@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T12:11:20-05:00",
+ "actualizado": "2026-12-09T12:20:22-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -379,20 +379,20 @@
    },
    {
     "id": "SEM-76",
-    "titulo": "Equilibrio y encargos del Cardinal en el servidor de Godot",
+    "titulo": "Equilibrio automático del Cardinal en el servidor de Godot",
     "area": "motor",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "14:00",
      "15:00"
     ],
     "real": [
      "12:11",
-     null
+     "12:20"
     ],
-    "detalle": "Ajuste automático de la dificultad y misiones nuevas creadas por el Cardinal, igual que en Rust.",
-    "avance": 5
+    "detalle": "Dificultad y botín de cada enemigo ajustados según cómo se juega, con los mismos casos que Rust. Probado en vivo: un bot que caza sin parar baja el botín hasta el límite.",
+    "avance": 100
    },
    {
     "id": "SEM-73",
@@ -421,6 +421,20 @@
     "real": null,
     "detalle": "Sombreado de dos tonos y contorno, como se ven los avatares VRM en otros programas.",
     "avance": 0
+   },
+   {
+    "id": "SEM-79",
+    "titulo": "Encargos del Cardinal en el servidor de Godot",
+    "area": "motor",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "14:30",
+     "15:00"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Misiones nuevas que crea el Cardinal para cada NPC (con la voz de la IA si está activa), igual que en Rust."
    }
   ],
   "burndown": [
@@ -511,9 +525,18 @@
    {
     "hora": "12:11",
     "restantes": 13
+   },
+   {
+    "hora": "12:20",
+    "restantes": 13
    }
   ],
   "pruebas": [
+   [
+    "Equilibrio: 4 casos compartidos Godot = Rust y prueba en vivo",
+    "ok",
+    "12:20"
+   ],
    [
     "Vigilancia en Godot: jugador y enemigo corregidos, juego normal intacto",
     "ok",
@@ -711,7 +734,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 72,
+   "tareas_hechas": 73,
    "sprints": 14,
    "commits": 184,
    "suites_prueba": 27,
@@ -1371,10 +1394,10 @@
    },
    {
     "id": "SEM-76",
-    "titulo": "Equilibrio y encargos del Cardinal en el servidor de Godot",
+    "titulo": "Equilibrio automático en el servidor de Godot",
     "sprint": 15,
     "epica": "motor",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-73",
@@ -1388,6 +1411,13 @@
     "titulo": "Avatares VRM con materiales MToon (estilo anime)",
     "sprint": 15,
     "epica": "graficos",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-79",
+    "titulo": "Encargos del Cardinal en el servidor de Godot",
+    "sprint": 15,
+    "epica": "motor",
     "estado": "por hacer"
    },
    {

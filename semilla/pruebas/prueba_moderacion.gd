@@ -7,6 +7,7 @@ extends SceneTree
 
 const Moderacion = preload("res://cardinal/moderacion.gd")
 const Vigilancia = preload("res://cardinal/vigilancia.gd")
+const Equilibrio = preload("res://cardinal/equilibrio.gd")
 
 var _fallos := 0
 
@@ -102,6 +103,38 @@ func _init() -> void:
 	e.position = Vector3(5, 1, 40)
 	_comprobar(Vigilancia.revisar_enemigo(e, -20.0).is_empty(), "un enemigo cerca de su sitio no se toca")
 	e.free()
+
+	print("Equilibrio automático (casos compartidos con Rust):")
+	var casos_eq: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		ProjectSettings.globalize_path("res://").path_join("../especificacion/casos_equilibrio.json")))
+	for caso in casos_eq["casos"]:
+		var dir_eq := ProjectSettings.globalize_path("user://prueba_equilibrio_%d" % Time.get_ticks_usec())
+		DirAccess.make_dir_recursive_absolute(dir_eq)
+		var fe := FileAccess.open(dir_eq.path_join("equilibrio.json"), FileAccess.WRITE)
+		fe.store_string(JSON.stringify(caso["config"]))
+		fe.close()
+		var eq := Equilibrio.new(dir_eq)
+		var bien := true
+		var detalle := ""
+		for ronda in caso["rondas"]:
+			for vuelta in int(ronda.get("repetir", 1)):
+				for de in ronda["derrotas"]:
+					for k in int(de[2]):
+						eq.derrota(de[0], float(de[1]))
+				for mu in ronda["muertes"]:
+					for k in int(mu[1]):
+						eq.muerte(mu[0])
+				eq.tiempo(float(ronda["tiempo"][0]), int(ronda["tiempo"][1]))
+				eq.revisar()
+			for tipo in ronda["esperado"]:
+				var a := eq.ajuste(tipo)
+				if not is_equal_approx(a[0], float(ronda["esperado"][tipo][0])) or not is_equal_approx(a[1], float(ronda["esperado"][tipo][1])):
+					bien = false
+					detalle = " (%s: %s, se esperaba %s)" % [tipo, a, ronda["esperado"][tipo]]
+		_comprobar(bien, str(caso["nombre"]) + detalle)
+		for archivo_eq in DirAccess.get_files_at(dir_eq):
+			DirAccess.remove_absolute(dir_eq.path_join(archivo_eq))
+		DirAccess.remove_absolute(dir_eq)
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)

@@ -12,6 +12,7 @@ const Misiones = preload("res://cardinal/misiones.gd")
 const Social = preload("res://cardinal/social.gd")
 const Moderacion = preload("res://cardinal/moderacion.gd")
 const Vigilancia = preload("res://cardinal/vigilancia.gd")
+const Equilibrio = preload("res://cardinal/equilibrio.gd")
 const ConexionNexus = preload("res://nexus/conexion.gd")
 const IA = preload("res://cardinal/ia.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
@@ -38,6 +39,9 @@ var _moderacion: Moderacion
 var _ordenes_revisadas := 0   # ms: las órdenes del dueño se leen cada 2 s
 var _vigilancia_ms := 0       # ms: la vigilancia revisa el mundo una vez por segundo
 var correcciones := 0         # cuántas correcciones hizo la vigilancia (para las pruebas)
+var _equilibrio: Equilibrio
+var _equilibrio_ms := 0       # ms de la última revisión del equilibrio
+var _equilibrio_cada_s := 300.0
 var _nexus: ConexionNexus
 var _presentando := {}     # peer_id -> nombre, mientras el Nexus responde
 var _ia: IA
@@ -78,6 +82,14 @@ func _ready() -> void:
 	_social.guardar = _guardar
 	print("[Cardinal] Autónomo: moderación con %d palabras vigiladas; registro en %s." % [
 		_moderacion.cantidad_de_palabras(), ProjectSettings.globalize_path(carpeta_cardinal)])
+	_equilibrio = Equilibrio.new(ProjectSettings.globalize_path(carpeta_cardinal))
+	_equilibrio_cada_s = maxf(1.0, float(Red.opciones.get("equilibrio-cada", 300)))
+	_equilibrio_ms = Time.get_ticks_msec()
+	if _equilibrio.activo:
+		print("[Cardinal] Equilibrio automático: revisa la dificultad y el botín cada %d min (%d tipos ya ajustados)." % [
+			ceili(_equilibrio_cada_s / 60.0), _equilibrio.tipos_ajustados()])
+	else:
+		print("[Cardinal] Equilibrio automático apagado (equilibrio.json).")
 	_nexus = ConexionNexus.new(_id_mundo, Red.nexus_url, Red.nexus_clave, Red.nexus_cert)
 	add_child(_nexus)
 	_ia = IA.new()
@@ -124,8 +136,12 @@ func _latido() -> void:
 	_guardar_todos()
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	var ahora := Time.get_ticks_msec()
+	_equilibrio.tiempo(delta, _jugadores.get_child_count())
+	if ahora - _equilibrio_ms >= int(_equilibrio_cada_s * 1000.0):
+		_equilibrio_ms = ahora
+		_revisar_equilibrio()
 	if ahora - _ordenes_revisadas >= 2000:
 		_ordenes_revisadas = ahora
 		_atender_ordenes()
@@ -252,6 +268,16 @@ func _aplicar_medida(jugador: Node, medida: Dictionary) -> void:
 		"expulsion":
 			print("[Cardinal] %s fue expulsado %d min." % [jugador.nombre, ceili(int(medida["segundos"]) / 60.0)])
 			_sacar(jugador.peer_id, "El Cardinal te expulsó de este mundo %d min por tu comportamiento." % ceili(int(medida["segundos"]) / 60.0))
+
+
+## Equilibrio automático (cardinal/equilibrio.gd): ajusta cada tipo de enemigo según lo que pasó.
+func _revisar_equilibrio() -> void:
+	for c in _equilibrio.revisar():
+		var nombre := str(_mundo.tipos_enemigo().get(c["tipo"], {}).get("nombre", c["tipo"]))
+		print("[Cardinal] Equilibrio: %s — dificultad ×%s → ×%s, botín ×%s → ×%s (%s)." % [
+			nombre, c["antes"][0], c["despues"][0], c["antes"][1], c["despues"][1], c["motivo"]])
+		_moderacion.registrar({"tipo": "equilibrio", "enemigo": c["tipo"], "dificultad": c["despues"][0], "botin": c["despues"][1],
+			"antes": {"dificultad": c["antes"][0], "botin": c["antes"][1]}, "motivo": c["motivo"]})
 
 
 ## Vigilancia (cardinal/vigilancia.gd): corrige lo imposible y lo anota para el dueño.
@@ -592,14 +618,22 @@ func _usar_portal(id: int, portal: Dictionary) -> void:
 
 func _crear_enemigo(tipo: String, posicion: Vector3) -> Node:
 	_contador_enemigos += 1
+	# Equilibrio automático: la vida y el ataque de este tipo, ajustados según cómo se juega.
+	var def: Dictionary = (_mundo.tipos_enemigo()[tipo] as Dictionary).duplicate(true)
+	var dificultad: float = _equilibrio.ajuste(tipo)[0] if _equilibrio else 1.0
+	if dificultad != 1.0:
+		for k in ["vida", "ataque"]:
+			if def.get(k) is int or def.get(k) is float:
+				def[k] = maxi(roundi(float(def[k]) * dificultad), 1 if k == "vida" else 0)
 	var enemigo: Node = _spawner_enemigos.spawn({
 		"n": _contador_enemigos,
 		"tipo": tipo,
 		"reglas": _mundo.datos_reglas(),
-		"def": _mundo.tipos_enemigo()[tipo],
+		"def": def,
 		"pos": posicion,
 	})
 	enemigo.murio.connect(_on_enemigo_murio)
+	enemigo.derroto_jugador.connect(func(e: Node) -> void: _equilibrio.muerte(e.tipo))
 	return enemigo
 
 
@@ -619,9 +653,13 @@ func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
 			Misiones.registrar_derrota(j, enemigo.tipo, _mundo.misiones(), _id_mundo)
 		_eventos.disparar("derrotar", atacante, {"enemigo": enemigo.tipo})
 	_main.mostrar_estallido.rpc(enemigo.position, enemigo.color)
-	# Botín: cada entrada tiene su probabilidad de caer.
+	if is_instance_valid(atacante) and atacante.has_method("ganar_experiencia"):
+		var combate: float = (Time.get_ticks_msec() - enemigo.primer_golpe_ms) / 1000.0 if enemigo.primer_golpe_ms >= 0 else 0.0
+		_equilibrio.derrota(enemigo.tipo, combate)
+	# Botín: cada entrada tiene su probabilidad de caer (el equilibrio la ajusta si se «farmea»).
+	var botin_ajustado: float = _equilibrio.ajuste(enemigo.tipo)[1]
 	for b in _mundo.tipos_enemigo()[enemigo.tipo].get("botin", []):
-		if randf() < float(b.get("probabilidad", 1.0)):
+		if randf() < float(b.get("probabilidad", 1.0)) * botin_ajustado:
 			var desvio := Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3))
 			_crear_botin(str(b["objeto"]), enemigo.position + desvio, -1.0)
 	var tipo: String = enemigo.tipo
