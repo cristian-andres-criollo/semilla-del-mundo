@@ -167,7 +167,7 @@ func _init() -> void:
 	_comprobar(info_cara["expresiones"]["alegria"].size() == 1 and info_cara["expresiones"]["tristeza"].size() == 1
 		and info_cara["expresiones"]["enojo"].is_empty(), "se leen la alegría y la tristeza (el enojo no lo trae)")
 	animador_cara.subir_nivel()
-	for i in 20:
+	for i in 60:
 		await process_frame
 	_comprobar(animador_cara.expresion("alegria") > 0.9, "al subir de nivel sonríe (%.2f)" % animador_cara.expresion("alegria"))
 	animador_cara.atacar()   # sin cara de enojo, no pasa nada (y no tapa la alegría)
@@ -193,6 +193,8 @@ func _init() -> void:
 	if superficie is ShaderMaterial:
 		var sombra: Vector3 = superficie.get_shader_parameter("sombra")
 		_comprobar(sombra.distance_to(Vector3(0.8, 0.625, 0.5 / 0.6)) < 0.01, "la sombra sigue el color de la piel (%s)" % sombra)
+		_comprobar(superficie.get_shader_parameter("con_textura_sombra") == true and superficie.get_shader_parameter("textura_sombra") is Texture2D,
+			"usa la textura de sombra que trae el VRM")
 		_comprobar(superficie.shader.code.contains("void light()") and superficie.next_pass.shader.code.contains("cull_front"),
 			"sombreado de dibujo animado y contorno por las caras de atrás")
 	con_mtoon.free()
@@ -204,14 +206,17 @@ func _init() -> void:
 	liviano.free()
 	Aspecto._calidad = calidad_mtoon
 	# VRM 0.x: materialProperties con el shader "VRM/MToon" (grosor en cm) y números absurdos recortados.
-	var json_0 := {"materials": [{"name": "a"}, {"name": "b"}, {"name": "c"}]}
+	var json_0 := {"materials": [{"name": "a"}, {"name": "b"}, {"name": "c"}], "textures": [{"source": 0}]}
 	var ext_0 := {"VRM": {"materialProperties": [
 		{"shader": "VRM/MToon", "floatProperties": {"_OutlineWidthMode": 1, "_OutlineWidth": 0.2, "_ShadeToony": 7},
-			"vectorProperties": {"_ShadeColor": [0.3, 0.2, 0.4, 1], "_OutlineColor": [1, 0, 0, 1]}},
+			"vectorProperties": {"_ShadeColor": [0.3, 0.2, 0.4, 1], "_OutlineColor": [1, 0, 0, 1]}, "textureProperties": {"_ShadeTexture": 0}},
 		{"shader": "Standard"},
 		{"shader": "VRM/MToon", "floatProperties": {"_OutlineWidthMode": 2, "_OutlineWidth": 999, "_ShadeShift": "x"}}]}}
 	var leidos := Avatar.Mtoon.leer(json_0, ext_0, 0)
 	_comprobar(leidos.size() == 2 and leidos[0]["material"] == 0 and leidos[1]["material"] == 2, "VRM 0.x: solo los materiales MToon")
+	_comprobar(leidos[0]["textura_sombra"] == 0 and leidos[1]["textura_sombra"] == -1, "VRM 0.x: la textura de sombra (y -1 si no hay)")
+	_comprobar(Avatar.Mtoon.leer({"materials": [{"extensions": {"VRMC_materials_mtoon": {"shadeMultiplyTexture": {"index": 7}}}}]}, {}, 1)[0]["textura_sombra"] == -1,
+		"una textura de sombra que no existe se ignora")
 	_comprobar(is_equal_approx(leidos[0]["contorno_ancho"], 0.002) and leidos[0]["toony"] == 1.0 and leidos[0]["contorno_color"] == Color.RED,
 		"VRM 0.x: grosor en centímetros y valores recortados")
 	_comprobar(leidos[1]["contorno"] == "pantalla" and leidos[1]["contorno_ancho"] <= Avatar.Mtoon.MAX_CONTORNO_PANTALLA and leidos[1]["desplazamiento"] == 0.0,

@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T13:53:44-05:00",
+ "actualizado": "2026-12-09T13:54:56-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -529,6 +529,23 @@
     ],
     "avance": 100,
     "detalle": "Un rayo desde el mando derecho elige la tecla o la fila del menú de la muñeca."
+   },
+   {
+    "id": "SEM-85",
+    "titulo": "MToon: textura de sombra de los VRM",
+    "area": "motor",
+    "puntos": 2,
+    "estado": "hecho",
+    "plan": [
+     "14:50",
+     "15:30"
+    ],
+    "real": [
+     "13:53",
+     "13:54"
+    ],
+    "avance": 100,
+    "detalle": "La sombra usa la textura que pintó el autor (shadeMultiplyTexture / _ShadeTexture), no solo un color."
    }
   ],
   "burndown": [
@@ -655,9 +672,18 @@
    {
     "hora": "13:53",
     "restantes": 0
+   },
+   {
+    "hora": "13:54",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "prueba_avatares.gd (textura de sombra)",
+    "ok",
+    "13:54"
+   ],
    [
     "prueba_vr.sh (Monado)",
     "ok",
@@ -960,7 +986,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 81,
+   "tareas_hechas": 82,
    "sprints": 14,
    "commits": 192,
    "suites_prueba": 27,
@@ -1691,6 +1717,13 @@
    {
     "id": "SEM-84",
     "titulo": "VR: apuntar a las teclas con el mando",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-85",
+    "titulo": "MToon: textura de sombra de los VRM",
     "sprint": 15,
     "epica": "motor",
     "estado": "hecho"

@@ -86,6 +86,9 @@ static func crear(titulo: String, variar := 0.0) -> PackedByteArray:
 	var piel := StandardMaterial3D.new()
 	piel.resource_name = "Piel"
 	piel.albedo_color = Color(1.0, 0.8, 0.6)
+	var dibujo := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	dibujo.fill(Color(0.9, 0.9, 0.9))
+	piel.albedo_texture = ImageTexture.create_from_image(dibujo)
 	malla.mesh.surface_set_material(0, piel)
 	esqueleto.add_child(malla)
 	malla.skeleton = NodePath("..")
@@ -164,7 +167,8 @@ static func _con_vrm(glb: PackedByteArray, titulo: String) -> PackedByteArray:
 	for m in json.get("materials", []):
 		m["extensions"] = {"VRMC_materials_mtoon": {"specVersion": "1.0", "shadeColorFactor": [0.8, 0.5, 0.5],
 			"shadingToonyFactor": 0.95, "shadingShiftFactor": -0.1, "parametricRimColorFactor": [0.2, 0.2, 0.3],
-			"outlineWidthMode": "worldCoordinates", "outlineWidthFactor": 0.003, "outlineColorFactor": [0.1, 0.05, 0.05]}}
+			"outlineWidthMode": "worldCoordinates", "outlineWidthFactor": 0.003, "outlineColorFactor": [0.1, 0.05, 0.05],
+			"shadeMultiplyTexture": {"index": 0}}}
 	var usadas: Array = json.get("extensionsUsed", [])
 	usadas.append("VRMC_vrm")
 	usadas.append("VRMC_springBone")

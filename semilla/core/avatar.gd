@@ -297,7 +297,7 @@ static func _aplicar_mtoon(modelo: Node3D, estado: GLTFState, mtoon: Array) -> i
 		var i := int(p["material"])
 		if i < 0 or i >= materiales.size() or materiales[i] == null:
 			continue
-		var nuevo := Mtoon.material(materiales[i], p, Aspecto.calidad() != "baja")
+		var nuevo := Mtoon.material(materiales[i], p, Aspecto.calidad() != "baja", _textura(estado, int(p.get("textura_sombra", -1))))
 		cambios[materiales[i]] = nuevo
 		if materiales[i].resource_name != "":
 			por_nombre[materiales[i].resource_name] = nuevo
@@ -361,6 +361,16 @@ static func _simular_elasticos(info: Dictionary, estado: GLTFState, esqueleto: S
 		simulador.add_child(esfera)
 	esqueleto.add_child(simulador)
 	return simulador
+
+
+## La textura número `i` del glTF ya cargada por Godot (null si no hay).
+static func _textura(estado: GLTFState, i: int) -> Texture2D:
+	var texturas := estado.get_textures()
+	if i < 0 or i >= texturas.size():
+		return null
+	var imagen := (texturas[i] as GLTFTexture).src_image
+	var imagenes := estado.get_images()
+	return imagenes[imagen] if imagen >= 0 and imagen < imagenes.size() else null
 
 
 static func _transformacion_en(raiz: Node3D, nodo: Node3D) -> Transform3D:
