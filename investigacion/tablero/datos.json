@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T17:55:17-05:00",
+ "actualizado": "2026-12-09T18:02:17-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Entidades en Rust",
+  "ahora": "Mundo de prueba y documentación",
   "bloques": [
    {
     "desde": "07:00",
@@ -671,16 +671,16 @@
     "titulo": "Entidades en el Cardinal de Rust",
     "area": "motor",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "19:30",
      "20:30"
     ],
     "real": [
      "17:55",
-     null
+     "18:02"
     ],
-    "avance": 5,
+    "avance": 100,
     "detalle": "Lo mismo que en Godot, con el mismo protocolo."
    },
    {
@@ -688,13 +688,16 @@
     "titulo": "Mundo de prueba con entidades y pruebas de red",
     "area": "motor",
     "puntos": 3,
-    "estado": "pendiente",
+    "estado": "en curso",
     "plan": [
      "20:30",
      "21:00"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "18:02",
+     null
+    ],
+    "avance": 5,
     "detalle": "Un mundo de prueba con entidades propias jugado en los dos servidores."
    }
   ],
@@ -854,9 +857,28 @@
    {
     "hora": "17:55",
     "restantes": 8
+   },
+   {
+    "hora": "18:02",
+    "restantes": 3
    }
   ],
   "pruebas": [
+   [
+    "cargo test (51)",
+    "ok",
+    "18:02"
+   ],
+   [
+    "prueba_cardinal_rust.sh",
+    "ok",
+    "18:02"
+   ],
+   [
+    "prueba_entidades_red.sh (Godot y Rust)",
+    "ok",
+    "18:02"
+   ],
    [
     "prueba_red.sh",
     "ok",
@@ -934,11 +956,6 @@
    ],
    [
     "prueba_red.sh (aviso misiones)",
-    "ok",
-    "12:45"
-   ],
-   [
-    "prueba_cardinal_rust.sh",
     "ok",
     "12:45"
    ],
@@ -1244,7 +1261,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 89,
+   "tareas_hechas": 90,
    "sprints": 14,
    "commits": 200,
    "suites_prueba": 27,
@@ -2088,7 +2105,7 @@
     "titulo": "Entidades en el Cardinal de Rust",
     "sprint": 16,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-94",

@@ -59,7 +59,7 @@ Todo lo que se mueve o se ve en el mundo es una entidad con un `id` (entero) ún
 
 | Mensaje | Dirección | Campos |
 |---|---|---|
-| `aparecer` | S→C | `id`, `clase` (`jugador`, `enemigo`, `botin`), `pos`, `giro` y los campos de su clase (abajo) |
+| `aparecer` | S→C | `id`, `clase` (`jugador`, `enemigo`, `botin`, `entidad`), `pos`, `giro` y los campos de su clase (abajo) |
 | `desaparecer` | S→C | `id` |
 | `estado` | S→C | `tic` (reloj del servidor, ms), `e`: lista de `[id, x, y, z, giro]` de las entidades que se movieron. Hasta 30 por segundo |
 | `cambio` | S→C | `id` y los campos que cambiaron (solo esos) |
@@ -71,6 +71,9 @@ Campos de cada clase en `aparecer` (los marcados con * pueden llegar después en
   (objeto → cantidad), `equipo`* (ranura → objeto), `misiones`* (`"mundo/mision"` → `{estado, progreso}`).
 - **enemigo**: `tipo` (de `tipos_enemigo` del mundo), `vida`*, `vida_max`*.
 - **botin**: `objeto` (del catálogo del mundo).
+- **entidad**: `tipo` (de `tipos_entidad` del mundo, ver [entidades.md](entidades.md)), `vida`* (0 si no tiene el
+  componente `vida`). Su `giro` va en **grados** (las demás clases, en radianes). No se mueve: no aparece en `estado`.
+  Al romperse o recogerse, `desaparecer`; si reaparece, llega otro `aparecer` con un `id` nuevo.
 
 **Interés por zonas.** Cada cliente conoce solo las entidades a menos de `juego.interes` metros de su jugador (en el
 plano; por defecto 80, `0` = todas): le llega `aparecer` cuando entran en ese radio y `desaparecer` cuando se alejan a

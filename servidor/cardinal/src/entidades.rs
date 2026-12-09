@@ -146,10 +146,8 @@ fn validar_tipo(id: &str, t: &Value, catalogo: &Map<String, Value>, recursos: &M
                     return Err(format!("la 'velocidad' de '{id}' debe estar entre 0 y 20"));
                 }
             }
-            "etiqueta" => {
-                if !p.get("texto").and_then(Value::as_str).is_some_and(|t| t.chars().count() <= 60) {
-                    return Err(format!("la 'etiqueta' de '{id}' necesita 'texto' (hasta 60 letras)"));
-                }
+            "etiqueta" if !p.get("texto").and_then(Value::as_str).is_some_and(|t| t.chars().count() <= 60) => {
+                return Err(format!("la 'etiqueta' de '{id}' necesita 'texto' (hasta 60 letras)"));
             }
             _ => {}
         }

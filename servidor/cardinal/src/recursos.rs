@@ -222,6 +222,12 @@ fn u32_be(b: &[u8], i: usize) -> u32 {
     u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
 }
 
+/// Un entero del JSON de un glTF, escrito como `12` o como `12.0` (los dos son válidos y
+/// Godot los lee igual). Si no, None: así nadie esquiva un límite escribiendo `12.0`.
+fn entero(v: &Value) -> Option<u64> {
+    v.as_u64().or_else(|| v.as_f64().filter(|x| x.is_finite() && *x >= 0.0 && x.fract() == 0.0 && *x < 9.0e15).map(|x| x as u64))
+}
+
 fn lista<'a>(json: &'a Map<String, Value>, clave: &str) -> &'a [Value] {
     json.get(clave).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
 }
@@ -275,7 +281,7 @@ pub fn validar_glb(bytes: &[u8], quien: &str) -> Result<Map<String, Value>, Stri
     for malla in lista(&json, "meshes") {
         for p in malla.get("primitives").and_then(Value::as_array).into_iter().flatten() {
             if let Some(a) = elemento(&json, "accessors", p.get("attributes").and_then(|a| a.get("POSITION"))) {
-                vertices += a.get("count").and_then(Value::as_u64).unwrap_or(0);
+                vertices += a.get("count").and_then(entero).unwrap_or(0);
             }
         }
     }
@@ -290,8 +296,8 @@ pub fn validar_glb(bytes: &[u8], quien: &str) -> Result<Map<String, Value>, Stri
         let (Some(vista), Some(bin)) = (elemento(&json, "bufferViews", imagen.get("bufferView")), bin_inicio) else {
             return Err(format!("Imagen del {quien} sin datos."));
         };
-        let inicio = bin + vista.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize;
-        let largo = vista.get("byteLength").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let inicio = bin + vista.get("byteOffset").and_then(entero).unwrap_or(0) as usize;
+        let largo = vista.get("byteLength").and_then(entero).unwrap_or(0) as usize;
         if largo == 0 || inicio + largo > bin + bin_largo {
             return Err(format!("Imagen del {quien} fuera de los datos."));
         }
@@ -457,14 +463,14 @@ pub fn cajas_glb(json: &Map<String, Value>) -> Vec<(V3, V3)> {
     let mut hijos_de_alguien = vec![false; nodos.len()];
     for n in nodos {
         for h in n.get("children").and_then(Value::as_array).into_iter().flatten() {
-            if let Some(i) = h.as_u64().map(|i| i as usize).filter(|i| *i < nodos.len()) {
+            if let Some(i) = entero(h).map(|i| i as usize).filter(|i| *i < nodos.len()) {
                 hijos_de_alguien[i] = true;
             }
         }
     }
-    let escena = json.get("scene").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let escena = json.get("scene").and_then(entero).unwrap_or(0) as usize;
     let raices: Vec<usize> = match lista(json, "scenes").get(escena).and_then(|e| e.get("nodes")).and_then(Value::as_array) {
-        Some(r) => r.iter().filter_map(|i| i.as_u64().map(|i| i as usize)).filter(|i| *i < nodos.len()).collect(),
+        Some(r) => r.iter().filter_map(|i| entero(i).map(|i| i as usize)).filter(|i| *i < nodos.len()).collect(),
         None => (0..nodos.len()).filter(|i| !hijos_de_alguien[*i]).collect(),
     };
     // En preorden, como find_children en Godot: la pila recibe los hermanos al revés.
@@ -504,7 +510,7 @@ pub fn cajas_glb(json: &Map<String, Value>) -> Vec<(V3, V3)> {
             }
         }
         for h in nodo.get("children").and_then(Value::as_array).into_iter().flatten().rev() {
-            if let Some(h) = h.as_u64().map(|h| h as usize).filter(|h| *h < nodos.len()) {
+            if let Some(h) = entero(h).map(|h| h as usize).filter(|h| *h < nodos.len()) {
                 pila.push((h, m, profundidad + 1));
             }
         }
@@ -515,6 +521,17 @@ pub fn cajas_glb(json: &Map<String, Value>) -> Vec<(V3, V3)> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn enteros_escritos_con_decimales() {
+        // Un glTF puede escribir 1234 como 1234.0 (Godot lo hace): se lee igual, y no sirve para
+        // saltarse un límite.
+        assert_eq!(entero(&serde_json::json!(1234)), Some(1234));
+        assert_eq!(entero(&serde_json::json!(1234.0)), Some(1234));
+        assert_eq!(entero(&serde_json::json!(12.5)), None);
+        assert_eq!(entero(&serde_json::json!(-3.0)), None);
+        assert_eq!(entero(&serde_json::json!("7")), None);
+    }
 
     /// Un .glb mínimo: un cubo de 2×4×2 movido 1 m hacia arriba.
     fn cubo() -> Vec<u8> {

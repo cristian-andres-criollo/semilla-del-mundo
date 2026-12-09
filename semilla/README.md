@@ -29,6 +29,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Fase F (parte 5) ✅ Pasaporte universal**: el Nexus guarda en cada personaje los **mundos visitados** y sus **logros**, y un mundo puede **reconocer lo que hiciste en otros** (una puerta que se abre con la llave que conseguiste en el mundo vecino). El comando `/pasaporte` del chat lo muestra (ver [Pasaporte universal](#pasaporte-universal-lo-que-hiciste-en-otros-mundos)).
 - **Fase F (parte 4) ✅ Kit del creador**: **plantillas** de mundo (acción, magia y exploración), crear un mundo desde una plantilla (también desde el editor), **revisar** un mundo antes de publicarlo (errores y avisos), **empaquetar** un mundo con sus archivos en un solo `.semilla` e **instalar** los que te compartan, revisándolos antes. Paso a paso en la [Guía del creador](GUIA_DEL_CREADOR.md).
 - **Fase G ✅ Protocolo propio**: jugadores y mundos ya no usan la red interna de Godot, sino el **protocolo abierto de la Semilla** ([especificacion/protocolo.md](../especificacion/protocolo.md)): WebSocket cifrado con TLS y mensajes JSON. Cualquier programa, en cualquier lenguaje, puede ser cliente o servidor: las pruebas lo comprueban con un cliente escrito en Python sin Godot (`pruebas/cliente_protocolo.py`).
+- **S16 ✅ Entidades por componentes** (primer paso para que la Semilla sirva para **juegos de cualquier género**, ver la [hoja de ruta](../especificacion/hoja-de-ruta.md)): el creador inventa sus propias cosas (`tipos_entidad`) armadas con componentes —modelo, colisión, vida, recogible, movimiento, etiqueta— y las pone en el mundo (`entidades`). Funciona igual en el servidor de Godot y en el de Rust (ver [Entidades](#entidades-las-cosas-que-inventa-el-creador)).
 - **Fase E ✅ Seguridad**: las conexiones van **cifradas**: TLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
 ## Estructura
@@ -56,6 +57,8 @@ semilla/
 ├── core/efectos.gd    # números de daño, destellos y ondas (solo visual)
 ├── core/objetos.gd    # catálogo de objetos que entienden todos los mundos
 ├── core/botin.gd      # objeto tirado en el suelo
+├── core/entidades.gd # entidades por componentes: revisión del .seed (igual que entidades.rs)
+├── core/entidad.gd   # una entidad del creador: modelo, colisión, vida, recogible, movimiento, etiqueta
 ├── core/mundo.gd      # lee, valida y construye mundos .seed (incluye portales)
 ├── core/reglas.gd     # las reglas de juego de cada mundo (estadísticas, fórmulas, habilidades)
 ├── core/formula.gd    # calculadora segura para las fórmulas que escriben los creadores
@@ -534,6 +537,8 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar), pelo elástico, expresiones, materiales MToon (1.0 y 0.x, contorno, calidad baja sin contorno, valores recortados) y elegir o quitar el avatar propio |
 | `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
 | `prueba_eventos.gd` | Eventos: el mundo de ejemplo es válido, 26 errores del creador que se explican (disparadores, zonas, enemigos, objetos, NPC, variables, bloques, fórmulas, límites, logros y pasaporte) y lo que sí se permite (30 casos) |
+| `prueba_entidades.gd` | Entidades por componentes: los 44 casos de `especificacion/casos_entidades.json` (los mismos que prueba el Cardinal de Rust): mundos válidos y cada error del creador con su mensaje exacto |
+| `prueba_entidades_red.sh` | Entidades con servidores reales (Godot y Rust): aparecen en el cliente, el cofre se rompe a golpes, da experiencia, suelta su poción y reaparece; la moneda se recoge; el muro sólido para a quien camina |
 | `prueba_codigo.gd` | Código de los eventos: los 51 casos de `especificacion/casos_codigo.json` (si/sino, bucles, locales, acciones, esperar, topes de pasos y acciones, y 30 errores que se explican con su línea), los mismos que prueba el Cardinal de Rust |
 | `prueba_encargos.gd` | Encargos del Cardinal: solo usan enemigos y objetos que hay en el mundo, pasan la revisión de las misiones, el texto de la IA se revisa, el NPC los ofrece tras sus misiones, nadie repite uno entregado, se guardan y se recuperan al reiniciar y los viejos que nadie hace se retiran (lo mismo que prueban `encargos.rs` y `juego.rs`) |
 | `prueba_recursos.gd` | Contenido propio con archivos creados por código (`pruebas/recursos_de_prueba.gd`): construir un modelo, una textura y un sonido; rechazar archivos dañados, cambiados de tipo, gigantes o demasiado pesados; los errores del creador (archivos fuera de la carpeta, extensiones, recursos que no existen o de otro tipo) y que el servidor diga qué archivo falta o está dañado (23 casos) |
@@ -714,6 +719,40 @@ estadísticas que ese mundo conoce, y un objeto cuya ranura no existe allí se g
 daño = ataque − defensa (de −1 a +2), mínimo 1; 20 × nivel de EXP para subir; ranuras `arma` y `armadura`.
 En todos los mundos, subir de nivel llena la vida y los recursos, y al morir se reaparece con todo lleno y 2
 segundos de invulnerabilidad.
+
+## Entidades: las cosas que inventa el creador
+
+Además de jugadores, enemigos, NPC y objetos, cada mundo puede tener **sus propias cosas**: un cofre que se rompe y
+suelta oro, una moneda que se recoge, un muro, un cartel, un cristal que gira. Se definen una vez en `tipos_entidad`,
+armadas con **componentes**, y se ponen en el mundo en `entidades`:
+
+```json
+"tipos_entidad": {
+  "cofre": {"nombre": "Cofre viejo", "componentes": {
+    "modelo": {"forma": "caja", "tamano": [0.8, 0.6, 0.6], "color": "#8a5a2b"},
+    "vida": {"max": 12, "soltar": [{"objeto": "pocion", "probabilidad": 1}], "experiencia": 7, "reaparecer": 30},
+    "etiqueta": {"texto": "Cofre viejo"}}},
+  "moneda": {"componentes": {
+    "modelo": {"forma": "cilindro", "tamano": [0.5, 0.08, 0.5], "color": "#ffd23f", "brillo": true},
+    "movimiento": {"tipo": "girar", "velocidad": 2},
+    "recogible": {"objeto": "moneda_oro", "cantidad": 2}}}
+},
+"entidades": [{"tipo": "cofre", "pos": [0, 0.4, -1]}, {"tipo": "moneda", "pos": [0, 0.5, 0.7]}]
+```
+
+| Componente | Qué hace |
+|---|---|
+| `modelo` | Cómo se ve: `forma` (caja, esfera, cilindro), `tamano`, `color`, `brillo`; o un `recurso` (modelo del mundo) con `escala` |
+| `colision` | Los jugadores y enemigos chocan con ella (la caja del modelo) |
+| `vida` | Se rompe a golpes (ataque básico y habilidades): da `experiencia`, `soltar` sus objetos y puede `reaparecer` |
+| `recogible` | Al tocarla se recibe el objeto (`cantidad`); dispara el evento `recoger` |
+| `movimiento` | `girar` o `flotar` (solo visual) |
+| `etiqueta` | Un letrero encima |
+
+Hasta 200 tipos y 2000 entidades. Si algo está mal escrito, el mundo no carga y el error dice qué arreglar (los
+mismos mensajes en los dos servidores). Detalle completo en [`especificacion/entidades.md`](../especificacion/entidades.md);
+mundo de prueba: `pruebas/arena_entidades.seed`. Lo que viene: replicar cualquier componente, ponerlas desde el
+editor y darles código propio (sprints S17 y S18).
 
 ## Eventos: la lógica de cada mundo
 Con eventos el creador programa su mundo **sin escribir código**: «**cuando** pasa algo, **si** se cumple una

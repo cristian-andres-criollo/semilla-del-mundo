@@ -22,6 +22,8 @@ use std::time::{Duration, Instant};
 
 const INVULNERABLE_AL_REVIVIR: Duration = Duration::from_millis(2000);
 const RADIO_RECOGER: f64 = 2.5;
+/// Distancia para recoger una entidad «recogible» (más la mitad de su tamaño).
+const RADIO_ENTIDAD: f64 = 1.5;
 const DURACION_BOTIN: Duration = Duration::from_secs(60);
 const GRACIA_PORTAL: Duration = Duration::from_millis(3000);
 const MAX_POR_OBJETO: i64 = 99;
@@ -139,7 +141,22 @@ struct Secuencia {
 enum Pendiente {
     Enemigo(String, V3),
     Botin(String, V3, f64),
+    /// Una entidad del mundo que vuelve (su índice en `entidades` del .seed).
+    Entidad(usize),
     Cerrar(u32),
+}
+
+/// Una entidad del creador (especificacion/entidades.md).
+struct Entidad {
+    tipo: String,
+    nombre_visible: String,
+    pos: V3,
+    /// Grados sobre y (como en el .seed).
+    giro: f64,
+    vida: i64,
+    vida_max: i64,
+    /// Su índice en `entidades` del .seed (para reaparecer y su caja de choque).
+    origen: Option<usize>,
 }
 
 /// Lo último enviado de una entidad (para mandar solo lo que cambia).
@@ -165,6 +182,9 @@ pub struct Juego {
     jugadores: BTreeMap<u32, Jugador>,
     enemigos: BTreeMap<u32, Enemigo>,
     botines: BTreeMap<u32, Botin>,
+    entidades: BTreeMap<u32, Entidad>,
+    /// Por cada entidad del .seed, su caja de choque en `mundo.bloques` (si es sólida).
+    bloques_entidad: Vec<Option<usize>>,
     enviado: HashMap<u32, Enviado>,
     /// Interés por zonas: por cada conexión, las entidades que ya conoce (le apareció y no le
     /// desapareció). Cada una recibe solo lo que tiene cerca (`mundo.tipo.interes`).
@@ -263,6 +283,8 @@ impl Juego {
             jugadores: BTreeMap::new(),
             enemigos: BTreeMap::new(),
             botines: BTreeMap::new(),
+            entidades: BTreeMap::new(),
+            bloques_entidad: vec![],
             enviado: HashMap::new(),
             vistas: HashMap::new(),
             siguiente_entidad: 1000,
@@ -318,6 +340,7 @@ impl Juego {
             let objeto = o.get("objeto").and_then(Value::as_str).unwrap_or("").to_string();
             juego.crear_botin(&objeto, v3(o.get("pos"), V3::ZERO), num(o.get("reaparicion"), 30.0));
         }
+        juego.poner_entidades();
         juego.preparar_eventos();
         juego.latido();
         println!(
@@ -406,7 +429,7 @@ impl Juego {
     }
 
     fn pos_entidad(&self, id: u32) -> Option<V3> {
-        self.posicion(id).map(|(p, _)| p).or_else(|| self.botines.get(&id).map(|b| b.pos))
+        self.posicion(id).map(|(p, _)| p).or_else(|| self.botines.get(&id).map(|b| b.pos)).or_else(|| self.entidades.get(&id).map(|e| e.pos))
     }
 
     /// Si la conexión `c` debe conocer la entidad `e` (con `margen` para no parpadear en el borde).
@@ -441,7 +464,8 @@ impl Juego {
 
     /// Le aparece a `c` lo que ahora tiene cerca y le desaparece lo que quedó lejos.
     fn mostrar_cercanos(&mut self, c: u32) {
-        let todas: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).copied().collect();
+        let todas: Vec<u32> =
+            self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).chain(self.entidades.keys()).copied().collect();
         let conocidas = self.vistas.get(&c).cloned().unwrap_or_default();
         for e in &todas {
             if !conocidas.contains(e) && self.le_interesa(c, *e, 1.0) {
@@ -773,6 +797,138 @@ impl Juego {
         id
     }
 
+    // --- Entidades del creador (entidades.rs, especificacion/entidades.md) ----------------
+
+    /// Las entidades del .seed: las sólidas tienen su caja de choque (una sola vez, se apaga
+    /// mientras la entidad no está).
+    fn poner_entidades(&mut self) {
+        let lista = self.mundo.lista("entidades");
+        for (i, e) in lista.iter().enumerate() {
+            let tipo = e.get("tipo").and_then(Value::as_str).unwrap_or("");
+            let (pos, giro) = (v3(e.get("pos"), V3::ZERO), num(e.get("giro"), 0.0));
+            let tipos = self.mundo.datos.get("tipos_entidad").and_then(Value::as_object).cloned().unwrap_or_default();
+            let bloque = crate::entidades::componentes(&tipos, tipo).filter(|c| crate::entidades::solida(c)).map(|c| {
+                let [x, y, z] = crate::entidades::tamano(c);
+                self.mundo.bloques.push(crate::fisica::Bloque::nuevo(pos + V3::new(0.0, y / 2.0, 0.0), V3::new(x, y, z), giro.to_radians()));
+                self.mundo.bloques.len() - 1
+            });
+            self.bloques_entidad.push(bloque);
+            self.crear_entidad(tipo, pos, giro, Some(i));
+        }
+        if !lista.is_empty() {
+            let tipos = self.mundo.datos.get("tipos_entidad").and_then(Value::as_object).map_or(0, |t| t.len());
+            println!("[Cardinal] {} entidades de {tipos} tipos en el mundo.", lista.len());
+        }
+    }
+
+    /// Pone una entidad de ese tipo (None si el tipo no existe).
+    fn crear_entidad(&mut self, tipo: &str, pos: V3, giro: f64, origen: Option<usize>) -> Option<u32> {
+        let tipos = self.mundo.datos.get("tipos_entidad").and_then(Value::as_object)?;
+        let def = tipos.get(tipo)?;
+        let comps = crate::entidades::componentes(tipos, tipo)?;
+        let vida_max = comps.get("vida").and_then(|v| v.get("max")).and_then(Value::as_f64).unwrap_or(0.0) as i64;
+        let nombre_visible = def.get("nombre").and_then(Value::as_str).unwrap_or(tipo).to_string();
+        let id = self.siguiente_entidad;
+        self.siguiente_entidad += 1;
+        if let Some(b) = origen.and_then(|o| self.bloques_entidad.get(o).copied().flatten()) {
+            self.mundo.bloques[b].activo = true;
+        }
+        self.entidades.insert(id, Entidad { tipo: tipo.to_string(), nombre_visible, pos, giro, vida: vida_max, vida_max, origen });
+        self.anunciar(id);
+        Some(id)
+    }
+
+    fn componentes_de(&self, tipo: &str) -> Map<String, Value> {
+        self.mundo.datos.get("tipos_entidad").and_then(Value::as_object)
+            .and_then(|t| crate::entidades::componentes(t, tipo)).cloned().unwrap_or_default()
+    }
+
+    /// Para las fórmulas de daño: las estadísticas del mundo en 0, salvo la vida.
+    fn variables_entidad(&self, e: &Entidad) -> Variables {
+        let mut v: Variables = self.mundo.reglas.estadisticas.iter().map(|s| (s.id.clone(), 0.0)).collect();
+        v.insert("vida".into(), e.vida_max as f64);
+        v.insert("vida_actual".into(), e.vida as f64);
+        v.insert("nivel".into(), 1.0);
+        v
+    }
+
+    fn danio_a_entidad(&mut self, id: u32, cantidad: i64, atacante: u32) {
+        let Some(e) = self.entidades.get_mut(&id) else { return };
+        if e.vida <= 0 {
+            return;
+        }
+        e.vida = (e.vida - cantidad.max(1)).max(0);
+        let rota = e.vida == 0;
+        self.efecto(Destino::Todos, "golpe", id, json!({"cantidad": cantidad}));
+        if rota {
+            self.entidad_rota(id, atacante);
+        }
+    }
+
+    /// Se rompió: da su experiencia, suelta lo suyo y, si toca, vuelve más tarde.
+    fn entidad_rota(&mut self, id: u32, atacante: u32) {
+        let Some(e) = self.entidades.get(&id) else { return };
+        let (tipo, pos, nombre_visible) = (e.tipo.clone(), e.pos, e.nombre_visible.clone());
+        let vida = self.componentes_de(&tipo).get("vida").and_then(Value::as_object).cloned().unwrap_or_default();
+        let quien = self.jugadores.get(&atacante).map_or("alguien".to_string(), |j| j.nombre.clone());
+        println!("[Cardinal] {quien} rompió {nombre_visible}.");
+        let experiencia = num(vida.get("experiencia"), 0.0) as i64;
+        if experiencia > 0 && self.jugadores.contains_key(&atacante) {
+            self.ganar_experiencia(atacante, experiencia);
+        }
+        let mut r = rand::thread_rng();
+        for b in vida.get("soltar").and_then(Value::as_array).cloned().unwrap_or_default() {
+            if r.r#gen::<f64>() < num(b.get("probabilidad"), 1.0) {
+                let desvio = V3::new(r.gen_range(-0.6..=0.6), 0.0, r.gen_range(-0.6..=0.6));
+                let objeto = b.get("objeto").and_then(Value::as_str).unwrap_or("").to_string();
+                self.crear_botin(&objeto, pos + desvio, -1.0);
+            }
+        }
+        self.enviar(Destino::Todos, json!({"t": "efecto", "tipo": "estallido", "pos": vec_json(pos), "color": color(0.85, 0.75, 0.55)}));
+        self.retirar_entidad(id, num(vida.get("reaparecer"), -1.0));
+    }
+
+    /// La quita del mundo y, si reaparecer >= 0 (y es del .seed), la vuelve a poner más tarde.
+    fn retirar_entidad(&mut self, id: u32, reaparecer: f64) {
+        let Some(e) = self.entidades.remove(&id) else { return };
+        if let Some(b) = e.origen.and_then(|o| self.bloques_entidad.get(o).copied().flatten()) {
+            self.mundo.bloques[b].activo = false;
+        }
+        if let (Some(o), true) = (e.origen, reaparecer >= 0.0) {
+            self.pendientes.push((self.ahora() + Duration::from_secs_f64(reaparecer.max(0.05)), Pendiente::Entidad(o)));
+        }
+        self.quitar_entidad(id);
+    }
+
+    /// Los jugadores que tocan una entidad «recogible» se llevan su objeto.
+    fn revisar_recogibles(&mut self) {
+        let ids: Vec<u32> = self.entidades.keys().copied().collect();
+        for id in ids {
+            let Some(e) = self.entidades.get(&id) else { continue };
+            let comps = self.componentes_de(&e.tipo);
+            let Some(r) = comps.get("recogible").and_then(Value::as_object) else { continue };
+            let tam = if comps.contains_key("modelo") { crate::entidades::tamano(&comps) } else { [0.0; 3] };
+            let alcance = RADIO_ENTIDAD + tam[0].max(tam[2]) / 2.0;
+            let (pos, nombre_visible) = (e.pos, e.nombre_visible.clone());
+            let objeto = r.get("objeto").and_then(Value::as_str).unwrap_or("").to_string();
+            let cantidad = num(r.get("cantidad"), 1.0) as i64;
+            let reaparecer = num(r.get("reaparecer"), -1.0);
+            let jugadores: Vec<u32> = self.jugadores.keys().copied().collect();
+            for jid in jugadores {
+                let j = &self.jugadores[&jid];
+                if j.vida <= 0 || j.cuerpo.pos.distancia_plana(&pos) > alcance || (j.cuerpo.pos.y - pos.y).abs() > 2.0 + tam[1] {
+                    continue;
+                }
+                if self.dar_objeto(jid, &objeto, cantidad) {
+                    println!("[Cardinal] {} recogió {nombre_visible}.", self.jugadores[&jid].nombre);
+                    self.disparar("recoger", Some(jid), &objeto);
+                    self.retirar_entidad(id, reaparecer);
+                    break;
+                }
+            }
+        }
+    }
+
     fn crear_botin(&mut self, objeto: &str, pos: V3, reaparicion: f64) {
         if !self.mundo.catalogo.contains_key(objeto) {
             return;
@@ -831,6 +987,8 @@ impl Juego {
         } else if let Some(e) = self.enemigos.get(&id) {
             m.insert("vida".into(), json!(e.vida));
             m.insert("vida_max".into(), json!(e.vida_max));
+        } else if let Some(e) = self.entidades.get(&id) {
+            m.insert("vida".into(), json!(e.vida));
         }
         m
     }
@@ -856,6 +1014,11 @@ impl Juego {
             m.insert("pos".into(), vec_json(b.pos));
             m.insert("giro".into(), json!(0.0));
             m.insert("objeto".into(), json!(b.objeto));
+        } else if let Some(e) = self.entidades.get(&id) {
+            m.insert("clase".into(), json!("entidad"));
+            m.insert("pos".into(), vec_json(e.pos));
+            m.insert("giro".into(), json!(redondeo(e.giro)));
+            m.insert("tipo".into(), json!(e.tipo));
         } else {
             return None;
         }
@@ -865,20 +1028,23 @@ impl Juego {
 
     /// 30 veces por segundo: posiciones que cambiaron (estado) y otros campos (cambio).
     pub fn replicar(&mut self) {
-        let ids: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).copied().collect();
+        let ids: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).chain(self.entidades.keys()).copied().collect();
         let mut filas = vec![];
         let mut cambios = vec![];
         for id in ids {
-            let Some((pos, giro)) = self.posicion(id) else { continue };
+            // Las entidades no se mueven (solo cambian sus campos, como la vida).
+            let posicion = self.posicion(id);
             let campos = self.campos(id);
             let antes = self.enviado.entry(id).or_default();
-            let movio = match antes.pos {
-                None => true,
-                Some((p, g)) => p.distancia(&pos) > 0.001 || (g - giro).abs() > 0.001,
-            };
-            if movio {
-                antes.pos = Some((pos, giro));
-                filas.push(json!([id, redondeo(pos.x), redondeo(pos.y), redondeo(pos.z), redondeo(giro)]));
+            if let Some((pos, giro)) = posicion {
+                let movio = match antes.pos {
+                    None => true,
+                    Some((p, g)) => p.distancia(&pos) > 0.001 || (g - giro).abs() > 0.001,
+                };
+                if movio {
+                    antes.pos = Some((pos, giro));
+                    filas.push(json!([id, redondeo(pos.x), redondeo(pos.y), redondeo(pos.z), redondeo(giro)]));
+                }
             }
             let mut cambio = Map::new();
             for (k, v) in campos {
@@ -986,6 +1152,7 @@ impl Juego {
             self.revisar_portales(id, ahora);
         }
         self.revisar_botines(ahora);
+        self.revisar_recogibles();
         self.supervisado("equilibrio", |j| {
             j.equilibrio.tiempo(dt, j.jugadores.len());
             if j.reloj >= j.proximo_equilibrio {
@@ -1314,6 +1481,12 @@ impl Juego {
                     self.crear_enemigo(&tipo, casa);
                 }
                 Pendiente::Botin(objeto, pos, reaparicion) => self.crear_botin(&objeto, pos, reaparicion),
+                Pendiente::Entidad(o) => {
+                    if let Some(e) = self.mundo.lista("entidades").get(o).cloned() {
+                        let tipo = e.get("tipo").and_then(Value::as_str).unwrap_or("").to_string();
+                        self.crear_entidad(&tipo, v3(e.get("pos"), V3::ZERO), num(e.get("giro"), 0.0), Some(o));
+                    }
+                }
                 Pendiente::Cerrar(id) => self.salida.push(Salida::Cerrar(id)),
             }
         }
@@ -1736,6 +1909,13 @@ impl Juego {
             let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_enemigo(e, &self.mundo), None);
             self.danio_a_enemigo(eid, danio, id);
         }
+        // Las entidades con «vida» (especificacion/entidades.md).
+        let golpeables: Vec<u32> =
+            self.entidades.iter().filter(|(_, e)| e.vida > 0 && e.pos.distancia(&pos) <= alcance).map(|(k, _)| *k).collect();
+        for eid in golpeables {
+            let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &self.variables_entidad(&self.entidades[&eid]), None);
+            self.danio_a_entidad(eid, danio, id);
+        }
         // Jugador contra jugador ("juego.modo": "jcj"): también se golpea a los demás jugadores.
         if self.mundo.tipo.jcj {
             let otros: Vec<u32> = self
@@ -1773,6 +1953,7 @@ impl Juego {
             let mut mas_cerca = h.alcance;
             let mut candidatos: Vec<(u32, f64)> = self.enemigos.iter().filter(|(_, e)| e.vida > 0)
                 .map(|(k, e)| (*k, e.cuerpo.pos.distancia(&j.cuerpo.pos))).collect();
+            candidatos.extend(self.entidades.iter().filter(|(_, e)| e.vida > 0).map(|(k, e)| (*k, e.pos.distancia(&j.cuerpo.pos))));
             // Jugador contra jugador: las habilidades también alcanzan a los otros jugadores.
             if self.mundo.tipo.jcj {
                 candidatos.extend(self.jugadores.iter().filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando)
@@ -1834,6 +2015,9 @@ impl Juego {
             } else if let Some(o) = self.jugadores.get(&eid) {
                 let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_jugador(o), danio_h.as_ref());
                 self.danio_a_jugador(eid, danio);
+            } else if let Some(e) = self.entidades.get(&eid) {
+                let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &self.variables_entidad(e), danio_h.as_ref());
+                self.danio_a_entidad(eid, danio, id);
             }
         }
     }
@@ -3469,6 +3653,52 @@ mod pruebas {
         let carpeta = std::env::temp_dir().join(format!("cardinal_prueba_{}_{}", std::process::id(), rand::random::<u32>()));
         let ia = crate::ia::Ia::nueva(false, "", crate::ia::MODELO_POR_DEFECTO, 8.0);
         Juego::nuevo(mundo, Box::new(NexusLocal::nuevo(&carpeta)), ia, "127.0.0.1".into(), 7777)
+    }
+
+    #[test]
+    fn entidades_del_creador() {
+        let datos: Value = serde_json::from_str(include_str!("../../../semilla/pruebas/arena_entidades.seed")).unwrap();
+        let mundo = Mundo::desde_datos("arena_entidades".into(), datos.as_object().unwrap().clone()).unwrap();
+        let carpeta = std::env::temp_dir().join(format!("cardinal_prueba_{}_{}", std::process::id(), rand::random::<u32>()));
+        let ia = crate::ia::Ia::nueva(false, "", crate::ia::MODELO_POR_DEFECTO, 8.0);
+        let mut juego = Juego::nuevo(mundo, Box::new(NexusLocal::nuevo(&carpeta)), ia, "127.0.0.1".into(), 7777);
+        assert_eq!(juego.entidades.len(), 3, "cofre, moneda y muro");
+        let muro = juego.bloques_entidad[2].expect("el muro es sólido");
+        assert!(juego.mundo.bloques[muro].activo && juego.bloques_entidad[0].is_none(), "solo el muro choca");
+        juego.hola(2, "Ana", "secreto1", "");
+        juego.tic(1.0 / 60.0);
+        // Le aparecen las entidades con su clase y tipo; la moneda (a su lado) se recoge sola.
+        let t = textos(&mut juego);
+        assert!(t.contains("\"clase\":\"entidad\"") && t.contains("\"tipo\":\"cofre\""), "{t}");
+        for _ in 0..10 {
+            juego.tic(1.0 / 60.0);
+        }
+        assert_eq!(i(&juego.jugadores[&2].inventario, "moneda_oro"), 2, "la moneda da 2 monedas de oro");
+        assert_eq!(juego.entidades.len(), 2, "y desaparece (no reaparece)");
+        // A golpes se rompe el cofre: experiencia, una poción en el suelo y vuelve a los 2 s.
+        let exp_antes = juego.jugadores[&2].experiencia + juego.jugadores[&2].nivel * 1_000_000;
+        for _ in 0..20 {
+            juego.reloj += Duration::from_secs(2);
+            juego.mensaje(2, json!({"t": "atacar"}).as_object().unwrap());
+            if !juego.entidades.values().any(|e| e.tipo == "cofre") {
+                break;
+            }
+        }
+        assert!(!juego.entidades.values().any(|e| e.tipo == "cofre"), "el cofre se rompió");
+        assert!(juego.jugadores[&2].experiencia + juego.jugadores[&2].nivel * 1_000_000 > exp_antes, "da experiencia");
+        assert!(juego.botines.values().any(|b| b.objeto == "pocion"), "suelta la poción");
+        for _ in 0..(3 * 60) {
+            juego.tic(1.0 / 60.0);
+        }
+        assert!(juego.entidades.values().any(|e| e.tipo == "cofre" && e.vida == 12), "reaparece con la vida llena");
+        // El muro para a quien camina hacia él.
+        juego.jugadores.get_mut(&2).unwrap().cuerpo.pos = V3::new(1.0, 0.0, 3.0);
+        for _ in 0..(4 * 60) {
+            juego.mensaje(2, json!({"t": "entrada", "dir": [1, 0], "salto": false}).as_object().unwrap());
+            juego.tic(1.0 / 60.0);
+        }
+        let x = juego.jugadores[&2].cuerpo.pos.x;
+        assert!(x > 2.0 && x < 3.6, "el muro lo para (x = {x})");
     }
 
     #[test]

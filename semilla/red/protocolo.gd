@@ -929,7 +929,10 @@ func _aparecer(id: int, nodo: Node) -> Dictionary:
 	msg.merge(Clases.codificar(nodo.get_meta("clase_red"), nodo, nodo.get_meta("datos_red")))
 	var pos: Variant = nodo.get("pos_red")
 	msg["pos"] = a_json(pos if pos is Vector3 else (nodo as Node3D).position)
-	msg["giro"] = snappedf(float(nodo.get("orientacion")), 0.001) if nodo.get("orientacion") != null else 0.0
+	if nodo.get("orientacion") != null:
+		msg["giro"] = snappedf(float(nodo.get("orientacion")), 0.001)
+	elif not msg.has("giro"):
+		msg["giro"] = 0.0   # las entidades mandan su giro en grados (red/clases.gd)
 	var sinc := nodo.get_node_or_null("Sincronizador")
 	if sinc:
 		for campo in sinc.al_cambiar:
