@@ -7,7 +7,7 @@
   "inicio": "07:00",
   "fin": "19:00",
   "estado": "Trabajando",
-  "ahora": "Documentar los eventos con código",
+  "ahora": "Pasar de bloques a código en el editor",
   "bloques": [
    {
     "desde": "07:00",
@@ -127,14 +127,17 @@
     "titulo": "Pasar de bloques a código",
     "area": "editor",
     "puntos": 3,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "17:30",
      "18:00"
     ],
-    "real": null,
+    "real": [
+     "07:17",
+     null
+    ],
     "detalle": "La lógica hecha con bloques se puede abrir como código para seguir editándola.",
-    "avance": 0
+    "avance": 5
    },
    {
     "id": "SEM-59",
@@ -215,6 +218,11 @@
   ],
   "commits": [
    [
+    "5b5c3bf",
+    "Guía de los eventos con código",
+    "07:17"
+   ],
+   [
     "4fdfb35",
     "Código Semilla en el Cardinal de Rust (51 casos iguales a Godot)",
     "07:17"
@@ -231,7 +239,7 @@
   "cifras": {
    "tareas_hechas": 57,
    "sprints": 12,
-   "commits": 142,
+   "commits": 143,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -857,6 +865,10 @@
   ],
   "commits": [
    [
+    "5b5c3bf",
+    "Guía de los eventos con código"
+   ],
+   [
     "4fdfb35",
     "Código Semilla en el Cardinal de Rust (51 casos iguales a Godot)"
    ],
@@ -883,10 +895,6 @@
    [
     "46e0f43",
     "Agua y lava con olas, música y sonido ambiente sintetizados"
-   ],
-   [
-    "f2f517e",
-    "Jugador contra jugador: las habilidades alcanzan a otros jugadores"
    ]
   ]
  }
