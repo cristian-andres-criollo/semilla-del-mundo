@@ -274,7 +274,7 @@ archivo **`.vrm`** (VRM 0.x o 1.0), por ejemplo uno creado gratis con [VRoid Stu
   0.x) se simulan con el motor y chocan con las esferas del avatar; en calidad baja quedan quietos (ahorra CPU).
 - **Cara con vida**: si el VRM trae expresiones (en 1.0 o 0.x), el avatar parpadea solo, mueve la boca cuando su
   jugador escribe en el chat (siguiendo sus vocales a, e, i, o, u si el VRM trae esas formas; los avatares a menos
-  de 10 m giran la cabeza hacia quien habló, como mucho 65°), sonríe al subir de nivel, pone cara de enojo al atacar, de sorpresa al recibir un golpe
+  de 10 m giran la cabeza hacia quien habló, como mucho 65°, y si traen huesos de ojos estos completan hasta 25° más), sonríe al subir de nivel, pone cara de enojo al atacar, de sorpresa al recibir un golpe
   y triste (con los ojos cerrados) al caer. Las que el VRM no traiga simplemente no se usan (en 0.x no hay sorpresa).
 - **Estilo anime (MToon)**: los materiales MToon del VRM (VRMC_materials_mtoon en 1.0, `VRM/MToon` en 0.x) se
   dibujan como en su programa de origen (`core/mtoon.gd`): la sombra con **el color que eligió el autor** (no negra),
@@ -890,5 +890,5 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
   ejecutable exportado.
 
 ## Después de los 5 hitos: ideas para seguir
-- **Avatares**: MatCap de MToon y que los ojos (no solo la cabeza) sigan a quien habla.
+- **Avatares**: MatCap de MToon y ojos que miran con blend shapes (para VRM sin huesos de ojos).
 - **Realidad virtual**: manos que agarran y versión para Quest sin PC.

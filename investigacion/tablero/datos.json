@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T13:58:51-05:00",
+ "actualizado": "2026-12-09T14:21:26-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Código, rendimiento, moderación y avatares",
@@ -580,6 +580,23 @@
     ],
     "avance": 100,
     "detalle": "Los avatares cercanos giran la cabeza (con límite) hacia el jugador que acaba de hablar."
+   },
+   {
+    "id": "SEM-88",
+    "titulo": "Avatares VRM: los ojos también siguen a quien habla",
+    "area": "motor",
+    "puntos": 1,
+    "estado": "hecho",
+    "plan": [
+     "14:40",
+     "15:10"
+    ],
+    "real": [
+     "14:20",
+     "14:21"
+    ],
+    "avance": 100,
+    "detalle": "Si el VRM trae huesos de ojos, completan el giro que la cabeza no alcanza (hasta 25°)."
    }
   ],
   "burndown": [
@@ -718,9 +735,18 @@
    {
     "hora": "13:58",
     "restantes": 0
+   },
+   {
+    "hora": "14:21",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "prueba_avatares.gd (ojos)",
+    "ok",
+    "14:21"
+   ],
    [
     "prueba_avatares.gd (mirar)",
     "ok",
@@ -1053,7 +1079,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 84,
+   "tareas_hechas": 85,
    "sprints": 14,
    "commits": 195,
    "suites_prueba": 27,
@@ -1805,6 +1831,13 @@
    {
     "id": "SEM-87",
     "titulo": "Avatares VRM: miran a quien habla en el chat",
+    "sprint": 15,
+    "epica": "motor",
+    "estado": "hecho"
+   },
+   {
+    "id": "SEM-88",
+    "titulo": "Avatares VRM: los ojos también siguen a quien habla",
     "sprint": 15,
     "epica": "motor",
     "estado": "hecho"

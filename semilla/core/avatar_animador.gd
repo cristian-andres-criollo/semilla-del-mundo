@@ -172,6 +172,37 @@ func mirar(punto: Vector3, segundos := 2.5) -> void:
 	_mirar_queda = clampf(segundos, 0.2, 6.0)
 
 
+const OJOS_MAX := deg_to_rad(25.0)   # lo que los ojos agregan a la cabeza
+
+
+## El giro completo (sin límite) desde mirar al frente hasta mirar el punto, en el espacio del modelo.
+func _giro_hacia_punto() -> Quaternion:
+	if not _huesos.has("head") or not _esqueleto.is_inside_tree():
+		return Quaternion.IDENTITY
+	var cabeza := _esqueleto.get_bone_global_rest(_huesos["head"]).origin
+	var hacia := (_esqueleto.global_transform.affine_inverse() * _mirar_punto) - cabeza
+	if hacia.length() < 0.05 or _adelante.angle_to(hacia.normalized()) < 0.001:
+		return Quaternion.IDENTITY
+	return Quaternion(_adelante, hacia.normalized())
+
+
+## Los ojos completan lo que la cabeza no alcanza (como mucho OJOS_MAX), si el VRM los trae.
+func _giro_ojos(cabeza: Quaternion) -> Quaternion:
+	var resto := cabeza.inverse() * _giro_hacia_punto()
+	var angulo := resto.get_angle()
+	if angulo > OJOS_MAX:
+		resto = Quaternion.IDENTITY.slerp(resto, OJOS_MAX / angulo)
+	return Quaternion.IDENTITY.slerp(resto, _mirar_peso)
+
+
+## Cuánto giran los ojos ahora (radianes), para las pruebas.
+func giro_de_ojos() -> float:
+	var i: int = _huesos.get("leftEye", -1)
+	if i < 0:
+		return 0.0
+	return _esqueleto.get_bone_pose_rotation(i).angle_to(_reposo_local.get(i, Quaternion.IDENTITY))
+
+
 ## El giro de la cabeza (en el espacio del modelo) hacia el punto, con límite; IDENTITY si no aplica.
 func _giro_cabeza() -> Quaternion:
 	if not _huesos.has("head") or not _esqueleto.is_inside_tree():
@@ -266,7 +297,12 @@ func _aplicar(delta: float) -> void:
 	_mirar_queda = maxf(0.0, _mirar_queda - delta)
 	_mirar_peso = move_toward(_mirar_peso, 1.0 if _mirar_queda > 0.0 and not muerto else 0.0, delta / 0.3)
 	if _mirar_peso > 0.0 or _cabeza_girada:
-		_girar("head", _giro_cabeza())   # con peso 0 vuelve justo al reposo
+		var cabeza := _giro_cabeza()
+		_girar("head", cabeza)   # con peso 0 vuelve justo al reposo
+		if _huesos.has("leftEye") or _huesos.has("rightEye"):
+			var ojos := _giro_ojos(cabeza)
+			_girar("leftEye", ojos)
+			_girar("rightEye", ojos)
 		_cabeza_girada = _mirar_peso > 0.0
 
 

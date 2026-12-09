@@ -192,10 +192,12 @@ func _init() -> void:
 	for i in 30:
 		await process_frame
 	_comprobar(animador_cara.giro_de_cabeza() <= deg_to_rad(66.0), "aunque esté detrás, no gira más de 65°")
+	var ojos: float = animador_cara.giro_de_ojos()
+	_comprobar(ojos > 0.1 and ojos <= deg_to_rad(26.0), "y los ojos completan el giro, hasta 25° (%.0f°)" % rad_to_deg(ojos))
 	animador_cara._mirar_queda = 0.0
 	for i in 60:
 		await process_frame
-	_comprobar(animador_cara.giro_de_cabeza() < 0.01, "y luego vuelve a mirar al frente")
+	_comprobar(animador_cara.giro_de_cabeza() < 0.01 and animador_cara.giro_de_ojos() < 0.01, "y luego vuelve a mirar al frente")
 	_comprobar(info_cara["expresiones"]["alegria"].size() == 1 and info_cara["expresiones"]["tristeza"].size() == 1
 		and info_cara["expresiones"]["enojo"].is_empty(), "se leen la alegría y la tristeza (el enojo no lo trae)")
 	animador_cara.subir_nivel()

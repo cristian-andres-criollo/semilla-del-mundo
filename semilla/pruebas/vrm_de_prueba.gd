@@ -12,6 +12,8 @@ const HUESOS := {
 	"chest": ["spine", Vector3(0, 1.25, 0)],
 	"neck": ["chest", Vector3(0, 1.45, 0)],
 	"head": ["neck", Vector3(0, 1.55, 0)],
+	"leftEye": ["head", Vector3(0.04, 1.62, -0.06)],
+	"rightEye": ["head", Vector3(-0.04, 1.62, -0.06)],
 	"leftUpperArm": ["chest", Vector3(0.18, 1.4, 0)],
 	"leftLowerArm": ["leftUpperArm", Vector3(0.45, 1.4, 0)],
 	"leftHand": ["leftLowerArm", Vector3(0.7, 1.4, 0)],
