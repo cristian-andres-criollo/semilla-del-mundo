@@ -9,6 +9,7 @@ const Sonidos = preload("res://core/sonidos.gd")
 const Muneco = preload("res://core/muneco.gd")
 const AmbienteSonoro = preload("res://core/ambiente_sonoro.gd")
 const Rendimiento = preload("res://cliente/rendimiento.gd")
+const MundoAgrupar = preload("res://core/mundo.gd")
 
 var _fallos := 0
 
@@ -166,6 +167,28 @@ func _init() -> void:
 	for f in DirAccess.get_files_at(carpeta_rend):
 		DirAccess.remove_absolute(carpeta_rend.path_join(f))
 	DirAccess.remove_absolute(carpeta_rend)
+	print("Bloques repetidos en un solo dibujo:")
+	var d_bloques: Dictionary = MundoAgrupar.cargar("inicio")
+	var bloques_antes: int = d_bloques["bloques"].size()
+	for i in 30:
+		d_bloques["bloques"].append({"pos": [i, 0.5, -20], "tam": [1, 1 + i % 3, 1], "color": ["#a05030", "#808890"][i % 2], "acabado": "ladrillo"})
+	d_bloques["bloques"].append({"id": "puerta_prueba", "pos": [0, 1, -25], "tam": [1, 1, 1], "color": "#a05030", "acabado": "ladrillo"})
+	d_bloques["bloques"].append({"pos": [3, 0, -25], "tam": [2, 1, 2], "color": "#a05030", "acabado": "ladrillo", "mecanica": "agua"})
+	var m_bloques: Node3D = MundoAgrupar.new()
+	root.add_child(m_bloques)
+	m_bloques.construir(d_bloques, false)
+	m_bloques._agrupar_bloques()
+	var juntos := m_bloques.get_children().filter(func(n: Node) -> bool: return n is MultiMeshInstance3D)
+	var instancias := 0
+	for j in juntos:
+		instancias += (j as MultiMeshInstance3D).multimesh.instance_count
+	var cuerpos := m_bloques.get_children().filter(func(n: Node) -> bool: return n is StaticBody3D and n.has_meta("indice_bloque"))
+	var puerta: Node = m_bloques._bloques_por_id.get("puerta_prueba")
+	_comprobar(instancias >= 30 and juntos.size() >= 2 and cuerpos.size() == bloques_antes + 32,
+		"los bloques iguales se dibujan juntos (%d bloques en %d dibujos) y cada uno sigue chocando" % [instancias, juntos.size()])
+	_comprobar(puerta != null and puerta.find_children("*", "MeshInstance3D", false, false).size() == 1,
+		"un bloque con id (lo mueven los eventos) y el agua quedan aparte")
+	m_bloques.free()
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(0 if _fallos == 0 else 1)
 

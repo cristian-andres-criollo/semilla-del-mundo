@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-09T07:27:52-05:00",
+ "actualizado": "2026-12-09T07:31:31-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Scripts con código y rendimiento",
@@ -212,17 +212,17 @@
     "titulo": "Bloques repetidos en un solo dibujo (MultiMesh)",
     "area": "rendimiento",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "12:15",
      "13:30"
     ],
     "real": [
      "07:27",
-     null
+     "07:31"
     ],
     "detalle": "Los bloques iguales del mundo se dibujan juntos en una sola llamada.",
-    "avance": 5
+    "avance": 100
    },
    {
     "id": "SEM-65",
@@ -283,9 +283,18 @@
    {
     "hora": "07:27",
     "restantes": 8
+   },
+   {
+    "hora": "07:31",
+    "restantes": 3
    }
   ],
   "pruebas": [
+   [
+    "Bloques juntos: 400 bloques de 847 a 51 dibujos, imagen igual",
+    "ok",
+    "07:31"
+   ],
    [
     "LOD de personajes: una malla sin sombra a distancia",
     "ok",
@@ -373,7 +382,7 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 62,
+   "tareas_hechas": 63,
    "sprints": 13,
    "commits": 147,
    "suites_prueba": 34,
@@ -944,7 +953,7 @@
     "titulo": "Bloques repetidos en un solo dibujo (MultiMesh)",
     "sprint": 14,
     "epica": "rendimiento",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-65",

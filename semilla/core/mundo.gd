@@ -587,6 +587,8 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	for n in d.get("npcs", []):
 		_construir_npc(n)
 	set_process(tipo["ciclo"] and DisplayServer.get_name() != "headless")
+	if not modo_editor and DisplayServer.get_name() != "headless" and tipo["dibujo"] != "plano":
+		_agrupar_bloques()
 	if anunciar and not modo_editor and DisplayServer.get_name() != "headless":
 		add_child(AmbienteSonoro.new())   # viento, pájaros o grillos y música de fondo
 		_poner_dibujo_plano(tipo["dibujo"] == "plano")
@@ -756,6 +758,58 @@ func _construir_npc(n: Dictionary) -> void:
 	marcador.outline_size = 18
 	base.add_child(marcador)
 	marcadores_npc[str(n.get("id"))] = marcador
+
+
+## Rendimiento: los bloques fijos del mismo color y acabado se dibujan juntos, en UNA llamada
+## (MultiMesh: una caja escalada por bloque). Su textura es triplanar en coordenadas del mundo,
+## así que se ven igual. Los choques no cambian (cada bloque conserva su cuerpo). No se agrupan
+## los bloques con "id" (los eventos los mueven), con "textura" propia, con mecánica (agua, lava…)
+## ni en el editor (allí cada bloque se elige y se edita).
+const MIN_GRUPO := 2
+
+
+func _agrupar_bloques() -> void:
+	var bloques: Array = datos.get("bloques", [])
+	var grupos := {}   # "color|acabado" -> [material, [[transformación, malla original]]]
+	for cuerpo in get_children():
+		if not cuerpo is StaticBody3D or not cuerpo.has_meta("indice_bloque"):
+			continue
+		var i := int(cuerpo.get_meta("indice_bloque"))
+		if i < 0 or i >= bloques.size() or not bloques[i] is Dictionary:
+			continue
+		var b: Dictionary = bloques[i]
+		if b.has("id") or b.has("textura") or str(b.get("mecanica", "")) != "":
+			continue
+		var malla: MeshInstance3D = null
+		for hijo in cuerpo.get_children():
+			if hijo is MeshInstance3D:
+				malla = hijo
+		if malla == null or not malla.mesh is BoxMesh or not malla.material_override is StandardMaterial3D:
+			continue
+		var material := malla.material_override as StandardMaterial3D
+		var clave := "%s|%s" % [material.albedo_color.to_html(), str(b.get("acabado", ""))]
+		if not grupos.has(clave):
+			grupos[clave] = [material, []]
+		var escala := Transform3D(Basis.from_scale((malla.mesh as BoxMesh).size), Vector3.ZERO)
+		grupos[clave][1].append([(cuerpo as Node3D).transform * escala, malla])
+	for clave in grupos:
+		var lista: Array = grupos[clave][1]
+		if lista.size() < MIN_GRUPO:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = BoxMesh.new()
+		mm.instance_count = lista.size()
+		for k in lista.size():
+			mm.set_instance_transform(k, lista[k][0])
+			var original: MeshInstance3D = lista[k][1]
+			original.get_parent().remove_child(original)
+			original.free()
+		var juntos := MultiMeshInstance3D.new()
+		juntos.name = "BloquesJuntos"
+		juntos.multimesh = mm
+		juntos.material_override = grupos[clave][0]
+		add_child(juntos)
 
 
 func _construir_bloque(b: Dictionary, indice: int) -> void:
