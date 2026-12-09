@@ -382,6 +382,11 @@
   ],
   "commits": [
    [
+    "fcf7f7d",
+    "Panel de moderación del dueño (vetar, perdonar)",
+    "07:37"
+   ],
+   [
     "7254f29",
     "Modo de dibujo liviano (Mobile) en Ajustes",
     "07:33"
@@ -433,7 +438,7 @@
   "cifras": {
    "tareas_hechas": 65,
    "sprints": 13,
-   "commits": 149,
+   "commits": 150,
    "suites_prueba": 34,
    "pruebas_rust": 54,
    "lineas_gd": 23961,
@@ -1063,6 +1068,10 @@
   ],
   "commits": [
    [
+    "fcf7f7d",
+    "Panel de moderación del dueño (vetar, perdonar)"
+   ],
+   [
     "7254f29",
     "Modo de dibujo liviano (Mobile) en Ajustes"
    ],
@@ -1089,10 +1098,6 @@
    [
     "5b5c3bf",
     "Guía de los eventos con código"
-   ],
-   [
-    "4fdfb35",
-    "Código Semilla en el Cardinal de Rust (51 casos iguales a Godot)"
    ]
   ]
  }
