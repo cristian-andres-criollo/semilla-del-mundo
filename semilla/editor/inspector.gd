@@ -87,6 +87,19 @@ func mostrar() -> void:
 			_numero("giro", "Giro (grados)", 15.0, 0.0, 360.0)
 			_numero("escala", "Escala", 0.25, 0.05, 100.0, 1.0)
 			_casilla("solido", "Sólido (no se puede atravesar)")
+		"entidades":
+			_titulo("Entidad")
+			_tipo_entidad()
+			_texto_campo("id", "Nombre (para los eventos)", "ninguno", "Con nombre, un evento puede cambiarla (acción «cambiar_entidad»).")
+			_vector("pos", "Posición", 0.25)
+			_numero("giro", "Giro (grados)", 15.0, 0.0, 360.0)
+			_etiqueta("Solo esta (cambia sus componentes, no los de su tipo):")
+			_propio_texto("etiqueta", "texto", "Letrero propio", "el de su tipo")
+			_propio_color("modelo", "color", "Color propio")
+			var boton_tipo := Button.new()
+			boton_tipo.text = "Cambiar su tipo en «Juego del mundo → Entidades»…"
+			boton_tipo.pressed.connect(func() -> void: editor.abrir_tipos_entidad())
+			add_child(boton_tipo)
 		"aparicion":
 			_titulo("Punto de aparición")
 			_vector("centro", "Centro", 0.25)
@@ -114,7 +127,7 @@ func _mostrar_varios() -> void:
 	var cuentas := {}
 	for par in todos:
 		cuentas[par["lista"]] = int(cuentas.get(par["lista"], 0)) + 1
-	var nombres := {"bloques": "bloques", "enemigos": "enemigos", "portales": "portales", "modelos": "modelos 3D"}
+	var nombres := {"bloques": "bloques", "enemigos": "enemigos", "portales": "portales", "modelos": "modelos 3D", "entidades": "entidades"}
 	var partes := PackedStringArray()
 	for lista in cuentas:
 		partes.append("%d %s" % [cuentas[lista], nombres.get(lista, lista)])
@@ -414,3 +427,85 @@ func _tipo_enemigo() -> void:
 			if selector.get_item_metadata(i) == e.get("tipo"):
 				selector.select(i)
 	_poner["tipo"].call(editor.elemento_seleccionado())
+
+
+func _tipo_entidad() -> void:
+	_etiqueta("Tipo")
+	var selector := OptionButton.new()
+	add_child(selector)
+	var tipos: Dictionary = editor.datos.get("tipos_entidad", {})
+	for tipo in tipos:
+		selector.add_item(str(tipos[tipo].get("nombre", tipo)) if tipos[tipo] is Dictionary else str(tipo))
+		selector.set_item_metadata(selector.item_count - 1, tipo)
+	selector.item_selected.connect(func(i: int) -> void: _cambiar({"tipo": selector.get_item_metadata(i)}))
+	_poner["tipo"] = func(e: Dictionary) -> void:
+		for i in selector.item_count:
+			if selector.get_item_metadata(i) == e.get("tipo"):
+				selector.select(i)
+	_poner["tipo"].call(editor.elemento_seleccionado())
+
+
+## Los componentes propios de la entidad con un campo cambiado (null lo quita; si un componente
+## queda vacío, se quita; si no queda ninguno, null).
+func _propios_con(e: Dictionary, comp: String, campo: String, valor: Variant) -> Variant:
+	var propios: Dictionary = (e.get("componentes", {}) as Dictionary).duplicate(true) if e.get("componentes") is Dictionary else {}
+	var p: Dictionary = propios.get(comp, {}) if propios.get(comp) is Dictionary else {}
+	if valor == null:
+		p.erase(campo)
+	else:
+		p[campo] = valor
+	if p.is_empty():
+		propios.erase(comp)
+	else:
+		propios[comp] = p
+	return propios if not propios.is_empty() else null
+
+
+func _propio(e: Dictionary, comp: String, campo: String) -> Variant:
+	var propios: Variant = e.get("componentes")
+	return propios[comp].get(campo) if propios is Dictionary and propios.get(comp) is Dictionary else null
+
+
+func _propio_texto(comp: String, campo: String, texto: String, vacio: String) -> void:
+	_etiqueta(texto)
+	var linea := LineEdit.new()
+	linea.placeholder_text = vacio
+	add_child(linea)
+	var enviar := func() -> void:
+		var e: Dictionary = editor.elemento_seleccionado()
+		var valor := linea.text.strip_edges()
+		if valor != str(_propio(e, comp, campo) if _propio(e, comp, campo) != null else ""):
+			_cambiar({"componentes": _propios_con(e, comp, campo, valor if valor != "" else null)})
+	linea.text_submitted.connect(func(_t: String) -> void: enviar.call())
+	linea.focus_exited.connect(enviar)
+	_poner[comp + "." + campo] = func(e: Dictionary) -> void:
+		if not linea.has_focus():
+			var v: Variant = _propio(e, comp, campo)
+			linea.text = str(v) if v != null else ""
+	_poner[comp + "." + campo].call(editor.elemento_seleccionado())
+
+
+func _propio_color(comp: String, campo: String, texto: String) -> void:
+	var fila := HBoxContainer.new()
+	add_child(fila)
+	var l := Label.new()
+	l.text = texto
+	fila.add_child(l)
+	var b := ColorPickerButton.new()
+	b.edit_alpha = false
+	b.custom_minimum_size = Vector2(80, 28)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(b)
+	b.popup_closed.connect(func() -> void:
+		_cambiar({"componentes": _propios_con(editor.elemento_seleccionado(), comp, campo, "#" + b.color.to_html(false))}))
+	var quitar := Button.new()
+	quitar.text = "Quitar"
+	quitar.tooltip_text = "Vuelve al color de su tipo"
+	quitar.pressed.connect(func() -> void:
+		_cambiar({"componentes": _propios_con(editor.elemento_seleccionado(), comp, campo, null)}))
+	fila.add_child(quitar)
+	_poner[comp + "." + campo] = func(e: Dictionary) -> void:
+		var comps: Dictionary = editor.componentes_de_entidad(e)
+		b.color = Color.from_string(str(comps.get(comp, {}).get(campo, "#cccccc")), Color("#cccccc"))
+		quitar.disabled = _propio(e, comp, campo) == null
+	_poner[comp + "." + campo].call(editor.elemento_seleccionado())

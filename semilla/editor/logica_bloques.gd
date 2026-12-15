@@ -24,6 +24,7 @@ const HACER := {
 	"teletransportar": "Llevar a (x, y, z)", "variable": "Cambiar variable del mundo", "marca": "Marcar al jugador",
 	"logro": "Dar un logro", "ocultar_bloque": "Ocultar bloque", "mostrar_bloque": "Mostrar bloque",
 	"mover_bloque": "Mover bloque", "aparecer_enemigo": "Hacer aparecer enemigo", "sonido": "Tocar sonido", "esperar": "Esperar (s)",
+	"cambiar_entidad": "Cambiar entidad",
 }
 const COLOR_CUANDO := Color("#d9a51e")
 const COLOR_SI := Color("#3b7dd8")
@@ -294,6 +295,10 @@ func _valor_inicial(tipo: String) -> String:
 		"aparecer_enemigo":
 			var tipos := _opciones("enemigo")
 			return tipos[1] if tipos.size() > 1 else "limo"
+		"cambiar_entidad":
+			var ids: Array = (panel.editor.datos.get("entidades", []) if panel and panel.editor else []) \
+				.filter(func(e: Variant) -> bool: return e is Dictionary and e.has("id")).map(func(e: Dictionary) -> String: return str(e["id"]))
+			return ids[0] if not ids.is_empty() else ""
 	return ""
 
 
