@@ -5,6 +5,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://pruebas/prueba_entidades.gd
 
 const Entidades = preload("res://core/entidades.gd")
+const Eventos = preload("res://cardinal/eventos.gd")
 
 var _fallos := 0
 
@@ -27,6 +28,10 @@ func _init() -> void:
 		_comprobar(_igual(r, c["resultado"]), "%s%s" % [c["nombre"], "" if _igual(r, c["resultado"]) else " (dio %s)" % JSON.stringify(r)])
 		# Y al revés: combinar lo de antes con la diferencia da lo de ahora.
 		_comprobar(_igual(Entidades.combinar(c["antes"], r), c["ahora"]), "%s: antes + diferencia = ahora" % c["nombre"])
+	print("La acción cambiar_entidad de los eventos:")
+	for c in casos["eventos"]:
+		var error := Eventos.validar(c["mundo"], casos["catalogo"], ["vida", "ataque", "defensa"])
+		_comprobar(error == c["error"], "%s%s" % [c["nombre"], "" if error == c["error"] else " (dio «%s»)" % error])
 	print("\nRESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
 

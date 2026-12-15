@@ -184,6 +184,8 @@ func _convertir_mundo(ruta: String) -> int:
 	for e in nuevo["eventos"]:
 		if e.has("hacer"):
 			var r := Codigo.desde_hacer(e["hacer"])
+			if not r["ok"] and str(r["motivo"]).begins_with("'cambiar_entidad'"):
+				continue   # aún no se escribe en código (S18): el evento se queda en bloques
 			if not r["ok"]:
 				_comprobar(false, "%s: no se pudo convertir: %s" % [ruta.get_file(), r["motivo"]])
 				continue
@@ -197,7 +199,7 @@ func _convertir_mundo(ruta: String) -> int:
 	var despues: Variant = Eventos._compilar(nuevo, catalogo, estadisticas)
 	for i in antes["eventos"].size():
 		var ev_antes: Dictionary = antes["eventos"][i]
-		if not ev_antes.has("hacer"):
+		if not ev_antes.has("hacer") or not despues["eventos"][i].has("codigo"):
 			continue
 		var esperado := []
 		for a in ev_antes["hacer"]:

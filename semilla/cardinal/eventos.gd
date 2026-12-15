@@ -18,6 +18,7 @@ extends Node
 ##
 ## Ver la guía en el README («Eventos: la lógica de cada mundo»).
 
+const Entidades = preload("res://core/entidades.gd")
 const Formula = preload("res://core/formula.gd")
 const Codigo = preload("res://core/codigo.gd")
 const Recursos = preload("res://core/recursos.gd")
@@ -37,7 +38,7 @@ const DISPARADORES := ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_z
 	"derrotar", "recoger", "hablar", "morir"]
 const ACCIONES := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "variable", "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque",
-	"aparecer_enemigo", "esperar", "sonido", "logro"]
+	"aparecer_enemigo", "esperar", "sonido", "logro", "cambiar_entidad"]
 ## Acciones que necesitan a un jugador (no valen en "inicio" ni "cada").
 const DEL_JUGADOR := ["dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "marca", "logro"]
@@ -273,11 +274,35 @@ static func _compilar_accion(a: Variant, donde: String, con_jugador: bool, permi
 				return error_sonido
 			r["sonido"] = str(v)
 			r["a_todos"] = str(a.get("a", "jugador" if con_jugador else "todos")) == "todos" or not con_jugador
+		"cambiar_entidad":
+			var i := _indice_entidad(_datos_validando, str(v))
+			if i < 0:
+				return "%s: no hay ninguna entidad con \"id\": \"%s\"" % [donde, v]
+			var cambios: Variant = a.get("componentes")
+			if not cambios is Dictionary or cambios.is_empty():
+				return "%s: 'cambiar_entidad' necesita \"componentes\": { componente: { campo: valor } }" % donde
+			var recursos: Variant = _datos_validando.get("recursos", {})
+			var error := Entidades.validar_cambios(str(v), Entidades.de_entidad(_datos_validando, i), cambios, catalogo,
+				recursos if recursos is Dictionary else {})
+			if error != "":
+				return "%s: %s" % [donde, error]
+			r["entidad"] = str(v)
+			r["componentes"] = cambios.duplicate(true)
 		"esperar":
 			if not (v is int or v is float) or v < 0.0 or v > MAX_ESPERA_S:
 				return "%s: 'esperar' debe ser un número de 0 a %d segundos" % [donde, MAX_ESPERA_S]
 			r["segundos"] = float(v)
 	return r
+
+
+## La posición en `entidades` de la que tiene ese `id` (-1 si ninguna).
+static func _indice_entidad(d: Dictionary, id: String) -> int:
+	var lista: Variant = d.get("entidades", [])
+	if lista is Array:
+		for i in lista.size():
+			if lista[i] is Dictionary and str(lista[i].get("id", "")) == id and id != "":
+				return i
+	return -1
 
 
 static func _variables_permitidas(variables: Dictionary, estadisticas: Array, catalogo: Dictionary,
@@ -513,6 +538,8 @@ func _accion(a: Dictionary, jugador: Node, locales := {}) -> void:
 			jugador.logros = nuevos
 			print("[Eventos] %s consiguió el logro '%s'." % [jugador.nombre, a["nombre"]])
 			_cardinal.mensaje_a(jugador, "¡Logro conseguido: %s!" % a["nombre"])
+		"cambiar_entidad":
+			_cardinal.cambiar_entidad(a["entidad"], a["componentes"])
 		"aparecer_enemigo":
 			if _enemigos_de_eventos < MAX_ENEMIGOS_DE_EVENTOS:
 				_enemigos_de_eventos += 1

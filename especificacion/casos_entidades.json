@@ -19127,5 +19127,416 @@
    },
    "resultado": {}
   }
+ ],
+ "eventos": [
+  {
+   "nombre": "cambiar_entidad válido",
+   "mundo": {
+    "tipos_entidad": {
+     "senal": {
+      "componentes": {
+       "modelo": {
+        "forma": "caja"
+       },
+       "etiqueta": {
+        "texto": "Hola"
+       }
+      }
+     }
+    },
+    "entidades": [
+     {
+      "tipo": "senal",
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "id": "letrero"
+     },
+     {
+      "tipo": "senal",
+      "pos": [
+       2,
+       0,
+       0
+      ]
+     }
+    ],
+    "eventos": [
+     {
+      "cuando": "inicio",
+      "hacer": [
+       {
+        "cambiar_entidad": "letrero",
+        "componentes": {
+         "etiqueta": {
+          "texto": "Adiós"
+         },
+         "modelo": {
+          "color": "#ff0000"
+         },
+         "red": {
+          "distancia": 0
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "error": ""
+  },
+  {
+   "nombre": "entidad sin ese id",
+   "mundo": {
+    "tipos_entidad": {
+     "senal": {
+      "componentes": {
+       "modelo": {
+        "forma": "caja"
+       },
+       "etiqueta": {
+        "texto": "Hola"
+       }
+      }
+     }
+    },
+    "entidades": [
+     {
+      "tipo": "senal",
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "id": "letrero"
+     },
+     {
+      "tipo": "senal",
+      "pos": [
+       2,
+       0,
+       0
+      ]
+     }
+    ],
+    "eventos": [
+     {
+      "cuando": "inicio",
+      "hacer": [
+       {
+        "cambiar_entidad": "puerta",
+        "componentes": {
+         "etiqueta": {
+          "texto": "x"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "error": "el evento 1, acción 1: no hay ninguna entidad con \"id\": \"puerta\""
+  },
+  {
+   "nombre": "sin componentes",
+   "mundo": {
+    "tipos_entidad": {
+     "senal": {
+      "componentes": {
+       "modelo": {
+        "forma": "caja"
+       },
+       "etiqueta": {
+        "texto": "Hola"
+       }
+      }
+     }
+    },
+    "entidades": [
+     {
+      "tipo": "senal",
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "id": "letrero"
+     },
+     {
+      "tipo": "senal",
+      "pos": [
+       2,
+       0,
+       0
+      ]
+     }
+    ],
+    "eventos": [
+     {
+      "cuando": "inicio",
+      "hacer": [
+       {
+        "cambiar_entidad": "letrero"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "el evento 1, acción 1: 'cambiar_entidad' necesita \"componentes\": { componente: { campo: valor } }"
+  },
+  {
+   "nombre": "componentes vacío",
+   "mundo": {
+    "tipos_entidad": {
+     "senal": {
+      "componentes": {
+       "modelo": {
+        "forma": "caja"
+       },
+       "etiqueta": {
+        "texto": "Hola"
+       }
+      }
+     }
+    },
+    "entidades": [
+     {
+      "tipo": "senal",
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "id": "letrero"
+     },
+     {
+      "tipo": "senal",
+      "pos": [
+       2,
+       0,
+       0
+      ]
+     }
+    ],
+    "eventos": [
+     {
+      "cuando": "inicio",
+      "hacer": [
+       {
+        "cambiar_entidad": "letrero",
+        "componentes": {}
+       }
+      ]
+     }
+    ]
+   },
+   "error": "el evento 1, acción 1: 'cambiar_entidad' necesita \"componentes\": { componente: { campo: valor } }"
+  },
+  {
+   "nombre": "componente que no existe",
+   "mundo": {
+    "tipos_entidad": {
+     "senal": {
+      "componentes": {
+       "modelo": {
+        "forma": "caja"
+       },
+       "etiqueta": {
+        "texto": "Hola"
+       }
+      }
+     }
+    },
+    "entidades": [
+     {
+      "tipo": "senal",
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "id": "letrero"
+     },
+     {
+      "tipo": "senal",
+      "pos": [
+       2,
+       0,
+       0
+      ]
+     }
+    ],
+    "eventos": [
+     {
+      "cuando": "inicio",
+      "hacer": [
+       {
+        "cambiar_entidad": "letrero",
+        "componentes": {
+         "volar": {}
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "error": "el evento 1, acción 1: 'letrero' usa el componente 'volar', que no existe (hay: colision, etiqueta, modelo, movimiento, recogible, red, vida)"
+  },
+  {
+   "nombre": "componente que no es objeto",
+   "mundo": {
+    "tipos_entidad": {
+     "senal": {
+      "componentes": {
+       "modelo": {
+        "forma": "caja"
+       },
+       "etiqueta": {
+        "texto": "Hola"
+       }
+      }
+     }
+    },
+    "entidades": [
+     {
+      "tipo": "senal",
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "id": "letrero"
+     },
+     {
+      "tipo": "senal",
+      "pos": [
+       2,
+       0,
+       0
+      ]
+     }
+    ],
+    "eventos": [
+     {
+      "cuando": "inicio",
+      "hacer": [
+       {
+        "cambiar_entidad": "letrero",
+        "componentes": {
+         "etiqueta": "x"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "error": "el evento 1, acción 1: el componente 'etiqueta' de 'letrero' debe ser un objeto { }"
+  },
+  {
+   "nombre": "valor que deja la entidad inválida",
+   "mundo": {
+    "tipos_entidad": {
+     "senal": {
+      "componentes": {
+       "modelo": {
+        "forma": "caja"
+       },
+       "etiqueta": {
+        "texto": "Hola"
+       }
+      }
+     }
+    },
+    "entidades": [
+     {
+      "tipo": "senal",
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "id": "letrero"
+     },
+     {
+      "tipo": "senal",
+      "pos": [
+       2,
+       0,
+       0
+      ]
+     }
+    ],
+    "eventos": [
+     {
+      "cuando": "inicio",
+      "hacer": [
+       {
+        "cambiar_entidad": "letrero",
+        "componentes": {
+         "modelo": {
+          "forma": "pirámide"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "error": "el evento 1, acción 1: el modelo de 'letrero' necesita 'forma': caja, esfera o cilindro (o un 'recurso')"
+  },
+  {
+   "nombre": "vida sin max",
+   "mundo": {
+    "tipos_entidad": {
+     "senal": {
+      "componentes": {
+       "modelo": {
+        "forma": "caja"
+       },
+       "etiqueta": {
+        "texto": "Hola"
+       }
+      }
+     }
+    },
+    "entidades": [
+     {
+      "tipo": "senal",
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "id": "letrero"
+     },
+     {
+      "tipo": "senal",
+      "pos": [
+       2,
+       0,
+       0
+      ]
+     }
+    ],
+    "eventos": [
+     {
+      "cuando": "inicio",
+      "hacer": [
+       {
+        "cambiar_entidad": "letrero",
+        "componentes": {
+         "vida": {
+          "reaparecer": 5
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "error": "el evento 1, acción 1: la 'vida' de 'letrero' necesita 'max' entre 1 y 100000"
+  }
  ]
 }

@@ -11,26 +11,44 @@ const Reglas = preload("res://core/reglas.gd")
 signal rota(entidad: Node, atacante: Node)
 
 var tipo := ""
+## Sus componentes de ahora (los del tipo, los propios y lo que cambió en el juego). La vida que
+## le queda va en `comps.vida.actual` (si falta, está llena). Se replica entero, campo por campo
+## (red/protocolo.gd manda solo lo que cambió).
 var comps: Dictionary = {}
+## Los del tipo, tal como vienen en el mundo: la red manda solo lo que difiere de ellos.
+var base: Dictionary = {}
 var nombre_visible := ""
-var vida := 0          # se replica (red/sincronia.gd)
-var vida_max := 0
+var vida: int:
+	get:
+		var v: Variant = comps.get("vida")
+		return int(v.get("actual", v.get("max", 0))) if v is Dictionary else 0
+	set(valor):
+		if comps.get("vida") is Dictionary:
+			if valor >= vida_max:
+				comps["vida"].erase("actual")
+			else:
+				comps["vida"]["actual"] = maxi(valor, 0)
+var vida_max: int:
+	get:
+		var v: Variant = comps.get("vida")
+		return int(v.get("max", 0)) if v is Dictionary else 0
 var reglas: Reglas
 var _visual: Node3D    # lo que gira o flota
 var _malla: MeshInstance3D
 var _color := Color(0.8, 0.8, 0.8)
 var _tiempo := 0.0
+var _armada := false
 
 
-## Datos: {tipo, comps, nombre, pos, giro, vida?, reglas?} (los mismos en el servidor y el cliente).
+## Datos: {tipo, comps, base?, nombre, pos, giro, reglas?} (los mismos en el servidor y el cliente).
 func configurar(datos: Dictionary) -> void:
 	tipo = str(datos["tipo"])
-	comps = datos.get("comps", {})
+	comps = (datos.get("comps", {}) as Dictionary).duplicate(true)
+	var b: Variant = datos.get("base")
+	base = (b as Dictionary).duplicate(true) if b is Dictionary else comps.duplicate(true)
 	nombre_visible = str(datos.get("nombre", tipo))
 	position = datos["pos"]
 	rotation_degrees.y = float(datos.get("giro", 0.0))
-	vida_max = int(comps.get("vida", {}).get("max", 0))
-	vida = int(datos.get("vida", vida_max))
 	var r: Variant = datos.get("reglas")
 	reglas = r if r is Reglas else Reglas.compartidas(r if r is Dictionary else {})
 	_tiempo = randf() * 6.0
@@ -38,14 +56,65 @@ func configurar(datos: Dictionary) -> void:
 
 func _ready() -> void:
 	add_to_group("entidades")
+	add_child(preload("res://red/sincronia.gd").crear([], ["comps"]))
+	_armar()
+
+
+## Lo que difiere del tipo (lo que lleva el mensaje «aparecer»).
+func comps_propios() -> Dictionary:
+	return Entidades.diferencia(base, comps)
+
+
+## Cambia componentes (campo por campo; null quita) y vuelve a armar lo que se ve y lo que choca.
+## En el servidor lo llaman los eventos; en el cliente, la red (mensajes «aparecer» y «cambio»).
+func cambiar_comps(cambios: Dictionary) -> void:
+	var nuevos := Entidades.combinar(comps, cambios)
+	if Entidades.diferencia(comps, nuevos).is_empty():
+		return
+	var solo_vida := Entidades.diferencia(comps, nuevos).keys() == ["vida"]
+	comps = nuevos
+	if not solo_vida and _armada:
+		_armar()
+
+
+## Cliente: lo que cambió según el servidor. Si dejaría la entidad inválida, se ignora.
+func recibir_comps(cambios: Variant) -> void:
+	if not cambios is Dictionary:
+		return
+	var nuevos := Entidades.combinar(comps, cambios)
+	if Entidades.validar_componentes(tipo, nuevos, _catalogo(), _recursos()) == "":
+		cambiar_comps(cambios)
+
+
+func _catalogo() -> Dictionary:
+	var mundo := get_node_or_null("../../Mundo")
+	return mundo.catalogo_objetos() if mundo and mundo.has_method("catalogo_objetos") else {}
+
+
+func _recursos() -> Dictionary:
+	var mundo := get_node_or_null("../../Mundo")
+	var r: Variant = mundo.datos.get("recursos", {}) if mundo and mundo.get("datos") is Dictionary else {}
+	return r if r is Dictionary else {}
+
+
+## Arma (o vuelve a armar) lo que se ve, lo que choca y el letrero, según los componentes.
+func _armar() -> void:
+	_armada = true
+	for viejo in [_visual, get_node_or_null("Cuerpo"), get_node_or_null("Etiqueta")]:
+		if viejo:
+			remove_child(viejo)
+			viejo.queue_free()
+	_malla = null
 	if comps.has("vida"):
 		add_to_group("golpeables")
-	add_child(preload("res://red/sincronia.gd").crear([], ["vida"]))
+	elif is_in_group("golpeables"):
+		remove_from_group("golpeables")
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	add_child(_visual)
 	var modelo: Dictionary = comps.get("modelo", {})
 	var tam := Entidades.tamano(comps)
+	_color = Color(0.8, 0.8, 0.8)
 	if not modelo.is_empty():
 		_color = Color.from_string(str(modelo.get("color", "")), _color)
 		if modelo.has("recurso"):
@@ -89,6 +158,7 @@ func _ready() -> void:
 	var etiqueta: Dictionary = comps.get("etiqueta", {})
 	if etiqueta.has("texto"):
 		var l := Label3D.new()
+		l.name = "Etiqueta"
 		l.text = str(etiqueta["texto"])
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.position.y = tam.y + 0.5
@@ -99,9 +169,15 @@ func _ready() -> void:
 		l.visibility_range_end = 40.0
 		add_child(l)
 	var mundo := get_node_or_null("../../Mundo")
-	if mundo and mundo.has_method("vestir_entidad"):
+	if mundo and mundo.has_method("vestir_entidad") and modelo.has("recurso"):
 		mundo.vestir_entidad(self)
+	_visual.position.y = 0.0
 	set_process(comps.has("movimiento") and DisplayServer.get_name() != "headless")
+
+
+## Texto corto para el diagnóstico y las pruebas: tipo, letrero y color.
+func resumen() -> String:
+	return "%s[%s|%s]" % [tipo, str(comps.get("etiqueta", {}).get("texto", "")), str(comps.get("modelo", {}).get("color", ""))]
 
 
 func _poner_caja_provisional(tam: Vector3) -> void:

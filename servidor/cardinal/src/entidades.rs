@@ -388,6 +388,17 @@ mod pruebas {
     }
 
     #[test]
+    fn cambiar_entidad_compartido_con_godot() {
+        let casos: Value = serde_json::from_str(include_str!("../../../especificacion/casos_entidades.json")).unwrap();
+        let catalogo = casos["catalogo"].as_object().unwrap();
+        let estadisticas = ["vida".to_string(), "ataque".into(), "defensa".into()];
+        for c in casos["eventos"].as_array().unwrap() {
+            let dio = crate::eventos::compilar(c["mundo"].as_object().unwrap(), catalogo, &estadisticas).err().unwrap_or_default();
+            assert_eq!(dio, c["error"].as_str().unwrap(), "caso «{}»", c["nombre"]);
+        }
+    }
+
+    #[test]
     fn tamano_y_solidez() {
         let comps: Value = serde_json::json!({"modelo": {"forma": "caja", "tamano": [2, 1, 0.5]}, "colision": {}});
         let c = comps.as_object().unwrap();

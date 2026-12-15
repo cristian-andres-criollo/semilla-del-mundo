@@ -18,6 +18,7 @@ const DISPARADORES: &[&str] = &["inicio", "cada", "entrar_mundo", "entrar_zona",
 const ACCIONES: &[&str] = &[
     "mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "variable",
     "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque", "aparecer_enemigo", "esperar", "sonido", "logro",
+    "cambiar_entidad",
 ];
 /// Acciones que necesitan a un jugador (no valen en "inicio" ni "cada").
 const DEL_JUGADOR: &[&str] = &["dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "marca", "logro"];
@@ -55,6 +56,8 @@ pub enum Accion {
     MostrarBloque(String),
     MoverBloque { bloque: String, pos: V3, duracion: f64 },
     AparecerEnemigo { tipo: String, pos: V3 },
+    /// Cambia componentes de la entidad con ese `id` (especificacion/entidades.md).
+    CambiarEntidad { entidad: String, cambios: Map<String, Value> },
     Esperar(f64),
     Sonido { nombre: String, a_todos: bool },
     Logro { id: String, nombre: String },
@@ -263,6 +266,14 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
     Ok(Eventos { eventos: compilados, variables: lista_variables, zonas: lista_zonas })
 }
 
+/// La posición en `entidades` de la que tiene ese `id`.
+pub fn indice_entidad(d: &Map<String, Value>, id: &str) -> Option<usize> {
+    if id.is_empty() {
+        return None;
+    }
+    d.get("entidades")?.as_array()?.iter().position(|e| e.get("id").and_then(Value::as_str) == Some(id))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn accion(
     a: &Value, donde: &str, con_jugador: bool, permitidas: &[String], variables: &Map<String, Value>,
@@ -359,6 +370,20 @@ fn accion(
                 Some(pos) => Accion::AparecerEnemigo { tipo: tipo_e, pos },
                 None => return Err(format!("{donde}: 'aparecer_enemigo' necesita \"pos\": [x, y, z]")),
             }
+        }
+        "cambiar_entidad" => {
+            let id = texto(v);
+            let Some(i) = indice_entidad(datos, &id) else {
+                return Err(format!("{donde}: no hay ninguna entidad con \"id\": \"{id}\""));
+            };
+            let Some(cambios) = a.get("componentes").and_then(Value::as_object).filter(|c| !c.is_empty()) else {
+                return Err(format!("{donde}: 'cambiar_entidad' necesita \"componentes\": {{ componente: {{ campo: valor }} }}"));
+            };
+            let vacio = Map::new();
+            let recursos = datos.get("recursos").and_then(Value::as_object).unwrap_or(&vacio);
+            crate::entidades::validar_cambios(&id, &crate::entidades::de_entidad(datos, i), cambios, catalogo, recursos)
+                .map_err(|e| format!("{donde}: {e}"))?;
+            Accion::CambiarEntidad { entidad: id, cambios: cambios.clone() }
         }
         "logro" => {
             let id = texto(v);

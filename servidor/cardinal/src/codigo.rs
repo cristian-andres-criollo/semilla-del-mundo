@@ -536,6 +536,7 @@ mod pruebas {
             Accion::Logro { id, nombre } => json!({"tipo": "logro", "logro": id, "nombre": nombre}),
             Accion::Sonido { nombre, a_todos } => json!({"tipo": "sonido", "sonido": nombre, "a_todos": a_todos}),
             Accion::Esperar(s) => json!({"tipo": "esperar", "segundos": s}),
+            Accion::CambiarEntidad { entidad, cambios } => json!({"tipo": "cambiar_entidad", "entidad": entidad, "componentes": cambios}),
         }
     }
 

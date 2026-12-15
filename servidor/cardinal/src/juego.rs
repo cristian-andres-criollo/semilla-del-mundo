@@ -157,6 +157,8 @@ struct Entidad {
     vida_max: i64,
     /// Su índice en `entidades` del .seed (para reaparecer y su caja de choque).
     origen: Option<usize>,
+    /// Sus componentes de ahora: los del tipo, los propios y lo que cambiaron los eventos.
+    comps: Map<String, Value>,
 }
 
 /// Lo último enviado de una entidad (para mandar solo lo que cambia).
@@ -190,6 +192,15 @@ pub struct Juego {
     /// desapareció). Cada una recibe solo lo que tiene cerca (`mundo.tipo.interes`).
     vistas: HashMap<u32, HashSet<u32>>,
     siguiente_entidad: u32,
+    /// Lo que los eventos cambiaron de cada entidad del .seed (índice -> cambios), para que
+    /// reaparezca así (`cambiar_entidad`).
+    cambios_entidad: HashMap<usize, Map<String, Value>>,
+    /// Rejilla del interés por zonas para las entidades del creador (no se mueven): celda ->
+    /// ids. Las que tienen un radio propio mayor que el del mundo van aparte (`lejanas`).
+    rejilla: HashMap<(i64, i64), Vec<u32>>,
+    rejilla_lado: f64,
+    rejilla_sucia: bool,
+    lejanas: Vec<u32>,
     // Grupos (como semilla/cardinal/social.gd): id -> miembros (el primero es el líder).
     grupos: BTreeMap<u32, Vec<u32>>,
     grupo_de: HashMap<u32, u32>,
@@ -288,6 +299,11 @@ impl Juego {
             enviado: HashMap::new(),
             vistas: HashMap::new(),
             siguiente_entidad: 1000,
+            cambios_entidad: HashMap::new(),
+            rejilla: HashMap::new(),
+            rejilla_lado: 0.0,
+            rejilla_sucia: true,
+            lejanas: vec![],
             grupos: BTreeMap::new(),
             grupo_de: HashMap::new(),
             invitaciones: HashMap::new(),
@@ -434,14 +450,50 @@ impl Juego {
 
     /// Si la conexión `c` debe conocer la entidad `e` (con `margen` para no parpadear en el borde).
     fn le_interesa(&self, c: u32, e: u32, margen: f64) -> bool {
-        let r = self.mundo.tipo.interes;
-        if r <= 0.0 || c == e {
+        if c == e {
+            return true;
+        }
+        // Una entidad del creador con componente «red» tiene su propio radio (0 = la ven todos).
+        let r = self.entidades.get(&e).and_then(|x| crate::entidades::distancia_red(&x.comps)).unwrap_or(self.mundo.tipo.interes);
+        if r <= 0.0 {
             return true;
         }
         match self.pos_entidad(e) {
             Some(p) => p.distancia_plana(&self.centro_de(c)) <= r * margen,
             None => false,
         }
+    }
+
+    /// Las entidades del creador que podrían interesarle a quien mira desde `centro`: las de las 9
+    /// celdas de la rejilla que lo rodean (del tamaño del radio con su margen) y las lejanas.
+    fn entidades_candidatas(&mut self, centro: V3) -> Vec<u32> {
+        let radio = self.mundo.tipo.interes;
+        if radio <= 0.0 {
+            return self.entidades.keys().copied().collect();
+        }
+        let lado = radio * 1.15;
+        if self.rejilla_sucia || lado != self.rejilla_lado {
+            self.rejilla_sucia = false;
+            self.rejilla_lado = lado;
+            self.rejilla.clear();
+            self.lejanas.clear();
+            for (id, e) in &self.entidades {
+                match crate::entidades::distancia_red(&e.comps) {
+                    Some(d) if d == 0.0 || d > radio => self.lejanas.push(*id),
+                    _ => self.rejilla.entry(((e.pos.x / lado).floor() as i64, (e.pos.z / lado).floor() as i64)).or_default().push(*id),
+                }
+            }
+        }
+        let (cx, cz) = ((centro.x / lado).floor() as i64, (centro.z / lado).floor() as i64);
+        let mut r = self.lejanas.clone();
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                if let Some(ids) = self.rejilla.get(&(cx + dx, cz + dz)) {
+                    r.extend(ids);
+                }
+            }
+        }
+        r
     }
 
     /// Las conexiones que conocen la entidad.
@@ -464,8 +516,8 @@ impl Juego {
 
     /// Le aparece a `c` lo que ahora tiene cerca y le desaparece lo que quedó lejos.
     fn mostrar_cercanos(&mut self, c: u32) {
-        let todas: Vec<u32> =
-            self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).chain(self.entidades.keys()).copied().collect();
+        let mut todas: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).copied().collect();
+        todas.extend(self.entidades_candidatas(self.centro_de(c)));
         let conocidas = self.vistas.get(&c).cloned().unwrap_or_default();
         for e in &todas {
             if !conocidas.contains(e) && self.le_interesa(c, *e, 1.0) {
@@ -803,17 +855,9 @@ impl Juego {
     /// mientras la entidad no está).
     fn poner_entidades(&mut self) {
         let lista = self.mundo.lista("entidades");
-        for (i, e) in lista.iter().enumerate() {
-            let tipo = e.get("tipo").and_then(Value::as_str).unwrap_or("");
-            let (pos, giro) = (v3(e.get("pos"), V3::ZERO), num(e.get("giro"), 0.0));
-            let tipos = self.mundo.datos.get("tipos_entidad").and_then(Value::as_object).cloned().unwrap_or_default();
-            let bloque = crate::entidades::componentes(&tipos, tipo).filter(|c| crate::entidades::solida(c)).map(|c| {
-                let [x, y, z] = crate::entidades::tamano(c);
-                self.mundo.bloques.push(crate::fisica::Bloque::nuevo(pos + V3::new(0.0, y / 2.0, 0.0), V3::new(x, y, z), giro.to_radians()));
-                self.mundo.bloques.len() - 1
-            });
-            self.bloques_entidad.push(bloque);
-            self.crear_entidad(tipo, pos, giro, Some(i));
+        self.bloques_entidad = vec![None; lista.len()];
+        for i in 0..lista.len() {
+            self.crear_entidad_del_mundo(i);
         }
         if !lista.is_empty() {
             let tipos = self.mundo.datos.get("tipos_entidad").and_then(Value::as_object).map_or(0, |t| t.len());
@@ -821,26 +865,95 @@ impl Juego {
         }
     }
 
-    /// Pone una entidad de ese tipo (None si el tipo no existe).
-    fn crear_entidad(&mut self, tipo: &str, pos: V3, giro: f64, origen: Option<usize>) -> Option<u32> {
+    /// La entidad `i` del .seed, con sus componentes propios y lo que le cambiaron los eventos.
+    fn crear_entidad_del_mundo(&mut self, i: usize) -> Option<u32> {
+        let e = self.mundo.lista("entidades").get(i).cloned()?;
+        let tipo = e.get("tipo").and_then(Value::as_str).unwrap_or("").to_string();
+        let mut comps = crate::entidades::de_entidad(&self.mundo.datos, i);
+        if let Some(c) = self.cambios_entidad.get(&i) {
+            comps = crate::entidades::combinar(&comps, c);
+        }
+        self.crear_entidad(&tipo, v3(e.get("pos"), V3::ZERO), num(e.get("giro"), 0.0), Some(i), Some(comps))
+    }
+
+    /// Pone una entidad de ese tipo (None si el tipo no existe). `comps`: sus componentes (por
+    /// defecto, los del tipo).
+    fn crear_entidad(&mut self, tipo: &str, pos: V3, giro: f64, origen: Option<usize>, comps: Option<Map<String, Value>>) -> Option<u32> {
         let tipos = self.mundo.datos.get("tipos_entidad").and_then(Value::as_object)?;
         let def = tipos.get(tipo)?;
-        let comps = crate::entidades::componentes(tipos, tipo)?;
+        let comps = match comps {
+            Some(c) => c,
+            None => crate::entidades::componentes(tipos, tipo)?.clone(),
+        };
         let vida_max = comps.get("vida").and_then(|v| v.get("max")).and_then(Value::as_f64).unwrap_or(0.0) as i64;
         let nombre_visible = def.get("nombre").and_then(Value::as_str).unwrap_or(tipo).to_string();
         let id = self.siguiente_entidad;
         self.siguiente_entidad += 1;
-        if let Some(b) = origen.and_then(|o| self.bloques_entidad.get(o).copied().flatten()) {
-            self.mundo.bloques[b].activo = true;
+        if let Some(o) = origen {
+            self.caja_entidad(o, &comps, pos, giro);
         }
-        self.entidades.insert(id, Entidad { tipo: tipo.to_string(), nombre_visible, pos, giro, vida: vida_max, vida_max, origen });
+        self.entidades.insert(id, Entidad { tipo: tipo.to_string(), nombre_visible, pos, giro, vida: vida_max, vida_max, origen, comps });
+        self.rejilla_sucia = true;
         self.anunciar(id);
         Some(id)
     }
 
-    fn componentes_de(&self, tipo: &str) -> Map<String, Value> {
-        self.mundo.datos.get("tipos_entidad").and_then(Value::as_object)
-            .and_then(|t| crate::entidades::componentes(t, tipo)).cloned().unwrap_or_default()
+    /// La caja de choque de la entidad `o` del .seed, según sus componentes (una por entidad del
+    /// .seed: se crea la primera vez que es sólida y se apaga mientras no lo es o no está).
+    fn caja_entidad(&mut self, o: usize, comps: &Map<String, Value>, pos: V3, giro: f64) {
+        if o >= self.bloques_entidad.len() {
+            self.bloques_entidad.resize(o + 1, None);
+        }
+        let solida = crate::entidades::solida(comps);
+        match (self.bloques_entidad[o], solida) {
+            (Some(b), false) => self.mundo.bloques[b].activo = false,
+            (_, true) => {
+                let [x, y, z] = crate::entidades::tamano(comps);
+                let caja = crate::fisica::Bloque::nuevo(pos + V3::new(0.0, y / 2.0, 0.0), V3::new(x, y, z), giro.to_radians());
+                match self.bloques_entidad[o] {
+                    Some(b) => self.mundo.bloques[b] = caja,
+                    None => {
+                        self.mundo.bloques.push(caja);
+                        self.bloques_entidad[o] = Some(self.mundo.bloques.len() - 1);
+                    }
+                }
+            }
+            (None, false) => {}
+        }
+    }
+
+    /// Acción `cambiar_entidad` de los eventos: cambia componentes de la entidad con ese `id` (y lo
+    /// recuerda para cuando reaparezca). Los clientes reciben solo lo que cambió (`replicar`).
+    fn cambiar_entidad(&mut self, id: &str, cambios: &Map<String, Value>) {
+        let Some(i) = crate::eventos::indice_entidad(&self.mundo.datos, id) else { return };
+        let previos = self.cambios_entidad.remove(&i).unwrap_or_default();
+        self.cambios_entidad.insert(i, crate::entidades::combinar(&previos, cambios));
+        let vivas: Vec<u32> = self.entidades.iter().filter(|(_, e)| e.origen == Some(i)).map(|(k, _)| *k).collect();
+        for eid in vivas {
+            let e = self.entidades.get_mut(&eid).unwrap();
+            e.comps = crate::entidades::combinar(&e.comps, cambios);
+            let vida_max = e.comps.get("vida").and_then(|v| v.get("max")).and_then(Value::as_f64).unwrap_or(0.0) as i64;
+            e.vida = if e.vida >= e.vida_max { vida_max } else { e.vida.min(vida_max) };
+            e.vida_max = vida_max;
+            let (comps, pos, giro) = (e.comps.clone(), e.pos, e.giro);
+            self.caja_entidad(i, &comps, pos, giro);
+        }
+        if cambios.contains_key("red") {
+            self.rejilla_sucia = true;
+        }
+        println!("[Cardinal] Un evento cambió la entidad '{id}': {}.", Value::Object(cambios.clone()));
+    }
+
+    /// Los componentes de una entidad como van por la red: con la vida que le queda en
+    /// `vida.actual` (si no está llena).
+    fn comps_red(e: &Entidad) -> Map<String, Value> {
+        let mut c = e.comps.clone();
+        if e.vida < e.vida_max {
+            if let Some(v) = c.get_mut("vida").and_then(Value::as_object_mut) {
+                v.insert("actual".into(), json!(e.vida));
+            }
+        }
+        c
     }
 
     /// Para las fórmulas de daño: las estadísticas del mundo en 0, salvo la vida.
@@ -868,8 +981,8 @@ impl Juego {
     /// Se rompió: da su experiencia, suelta lo suyo y, si toca, vuelve más tarde.
     fn entidad_rota(&mut self, id: u32, atacante: u32) {
         let Some(e) = self.entidades.get(&id) else { return };
-        let (tipo, pos, nombre_visible) = (e.tipo.clone(), e.pos, e.nombre_visible.clone());
-        let vida = self.componentes_de(&tipo).get("vida").and_then(Value::as_object).cloned().unwrap_or_default();
+        let (pos, nombre_visible) = (e.pos, e.nombre_visible.clone());
+        let vida = e.comps.get("vida").and_then(Value::as_object).cloned().unwrap_or_default();
         let quien = self.jugadores.get(&atacante).map_or("alguien".to_string(), |j| j.nombre.clone());
         println!("[Cardinal] {quien} rompió {nombre_visible}.");
         let experiencia = num(vida.get("experiencia"), 0.0) as i64;
@@ -891,6 +1004,7 @@ impl Juego {
     /// La quita del mundo y, si reaparecer >= 0 (y es del .seed), la vuelve a poner más tarde.
     fn retirar_entidad(&mut self, id: u32, reaparecer: f64) {
         let Some(e) = self.entidades.remove(&id) else { return };
+        self.rejilla_sucia = true;
         if let Some(b) = e.origen.and_then(|o| self.bloques_entidad.get(o).copied().flatten()) {
             self.mundo.bloques[b].activo = false;
         }
@@ -905,7 +1019,7 @@ impl Juego {
         let ids: Vec<u32> = self.entidades.keys().copied().collect();
         for id in ids {
             let Some(e) = self.entidades.get(&id) else { continue };
-            let comps = self.componentes_de(&e.tipo);
+            let comps = e.comps.clone();
             let Some(r) = comps.get("recogible").and_then(Value::as_object) else { continue };
             let tam = if comps.contains_key("modelo") { crate::entidades::tamano(&comps) } else { [0.0; 3] };
             let alcance = RADIO_ENTIDAD + tam[0].max(tam[2]) / 2.0;
@@ -988,7 +1102,7 @@ impl Juego {
             m.insert("vida".into(), json!(e.vida));
             m.insert("vida_max".into(), json!(e.vida_max));
         } else if let Some(e) = self.entidades.get(&id) {
-            m.insert("vida".into(), json!(e.vida));
+            m.insert("comps".into(), Value::Object(Self::comps_red(e)));
         }
         m
     }
@@ -1023,6 +1137,17 @@ impl Juego {
             return None;
         }
         m.extend(self.campos(id));
+        if let Some(e) = self.entidades.get(&id) {
+            // De una entidad del creador va solo lo que difiere de su tipo (el cliente tiene los tipos).
+            let tipos = self.mundo.datos.get("tipos_entidad").and_then(Value::as_object);
+            let base = tipos.and_then(|t| crate::entidades::componentes(t, &e.tipo)).cloned().unwrap_or_default();
+            let propios = crate::entidades::diferencia(&base, &Self::comps_red(e));
+            if propios.is_empty() {
+                m.remove("comps");
+            } else {
+                m.insert("comps".into(), Value::Object(propios));
+            }
+        }
         Some(Value::Object(m))
     }
 
@@ -1048,6 +1173,15 @@ impl Juego {
             }
             let mut cambio = Map::new();
             for (k, v) in campos {
+                if let (true, Some(Value::Object(a)), Value::Object(b)) = (k == "comps", antes.campos.get(&k), &v) {
+                    // Componentes de una entidad: solo los campos que cambiaron (null = se quitó).
+                    let dif = crate::entidades::diferencia(a, b);
+                    if !dif.is_empty() {
+                        antes.campos.insert(k.clone(), v.clone());
+                        cambio.insert(k, Value::Object(dif));
+                    }
+                    continue;
+                }
                 if antes.campos.get(&k) != Some(&v) {
                     antes.campos.insert(k.clone(), v.clone());
                     cambio.insert(k, v);
@@ -1482,10 +1616,7 @@ impl Juego {
                 }
                 Pendiente::Botin(objeto, pos, reaparicion) => self.crear_botin(&objeto, pos, reaparicion),
                 Pendiente::Entidad(o) => {
-                    if let Some(e) = self.mundo.lista("entidades").get(o).cloned() {
-                        let tipo = e.get("tipo").and_then(Value::as_str).unwrap_or("").to_string();
-                        self.crear_entidad(&tipo, v3(e.get("pos"), V3::ZERO), num(e.get("giro"), 0.0), Some(o));
-                    }
+                    self.crear_entidad_del_mundo(o);
                 }
                 Pendiente::Cerrar(id) => self.salida.push(Salida::Cerrar(id)),
             }
@@ -3321,6 +3452,7 @@ impl Juego {
                     println!("[Cardinal] Un evento hizo aparecer a {}.", e.nombre_visible);
                 }
             }
+            Accion::CambiarEntidad { entidad, cambios } => self.cambiar_entidad(entidad, cambios),
             Accion::Esperar(_) => {}
         }
     }
@@ -3653,6 +3785,68 @@ mod pruebas {
         let carpeta = std::env::temp_dir().join(format!("cardinal_prueba_{}_{}", std::process::id(), rand::random::<u32>()));
         let ia = crate::ia::Ia::nueva(false, "", crate::ia::MODELO_POR_DEFECTO, 8.0);
         Juego::nuevo(mundo, Box::new(NexusLocal::nuevo(&carpeta)), ia, "127.0.0.1".into(), 7777)
+    }
+
+    #[test]
+    fn red_general_de_entidades() {
+        // 2000 entidades repartidas en 1 km²; algunas con radio propio (componente «red»).
+        let mut entidades = vec![json!({"tipo": "puerta", "id": "puerta", "pos": [3, 0, 0]})];
+        let mut r = rand::thread_rng();
+        for k in 0..1999 {
+            let tipo = match k % 50 { 0 => "faro", 1 => "chico", _ => "poste" };
+            entidades.push(json!({"tipo": tipo, "pos": [r.gen_range(-500.0..500.0), 0, r.gen_range(-500.0..500.0)]}));
+        }
+        let datos = json!({
+            "formato": "semilla-mundo", "version": 1, "nombre": "Muchas entidades", "juego": {"interes": 40},
+            "tipos_entidad": {
+                "puerta": {"componentes": {"modelo": {"forma": "caja", "tamano": [1, 2, 0.2]}, "colision": {}}},
+                "poste": {"componentes": {"modelo": {"forma": "cilindro"}}},
+                "faro": {"componentes": {"modelo": {"forma": "cilindro"}, "red": {"distancia": 0}}},
+                "chico": {"componentes": {"modelo": {"forma": "esfera"}, "red": {"distancia": 10}}}
+            },
+            "entidades": entidades,
+            "bloques": [{"pos": [0, -0.5, 0], "tam": [1000, 1, 1000], "color": "#808890"}]
+        });
+        let mundo = Mundo::desde_datos("muchas".into(), datos.as_object().unwrap().clone()).unwrap();
+        let carpeta = std::env::temp_dir().join(format!("cardinal_prueba_{}_{}", std::process::id(), rand::random::<u32>()));
+        let ia = crate::ia::Ia::nueva(false, "", crate::ia::MODELO_POR_DEFECTO, 8.0);
+        let mut juego = Juego::nuevo(mundo, Box::new(NexusLocal::nuevo(&carpeta)), ia, "127.0.0.1".into(), 7777);
+        assert_eq!(juego.entidades.len(), 2000);
+        // La rejilla da lo mismo que revisar todas, y revisa muchas menos.
+        juego.hola(2, "Ana", "secreto1", "");
+        juego.tic(1.0 / 60.0);
+        let mut revisadas = 0;
+        for _ in 0..200 {
+            let p = V3::new(r.gen_range(-520.0..520.0), 1.0, r.gen_range(-520.0..520.0));
+            juego.jugadores.get_mut(&2).unwrap().cuerpo.pos = p;
+            let todas: Vec<u32> = juego.entidades.keys().copied().collect();
+            let mut esperadas: Vec<u32> = todas.into_iter().filter(|e| juego.le_interesa(2, *e, 1.0)).collect();
+            let candidatas = juego.entidades_candidatas(p);
+            revisadas += candidatas.len();
+            let mut dio: Vec<u32> = candidatas.into_iter().filter(|e| juego.le_interesa(2, *e, 1.0)).collect();
+            esperadas.sort();
+            dio.sort();
+            assert_eq!(dio, esperadas, "la rejilla no pierde ninguna en {p:?}");
+            assert!(esperadas.iter().filter(|e| juego.entidades[e].tipo == "faro").count() == 40, "los 40 faros se ven siempre");
+        }
+        let media = revisadas / 200;
+        println!("[Prueba] la rejilla revisa {media} de 2000 entidades por jugador y envío");
+        assert!(media < 300, "revisa {media} de 2000");
+        // Un evento cambia componentes: la caja de choque sigue al modelo y a la colisión.
+        let caja = juego.bloques_entidad[0].expect("la puerta es sólida");
+        assert!(juego.mundo.bloques[caja].activo);
+        juego.cambiar_entidad("puerta", json!({"colision": {"solida": false}}).as_object().unwrap());
+        assert!(!juego.mundo.bloques[caja].activo, "ya no choca");
+        juego.cambiar_entidad("puerta", json!({"colision": {"solida": true}, "modelo": {"tamano": [4, 3, 0.2]}}).as_object().unwrap());
+        assert!(juego.mundo.bloques[caja].activo && (juego.mundo.bloques[caja].medio.x - 2.0).abs() < 1e-9, "choca con el tamaño nuevo");
+        // A quien la conoce le llega solo lo que cambió.
+        juego.jugadores.get_mut(&2).unwrap().cuerpo.pos = V3::new(0.0, 1.0, 0.0);
+        juego.replicar();
+        textos(&mut juego);
+        juego.cambiar_entidad("puerta", json!({"etiqueta": {"texto": "Abierta"}}).as_object().unwrap());
+        juego.replicar();
+        let t = textos(&mut juego);
+        assert!(t.contains(r#""comps":{"etiqueta":{"texto":"Abierta"}}"#), "{t}");
     }
 
     #[test]

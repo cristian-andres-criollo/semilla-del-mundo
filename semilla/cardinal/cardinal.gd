@@ -39,6 +39,8 @@ var _contador_botin := 0
 var _spawner_entidades: Node
 var _entidades_nodo: Node
 var _contador_entidades := 0
+## Lo que los eventos cambiaron de cada entidad del .seed (índice -> cambios), para que reaparezca así.
+var _cambios_entidad := {}
 const RADIO_ENTIDAD := 1.5   # distancia para recoger una entidad «recogible» (más su tamaño)
 var _social: Social
 var _moderacion: Moderacion
@@ -126,8 +128,8 @@ func _ready() -> void:
 		_crear_enemigo(str(e["tipo"]), Mundo.vector(e["pos"]))
 	for o in _mundo.objetos_en_suelo():
 		_crear_botin(str(o["objeto"]), Mundo.vector(o["pos"]), float(o.get("reaparicion", 30.0)))
-	for e in _mundo.entidades():
-		crear_entidad(str(e["tipo"]), Mundo.vector(e["pos"]), float(e.get("giro", 0.0)))
+	for i in _mundo.entidades().size():
+		_crear_entidad_del_mundo(i)
 	if not _mundo.entidades().is_empty():
 		print("[Cardinal] %d entidades de %d tipos en el mundo." % [_mundo.entidades().size(), _mundo.tipos_entidad().size()])
 
@@ -828,7 +830,8 @@ func _revisar_botines(ahora: int) -> void:
 # --- Entidades del creador (especificacion/entidades.md) ------------------------
 
 ## Pone una entidad de ese tipo en el mundo (null si el tipo no existe o no hay dónde).
-func crear_entidad(tipo: String, posicion: Vector3, giro: float) -> Node:
+## `comps`: sus componentes (por defecto, los del tipo); `indice`: su lugar en `entidades` del .seed.
+func crear_entidad(tipo: String, posicion: Vector3, giro: float, comps: Variant = null, indice := -1) -> Node:
 	var tipos := _mundo.tipos_entidad()
 	if not tipos.has(tipo) or _spawner_entidades == null:
 		return null
@@ -836,14 +839,38 @@ func crear_entidad(tipo: String, posicion: Vector3, giro: float) -> Node:
 	var entidad: Node = _spawner_entidades.spawn({
 		"n": _contador_entidades,
 		"tipo": tipo,
-		"comps": Entidades.componentes(tipos, tipo),
+		"comps": comps if comps is Dictionary else Entidades.componentes(tipos, tipo),
+		"base": Entidades.componentes(tipos, tipo),
 		"nombre": str(tipos[tipo].get("nombre", tipo)),
 		"pos": posicion,
 		"giro": giro,
 		"reglas": _mundo.datos_reglas(),
 	})
-	entidad.rota.connect(_on_entidad_rota)
+	if entidad:
+		entidad.set_meta("indice", indice)
+		entidad.rota.connect(_on_entidad_rota)
 	return entidad
+
+
+## La entidad `i` del .seed, con sus componentes propios y lo que le cambiaron los eventos.
+func _crear_entidad_del_mundo(i: int) -> Node:
+	var e: Dictionary = _mundo.entidades()[i]
+	var comps := Entidades.combinar(Entidades.de_entidad(_mundo.datos, i), _cambios_entidad.get(i, {}))
+	return crear_entidad(str(e["tipo"]), Mundo.vector(e["pos"]), float(e.get("giro", 0.0)), comps, i)
+
+
+## Acción `cambiar_entidad` de los eventos: cambia componentes de la entidad con ese `id` (y lo
+## recuerda, para cuando reaparezca). Los clientes reciben solo lo que cambió (red/protocolo.gd).
+func cambiar_entidad(id: String, cambios: Dictionary) -> void:
+	var i := Eventos._indice_entidad(_mundo.datos, id)
+	if i < 0:
+		return
+	_cambios_entidad[i] = Entidades.combinar(_cambios_entidad.get(i, {}), cambios)
+	if _entidades_nodo:
+		for entidad in _entidades_nodo.get_children():
+			if int(entidad.get_meta("indice", -1)) == i and not entidad.is_queued_for_deletion():
+				entidad.cambiar_comps(cambios)
+	print("[Cardinal] Un evento cambió la entidad '%s': %s." % [id, JSON.stringify(cambios)])
 
 
 ## Se rompió (vida a 0): da su experiencia, suelta lo suyo y, si toca, vuelve más tarde.
@@ -864,11 +891,9 @@ func _on_entidad_rota(entidad: Node, atacante: Node) -> void:
 
 ## La quita del mundo y, si reaparecer >= 0, la vuelve a poner donde estaba.
 func _quitar_entidad(entidad: Node, reaparecer: float) -> void:
-	if reaparecer >= 0.0:
-		var tipo: String = entidad.tipo
-		var pos: Vector3 = entidad.position
-		var giro: float = entidad.rotation_degrees.y
-		get_tree().create_timer(maxf(reaparecer, 0.05)).timeout.connect(func() -> void: crear_entidad(tipo, pos, giro))
+	var indice := int(entidad.get_meta("indice", -1))
+	if reaparecer >= 0.0 and indice >= 0:
+		get_tree().create_timer(maxf(reaparecer, 0.05)).timeout.connect(func() -> void: _crear_entidad_del_mundo(indice))
 	entidad.queue_free()
 
 

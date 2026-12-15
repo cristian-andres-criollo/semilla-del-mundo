@@ -337,6 +337,8 @@ static func desde_hacer(hacer: Array) -> Dictionary:
 	for a in hacer:
 		if not a is Dictionary:
 			return {"ok": false, "motivo": "una acción no es un objeto { }"}
+		if a.has("cambiar_entidad"):
+			return {"ok": false, "motivo": "'cambiar_entidad' todavía no se puede escribir en código (llega con el código por entidad); déjalo en bloques"}
 		var tipo := ""
 		for t in ACCIONES.keys() + ["variable", "marca", "esperar"]:
 			if a.has(t):

@@ -614,6 +614,11 @@ func _imprimir_diagnostico() -> void:
 			vivos += 1
 	print("[Diag] %s | '%s' | enemigos vivos %d | entidades %d | jugadores: %s" % [
 		quien, _mundo.nombre(), vivos, _entidades.get_child_count() if _entidades else 0, ", ".join(partes)])
+	if _entidades and _entidades.get_child_count() > 0:
+		var resumenes: Array = _entidades.get_children().filter(func(e: Node) -> bool: return e.has_method("resumen")) \
+			.map(func(e: Node) -> String: return e.resumen())
+		resumenes.sort()
+		print("[DiagEnt] %s | %s" % [quien, " ".join(resumenes)])
 
 
 # --- Interfaz ----------------------------------------------------------------

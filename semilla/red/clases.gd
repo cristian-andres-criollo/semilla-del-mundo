@@ -23,7 +23,9 @@ static func codificar(clase: String, nodo: Node, datos: Dictionary) -> Dictionar
 		"botin":
 			return {"objeto": str(datos.get("objeto", ""))}
 		"entidad":
-			return {"tipo": str(datos.get("tipo", "")), "giro": float(datos.get("giro", 0.0))}
+			# Solo lo que difiere del tipo (el cliente ya tiene los tipos en el mundo).
+			return {"tipo": str(datos.get("tipo", "")), "giro": float(datos.get("giro", 0.0)),
+				"comps": nodo.comps_propios() if nodo.has_method("comps_propios") else {}}
 	return {}
 
 
@@ -60,10 +62,17 @@ static func decodificar(clase: String, id: int, msg: Dictionary, mundo: Node) ->
 			var tipos: Variant = mundo.datos.get("tipos_entidad", {})
 			if not tipos is Dictionary or not tipos.has(tipo_e):
 				return {}
-			return {"n": id, "tipo": tipo_e, "comps": Entidades.componentes(tipos, tipo_e),
+			var base := Entidades.componentes(tipos, tipo_e)
+			var comps := base
+			var propios: Variant = msg.get("comps")
+			if propios is Dictionary:
+				comps = Entidades.combinar(base, propios)
+				var recursos: Variant = mundo.datos.get("recursos", {})
+				if Entidades.validar_componentes(tipo_e, comps, mundo.catalogo_objetos(), recursos if recursos is Dictionary else {}) != "":
+					comps = base   # lo propio no es válido: se ve como su tipo
+			return {"n": id, "tipo": tipo_e, "comps": comps, "base": base,
 				"nombre": str(tipos[tipo_e].get("nombre", tipo_e)), "pos": pos,
-				"giro": Protocolo.desde_json(msg.get("giro"), Protocolo.F), "vida": Protocolo.desde_json(msg.get("vida"), Protocolo.I),
-				"reglas": mundo.datos_reglas()}
+				"giro": Protocolo.desde_json(msg.get("giro"), Protocolo.F), "reglas": mundo.datos_reglas()}
 		"botin":
 			var objeto: String = Protocolo.desde_json(msg.get("objeto"), Protocolo.T)
 			var catalogo: Dictionary = mundo.catalogo_objetos()
