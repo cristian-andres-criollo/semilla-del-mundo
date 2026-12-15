@@ -17,8 +17,29 @@ func _init() -> void:
 	for c in casos["validar"]:
 		var error := Entidades.validar(c["mundo"], casos["catalogo"])
 		_comprobar(error == c["error"], "%s%s" % [c["nombre"], "" if error == c["error"] else " (dio «%s»)" % error])
+	print("Combinar (componentes con cambios encima):")
+	for c in casos["combinar"]:
+		var r := Entidades.combinar(c["base"], c["cambios"])
+		_comprobar(_igual(r, c["resultado"]), "%s%s" % [c["nombre"], "" if _igual(r, c["resultado"]) else " (dio %s)" % JSON.stringify(r)])
+	print("Diferencia (lo que se manda por la red):")
+	for c in casos["diferencia"]:
+		var r := Entidades.diferencia(c["antes"], c["ahora"])
+		_comprobar(_igual(r, c["resultado"]), "%s%s" % [c["nombre"], "" if _igual(r, c["resultado"]) else " (dio %s)" % JSON.stringify(r)])
+		# Y al revés: combinar lo de antes con la diferencia da lo de ahora.
+		_comprobar(_igual(Entidades.combinar(c["antes"], r), c["ahora"]), "%s: antes + diferencia = ahora" % c["nombre"])
 	print("\nRESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
+
+
+## Igualdad de JSON (los números enteros y decimales valen lo mismo).
+static func _igual(a: Variant, b: Variant) -> bool:
+	if (a is int or a is float) and (b is int or b is float):
+		return float(a) == float(b)
+	if a is Dictionary and b is Dictionary:
+		return a.size() == b.size() and a.keys().all(func(k: Variant) -> bool: return b.has(k) and _igual(a[k], b[k]))
+	if a is Array and b is Array:
+		return a.size() == b.size() and range(a.size()).all(func(i: int) -> bool: return _igual(a[i], b[i]))
+	return typeof(a) == typeof(b) and a == b
 
 
 func _comprobar(ok: bool, texto: String) -> void:

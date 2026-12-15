@@ -4,11 +4,12 @@
 
 use serde_json::{Map, Value};
 
-pub const COMPONENTES: [&str; 6] = ["colision", "etiqueta", "modelo", "movimiento", "recogible", "vida"];
+pub const COMPONENTES: [&str; 7] = ["colision", "etiqueta", "modelo", "movimiento", "recogible", "red", "vida"];
 const FORMAS: [&str; 3] = ["caja", "esfera", "cilindro"];
 const MOVIMIENTOS: [&str; 2] = ["girar", "flotar"];
 pub const MAX_TIPOS: usize = 200;
 pub const MAX_ENTIDADES: usize = 2000;
+const MAX_DISTANCIA_RED: f64 = 1000.0;
 
 fn texto(v: Option<&Value>) -> String {
     match v {
@@ -67,6 +68,7 @@ pub fn validar(d: &Map<String, Value>, catalogo: &Map<String, Value>) -> Result<
     if lista.len() > MAX_ENTIDADES {
         return Err(format!("demasiadas entidades ({}, máximo {MAX_ENTIDADES})", lista.len()));
     }
+    let mut vistos = std::collections::HashSet::new();
     for (i, e) in lista.iter().enumerate() {
         let (Some(o), Some(tipo)) = (e.as_object(), e.get("tipo").and_then(Value::as_str)) else {
             return Err(format!("la entidad {i} necesita 'tipo' y 'pos' como [x, y, z]"));
@@ -80,8 +82,49 @@ pub fn validar(d: &Map<String, Value>, catalogo: &Map<String, Value>) -> Result<
         if o.contains_key("giro") && num(o.get("giro")).is_none() {
             return Err(format!("el 'giro' de la entidad {i} debe ser un número"));
         }
+        if let Some(id) = o.get("id") {
+            let Some(id) = id.as_str().filter(|t| id_valido(t)) else {
+                return Err(format!("la entidad {i} necesita un 'id' de letras minúsculas, números o _ (hasta 32)"));
+            };
+            if !vistos.insert(id) {
+                return Err(format!("la entidad {i} repite el id '{id}'"));
+            }
+        }
+        if let Some(propios) = o.get("componentes") {
+            let Some(propios) = propios.as_object() else {
+                return Err(format!("'componentes' de la entidad {i} debe ser un objeto {{ }}"));
+            };
+            revisar_cambios(propios, &format!("la entidad {i}"))?;
+            let base = componentes(tipos, tipo).cloned().unwrap_or_default();
+            validar_componentes(&format!("{tipo} (entidad {i})"), &combinar(&base, propios), catalogo, recursos)?;
+        }
     }
     Ok(())
+}
+
+/// Cambios a los componentes (los propios de una entidad, o los de `cambiar_entidad`): cada uno
+/// es un componente que existe y es un objeto.
+fn revisar_cambios(cambios: &Map<String, Value>, quien: &str) -> Result<(), String> {
+    let mut nombres: Vec<&String> = cambios.keys().collect();
+    nombres.sort();
+    for c in nombres {
+        if !COMPONENTES.contains(&c.as_str()) {
+            return Err(format!("{quien} usa el componente '{c}', que no existe (hay: {})", COMPONENTES.join(", ")));
+        }
+        if !cambios[c].is_object() {
+            return Err(format!("el componente '{c}' de {quien} debe ser un objeto {{ }}"));
+        }
+    }
+    Ok(())
+}
+
+/// Revisa cambios a una entidad ya armada (la acción `cambiar_entidad` de los eventos).
+pub fn validar_cambios(
+    nombre: &str, comps: &Map<String, Value>, cambios: &Map<String, Value>, catalogo: &Map<String, Value>,
+    recursos: &Map<String, Value>,
+) -> Result<(), String> {
+    revisar_cambios(cambios, &format!("'{nombre}'"))?;
+    validar_componentes(nombre, &combinar(comps, cambios), catalogo, recursos)
 }
 
 fn validar_tipo(id: &str, t: &Value, catalogo: &Map<String, Value>, recursos: &Map<String, Value>) -> Result<(), String> {
@@ -101,6 +144,16 @@ fn validar_tipo(id: &str, t: &Value, catalogo: &Map<String, Value>, recursos: &M
             ));
         }
     }
+    validar_componentes(id, comps, catalogo, recursos)
+}
+
+/// Revisa los componentes (ya se sabe que todos existen) de un tipo, o de una entidad con sus
+/// componentes propios.
+pub fn validar_componentes(
+    id: &str, comps: &Map<String, Value>, catalogo: &Map<String, Value>, recursos: &Map<String, Value>,
+) -> Result<(), String> {
+    let mut nombres: Vec<&String> = comps.keys().collect();
+    nombres.sort();
     for c in nombres {
         let Some(p) = comps[c].as_object() else {
             return Err(format!("el componente '{c}' de '{id}' debe ser un objeto {{ }}"));
@@ -145,6 +198,9 @@ fn validar_tipo(id: &str, t: &Value, catalogo: &Map<String, Value>, recursos: &M
                 if p.contains_key("velocidad") && !entre(p.get("velocidad"), 0.0, 20.0) {
                     return Err(format!("la 'velocidad' de '{id}' debe estar entre 0 y 20"));
                 }
+            }
+            "red" if !entre(p.get("distancia"), 0.0, MAX_DISTANCIA_RED) => {
+                return Err(format!("la 'distancia' de red de '{id}' debe estar entre 0 y 1000 metros (0 = la ven todos)"));
             }
             "etiqueta" if !p.get("texto").and_then(Value::as_str).is_some_and(|t| t.chars().count() <= 60) => {
                 return Err(format!("la 'etiqueta' de '{id}' necesita 'texto' (hasta 60 letras)"));
@@ -202,6 +258,92 @@ pub fn componentes<'a>(tipos: &'a Map<String, Value>, tipo: &str) -> Option<&'a 
     tipos.get(tipo).and_then(|t| t.get("componentes")).and_then(Value::as_object)
 }
 
+/// Los componentes con que nace la entidad `i` de `entidades`: los de su tipo más los propios.
+pub fn de_entidad(d: &Map<String, Value>, i: usize) -> Map<String, Value> {
+    let Some(e) = d.get("entidades").and_then(Value::as_array).and_then(|l| l.get(i)) else { return Map::new() };
+    let tipo = e.get("tipo").and_then(Value::as_str).unwrap_or("");
+    let base = d.get("tipos_entidad").and_then(Value::as_object).and_then(|t| componentes(t, tipo)).cloned().unwrap_or_default();
+    match e.get("componentes").and_then(Value::as_object) {
+        Some(propios) => combinar(&base, propios),
+        None => base,
+    }
+}
+
+/// `base` con los `cambios` encima, campo por campo. Un campo o un componente en null se quita.
+pub fn combinar(base: &Map<String, Value>, cambios: &Map<String, Value>) -> Map<String, Value> {
+    let mut r = base.clone();
+    for (c, cambio) in cambios {
+        let Some(campos) = cambio.as_object() else {
+            r.remove(c);
+            continue;
+        };
+        if !r.get(c).is_some_and(Value::is_object) {
+            r.insert(c.clone(), Value::Object(Map::new()));
+        }
+        let destino = r.get_mut(c).and_then(Value::as_object_mut).unwrap();
+        for (campo, v) in campos {
+            if v.is_null() {
+                destino.remove(campo);
+            } else {
+                destino.insert(campo.clone(), v.clone());
+            }
+        }
+    }
+    r
+}
+
+fn iguales(a: &Value, b: &Value) -> bool {
+    match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => x == y,
+        _ => match (a, b) {
+            (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| iguales(p, q)),
+            (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| iguales(v, w))),
+            _ => a == b,
+        },
+    }
+}
+
+/// Lo que cambió de `antes` a `ahora`, campo por campo (lo que va por la red). Vacío si nada.
+pub fn diferencia(antes: &Map<String, Value>, ahora: &Map<String, Value>) -> Map<String, Value> {
+    let mut r = Map::new();
+    for (c, b) in ahora {
+        match (antes.get(c).and_then(Value::as_object), b.as_object()) {
+            (Some(a), Some(b)) => {
+                let mut campos = Map::new();
+                for (campo, v) in b {
+                    if !a.get(campo).is_some_and(|w| iguales(w, v)) {
+                        campos.insert(campo.clone(), v.clone());
+                    }
+                }
+                for campo in a.keys() {
+                    if !b.contains_key(campo) {
+                        campos.insert(campo.clone(), Value::Null);
+                    }
+                }
+                if !campos.is_empty() {
+                    r.insert(c.clone(), Value::Object(campos));
+                }
+            }
+            _ => {
+                if !antes.get(c).is_some_and(|a| iguales(a, b)) {
+                    r.insert(c.clone(), b.clone());
+                }
+            }
+        }
+    }
+    for c in antes.keys() {
+        if !ahora.contains_key(c) {
+            r.insert(c.clone(), Value::Null);
+        }
+    }
+    r
+}
+
+/// Hasta qué distancia la ve cada jugador: la de su componente `red`, o None (la del mundo).
+pub fn distancia_red(comps: &Map<String, Value>) -> Option<f64> {
+    comps.get("red").and_then(|r| num(r.get("distancia")))
+}
+
 /// El tamaño del modelo (para la caja de colisión).
 pub fn tamano(comps: &Map<String, Value>) -> [f64; 3] {
     let m = comps.get("modelo").and_then(Value::as_object);
@@ -227,6 +369,21 @@ mod pruebas {
         for c in casos["validar"].as_array().unwrap() {
             let dio = validar(c["mundo"].as_object().unwrap(), catalogo).err().unwrap_or_default();
             assert_eq!(dio, c["error"].as_str().unwrap(), "caso «{}»", c["nombre"]);
+        }
+    }
+
+    #[test]
+    fn combinar_y_diferencia_compartidos_con_godot() {
+        let casos: Value = serde_json::from_str(include_str!("../../../especificacion/casos_entidades.json")).unwrap();
+        for c in casos["combinar"].as_array().unwrap() {
+            let r = combinar(c["base"].as_object().unwrap(), c["cambios"].as_object().unwrap());
+            assert!(iguales(&Value::Object(r.clone()), &c["resultado"]), "combinar «{}»: {r:?}", c["nombre"]);
+        }
+        for c in casos["diferencia"].as_array().unwrap() {
+            let (antes, ahora) = (c["antes"].as_object().unwrap(), c["ahora"].as_object().unwrap());
+            let r = diferencia(antes, ahora);
+            assert!(iguales(&Value::Object(r.clone()), &c["resultado"]), "diferencia «{}»: {r:?}", c["nombre"]);
+            assert!(iguales(&Value::Object(combinar(antes, &r)), &c["ahora"]), "antes + diferencia «{}»", c["nombre"]);
         }
     }
 
