@@ -26,7 +26,7 @@ Las explicaciones para creadores, con ejemplos, están en `semilla/README.md` y 
 | Bloques | `id` únicos. `textura` es un recurso de tipo `textura`. `acabado` (opcional): `piedra`, `ladrillo`, `madera`, `baldosa`, `metal`, `cesped`, `arena` o `nieve` (texturas generadas por el motor que se multiplican por el color) |
 | NPC | `estilo` (opcional): `npc` (aldeano), `mago`, `guardia` o `comerciante` |
 | Recursos | `modelos[].recurso`, `tipos_enemigo[].modelo` y `npcs[].modelo` son de tipo `modelo`; `musica` y la acción `sonido`, de tipo `sonido`. `archivo` es solo un nombre (sin carpetas ni `..`) con extensión acorde: modelo `glb`; textura `png`, `jpg`, `jpeg`; sonido `ogg`, `wav`, `mp3` |
-| Eventos | `zona` existe en `zonas`; `enemigo` en `tipos_enemigo`; `objeto` en el catálogo; `npc` en `npcs`; `variable` declarada en `variables`; `*_bloque` es un `id` de bloque; `aparecer_enemigo` un tipo. Las acciones de jugador (`dar_objeto`, `quitar_objeto`, `dar_experiencia`, `restaurar`, `danio`, `teletransportar`, `marca`, `logro`) no valen en `inicio` ni `cada` |
+| Eventos | `zona` existe en `zonas`; `enemigo` en `tipos_enemigo`; `objeto` en el catálogo; `npc` en `npcs`; `variable` declarada en `variables`; `*_bloque` es un `id` de bloque; `aparecer_enemigo` un tipo; `cambiar_entidad` el `id` de una entidad y sus `componentes` válidos ([entidades.md](entidades.md)). Las acciones de jugador (`dar_objeto`, `quitar_objeto`, `dar_experiencia`, `restaurar`, `danio`, `teletransportar`, `marca`, `logro`) no valen en `inicio` ni `cada` |
 | Reglas | Ver «Reglas de juego» |
 
 ### Catálogo base de objetos
@@ -96,6 +96,9 @@ variables locales y las mismas acciones), definido en [codigo.md](codigo.md). Un
 - `esperar` (0-300 s) pausa solo esa secuencia. Límites de una implementación: 100 secuencias a la vez, 400
   acciones por segundo, 50 enemigos creados por eventos vivos a la vez (no reaparecen solos).
 - `inicio` se dispara al arrancar el mundo; `cada`, cada `segundos` (≥ 1) desde el arranque.
+- `cambiar_entidad` (desde S17): `{"cambiar_entidad": "<id de entidad>", "componentes": {componente: {campo: valor}}}`
+  cambia componentes de una entidad del mundo (campo por campo; `null` quita un campo). Los jugadores cercanos
+  reciben solo lo que cambió. Por ahora solo con bloques (`hacer`), no en `codigo`.
 
 ## Tipo de juego y mecánicas
 

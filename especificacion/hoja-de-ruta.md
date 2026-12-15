@@ -55,8 +55,11 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
   (`tipos_entidad`) armados con componentes (modelo, colisión, cuerpo, vida, recogible…) y las pone en el mundo
   (`entidades`). Validación con casos compartidos Godot/Rust, aparecen y se replican por la red
   ([entidades.md](entidades.md)).
-- **S17. Red general**: cualquier componente se replica (no campos fijos); interés por zonas para las entidades;
-  el editor las coloca y edita.
+- **S17. Red general** ✅ (2026-12-15): cualquier componente se replica (no campos fijos); interés por zonas para las
+  entidades; el editor las coloca y edita. Hecho: entidades con nombre (`id`) y componentes propios, componente
+  `red` (distancia de interés propia), acción `cambiar_entidad`, `aparecer` solo con lo que difiere del tipo y
+  `cambio` campo por campo, rejilla de interés en los dos servidores, herramienta Entidad y panel de tipos en el
+  editor ([entidades.md](entidades.md)).
 - **S18. Código por entidad**: cada tipo de entidad puede tener código (Código Semilla) que reacciona a sucesos
   (tocar, usar, recibir daño, temporizador, tecla) y crea, cambia o borra entidades.
 

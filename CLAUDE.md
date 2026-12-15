@@ -70,9 +70,15 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   en el `.seed`; componentes modelo, colision, vida, recogible, movimiento, etiqueta). Godot: `core/entidades.gd`
   (validación), `core/entidad.gd` (nodo), clase de red `entidad`; Rust: `entidades.rs` + `juego.rs`. 44 casos
   compartidos en `especificacion/casos_entidades.json`; prueba de red en los dos servidores
-  (`pruebas/prueba_entidades_red.sh`, mundo `pruebas/arena_entidades.seed`). **Siguiente: S17 (red general).**
+  (`pruebas/prueba_entidades_red.sh`, mundo `pruebas/arena_entidades.seed`).
+- **S17 ✅ (2026-12-15)**: red general. Las entidades viajan por componentes (`comps`: en `aparecer` solo lo que
+  difiere del tipo, en `cambio` solo los campos cambiados, `null` quita); `entidades[].id` y `componentes` propios;
+  componente `red {distancia}` (0 = la ven todos); acción de evento `cambiar_entidad` (aún no en Código Semilla:
+  llega con S18); rejilla de interés en Godot (`red/protocolo.gd`) y Rust (`juego.rs`). Editor: herramienta Entidad
+  (tecla 0), «Juego del mundo → Entidades», Inspector y Jerarquía. Casos compartidos en `casos_entidades.json`
+  (validar, combinar, diferencia, eventos); prueba de red `pruebas/prueba_red_entidades.sh`. **Siguiente: S18.**
 
-## Estado del plan (actualizado el 2026-12-09)
+## Estado del plan (actualizado el 2026-12-15)
 
 Hoja de ruta: 5 años de desarrollo con betas cerradas y publicación al público al final del año 5; luego 15 años de
 mejora continua.

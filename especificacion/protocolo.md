@@ -71,12 +71,15 @@ Campos de cada clase en `aparecer` (los marcados con * pueden llegar después en
   (objeto → cantidad), `equipo`* (ranura → objeto), `misiones`* (`"mundo/mision"` → `{estado, progreso}`).
 - **enemigo**: `tipo` (de `tipos_enemigo` del mundo), `vida`*, `vida_max`*.
 - **botin**: `objeto` (del catálogo del mundo).
-- **entidad**: `tipo` (de `tipos_entidad` del mundo, ver [entidades.md](entidades.md)), `vida`* (0 si no tiene el
-  componente `vida`). Su `giro` va en **grados** (las demás clases, en radianes). No se mueve: no aparece en `estado`.
-  Al romperse o recogerse, `desaparecer`; si reaparece, llega otro `aparecer` con un `id` nuevo.
+- **entidad**: `tipo` (de `tipos_entidad` del mundo, ver [entidades.md](entidades.md)), `comps`* (solo los
+  componentes que difieren de su tipo; la vida actual va en `comps.vida.actual`, ausente = llena). En `cambio`,
+  `comps` lleva solo los **campos** que cambiaron (`{"vida": {"actual": 22}}`) y `null` quita un campo. Su `giro` va
+  en **grados** (las demás clases, en radianes). No se mueve: no aparece en `estado`. Al romperse o recogerse,
+  `desaparecer`; si reaparece, llega otro `aparecer` con un `id` nuevo.
 
 **Interés por zonas.** Cada cliente conoce solo las entidades a menos de `juego.interes` metros de su jugador (en el
-plano; por defecto 80, `0` = todas): le llega `aparecer` cuando entran en ese radio y `desaparecer` cuando se alejan a
+plano; por defecto 80, `0` = todas; una `entidad` con componente `red` usa su propia `distancia`, y con `0` la
+conocen todos): le llega `aparecer` cuando entran en ese radio y `desaparecer` cuando se alejan a
 más de 1,15 veces el radio. `estado`, `cambio` y los `efecto` de una entidad solo van a quien la conoce. De **otro**
 jugador no llegan `experiencia`, `stats`, `recursos`, `inventario`, `equipo` ni `misiones`: solo los recibe su dueño.
 

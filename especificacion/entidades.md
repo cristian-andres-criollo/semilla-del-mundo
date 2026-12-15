@@ -1,4 +1,4 @@
-# Entidades por componentes (S16)
+# Entidades por componentes (S16, red general en S17)
 
 Hasta ahora el motor traía fijas cuatro clases de cosas: jugador, enemigo, NPC y botín. Con las **entidades** el
 creador inventa las suyas: un cofre que se rompe y suelta oro, una moneda que se recoge, un árbol que da madera, un
@@ -40,6 +40,16 @@ casos compartidos de [`casos_entidades.json`](casos_entidades.json).
 - `entidades[]`: `tipo` (obligatorio), `pos` `[x, y, z]` (obligatorio; los pies del modelo), `giro` en grados sobre
   `y` (opcional).
 - Una entidad sin componentes es válida (un punto invisible, útil más adelante para el código).
+- `id` (opcional, desde S17): un nombre único para la entidad (letras minúsculas, números o `_`, hasta 32), para
+  que los eventos la encuentren (`cambiar_entidad`).
+- `componentes` (opcional, desde S17): **componentes propios** de esa entidad, que se combinan campo por campo con
+  los de su tipo (un campo propio gana; un componente que el tipo no tiene se agrega; `null` quita un campo). La
+  combinación se revisa con las mismas reglas que un tipo, nombrada `tipo (entidad N)` en los errores.
+
+```json
+{"tipo": "cofre", "pos": [4, 0, -3], "id": "cofre_dorado",
+ "componentes": {"etiqueta": {"texto": "Cofre de oro"}, "modelo": {"color": "#ffd23f"}}}
+```
 
 ## Componentes
 
@@ -51,6 +61,7 @@ casos compartidos de [`casos_entidades.json`](casos_entidades.json).
 | `recogible` | `objeto` (del catálogo); `cantidad` (1 a 99); `reaparecer` (como en `vida`) | Al tocarla, el jugador recibe el objeto y la entidad desaparece. Dispara el evento `recoger` como el botín |
 | `movimiento` | `tipo`: `girar` o `flotar`; `velocidad` (0 a 20, por defecto 1) | Solo visual (no cambia dónde choca) |
 | `etiqueta` | `texto` (hasta 60 letras); `color` | Un letrero flotando encima |
+| `red` | `distancia` (0 a 1000 metros) | Desde qué distancia la ven los jugadores, en vez de `juego.interes` del mundo. `0` = la ven todos, estén donde estén (un faro, una meta). Sin este componente, la del mundo |
 
 Más componentes llegan en los sprints siguientes (código por entidad en S18, cuerpos con física en S21).
 
@@ -65,7 +76,7 @@ problema es el que se informa:
 | Más de 200 tipos | `demasiados tipos de entidad (N, máximo 200)` |
 | Id mal escrito | `el tipo de entidad 'X' necesita un id de letras minúsculas, números o _ (hasta 32)` |
 | Sin `componentes` objeto | `el tipo de entidad 'X' debe tener 'componentes' { }` |
-| Componente desconocido | `el tipo de entidad 'X' usa el componente 'C', que no existe (hay: colision, etiqueta, modelo, movimiento, recogible, vida)` |
+| Componente desconocido | `el tipo de entidad 'X' usa el componente 'C', que no existe (hay: colision, etiqueta, modelo, movimiento, recogible, red, vida)` |
 | Un componente que no es objeto | `el componente 'C' de 'X' debe ser un objeto { }` |
 | `modelo` sin forma válida ni recurso | `el modelo de 'X' necesita 'forma': caja, esfera o cilindro (o un 'recurso')` |
 | `modelo.recurso` que no es un modelo | `el modelo de 'X' usa el recurso 'R', que no es un modelo del mundo` |
@@ -87,12 +98,45 @@ problema es el que se informa:
 | Entidad que no es objeto o sin `pos` | `la entidad N necesita 'tipo' y 'pos' como [x, y, z]` |
 | Tipo que no existe | `la entidad N es de tipo 'T', que no está en 'tipos_entidad'` |
 | `giro` que no es número | `el 'giro' de la entidad N debe ser un número` |
+| `red.distancia` mal | `la 'distancia' de red de 'X' debe estar entre 0 y 1000 metros (0 = la ven todos)` |
+| `id` de entidad mal escrito o repetido, `componentes` propios que no son objeto | ver los casos de `casos_entidades.json` (sección `validar`, los marcados S17) |
+| Componentes propios con un error | el mismo mensaje de arriba, con `X` = `tipo (entidad N)` |
 
 (`N` de las entidades cuenta desde 0.)
 
+## Cambiar una entidad con un evento: `cambiar_entidad`
+
+Acción de los eventos ([mundo.md](mundo.md)) para cambiar componentes de una entidad con `id` mientras se juega:
+
+```json
+{"cambiar_entidad": "puerta", "componentes": {"etiqueta": {"texto": "Abierta"}, "colision": {"solida": false}}}
+```
+
+Al cargar el mundo se revisa que exista la entidad y que el resultado (sus componentes combinados con los cambios)
+sea válido; los errores llevan el número de evento y de acción (`el evento 1, acción 1: …`, ver la sección
+`eventos` de `casos_entidades.json`). Los cambios se guardan: si la entidad se rompe y reaparece, vuelve cambiada.
+Si cambia `modelo` o `colision`, el servidor rehace la caja con la que chocan. En el código Semilla todavía no se
+puede escribir (llega con el código por entidad, S18).
+
 ## En la red ([protocolo.md](protocolo.md))
 
-Cada entidad es una entidad más del protocolo, de clase `entidad`: `aparecer {id, clase: "entidad", tipo, pos, giro,
-vida?}` y `cambio {id, vida}` cuando le pegan. El cliente ya tiene los tipos (vienen en el mundo) y arma el modelo,
-la etiqueta y el movimiento. Las que se rompen o se recogen desaparecen (`desaparecer`) y, si reaparecen, vuelven a
-`aparecer` con otro `id`. Entran en el interés por zonas como el resto.
+Cada entidad es una entidad más del protocolo, de clase `entidad`. Lo que viaja son sus **componentes**, no una
+lista fija de campos:
+
+- `aparecer {id, clase: "entidad", tipo, pos, giro, comps?}`: `comps` lleva **solo lo que difiere de su tipo**
+  (sus componentes propios, los cambios de los eventos y la vida actual en `vida.actual` si le pegaron). Si no
+  difiere en nada, no se manda. El cliente ya tiene los tipos (vienen en el mundo) y combina.
+- `cambio {id, comps: {componente: {campo: valor}}}`: **solo los campos que cambiaron**; `null` quita un campo
+  (vuelve al del tipo o desaparece). Ejemplo al golpear: `{"vida": {"actual": 22}}`; al cambiar el letrero:
+  `{"etiqueta": {"texto": "Abierta"}}`. Cualquier componente nuevo viaja igual sin tocar el protocolo.
+- Las que se rompen o se recogen desaparecen (`desaparecer`) y, si reaparecen, vuelven a `aparecer` con otro `id`.
+
+Ayudas compartidas por los dos servidores (con casos en `casos_entidades.json`): `combinar(base, cambios)` y
+`diferencia(antes, ahora)` (campo por campo; los números enteros y decimales iguales cuentan como iguales).
+
+**Interés por zonas.** Cada jugador recibe solo las entidades cercanas: a menos de `juego.interes` metros (o de la
+`distancia` de su componente `red`), y las pierde a más de 1,15 veces esa distancia. Con `red.distancia` 0 la
+reciben todos. Para no revisar todas las entidades por cada jugador, los servidores las reparten en una **rejilla**
+de casillas del tamaño del radio de interés y miran solo las 9 casillas alrededor del jugador, más las de distancia
+propia más grande que el radio. Con 2000 entidades, cada jugador revisa unas 70 en vez de 2000 (prueba
+`red_general_de_entidades` del Cardinal de Rust, que compara la rejilla con revisarlas todas).

@@ -30,6 +30,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Fase F (parte 4) ✅ Kit del creador**: **plantillas** de mundo (acción, magia y exploración), crear un mundo desde una plantilla (también desde el editor), **revisar** un mundo antes de publicarlo (errores y avisos), **empaquetar** un mundo con sus archivos en un solo `.semilla` e **instalar** los que te compartan, revisándolos antes. Paso a paso en la [Guía del creador](GUIA_DEL_CREADOR.md).
 - **Fase G ✅ Protocolo propio**: jugadores y mundos ya no usan la red interna de Godot, sino el **protocolo abierto de la Semilla** ([especificacion/protocolo.md](../especificacion/protocolo.md)): WebSocket cifrado con TLS y mensajes JSON. Cualquier programa, en cualquier lenguaje, puede ser cliente o servidor: las pruebas lo comprueban con un cliente escrito en Python sin Godot (`pruebas/cliente_protocolo.py`).
 - **S16 ✅ Entidades por componentes** (primer paso para que la Semilla sirva para **juegos de cualquier género**, ver la [hoja de ruta](../especificacion/hoja-de-ruta.md)): el creador inventa sus propias cosas (`tipos_entidad`) armadas con componentes —modelo, colisión, vida, recogible, movimiento, etiqueta— y las pone en el mundo (`entidades`). Funciona igual en el servidor de Godot y en el de Rust (ver [Entidades](#entidades-las-cosas-que-inventa-el-creador)).
+- **S17 ✅ Red general de las entidades**: cada entidad lleva sus **componentes** por la red (no una lista fija de campos): al aparecer, solo lo que difiere de su tipo, y en cada cambio, solo los campos que cambiaron. Una entidad puede tener un **nombre** (`id`) y **componentes propios** (su letrero, su color…); los eventos la cambian con `cambiar_entidad`; el componente `red` dice desde qué distancia se ve (0 = desde todo el mundo) y el interés por zonas usa una **rejilla** para no revisar las 2000 entidades por jugador. El **editor** las pone (herramienta **Entidad**, tecla 0) y las edita (tipos en «Juego del mundo → Entidades», cada una en el Inspector). Igual en los dos servidores (ver [Entidades](#entidades-las-cosas-que-inventa-el-creador)).
 - **Fase E ✅ Seguridad**: las conexiones van **cifradas**: TLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
 ## Estructura
@@ -436,6 +437,7 @@ cuyo archivo no tiene el otro mundo no se pega).
 | **6 Aparición** | Mueve el lugar donde aparecen los jugadores |
 | **7 Borrar** | Borra el enemigo, portal o personaje más cercano, o el bloque señalado |
 | **9 Terreno** | Crea un terreno (32, 64 o 128 m de lado) y lo esculpe: mantén el clic con el pincel **Subir**, **Bajar**, **Aplanar** o **Suavizar** (radio y fuerza a la derecha). Cada trazo es un paso de Ctrl+Z |
+| **0 Entidad** | Pone una entidad del tipo elegido a la derecha (los tipos se crean en «Juego del mundo → Entidades»). **R** gira 15°. En el Inspector se le da un nombre (`id`, para los eventos) y un letrero o color propio |
 | **8 Modelo** | Pone el modelo 3D elegido en la Biblioteca (escala y «sólido» a la derecha; **R** gira 15°) |
 
 **Modelos 3D.** Los de la Biblioteca no vienen de internet: `editor/modelos_biblioteca.gd` los arma con piezas
@@ -531,14 +533,15 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 
 | Prueba | Qué comprueba |
 |---|---|
-| `prueba_editor.gd` | 45 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
+| `prueba_editor.gd` | Casos del editor: colocar (también entidades: poner, nombrar, cambiar tipo y componentes propios, tipos en el panel), deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
 | `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, que la sesión hable el protocolo propio (WebSocket + TLS) y que las cuatro copias y el archivo guardado sean idénticos (28 comprobaciones) |
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad), certificados y el pasaporte (mundos visitados, logros y marcas saneados) (41 casos) |
 | `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar), pelo elástico, expresiones, materiales MToon (1.0 y 0.x, contorno, calidad baja sin contorno, valores recortados) y elegir o quitar el avatar propio |
 | `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
 | `prueba_eventos.gd` | Eventos: el mundo de ejemplo es válido, 26 errores del creador que se explican (disparadores, zonas, enemigos, objetos, NPC, variables, bloques, fórmulas, límites, logros y pasaporte) y lo que sí se permite (30 casos) |
-| `prueba_entidades.gd` | Entidades por componentes: los 44 casos de `especificacion/casos_entidades.json` (los mismos que prueba el Cardinal de Rust): mundos válidos y cada error del creador con su mensaje exacto |
+| `prueba_entidades.gd` | Entidades por componentes: los 74 casos de `especificacion/casos_entidades.json` (los mismos que prueba el Cardinal de Rust): mundos válidos y cada error del creador con su mensaje exacto (también nombres y componentes propios), cómo se combinan los componentes, qué cambió (lo que va por la red) y los errores de `cambiar_entidad` |
 | `prueba_entidades_red.sh` | Entidades con servidores reales (Godot y Rust): aparecen en el cliente, el cofre se rompe a golpes, da experiencia, suelta su poción y reaparece; la moneda se recoge; el muro sólido para a quien camina |
+| `prueba_red_entidades.sh` | Red general (S17) con servidores reales (Godot y Rust): un cliente de Python (`pruebas/cliente_entidades_red.py`) revisa que llegan solo los componentes propios y solo los campos que cambiaron (evento `cambiar_entidad`, golpes), y el interés por zonas caminando (el faro con `red` se ve de lejos; el poste lejano aparece y desaparece); un bot de Godot vuelve a armar la señal cuando cambia |
 | `prueba_codigo.gd` | Código de los eventos: los 51 casos de `especificacion/casos_codigo.json` (si/sino, bucles, locales, acciones, esperar, topes de pasos y acciones, y 30 errores que se explican con su línea), los mismos que prueba el Cardinal de Rust |
 | `prueba_encargos.gd` | Encargos del Cardinal: solo usan enemigos y objetos que hay en el mundo, pasan la revisión de las misiones, el texto de la IA se revisa, el NPC los ofrece tras sus misiones, nadie repite uno entregado, se guardan y se recuperan al reiniciar y los viejos que nadie hace se retiran (lo mismo que prueban `encargos.rs` y `juego.rs`) |
 | `prueba_recursos.gd` | Contenido propio con archivos creados por código (`pruebas/recursos_de_prueba.gd`): construir un modelo, una textura y un sonido; rechazar archivos dañados, cambiados de tipo, gigantes o demasiado pesados; los errores del creador (archivos fuera de la carpeta, extensiones, recursos que no existen o de otro tipo) y que el servidor diga qué archivo falta o está dañado (23 casos) |
@@ -748,11 +751,28 @@ armadas con **componentes**, y se ponen en el mundo en `entidades`:
 | `recogible` | Al tocarla se recibe el objeto (`cantidad`); dispara el evento `recoger` |
 | `movimiento` | `girar` o `flotar` (solo visual) |
 | `etiqueta` | Un letrero encima |
+| `red` | Desde qué distancia la ve cada jugador (`distancia` en metros; 0 = desde todo el mundo, como un faro). Sin él, la del mundo (`juego.interes`) |
+
+Cada entidad puesta puede tener un **nombre** (`id`, único) y **componentes propios** que se suman, campo por campo,
+a los de su tipo (por ejemplo, un cofre con otro letrero y otro color):
+
+```json
+{"tipo": "cofre", "pos": [4, 0.4, 2], "id": "cofre_dorado",
+ "componentes": {"etiqueta": {"texto": "Cofre de oro"}, "modelo": {"color": "#ffd23f"}}}
+```
+
+Con el nombre, un evento la cambia mientras se juega (`cambiar_entidad`, ver [Eventos](#eventos-la-lógica-de-cada-mundo)):
+los jugadores reciben **solo lo que cambió** y la ven cambiar al momento; si se rompe y reaparece, vuelve ya cambiada.
+
+**En el editor**: «Juego del mundo → **Entidades**» crea y cambia los tipos (cómo se ven, si son sólidas, su vida, si
+se recogen, su movimiento, su letrero y desde dónde se ven); la herramienta **Entidad** (tecla **0**) las pone con un
+clic (**R** gira 15°); el **Inspector** cambia el tipo, el nombre, la posición, el giro y el letrero y color propios
+de cada una, y la **Jerarquía** las lista. Se mueven, duplican, copian, borran y deshacen como todo lo demás.
 
 Hasta 200 tipos y 2000 entidades. Si algo está mal escrito, el mundo no carga y el error dice qué arreglar (los
 mismos mensajes en los dos servidores). Detalle completo en [`especificacion/entidades.md`](../especificacion/entidades.md);
-mundo de prueba: `pruebas/arena_entidades.seed`. Lo que viene: replicar cualquier componente, ponerlas desde el
-editor y darles código propio (sprints S17 y S18).
+mundos de prueba: `pruebas/arena_entidades.seed` y `pruebas/arena_red_entidades.seed`. Lo que viene: código propio
+por entidad (sprint S18).
 
 ## Eventos: la lógica de cada mundo
 Con eventos el creador programa su mundo **sin escribir código**: «**cuando** pasa algo, **si** se cumple una
@@ -805,6 +825,7 @@ antes de que el mismo jugador pueda volver a dispararlo).
 | `{ "sonido": "campana", "a": "todos" }` | Hace sonar un sonido del mundo (ver «Contenido propio») |
 | `{ "logro": "heroe", "nombre": "Héroe del templo" }` | Da un logro (una sola vez; se guarda en el pasaporte del personaje) |
 | `{ "esperar": 3 }` | Pausa esta secuencia (hasta 300 s); el resto del mundo sigue |
+| `{ "cambiar_entidad": "faro", "componentes": {"etiqueta": {"texto": "¡Encendido!"}, "modelo": {"color": "#ffcc00"}} }` | Cambia componentes de la entidad con ese `id` (campo por campo; se revisa al cargar el mundo). En el código Semilla llega con S18 |
 
 - `inicio` y `cada` no tienen jugador: solo pueden avisar a todos, cambiar variables, bloques y enemigos.
 - Quien entra tarde ve los bloques como estén en ese momento.
