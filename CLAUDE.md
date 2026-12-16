@@ -55,6 +55,13 @@ completo), lo publica en internet y otros entran; el **Cardinal** (con IA opcion
   cada minuto. Para actualizarlo: editar `datos.json` (estados, avance, burndown, commits, cifras) y volver a
   publicar el Artifact con esa URL, pasando `datos.json` en `files`.
 - El plan general **no muestra fechas ni duración**: se mide en sprints (S1, S2…).
+- **Jornada automática (pedido del dueño, 2026-12-15)**: cada día hay una jornada nueva y, si se cumplen todas las
+  metas antes de que acabe el día, se reemplazan por las del día siguiente (las cumplidas quedan en «cumplidas»).
+  La página lo hace sola con la hora de Bogotá aunque `datos.json` sea viejo, y `actualizar.py` lo guarda: cualquier
+  orden en un día nuevo archiva la jornada anterior (`jornadas_anteriores`) y abre la de hoy; `terminar` de la
+  última meta trae las siguientes; `empezar` de una tarea del plan que no estaba la agrega; `agregar` y `nueva`
+  existen. Las próximas metas salen de `proximas_jornadas` (lista de `{titulo, tareas}`) o, si está vacía, de las
+  tareas «por hacer» del plan en orden de sprint (2 por día).
 
 ## El giro: motor para cualquier género (decidido por el dueño el 2026-12-09)
 

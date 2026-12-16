@@ -199,15 +199,70 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("detalle")
 document.addEventListener("click", e => { const b = e.target.closest(".tarjeta"); if (b) mostrarDetalle(b.dataset.id); });
 
 /* ---------- Jornada ---------- */
+/* Las mismas reglas que actualizar.py: cada día hay una jornada nueva y, si se cumplen todas las metas
+   antes de que acabe el día, se reemplazan por las del día siguiente. La página las arma sola con la
+   hora de Bogotá aunque nadie haya actualizado datos.json todavía. */
+const MIN = h => Math.round(hm(h) * 60);
+const HM = m => { m = Math.max(0, Math.min(1439, Math.round(m))); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+function siguientesMetas(excluir) {
+  for (const j of D.proximas_jornadas || []) {
+    const tareas = (j.tareas || []).filter(t => !excluir.has(t.id));
+    if (tareas.length) return {titulo: j.titulo || "Próximas metas", tareas: tareas.map(t => ({...t}))};
+  }
+  const nombres = Object.fromEntries((D.semilla.sprints || []).map(s => [s.n, s.nombre]));
+  const pend = D.semilla.tareas.filter(t => t.estado === "por hacer" && t.sprint != null && !excluir.has(t.id))
+    .sort((a, b) => a.sprint - b.sprint || a.id.localeCompare(b.id, "es", {numeric: true})).slice(0, 2);
+  if (!pend.length) return {titulo: "Sin metas pendientes en el plan", tareas: []};
+  const titulo = pend.map(t => `S${t.sprint} ${(nombres[t.sprint] || "").toLowerCase()}`.trim()).join(" · ");
+  return {titulo, tareas: pend.map(t => ({id: t.id, titulo: t.titulo, area: t.epica || "motor", puntos: 5, estado: "por hacer", plan: null, real: null, avance: 0, detalle: `Del plan: sprint S${t.sprint}.`}))};
+}
+function repartir(tareas, desde, hasta) {
+  const a = MIN(desde), b = MIN(hasta), paso = Math.max(15, Math.floor((b - a) / Math.max(1, tareas.length)));
+  tareas.forEach((t, i) => { if (!t.plan) t.plan = [HM(a + i * paso), HM(Math.min(b, a + (i + 1) * paso))]; });
+}
+function jornadaVisible(reloj) {
+  let J = JSON.parse(JSON.stringify(D.jornada));
+  J.cumplidas = J.cumplidas || [];
+  if (J.fecha < reloj.fecha) {
+    // Un día nuevo: la jornada guardada es de antes; se abre la de hoy con las próximas metas.
+    const m = siguientesMetas(new Set());
+    repartir(m.tareas, "07:00", "19:00");
+    J = {titulo: m.titulo, fecha: reloj.fecha, inicio: "07:00", fin: "19:00", estado: m.tareas.length ? "Jornada nueva" : "Sin metas pendientes",
+      ahora: "", bloques: [{desde: "07:00", hasta: "19:00", tipo: "trabajo"}], tareas: m.tareas, cumplidas: [], burndown: [], pruebas: [], commits: [],
+      nota_bloques: `Jornada abierta sola (la anterior fue la del ${D.jornada.fecha}).`};
+  }
+  if (J.tareas.length && J.tareas.every(t => t.estado === "hecho") && J.fecha === reloj.fecha) {
+    // Metas de hoy cumplidas antes de acabar el día: se reemplazan por las del día siguiente.
+    const hechas = J.tareas;
+    const m = siguientesMetas(new Set([...J.cumplidas, ...hechas].map(t => t.id)));
+    if (m.tareas.length) {
+      const desde = Math.max(MIN(J.inicio), Math.round(reloj.hora * 60));
+      if (desde + 60 * m.tareas.length > MIN(J.fin)) {   // después del cierre: la jornada se alarga
+        J.fin = HM(Math.min(1439, desde + 60 * m.tareas.length));
+        const trabajo = J.bloques.filter(b => b.tipo === "trabajo");
+        if (trabajo.length) trabajo[trabajo.length - 1].hasta = J.fin; else J.bloques.push({desde: J.inicio, hasta: J.fin, tipo: "trabajo"});
+      }
+      repartir(m.tareas, HM(desde), J.fin);
+      J.cumplidas = [...J.cumplidas, ...hechas];
+      J.tareas = m.tareas;
+      J.titulo = m.titulo + " (adelantadas)";
+      J.estado = "Metas de hoy cumplidas: adelantando las del siguiente día";
+      J.ahora = "";
+    }
+  }
+  return J;
+}
+
 function pintarJornada() {
-  const J = D.jornada, reloj = relojZona(D.zona);
+  const reloj = relojZona(D.zona), J = jornadaVisible(reloj);
   const ini = hm(J.inicio), fin = hm(J.fin);
   const hechas = J.tareas.filter(t => t.estado === "hecho").length;
   const pts = J.tareas.reduce((a, t) => a + t.puntos, 0);
   const ptsHechos = J.tareas.filter(t => t.estado === "hecho").reduce((a, t) => a + t.puntos, 0);
   $("j-titulo").textContent = "Jornada: " + J.titulo.toLowerCase();
-  $("j-pct").textContent = Math.round(ptsHechos / pts * 100) + " %";
-  $("j-cuenta").textContent = `${hechas} de ${J.tareas.length} tareas · ${ptsHechos} de ${pts} puntos`;
+  $("j-pct").textContent = (pts ? Math.round(ptsHechos / pts * 100) : 100) + " %";
+  $("j-cuenta").textContent = `${hechas} de ${J.tareas.length} tareas · ${ptsHechos} de ${pts} puntos`
+    + (J.cumplidas.length ? ` · ${J.cumplidas.length} ya cumplidas hoy (${J.cumplidas.map(t => t.id).join(", ")})` : "");
   let estado = esc(J.estado);
   if (reloj.fecha < J.fecha || (reloj.fecha === J.fecha && reloj.hora < ini)) {
     const [y, m, d] = J.fecha.split("-").map(Number);
@@ -256,6 +311,7 @@ function pintarJornada() {
 
   // Quemado: plan ideal (baja solo en bloques de trabajo) y lo real
   const trabajo = J.bloques.filter(b => b.tipo === "trabajo").map(b => [hm(b.desde), hm(b.hasta)]);
+  if (!trabajo.length) trabajo.push([ini, fin]);
   const total = trabajo.reduce((a, [d, h]) => a + h - d, 0);
   const ideal = []; let acum = 0;
   ideal.push([ini, pts]);
