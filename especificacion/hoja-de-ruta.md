@@ -69,7 +69,7 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
   de cada tipo ([codigo.md](codigo.md#código-por-entidad-s18)).
 
 ### Fase B — Juego programable (S19–S20)
-- **S19. Pantalla y reglas del juego** ✅ (2026-12-16): sección `partida` del `.seed` ([partida.md](partida.md)):
+- **S19. Pantalla y reglas del juego** ✅ (2026-12-15): sección `partida` del `.seed` ([partida.md](partida.md)):
   equipos, rondas con tiempo y objetivo de puntos, quién gana, HUD propio (textos con marcas, marcador, anuncios),
   acciones `sumar_puntos`, `poner_equipo`, `terminar_ronda`, `anunciar` y eventos `ronda_empieza`/`ronda_termina`,
   en los dos servidores. Los datos guardados del creador pasan a S20.

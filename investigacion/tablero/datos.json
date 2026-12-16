@@ -1,22 +1,179 @@
 {
- "actualizado": "2026-12-15T20:56:02-05:00",
+ "actualizado": "2026-12-15T21:11:26-05:00",
  "zona": "America/Bogota",
  "jornada": {
-  "titulo": "S18: código por entidad",
+  "titulo": "S20 código avanzado (wasm) · S21 física general (adelantadas)",
   "fecha": "2026-12-15",
   "inicio": "19:59",
-  "fin": "21:53",
-  "estado": "Trabajando",
-  "ahora": "Partida en Godot",
+  "fin": "23:11",
+  "estado": "Metas de hoy cumplidas a las 21:11: adelantando las del siguiente día",
+  "ahora": "",
   "bloques": [
    {
     "desde": "19:59",
-    "hasta": "21:53",
+    "hasta": "23:11",
     "tipo": "trabajo"
    }
   ],
   "nota_bloques": "Un solo bloque de trabajo.",
   "tareas": [
+   {
+    "id": "SEM-100",
+    "titulo": "Módulos WebAssembly aislados en los dos servidores",
+    "area": "general",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "21:11",
+     "22:11"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Del plan: sprint S20."
+   },
+   {
+    "id": "SEM-101",
+    "titulo": "Cuerpos rígidos, sensores, proyectiles y vehículos",
+    "area": "general",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "22:11",
+     "23:11"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Del plan: sprint S21."
+   }
+  ],
+  "burndown": [
+   {
+    "hora": "19:59",
+    "restantes": 13
+   },
+   {
+    "hora": "20:11",
+    "restantes": 5
+   },
+   {
+    "hora": "20:18",
+    "restantes": 2
+   },
+   {
+    "hora": "20:28",
+    "restantes": 0
+   },
+   {
+    "hora": "20:56",
+    "restantes": 13
+   },
+   {
+    "hora": "21:11",
+    "restantes": 8
+   },
+   {
+    "hora": "21:11",
+    "restantes": 3
+   },
+   {
+    "hora": "21:11",
+    "restantes": 0
+   },
+   {
+    "hora": "21:11",
+    "restantes": 10
+   }
+  ],
+  "pruebas": [
+   [
+    "Partida en red (Godot y Rust)",
+    "ok",
+    "21:11"
+   ],
+   [
+    "cargo test partida",
+    "ok",
+    "20:56"
+   ],
+   [
+    "prueba_partida.gd (52 casos)",
+    "ok",
+    "20:56"
+   ],
+   [
+    "prueba_codigo_entidades.sh (Godot y Rust)",
+    "ok",
+    "20:18"
+   ],
+   [
+    "cargo test",
+    "ok",
+    "20:11"
+   ],
+   [
+    "prueba_codigo.gd (86 casos)",
+    "ok",
+    "20:25"
+   ],
+   [
+    "prueba_eventos/entidades/moderacion/tipo_juego/encargos",
+    "ok",
+    "20:11"
+   ],
+   [
+    "prueba_red_entidades.sh y prueba_entidades_red.sh",
+    "ok",
+    "20:15"
+   ],
+   [
+    "prueba_red.sh y prueba_cardinal_rust.sh",
+    "ok",
+    "20:15"
+   ],
+   [
+    "prueba_editor.gd",
+    "ok",
+    "20:25"
+   ],
+   [
+    "prueba_colaboracion.sh",
+    "ok",
+    "20:27"
+   ],
+   [
+    "probar_esquema.py y validar_mundos.py",
+    "ok",
+    "20:22"
+   ]
+  ],
+  "commits": [
+   [
+    "ee7db1e",
+    "S19: la partida en los dos servidores",
+    "21:11"
+   ],
+   [
+    "fa57cc2",
+    "S19: especificación de la partida",
+    "20:56"
+   ],
+   [
+    "553a966",
+    "S18: especificación y documentación",
+    "20:24"
+   ],
+   [
+    "eef2d4c",
+    "S18: prueba de red y editor",
+    "20:18"
+   ],
+   [
+    "3982fd4",
+    "S18: código por entidad",
+    "20:11"
+   ]
+  ],
+  "cumplidas": [
    {
     "id": "SEM-107",
     "titulo": "Código por tipo de entidad con sucesos",
@@ -100,166 +257,71 @@
      "20:56"
     ],
     "avance": 100,
-    "detalle": ""
+    "detalle": "partida.md, casos_partida.json, core/partida.gd y partida.rs con la revisión del .seed."
    },
    {
     "id": "SEM-112",
     "titulo": "S19: partida en el servidor y el cliente de Godot (HUD)",
     "area": "general",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "20:53",
      "21:53"
     ],
     "real": [
      "20:56",
-     null
+     "21:03"
     ],
-    "avance": 5,
-    "detalle": ""
+    "avance": 100,
+    "detalle": "Acciones y eventos de ronda en eventos.gd/codigo.gd, cardinal/partida.gd, mensajes partida/anuncio y el HUD del cliente."
    },
    {
     "id": "SEM-113",
     "titulo": "S19: partida en el Cardinal de Rust",
     "area": "general",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "20:53",
      "21:53"
     ],
-    "real": null,
-    "avance": 0,
-    "detalle": ""
+    "real": [
+     "21:03",
+     "21:07"
+    ],
+    "avance": 100,
+    "detalle": "partida::Estado y juego.rs: rondas, equipos, puntos, anuncios; jcj sin daño entre compañeros."
    },
    {
     "id": "SEM-114",
     "titulo": "S19: prueba de red y documentación",
     "area": "general",
     "puntos": 3,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "20:53",
      "21:53"
     ],
-    "real": null,
-    "avance": 0,
-    "detalle": ""
+    "real": [
+     "21:07",
+     "21:11"
+    ],
+    "avance": 100,
+    "detalle": "prueba_partida_red.sh en Godot y Rust (TODO BIEN), 7 casos nuevos en casos_codigo.json, esquema y documentación."
    }
-  ],
-  "burndown": [
-   {
-    "hora": "19:59",
-    "restantes": 13
-   },
-   {
-    "hora": "20:11",
-    "restantes": 5
-   },
-   {
-    "hora": "20:18",
-    "restantes": 2
-   },
-   {
-    "hora": "20:28",
-    "restantes": 0
-   },
-   {
-    "hora": "20:56",
-    "restantes": 13
-   }
-  ],
-  "pruebas": [
-   [
-    "cargo test partida",
-    "ok",
-    "20:56"
-   ],
-   [
-    "prueba_partida.gd (52 casos)",
-    "ok",
-    "20:56"
-   ],
-   [
-    "prueba_codigo_entidades.sh (Godot y Rust)",
-    "ok",
-    "20:18"
-   ],
-   [
-    "cargo test",
-    "ok",
-    "20:11"
-   ],
-   [
-    "prueba_codigo.gd (86 casos)",
-    "ok",
-    "20:25"
-   ],
-   [
-    "prueba_eventos/entidades/moderacion/tipo_juego/encargos",
-    "ok",
-    "20:11"
-   ],
-   [
-    "prueba_red_entidades.sh y prueba_entidades_red.sh",
-    "ok",
-    "20:15"
-   ],
-   [
-    "prueba_red.sh y prueba_cardinal_rust.sh",
-    "ok",
-    "20:15"
-   ],
-   [
-    "prueba_editor.gd",
-    "ok",
-    "20:25"
-   ],
-   [
-    "prueba_colaboracion.sh",
-    "ok",
-    "20:27"
-   ],
-   [
-    "probar_esquema.py y validar_mundos.py",
-    "ok",
-    "20:22"
-   ]
-  ],
-  "commits": [
-   [
-    "fa57cc2",
-    "S19: especificación de la partida",
-    "20:56"
-   ],
-   [
-    "553a966",
-    "S18: especificación y documentación",
-    "20:24"
-   ],
-   [
-    "eef2d4c",
-    "S18: prueba de red y editor",
-    "20:18"
-   ],
-   [
-    "3982fd4",
-    "S18: código por entidad",
-    "20:11"
-   ]
   ]
  },
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 100,
-   "sprints": 18,
-   "commits": 236,
-   "suites_prueba": 29,
-   "pruebas_rust": 66,
+   "tareas_hechas": 101,
+   "sprints": 19,
+   "commits": 238,
+   "suites_prueba": 30,
+   "pruebas_rust": 69,
    "lineas_gd": 27159,
-   "lineas_rust": 12892
+   "lineas_rust": 14459
   },
   "ci": {
    "commit": "d47264c",
@@ -415,12 +477,12 @@
    },
    {
     "n": 19,
-    "nombre": "Pantalla y reglas del juego",
-    "actual": true
+    "nombre": "Pantalla y reglas del juego"
    },
    {
     "n": 20,
-    "nombre": "Código avanzado (WASM)"
+    "nombre": "Código avanzado (WASM)",
+    "actual": true
    },
    {
     "n": 21,
@@ -1125,7 +1187,7 @@
     "titulo": "HUD propio del juego, puntuaciones, equipos y rondas",
     "sprint": 19,
     "epica": "general",
-    "estado": "en curso"
+    "estado": "hecho"
    },
    {
     "id": "SEM-100",
@@ -1230,24 +1292,28 @@
     "titulo": "S19: partida en Godot (servidor, cliente y HUD)",
     "sprint": 19,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-113",
     "titulo": "S19: partida en el Cardinal de Rust",
     "sprint": 19,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-114",
     "titulo": "S19: prueba de red y documentación",
     "sprint": 19,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    }
   ],
   "commits": [
+   [
+    "ee7db1e",
+    "S19: la partida en los dos servidores"
+   ],
    [
     "fa57cc2",
     "S19: especificación de la partida"
@@ -1275,10 +1341,6 @@
    [
     "c4e96db",
     "S17: nombres y componentes propios"
-   ],
-   [
-    "6eea1cb",
-    "S16: entidades en Rust"
    ]
   ]
  }

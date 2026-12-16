@@ -91,7 +91,7 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   200 ejecuciones por segundo. Godot: `cardinal/eventos.gd` + `cardinal/cardinal.gd`; Rust: `eventos.rs` +
   `juego.rs`. Casos en `casos_codigo.json`; prueba de red `pruebas/prueba_codigo_entidades.sh`; editor:
   «Juego del mundo → Entidades» con código por suceso y «Revisar el código».
-- **S19 ✅ (2026-12-16)**: la partida (`especificacion/partida.md`, sección `partida` del `.seed`): equipos (2-8,
+- **S19 ✅ (2026-12-15)**: la partida (`especificacion/partida.md`, sección `partida` del `.seed`): equipos (2-8,
   reparto al de menos jugadores), rondas (`duracion`, `puntos_para_ganar`, `espera`, `reiniciar`), HUD (textos con
   `{puntos}`, `{equipo}`, `{tiempo}`, `{mundo.V}`…, marcador, 6 lugares) y anuncios; acciones `sumar_puntos`,
   `poner_equipo`, `terminar_ronda`, `anunciar`; eventos `ronda_empieza`/`ronda_termina` (`ganador_equipo`);
