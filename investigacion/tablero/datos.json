@@ -7,7 +7,7 @@
   "inicio": "19:59",
   "fin": "21:53",
   "estado": "Trabajando",
-  "ahora": "Especificación de la partida (equipos, rondas, HUD)",
+  "ahora": "Partida en Godot",
   "bloques": [
    {
     "desde": "19:59",
@@ -107,13 +107,16 @@
     "titulo": "S19: partida en el servidor y el cliente de Godot (HUD)",
     "area": "general",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "en curso",
     "plan": [
      "20:53",
      "21:53"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "20:56",
+     null
+    ],
+    "avance": 5,
     "detalle": ""
    },
    {
@@ -226,6 +229,11 @@
   ],
   "commits": [
    [
+    "fa57cc2",
+    "S19: especificación de la partida",
+    "20:56"
+   ],
+   [
     "553a966",
     "S18: especificación y documentación",
     "20:24"
@@ -247,7 +255,7 @@
   "cifras": {
    "tareas_hechas": 100,
    "sprints": 18,
-   "commits": 235,
+   "commits": 236,
    "suites_prueba": 29,
    "pruebas_rust": 66,
    "lineas_gd": 27159,
@@ -1241,6 +1249,10 @@
   ],
   "commits": [
    [
+    "fa57cc2",
+    "S19: especificación de la partida"
+   ],
+   [
     "553a966",
     "S18: especificación y documentación"
    ],
@@ -1267,34 +1279,6 @@
    [
     "6eea1cb",
     "S16: entidades en Rust"
-   ],
-   [
-    "6ebe658",
-    "S16: entidades en Godot"
-   ],
-   [
-    "789490d",
-    "S16: entidades (especificación)"
-   ],
-   [
-    "216c412",
-    "Manos VR"
-   ],
-   [
-    "37a8c92",
-    "MatCap MToon"
-   ],
-   [
-    "e403f7f",
-    "Ojos que siguen"
-   ],
-   [
-    "993fd3a",
-    "Mirar a quien habla"
-   ],
-   [
-    "9b68ccd",
-    "Boca con vocales"
    ]
   ]
  }
