@@ -30,6 +30,7 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Fase F (parte 4) ✅ Kit del creador**: **plantillas** de mundo (acción, magia y exploración), crear un mundo desde una plantilla (también desde el editor), **revisar** un mundo antes de publicarlo (errores y avisos), **empaquetar** un mundo con sus archivos en un solo `.semilla` e **instalar** los que te compartan, revisándolos antes. Paso a paso en la [Guía del creador](GUIA_DEL_CREADOR.md).
 - **Fase G ✅ Protocolo propio**: jugadores y mundos ya no usan la red interna de Godot, sino el **protocolo abierto de la Semilla** ([especificacion/protocolo.md](../especificacion/protocolo.md)): WebSocket cifrado con TLS y mensajes JSON. Cualquier programa, en cualquier lenguaje, puede ser cliente o servidor: las pruebas lo comprueban con un cliente escrito en Python sin Godot (`pruebas/cliente_protocolo.py`).
 - **S16 ✅ Entidades por componentes** (primer paso para que la Semilla sirva para **juegos de cualquier género**, ver la [hoja de ruta](../especificacion/hoja-de-ruta.md)): el creador inventa sus propias cosas (`tipos_entidad`) armadas con componentes —modelo, colisión, vida, recogible, movimiento, etiqueta— y las pone en el mundo (`entidades`). Funciona igual en el servidor de Godot y en el de Rust (ver [Entidades](#entidades-las-cosas-que-inventa-el-creador)).
+- **S18 ✅ Código por entidad**: cada tipo de entidad puede tener su propio **Código Semilla** que reacciona a lo que le pasa: cuando un jugador la **usa** (E), la **toca**, le **pega**, pulsa una **tecla de acción** cerca (Z, X, C, V) o **cada** tantos segundos. El código lee su entidad (`entidad.x`, `entidad.vida`), recuerda números (`memoria.N`) y **cambia, crea y borra entidades** (`cambiar`, `cambiar_entidad`, `crear_entidad`, `borrar`, `borrar_entidad`; ahora también desde el código de los eventos). Con los mismos límites de seguridad y un tope de 100 entidades creadas por código. El editor lo escribe con colores y lo revisa marcando la línea del error. Igual en los dos servidores (ver [Código por entidad](#código-por-entidad)).
 - **S17 ✅ Red general de las entidades**: cada entidad lleva sus **componentes** por la red (no una lista fija de campos): al aparecer, solo lo que difiere de su tipo, y en cada cambio, solo los campos que cambiaron. Una entidad puede tener un **nombre** (`id`) y **componentes propios** (su letrero, su color…); los eventos la cambian con `cambiar_entidad`; el componente `red` dice desde qué distancia se ve (0 = desde todo el mundo) y el interés por zonas usa una **rejilla** para no revisar las 2000 entidades por jugador. El **editor** las pone (herramienta **Entidad**, tecla 0) y las edita (tipos en «Juego del mundo → Entidades», cada una en el Inspector). Igual en los dos servidores (ver [Entidades](#entidades-las-cosas-que-inventa-el-creador)).
 - **Fase E ✅ Seguridad**: las conexiones van **cifradas**: TLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
@@ -137,7 +138,8 @@ Controles: WASD o flechas para moverte (relativo a la cámara), Espacio para sal
 **J o clic izquierdo para atacar** (ataque en área a tu alrededor, una vez cada medio segundo),
 **clic derecho + arrastrar** para girar la cámara y **rueda** para acercarla o alejarla,
 **1** para beber una poción, **I** para abrir el inventario (usar, equipar o quitar objetos)
-y **E** para hablar con un NPC cercano.
+y **E** para hablar con un NPC cercano (o usar una entidad que tenga código, si no hay NPC cerca).
+**Z, X, C y V** son las teclas de acción 1 a 4 (para los mundos con código de entidad; se cambian en Ajustes).
 Los objetos del suelo se recogen solos al pasar cerca.
 Para detener: cierra la ventana o pulsa Ctrl + C en la terminal.
 
@@ -542,7 +544,8 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 | `prueba_entidades.gd` | Entidades por componentes: los 74 casos de `especificacion/casos_entidades.json` (los mismos que prueba el Cardinal de Rust): mundos válidos y cada error del creador con su mensaje exacto (también nombres y componentes propios), cómo se combinan los componentes, qué cambió (lo que va por la red) y los errores de `cambiar_entidad` |
 | `prueba_entidades_red.sh` | Entidades con servidores reales (Godot y Rust): aparecen en el cliente, el cofre se rompe a golpes, da experiencia, suelta su poción y reaparece; la moneda se recoge; el muro sólido para a quien camina |
 | `prueba_red_entidades.sh` | Red general (S17) con servidores reales (Godot y Rust): un cliente de Python (`pruebas/cliente_entidades_red.py`) revisa que llegan solo los componentes propios y solo los campos que cambiaron (evento `cambiar_entidad`, golpes), y el interés por zonas caminando (el faro con `red` se ve de lejos; el poste lejano aparece y desaparece); un bot de Godot vuelve a armar la señal cuando cambia |
-| `prueba_codigo.gd` | Código de los eventos: los 51 casos de `especificacion/casos_codigo.json` (si/sino, bucles, locales, acciones, esperar, topes de pasos y acciones, y 30 errores que se explican con su línea), los mismos que prueba el Cardinal de Rust |
+| `prueba_codigo.gd` | Código de los eventos y de las entidades: los 86 casos de `especificacion/casos_codigo.json` (si/sino, bucles, locales, acciones, esperar, topes de pasos y acciones, código por entidad con `entidad.*`, `memoria`, `cambiar`, `crear_entidad`, `borrar`, y 50 errores que se explican con su línea), los mismos que prueba el Cardinal de Rust; también que «Pasar a código» da lo mismo que los bloques |
+| `prueba_codigo_entidades.sh` | Código por entidad (S18) con servidores reales (Godot y Rust): un cliente de Python (`pruebas/cliente_codigo_entidades.py`) usa un botón, pisa una placa que crea monedas, golpea una diana, pulsa una tecla de acción y espera los temporizadores; revisa los cambios, las entidades creadas y borradas y el tope de 100 entidades creadas por código |
 | `prueba_encargos.gd` | Encargos del Cardinal: solo usan enemigos y objetos que hay en el mundo, pasan la revisión de las misiones, el texto de la IA se revisa, el NPC los ofrece tras sus misiones, nadie repite uno entregado, se guardan y se recuperan al reiniciar y los viejos que nadie hace se retiran (lo mismo que prueban `encargos.rs` y `juego.rs`) |
 | `prueba_recursos.gd` | Contenido propio con archivos creados por código (`pruebas/recursos_de_prueba.gd`): construir un modelo, una textura y un sonido; rechazar archivos dañados, cambiados de tipo, gigantes o demasiado pesados; los errores del creador (archivos fuera de la carpeta, extensiones, recursos que no existen o de otro tipo) y que el servidor diga qué archivo falta o está dañado (23 casos) |
 | `prueba_kit.gd` | Kit del creador: las plantillas son válidas, crear un mundo desde una plantilla (sin sobrescribir), revisar (errores y avisos), empaquetar e instalar con recursos idénticos, y rechazar paquetes peligrosos o dañados (rutas con `..`, subcarpetas, código, archivos sin declarar, ids raros, recursos falsos o cambiados) sin dejar nada instalado (34 casos) |
@@ -771,8 +774,8 @@ de cada una, y la **Jerarquía** las lista. Se mueven, duplican, copian, borran 
 
 Hasta 200 tipos y 2000 entidades. Si algo está mal escrito, el mundo no carga y el error dice qué arreglar (los
 mismos mensajes en los dos servidores). Detalle completo en [`especificacion/entidades.md`](../especificacion/entidades.md);
-mundos de prueba: `pruebas/arena_entidades.seed` y `pruebas/arena_red_entidades.seed`. Lo que viene: código propio
-por entidad (sprint S18).
+mundos de prueba: `pruebas/arena_entidades.seed` y `pruebas/arena_red_entidades.seed`. Cada tipo puede tener su propio
+código: ver [Código por entidad](#código-por-entidad).
 
 ## Eventos: la lógica de cada mundo
 Con eventos el creador programa su mundo **sin escribir código**: «**cuando** pasa algo, **si** se cumple una
@@ -825,7 +828,9 @@ antes de que el mismo jugador pueda volver a dispararlo).
 | `{ "sonido": "campana", "a": "todos" }` | Hace sonar un sonido del mundo (ver «Contenido propio») |
 | `{ "logro": "heroe", "nombre": "Héroe del templo" }` | Da un logro (una sola vez; se guarda en el pasaporte del personaje) |
 | `{ "esperar": 3 }` | Pausa esta secuencia (hasta 300 s); el resto del mundo sigue |
-| `{ "cambiar_entidad": "faro", "componentes": {"etiqueta": {"texto": "¡Encendido!"}, "modelo": {"color": "#ffcc00"}} }` | Cambia componentes de la entidad con ese `id` (campo por campo; se revisa al cargar el mundo). En el código Semilla llega con S18 |
+| `{ "cambiar_entidad": "faro", "componentes": {"etiqueta": {"texto": "¡Encendido!"}, "modelo": {"color": "#ffcc00"}} }` | Cambia componentes de la entidad con ese `id` (campo por campo; se revisa al cargar el mundo). En código: `cambiar_entidad("faro", "etiqueta.texto", "¡Encendido!")` |
+| `{ "crear_entidad": "moneda", "pos": [0, 1, "4 + mundo.ronda"] }` | Crea una entidad de ese tipo (las coordenadas pueden ser fórmulas; hasta 100 vivas creadas así, no reaparecen) |
+| `{ "borrar_entidad": "faro" }` | Quita la entidad con ese `id` (sin soltar nada; no vuelve) |
 
 - `inicio` y `cada` no tienen jugador: solo pueden avisar a todos, cambiar variables, bloques y enemigos.
 - Quien entra tarde ve los bloques como estén en ese momento.
@@ -875,6 +880,40 @@ fin
 - Ejemplos: `pruebas/templo_codigo.seed` (todo en código: saludos que cambian con las visitas, una llave, una reja con
   cuenta regresiva, oleadas de guardianes con bucles anidados y un logro) y `pruebas/arena_eventos.seed` (mezcla
   bloques y código). Para jugarlo: `godot --path . -- --host --mundo=pruebas/templo_codigo.seed` (o ábrelo en el editor).
+
+### Código por entidad
+Cada tipo de entidad puede llevar `codigo`: un texto de Código Semilla por cada cosa que le puede pasar.
+
+```json
+"palanca": {
+  "componentes": {"modelo": {"forma": "caja", "tamano": [0.3, 1, 0.3]}, "etiqueta": {"texto": "Palanca"}},
+  "codigo": {
+    "usar": "memoria.usos = memoria.usos + 1\ncambiar(\"etiqueta.texto\", \"Usada {memoria.usos} veces\")\ncambiar_entidad(\"puerta\", \"colision.solida\", falso)",
+    "cada": {"segundos": 10, "codigo": "cambiar_entidad(\"puerta\", \"colision.solida\", verdadero)"}
+  }
+}
+```
+
+| Suceso | Cuándo |
+|---|---|
+| `usar` | Un jugador pulsa **E** cerca (a menos de 4 m) |
+| `tocar` | Un jugador empieza a tocarla |
+| `danio` | Le pegan (necesita `vida`); `danio_recibido` dice cuánto |
+| `tecla` | Un jugador a menos de 10 m pulsa una tecla de acción; `tecla` dice cuál (1 a 4) |
+| `cada` | Cada `segundos` (1 a 3600), en todas las de ese tipo; sin jugador |
+
+| Escribes | Qué hace |
+|---|---|
+| `entidad.x`, `entidad.y`, `entidad.z`, `entidad.giro`, `entidad.vida`, `entidad.vida_max` | Lee su entidad |
+| `memoria.N = fórmula` | Guarda un número en esta entidad (empieza en 0, hasta 20) |
+| `cambiar("etiqueta.texto", "Hola {jugador}")` | Cambia un campo de esta entidad (texto, número, `verdadero`/`falso` o fórmula) |
+| `cambiar_entidad("puerta", "colision.solida", falso)` | Cambia un campo de otra entidad con `id` |
+| `crear_entidad("moneda", entidad.x, entidad.y + 1, entidad.z)` | Crea una entidad (hasta 100 creadas por código a la vez) |
+| `borrar()` / `borrar_entidad("id")` | Quita esta entidad / otra (no vuelve) |
+
+En el editor: «Juego del mundo → Entidades» tiene un recuadro de código por suceso; **Revisar el código** marca en
+rojo la línea del error. Ejemplo que prueba todo: `pruebas/arena_codigo_entidades.seed`. Referencia completa:
+[especificacion/codigo.md](../especificacion/codigo.md#código-por-entidad-s18).
 
 ## Pasaporte universal: lo que hiciste en otros mundos
 El personaje es el mismo en toda la Semilla, y el Nexus guarda su **pasaporte**: los mundos que visitó (cuántas

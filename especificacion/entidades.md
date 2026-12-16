@@ -63,7 +63,12 @@ casos compartidos de [`casos_entidades.json`](casos_entidades.json).
 | `etiqueta` | `texto` (hasta 60 letras); `color` | Un letrero flotando encima |
 | `red` | `distancia` (0 a 1000 metros) | Desde qué distancia la ven los jugadores, en vez de `juego.interes` del mundo. `0` = la ven todos, estén donde estén (un faro, una meta). Sin este componente, la del mundo |
 
-Más componentes llegan en los sprints siguientes (código por entidad en S18, cuerpos con física en S21).
+Además de `componentes`, un tipo puede llevar `codigo`: Código Semilla que reacciona a lo que le pasa a cada
+entidad de ese tipo (`usar`, `tocar`, `danio`, `tecla` y `cada`). Puede leer su entidad (`entidad.x`, `entidad.vida`…),
+recordar números (`memoria.N`) y cambiar, crear o borrar entidades. Se explica en
+[codigo.md](codigo.md#código-por-entidad-s18).
+
+Más componentes llegan en los sprints siguientes (cuerpos con física en S21).
 
 ## Errores (los mismos en Godot y Rust)
 
@@ -115,8 +120,12 @@ Acción de los eventos ([mundo.md](mundo.md)) para cambiar componentes de una en
 Al cargar el mundo se revisa que exista la entidad y que el resultado (sus componentes combinados con los cambios)
 sea válido; los errores llevan el número de evento y de acción (`el evento 1, acción 1: …`, ver la sección
 `eventos` de `casos_entidades.json`). Los cambios se guardan: si la entidad se rompe y reaparece, vuelve cambiada.
-Si cambia `modelo` o `colision`, el servidor rehace la caja con la que chocan. En el código Semilla todavía no se
-puede escribir (llega con el código por entidad, S18).
+Si cambia `modelo` o `colision`, el servidor rehace la caja con la que chocan. En el código Semilla se escribe un
+campo por línea: `cambiar_entidad("puerta", "colision.solida", falso)` ([codigo.md](codigo.md)).
+
+Desde S18 hay también `{"crear_entidad": "tipo", "pos": [x, y, z]}` (las coordenadas pueden ser fórmulas; hasta 100
+entidades creadas por código o eventos vivas a la vez, que no reaparecen) y `{"borrar_entidad": "id"}` (la quita sin
+soltar nada y no vuelve).
 
 ## En la red ([protocolo.md](protocolo.md))
 

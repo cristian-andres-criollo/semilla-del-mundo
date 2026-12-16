@@ -98,7 +98,11 @@ variables locales y las mismas acciones), definido en [codigo.md](codigo.md). Un
 - `inicio` se dispara al arrancar el mundo; `cada`, cada `segundos` (≥ 1) desde el arranque.
 - `cambiar_entidad` (desde S17): `{"cambiar_entidad": "<id de entidad>", "componentes": {componente: {campo: valor}}}`
   cambia componentes de una entidad del mundo (campo por campo; `null` quita un campo). Los jugadores cercanos
-  reciben solo lo que cambió. Por ahora solo con bloques (`hacer`), no en `codigo`.
+  reciben solo lo que cambió. En `codigo` se escribe `cambiar_entidad("id", "componente.campo", valor)`.
+- `crear_entidad` (desde S18): `{"crear_entidad": "<tipo>", "pos": [x, y, z]}` (números o fórmulas) crea una entidad
+  de ese tipo; como mucho 100 creadas así vivas a la vez, y no reaparecen. `borrar_entidad`: `{"borrar_entidad":
+  "<id>"}` la quita sin soltar nada y no vuelve.
+- Los tipos de entidad pueden tener su propio código (`tipos_entidad.X.codigo`), ver [codigo.md](codigo.md).
 
 ## Tipo de juego y mecánicas
 

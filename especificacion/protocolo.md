@@ -96,6 +96,8 @@ posiciones, daño ni inventario: solo muestra lo que dice el servidor.
 | `habilidad` | `id` | Existe, nivel mínimo, espera, coste y objetivos (ver `mundo.md`) |
 | `usar` | `objeto` | Lo tiene; consumible útil, o lo equipa en la ranura de su tipo |
 | `hablar` | `npc` | Está cerca (3,5 m + 0,5) |
+| `usar_entidad` | `id` (id de red de la entidad) | Vivo; la entidad existe, su tipo tiene código `usar` y está a menos de 4 m de su borde (S18) |
+| `tecla` | `tecla` (1 a 4) | Vivo; una cada 100 ms; ejecuta el código `tecla` de las 20 entidades más cercanas a menos de 10 m (S18) |
 | `chat` | `texto` (hasta 200 caracteres) | Límite de mensajes; comandos `/p`, `/g`, `/invitar`, `/aceptar`, `/rechazar`, `/salir`, `/decir`, `/pasaporte`, `/ayuda` |
 
 ## 5. Lo que avisa el servidor
