@@ -41,6 +41,12 @@ var _entidades_nodo: Node
 var _contador_entidades := 0
 ## Lo que los eventos cambiaron de cada entidad del .seed (índice -> cambios), para que reaparezca así.
 var _cambios_entidad := {}
+## Entidades del .seed que el código borró (índice -> true): no vuelven a aparecer.
+var _borradas := {}
+## Entidades creadas por código que siguen en el mundo (tope: Eventos.MAX_CREADAS).
+var _creadas_por_codigo := 0
+## Código «tocar»: qué jugadores ya están tocando cada entidad (id de instancia -> {peer: true}).
+var _tocando := {}
 const RADIO_ENTIDAD := 1.5   # distancia para recoger una entidad «recogible» (más su tamaño)
 var _social: Social
 var _moderacion: Moderacion
@@ -197,6 +203,7 @@ func _physics_process(delta: float) -> void:
 				break
 	_revisar_botines(ahora)
 	_revisar_recogibles()
+	_revisar_toques()
 	_eventos.revisar_zonas(_jugadores.get_children())
 
 
@@ -464,6 +471,8 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 	})
 	jugador.murio.connect(_on_jugador_murio)
 	jugador.quiere_hablar.connect(_on_quiere_hablar)
+	jugador.quiere_usar_entidad.connect(_on_quiere_usar_entidad)
+	jugador.pulso_tecla.connect(_on_tecla)
 	jugador.quiere_chatear.connect(_on_quiere_chatear)
 	jugador.subio_nivel.connect(func(j: Node) -> void: _guardar(j.peer_id))
 
@@ -849,11 +858,14 @@ func crear_entidad(tipo: String, posicion: Vector3, giro: float, comps: Variant 
 	if entidad:
 		entidad.set_meta("indice", indice)
 		entidad.rota.connect(_on_entidad_rota)
+		entidad.golpeada.connect(_on_entidad_golpeada)
 	return entidad
 
 
 ## La entidad `i` del .seed, con sus componentes propios y lo que le cambiaron los eventos.
 func _crear_entidad_del_mundo(i: int) -> Node:
+	if _borradas.has(i):
+		return null
 	var e: Dictionary = _mundo.entidades()[i]
 	var comps := Entidades.combinar(Entidades.de_entidad(_mundo.datos, i), _cambios_entidad.get(i, {}))
 	return crear_entidad(str(e["tipo"]), Mundo.vector(e["pos"]), float(e.get("giro", 0.0)), comps, i)
@@ -865,6 +877,11 @@ func cambiar_entidad(id: String, cambios: Dictionary) -> void:
 	var i := Eventos._indice_entidad(_mundo.datos, id)
 	if i < 0:
 		return
+	var ahora := Entidades.combinar(Entidades.de_entidad(_mundo.datos, i), _cambios_entidad.get(i, {}))
+	var error := Entidades.validar_cambios(id, ahora, cambios, _mundo.catalogo_objetos(), _recursos_mundo())
+	if error != "":
+		push_warning("[Cardinal] No se cambió la entidad '%s': %s." % [id, error])
+		return
 	_cambios_entidad[i] = Entidades.combinar(_cambios_entidad.get(i, {}), cambios)
 	if _entidades_nodo:
 		for entidad in _entidades_nodo.get_children():
@@ -873,8 +890,136 @@ func cambiar_entidad(id: String, cambios: Dictionary) -> void:
 	print("[Cardinal] Un evento cambió la entidad '%s': %s." % [id, JSON.stringify(cambios)])
 
 
+func _recursos_mundo() -> Dictionary:
+	var r: Variant = _mundo.datos.get("recursos", {})
+	return r if r is Dictionary else {}
+
+
+## `cambiar(...)` en el código de una entidad: se cambia a sí misma. Si es una del .seed, se
+## recuerda como con `cambiar_entidad` (vuelve así si reaparece).
+func cambiar_esta_entidad(entidad: Node, cambios: Dictionary) -> void:
+	if entidad == null or not is_instance_valid(entidad) or entidad.is_queued_for_deletion():
+		return
+	var error := Entidades.validar_cambios(entidad.tipo, entidad.comps, cambios, _mundo.catalogo_objetos(), _recursos_mundo())
+	if error != "":
+		push_warning("[Cardinal] No se cambió la entidad '%s': %s." % [entidad.tipo, error])
+		return
+	var i := int(entidad.get_meta("indice", -1))
+	if i >= 0:
+		_cambios_entidad[i] = Entidades.combinar(_cambios_entidad.get(i, {}), cambios)
+	entidad.cambiar_comps(cambios)
+	print("[Cardinal] El código de '%s' la cambió: %s." % [entidad.tipo, JSON.stringify(cambios)])
+
+
+## `crear_entidad(...)` del código: una entidad nueva de ese tipo (no reaparece). Como mucho
+## Eventos.MAX_CREADAS a la vez, para que el código no pueda llenar el servidor.
+func crear_entidad_de_codigo(tipo: String, posicion: Vector3) -> void:
+	if _creadas_por_codigo >= Eventos.MAX_CREADAS:
+		push_warning("[Cardinal] Ya hay %d entidades creadas por código: no se crea '%s'." % [Eventos.MAX_CREADAS, tipo])
+		return
+	var entidad := crear_entidad(tipo, posicion, 0.0)
+	if entidad:
+		entidad.set_meta("de_codigo", true)
+		_creadas_por_codigo += 1
+		print("[Cardinal] El código creó '%s' en %s." % [tipo, posicion])
+
+
+## `borrar()` del código: la entidad se quita sin soltar nada y no vuelve.
+func borrar_esta_entidad(entidad: Node) -> void:
+	if entidad == null or not is_instance_valid(entidad) or entidad.has_meta("quitada"):
+		return
+	var i := int(entidad.get_meta("indice", -1))
+	if i >= 0:
+		_borradas[i] = true
+	print("[Cardinal] El código borró '%s'." % entidad.tipo)
+	_quitar_entidad(entidad, -1.0)
+
+
+## `borrar_entidad("id")`: la entidad del .seed con ese id se quita y no vuelve.
+func borrar_entidad(id: String) -> void:
+	var i := Eventos._indice_entidad(_mundo.datos, id)
+	if i < 0:
+		return
+	_borradas[i] = true
+	for entidad in _entidades_nodo.get_children() if _entidades_nodo else []:
+		if int(entidad.get_meta("indice", -1)) == i and not entidad.has_meta("quitada"):
+			print("[Cardinal] El código borró la entidad '%s'." % id)
+			_quitar_entidad(entidad, -1.0)
+
+
+## Las entidades vivas de un tipo, en el orden en que nacieron (para el código «cada»).
+func entidades_de_tipo(tipo: String) -> Array:
+	if _entidades_nodo == null:
+		return []
+	return _entidades_nodo.get_children().filter(func(e: Node) -> bool:
+		return e.tipo == tipo and not e.has_meta("quitada") and not e.is_queued_for_deletion())
+
+
+## Un golpe a una entidad: su código «danio» (antes de ver si se rompe).
+func _on_entidad_golpeada(entidad: Node, cantidad: int, atacante: Node) -> void:
+	if is_instance_valid(atacante) and atacante.is_in_group("jugadores"):
+		_eventos.ejecutar_entidad(entidad, "danio", atacante, {"danio_recibido": cantidad})
+
+
+## Un jugador pulsó «usar» (tecla E) cerca de una entidad: su código «usar».
+func _on_quiere_usar_entidad(jugador: Node, id_red: int) -> void:
+	if _entidades_nodo == null:
+		return
+	for entidad in _entidades_nodo.get_children():
+		if int(entidad.get_meta("id_red", -1)) != id_red or entidad.has_meta("quitada"):
+			continue
+		if _cerca_de_entidad(jugador, entidad, jugador.DISTANCIA_HABLAR + 0.5):
+			_eventos.ejecutar_entidad(entidad, "usar", jugador)
+		return
+
+
+## Un jugador pulsó una tecla de acción (1 a 4): el código «tecla» de las entidades cercanas
+## (hasta Eventos.MAX_TECLA, de la más cercana a la más lejana).
+func _on_tecla(jugador: Node, tecla: int) -> void:
+	if _entidades_nodo == null or tecla < 1 or tecla > 4:
+		return
+	var cerca := []
+	for entidad in _entidades_nodo.get_children():
+		if entidad.has_meta("quitada") or not _eventos.tiene_codigo(entidad.tipo, "tecla"):
+			continue
+		var d: float = jugador.position.distance_to(entidad.position)
+		if d <= Eventos.DISTANCIA_TECLA:
+			cerca.append([d, entidad])
+	cerca.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for par in cerca.slice(0, Eventos.MAX_TECLA):
+		_eventos.ejecutar_entidad(par[1], "tecla", jugador, {"tecla": tecla})
+
+
+## ¿El jugador toca (o está a `margen` metros de) la entidad? Mide en el plano desde su borde.
+func _cerca_de_entidad(jugador: Node, entidad: Node, margen: float) -> bool:
+	var tam: Vector3 = Entidades.tamano(entidad.comps) if entidad.comps.has("modelo") else Vector3.ZERO
+	var hacia: Vector3 = jugador.position - entidad.position
+	return Vector2(hacia.x, hacia.z).length() <= margen + maxf(tam.x, tam.z) / 2.0 and absf(hacia.y) <= 2.0 + tam.y
+
+
+## Código «tocar»: se ejecuta cuando un jugador empieza a tocar la entidad (vuelve a valer al
+## separarse).
+func _revisar_toques() -> void:
+	if _entidades_nodo == null:
+		return
+	for entidad in _entidades_nodo.get_children():
+		if entidad.has_meta("quitada") or not _eventos.tiene_codigo(entidad.tipo, "tocar"):
+			continue
+		var clave := entidad.get_instance_id()
+		var antes: Dictionary = _tocando.get(clave, {})
+		var ahora := {}
+		for jugador in _jugadores.get_children():
+			if jugador.vida > 0 and _cerca_de_entidad(jugador, entidad, RADIO_ENTIDAD):
+				ahora[jugador.peer_id] = true
+				if not antes.has(jugador.peer_id):
+					_eventos.ejecutar_entidad(entidad, "tocar", jugador)
+		_tocando[clave] = ahora
+
+
 ## Se rompió (vida a 0): da su experiencia, suelta lo suyo y, si toca, vuelve más tarde.
 func _on_entidad_rota(entidad: Node, atacante: Node) -> void:
+	if entidad.has_meta("quitada"):
+		return  # su código la borró al golpearla
 	var vida: Dictionary = entidad.comps.get("vida", {})
 	var quien := str(atacante.nombre) if is_instance_valid(atacante) and "nombre" in atacante else "alguien"
 	print("[Cardinal] %s rompió %s." % [quien, entidad.nombre_visible])
@@ -891,6 +1036,12 @@ func _on_entidad_rota(entidad: Node, atacante: Node) -> void:
 
 ## La quita del mundo y, si reaparecer >= 0, la vuelve a poner donde estaba.
 func _quitar_entidad(entidad: Node, reaparecer: float) -> void:
+	if entidad.has_meta("quitada"):
+		return
+	entidad.set_meta("quitada", true)
+	_tocando.erase(entidad.get_instance_id())
+	if entidad.has_meta("de_codigo"):
+		_creadas_por_codigo = maxi(0, _creadas_por_codigo - 1)
 	var indice := int(entidad.get_meta("indice", -1))
 	if reaparecer >= 0.0 and indice >= 0:
 		get_tree().create_timer(maxf(reaparecer, 0.05)).timeout.connect(func() -> void: _crear_entidad_del_mundo(indice))
@@ -902,7 +1053,7 @@ func _revisar_recogibles() -> void:
 	if _entidades_nodo == null:
 		return
 	for entidad in _entidades_nodo.get_children():
-		if entidad.is_queued_for_deletion() or not entidad.comps.has("recogible"):
+		if entidad.has_meta("quitada") or entidad.is_queued_for_deletion() or not entidad.comps.has("recogible"):
 			continue
 		var r: Dictionary = entidad.comps["recogible"]
 		var tam: Vector3 = Entidades.tamano(entidad.comps) if entidad.comps.has("modelo") else Vector3.ZERO

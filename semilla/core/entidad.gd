@@ -9,6 +9,8 @@ const Sonidos = preload("res://core/sonidos.gd")
 const Reglas = preload("res://core/reglas.gd")
 
 signal rota(entidad: Node, atacante: Node)
+## Servidor: recibió un golpe (antes de saber si se rompe). Su código «danio» reacciona aquí.
+signal golpeada(entidad: Node, cantidad: int, atacante: Node)
 
 var tipo := ""
 ## Sus componentes de ahora (los del tipo, los propios y lo que cambió en el juego). La vida que
@@ -33,6 +35,8 @@ var vida_max: int:
 		var v: Variant = comps.get("vida")
 		return int(v.get("max", 0)) if v is Dictionary else 0
 var reglas: Reglas
+## Servidor: los números que guarda su código (memoria.N; especificacion/codigo.md).
+var memoria := {}
 var _visual: Node3D    # lo que gira o flota
 var _malla: MeshInstance3D
 var _color := Color(0.8, 0.8, 0.8)
@@ -229,7 +233,8 @@ func recibir_danio(cantidad: int, atacante: Node) -> void:
 		return
 	vida = maxi(vida - maxi(cantidad, 1), 0)
 	mostrar_golpe.rpc(cantidad)
-	if vida == 0:
+	golpeada.emit(self, maxi(cantidad, 1), atacante)
+	if vida == 0 and not has_meta("quitada"):
 		rota.emit(self, atacante)
 
 

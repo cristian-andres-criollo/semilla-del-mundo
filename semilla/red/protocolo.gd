@@ -90,6 +90,8 @@ const C_S := {
 	"usar_habilidad": {"t": "habilidad", "destino": "propio", "campos": [["id", T]]},
 	"usar_objeto": {"t": "usar", "destino": "propio", "campos": [["objeto", T]]},
 	"hablar": {"t": "hablar", "destino": "propio", "campos": [["npc", T]]},
+	"usar_entidad": {"t": "usar_entidad", "destino": "propio", "campos": [["id", I]]},
+	"pulsar_tecla": {"t": "tecla", "destino": "propio", "campos": [["tecla", I]]},
 	"enviar_chat": {"t": "chat", "destino": "propio", "campos": [["texto", T]]},
 	"ofrecer": {"t": "avatar_ofrecer", "destino": "avatares", "campos": [["huella", T], ["tamano", I]]},
 	"subir_trozo": {"t": "avatar_trozo", "destino": "avatares", "campos": [["huella", T], ["i", I], ["datos", BYTES]]},

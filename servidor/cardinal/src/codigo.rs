@@ -23,13 +23,17 @@ const MAX_ESPERA_S: f64 = 300.0;
 const RESERVADAS: &[&str] = &["si", "sino", "entonces", "fin", "mientras", "hacer", "repetir", "veces", "parar", "y", "o", "no"];
 const FUNCIONES_FORMULA: &[&str] = &["min", "max", "abs", "redondear", "piso", "techo", "raiz", "limitar", "si", "aleatorio", "azar"];
 
-/// Acción -> (argumentos mínimos, máximos, tipos: 't' texto, 'f' fórmula, 'n' número)
+/// Acción -> (argumentos mínimos, máximos, tipos: 't' texto, 'f' fórmula, 'n' número,
+/// 'v' valor de un componente: texto, verdadero/falso, número o fórmula)
 const ACCIONES: &[(&str, usize, usize, &str)] = &[
     ("mensaje", 1, 2, "tt"), ("dar_objeto", 1, 2, "tf"), ("quitar_objeto", 1, 2, "tf"),
     ("dar_experiencia", 1, 1, "f"), ("danio", 1, 1, "f"), ("restaurar", 2, 2, "tf"),
     ("teletransportar", 3, 3, "nnn"), ("mover_bloque", 4, 5, "tnnnn"), ("ocultar_bloque", 1, 1, "t"),
     ("mostrar_bloque", 1, 1, "t"), ("aparecer_enemigo", 4, 4, "tnnn"), ("sonido", 1, 2, "tt"),
     ("logro", 2, 2, "tt"),
+    // Entidades (especificacion/codigo.md, «Código por entidad»).
+    ("cambiar", 2, 2, "tv"), ("cambiar_entidad", 3, 3, "ttv"), ("crear_entidad", 4, 4, "tfff"),
+    ("borrar", 0, 0, ""), ("borrar_entidad", 1, 1, "t"),
 ];
 
 const SIN_DESTINO: usize = usize::MAX;
@@ -122,9 +126,10 @@ pub fn compilar(
             if valor.is_empty() {
                 return Err(mal(prefijo, num, "falta el valor después de '='"));
             }
-            if destino.starts_with("mundo.") || destino.starts_with("marca.") {
-                let tipo = if destino.starts_with("mundo.") { "variable" } else { "marca" };
-                let a = compilar_accion(&json!({tipo: &destino[6..], "valor": valor}), &donde, &vars)?;
+            if destino.starts_with("mundo.") || destino.starts_with("marca.") || destino.starts_with("memoria.") {
+                let punto = destino.find('.').unwrap();
+                let tipo = if destino.starts_with("mundo.") { "variable" } else { &destino[..punto] };
+                let a = compilar_accion(&json!({tipo: &destino[punto + 1..], "valor": valor}), &donde, &vars)?;
                 p.push(Instr::Accion(a, None));
             } else if RESERVADAS.contains(&destino) {
                 return Err(mal(prefijo, num, &format!("'{destino}' es una palabra del lenguaje y no puede ser una variable")));
@@ -269,8 +274,15 @@ fn accion(spec: &(&str, usize, usize, &str), args: &[String], prefijo: &str, num
     let mut textos: Vec<String> = vec![];
     let mut numeros: Vec<f64> = vec![];
     let mut formulas: Vec<String> = vec![];
+    let mut valor = Value::Null;
     for (i, a) in args.iter().enumerate() {
         match tipos.as_bytes()[i] {
+            b'v' => {
+                if a.is_empty() {
+                    return Err(mal(prefijo, num, &format!("'{nombre}': falta el valor")));
+                }
+                valor = valor_de(a);
+            }
             b't' => {
                 if !es_texto(a) {
                     return Err(mal(prefijo, num, &format!("'{nombre}': el argumento {} debe ser un texto entre comillas", i + 1)));
@@ -311,8 +323,28 @@ fn accion(spec: &(&str, usize, usize, &str), args: &[String], prefijo: &str, num
         }
         "ocultar_bloque" | "mostrar_bloque" => (json!({nombre: textos[0]}), None),
         "aparecer_enemigo" => (json!({"aparecer_enemigo": textos[0], "pos": [numeros[0], numeros[1], numeros[2]]}), None),
+        "cambiar" => (json!({"cambiar_entidad": "", "campo": textos[0], "valor": valor}), None),
+        "cambiar_entidad" => (json!({"cambiar_entidad": textos[0], "campo": textos[1], "valor": valor}), None),
+        "crear_entidad" => (json!({"crear_entidad": textos[0], "pos": [formulas[0], formulas[1], formulas[2]]}), None),
+        "borrar" => (json!({"borrar_entidad": ""}), None),
+        "borrar_entidad" => (json!({"borrar_entidad": textos[0]}), None),
         _ => (json!({"logro": textos[0], "nombre": textos[1]}), None),
     })
+}
+
+/// El valor de un componente escrito en el código: "texto", verdadero, falso, un número o una
+/// fórmula ({"formula": texto}, se calcula al ejecutarse).
+fn valor_de(a: &str) -> Value {
+    if es_texto(a) {
+        return json!(a[1..a.len() - 1]);
+    }
+    if a == "verdadero" || a == "falso" {
+        return json!(a == "verdadero");
+    }
+    if let Some(x) = numero(a) {
+        return json!(x);
+    }
+    json!({"formula": a})
 }
 
 /// Quita el comentario (# fuera de los textos).
@@ -536,7 +568,20 @@ mod pruebas {
             Accion::Logro { id, nombre } => json!({"tipo": "logro", "logro": id, "nombre": nombre}),
             Accion::Sonido { nombre, a_todos } => json!({"tipo": "sonido", "sonido": nombre, "a_todos": a_todos}),
             Accion::Esperar(s) => json!({"tipo": "esperar", "segundos": s}),
-            Accion::CambiarEntidad { entidad, cambios } => json!({"tipo": "cambiar_entidad", "entidad": entidad, "componentes": cambios}),
+            Accion::CambiarEntidad { entidad, cambios, formulas } => {
+                let mut c = cambios.clone();
+                for (comp, campo, f) in formulas {
+                    let x = calc(f);
+                    let valor = if crate::eventos::BOOLEANOS.contains(&format!("{comp}.{campo}").as_str()) { json!(x != 0.0) } else { json!(x) };
+                    if let Some(m) = c.entry(comp.clone()).or_insert_with(|| json!({})).as_object_mut() {
+                        m.insert(campo.clone(), valor);
+                    }
+                }
+                json!({"tipo": "cambiar_entidad", "entidad": entidad, "componentes": c})
+            }
+            Accion::CrearEntidad { tipo, pos: p } => json!({"tipo": "crear_entidad", "entidad": tipo, "pos": [calc(&p[0]), calc(&p[1]), calc(&p[2])]}),
+            Accion::BorrarEntidad(id) => json!({"tipo": "borrar_entidad", "entidad": id}),
+            Accion::Memoria { nombre, valor } => json!({"tipo": "memoria", "nombre": nombre, "valor": calc(valor)}),
         }
     }
 
@@ -561,12 +606,25 @@ mod pruebas {
         let mut fallos = vec![];
         for caso in datos["casos"].as_array().unwrap() {
             let nombre = caso["nombre"].as_str().unwrap();
-            let cuando = caso["cuando"].as_str().unwrap();
+            // Código de un evento («cuando») o de un tipo de entidad («tipo_entidad» y «suceso»).
+            let suceso = caso.get("suceso").and_then(Value::as_str);
+            let cuando = caso.get("cuando").and_then(Value::as_str).unwrap_or("");
             let mut ev = json!({"cuando": cuando, "codigo": caso["codigo"]});
             if caso.get("hacer_tambien").and_then(Value::as_bool).unwrap_or(false) {
                 ev["hacer"] = json!([{"mensaje": "x"}]);
             }
-            let d = json!({"variables": mundo["variables"], "bloques": bloques, "tipos_enemigo": tipos, "eventos": [ev]});
+            let mut tipos_entidad = mundo["tipos_entidad"].clone();
+            if let Some(s) = suceso {
+                let t = &mut tipos_entidad[caso["tipo_entidad"].as_str().unwrap()];
+                t["codigo"] = match caso.get("codigo_entidad") {
+                    Some(c) => c.clone(),
+                    None if s == "cada" => json!({"cada": {"segundos": 2, "codigo": caso["codigo"]}}),
+                    None => json!({s: caso["codigo"]}),
+                };
+            }
+            let eventos_mundo = if suceso.is_some() { json!([]) } else { json!([ev]) };
+            let d = json!({"variables": mundo["variables"], "bloques": bloques, "tipos_enemigo": tipos, "eventos": eventos_mundo,
+                "tipos_entidad": tipos_entidad, "entidades": mundo["entidades"]});
             let r = crate::eventos::compilar(d.as_object().unwrap(), &catalogo, &estadisticas);
             if let Some(error) = caso.get("error").and_then(Value::as_str) {
                 match r {
@@ -582,8 +640,10 @@ mod pruebas {
                     continue;
                 }
             };
-            let programa = eventos.eventos[0].codigo.clone().expect("un evento con código");
-            let con_jugador = cuando != "inicio" && cuando != "cada";
+            let (programa, con_jugador) = match suceso {
+                Some(s) => (eventos.codigo(caso["tipo_entidad"].as_str().unwrap(), s).expect("un tipo con código").programa.clone(), s != "cada"),
+                None => (eventos.eventos[0].codigo.clone().expect("un evento con código"), cuando != "inicio" && cuando != "cada"),
+            };
             let mut vars = Variables::new();
             vars.insert("jugadores".into(), 1.0);
             for (k, x) in mundo["variables"].as_object().unwrap() {
@@ -612,6 +672,7 @@ mod pruebas {
                         match &a {
                             Accion::Variable { nombre, valor } => { vars.insert(format!("mundo.{nombre}"), formula::evaluar(valor, &v)); }
                             Accion::Marca { nombre, valor } => { vars.insert(format!("marca.{nombre}"), formula::evaluar(valor, &v)); }
+                            Accion::Memoria { nombre, valor } => { vars.insert(format!("memoria.{nombre}"), formula::evaluar(valor, &v)); }
                             _ => {}
                         }
                     }

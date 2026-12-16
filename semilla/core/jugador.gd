@@ -16,17 +16,22 @@ const Objetos = preload("res://core/objetos.gd")
 const Chat = preload("res://cliente/chat.gd")
 const VR = preload("res://cliente/vr.gd")
 const Controles = preload("res://cliente/controles.gd")
+const EntidadesJ = preload("res://core/entidades.gd")
 
 signal murio(jugador: Node)
 signal subio_nivel(jugador: Node)
 signal quiere_hablar(jugador: Node, npc_id: String)
 signal quiere_chatear(jugador: Node, texto: String)
+## Servidor: pidió usar una entidad (tecla E) o pulsó una tecla de acción (código por entidad).
+signal quiere_usar_entidad(jugador: Node, id_red: int)
+signal pulso_tecla(jugador: Node, tecla: int)
 
 const INVULNERABLE_AL_REVIVIR_MS := 2000
 const SUAVIZADO := 14.0           # qué tan rápido se alcanza la posición oficial
 const DISTANCIA_TELETRANSPORTE := 4.0  # más lejos que esto: saltar sin deslizar
 const SENSIBILIDAD_RATON := 0.3
 const DISTANCIA_HABLAR := 3.5
+const ESPERA_TECLA_MS := 100      # como mucho 10 teclas de acción por segundo
 
 var peer_id: int = 1
 var nombre := "Jugador"
@@ -72,6 +77,7 @@ var _estado_fisica := {}          # doble salto y viento entre pasos (core/tipo_
 var _sentido := {}                # lo que el jugador siente donde está (agua, viento...)
 var _zona_acumulada := 0.0        # lava/curación: fracción de punto de vida
 var _ultimo_ataque_ms := -100000
+var _ultima_tecla_ms := -100000
 var _invulnerable_hasta_ms := 0
 var _color: Color
 var _visual: Node3D        # todo lo que gira y se anima (no afecta la física)
@@ -418,6 +424,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_panel_inventario.visible = not _panel_inventario.visible
 	elif Controles.es(event, "atacar"):
 		pedir_ataque.rpc_id(1)
+	elif _tecla_de_accion(event) > 0:
+		if _mundo_con_codigo("tecla"):
+			pulsar_tecla.rpc_id(1, _tecla_de_accion(event))
 	elif event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode >= KEY_2 and event.physical_keycode <= KEY_9:
 		var tecla: int = event.physical_keycode - KEY_0
@@ -448,6 +457,49 @@ func _hablar_o_cerrar() -> void:
 		var cercano := _npc_cercano()
 		if not cercano.is_empty():
 			hablar.rpc_id(1, str(cercano["id"]))
+			return
+		var entidad := _entidad_para_usar()
+		if entidad:
+			usar_entidad.rpc_id(1, int(entidad.get_meta("id_red")))
+
+
+## La tecla de acción (1 a 4) de este evento, o 0.
+func _tecla_de_accion(event: InputEvent) -> int:
+	for n in range(1, 5):
+		if Controles.es(event, "accion_%d" % n):
+			return n
+	return 0
+
+
+## ¿Algún tipo de entidad del mundo tiene código para ese suceso?
+func _mundo_con_codigo(suceso: String) -> bool:
+	var mundo := _mundo()
+	var tipos: Variant = mundo.datos.get("tipos_entidad", {}) if mundo and mundo.get("datos") is Dictionary else {}
+	if not tipos is Dictionary:
+		return false
+	for t in tipos.values():
+		if t is Dictionary and t.get("codigo") is Dictionary and t["codigo"].has(suceso):
+			return true
+	return false
+
+
+## La entidad más cercana con código «usar» al alcance (como un NPC), o null.
+func _entidad_para_usar() -> Node:
+	if not _mundo_con_codigo("usar"):
+		return null
+	var tipos: Dictionary = _mundo().datos.get("tipos_entidad", {})
+	var mejor: Node = null
+	var mejor_distancia := DISTANCIA_HABLAR
+	for e in get_tree().get_nodes_in_group("entidades"):
+		var t: Variant = tipos.get(e.tipo)
+		if not e.has_meta("id_red") or not t is Dictionary or not (t.get("codigo") is Dictionary and t["codigo"].has("usar")):
+			continue
+		var tam: Vector3 = EntidadesJ.tamano(e.comps) if e.comps.has("modelo") else Vector3.ZERO
+		var distancia: float = Vector2(position.x - e.position.x, position.z - e.position.z).length() - maxf(tam.x, tam.z) / 2.0
+		if distancia <= mejor_distancia:
+			mejor = e
+			mejor_distancia = distancia
+	return mejor
 
 
 # --- Servidor (Cardinal) -----------------------------------------------------
@@ -709,6 +761,30 @@ func hablar(npc_id: String) -> void:
 	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
 		return
 	quiere_hablar.emit(self, npc_id)
+
+
+## Cliente → servidor: usar una entidad (su código «usar»). El Cardinal comprueba que esté cerca.
+@rpc("any_peer", "call_local", "reliable")
+func usar_entidad(id_red: int) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
+		return
+	quiere_usar_entidad.emit(self, id_red)
+
+
+## Cliente → servidor: una tecla de acción (1 a 4) para el código «tecla» de las entidades cercanas.
+@rpc("any_peer", "call_local", "reliable")
+func pulsar_tecla(tecla: int) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0 or tecla < 1 or tecla > 4:
+		return
+	var ahora := Time.get_ticks_msec()
+	if ahora - _ultima_tecla_ms < ESPERA_TECLA_MS:
+		return
+	_ultima_tecla_ms = ahora
+	pulso_tecla.emit(self, tecla)
 
 
 ## Servidor: añade un objeto al inventario. Devuelve false si ya está lleno.

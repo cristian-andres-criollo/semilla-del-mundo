@@ -39,16 +39,29 @@ func _init() -> void:
 
 
 func _probar(caso: Dictionary, mundo: Dictionary) -> void:
-	var ev := {"cuando": caso["cuando"], "codigo": caso["codigo"]}
+	# Código de un evento («cuando») o de un tipo de entidad («tipo_entidad» y «suceso»).
+	var de_entidad: bool = caso.has("suceso")
+	var ev := {"cuando": caso.get("cuando", ""), "codigo": caso["codigo"]}
 	if caso.get("hacer_tambien", false):
 		ev["hacer"] = [{"mensaje": "x"}]
+	var tipos_entidad: Dictionary = mundo.get("tipos_entidad", {}).duplicate(true)
+	if de_entidad:
+		var t: Dictionary = tipos_entidad[caso["tipo_entidad"]]
+		if caso.has("codigo_entidad"):
+			t["codigo"] = caso["codigo_entidad"]
+		elif caso["suceso"] == "cada":
+			t["codigo"] = {"cada": {"segundos": 2, "codigo": caso["codigo"]}}
+		else:
+			t["codigo"] = {caso["suceso"]: caso["codigo"]}
 	var bloques := []
 	for id in mundo["bloques"]:
 		bloques.append({"id": id, "pos": [0, 0, 0], "tam": [1, 1, 1]})
 	var tipos := {}
 	for t in mundo["tipos_enemigo"]:
 		tipos[t] = {"vida": 10}
-	var d := {"variables": mundo["variables"].duplicate(), "bloques": bloques, "tipos_enemigo": tipos, "eventos": [ev]}
+	var d := {"variables": mundo["variables"].duplicate(), "bloques": bloques, "tipos_enemigo": tipos,
+		"eventos": [] if de_entidad else [ev], "tipos_entidad": tipos_entidad,
+		"entidades": mundo.get("entidades", []).duplicate(true)}
 	var catalogo := {}
 	for o in mundo["objetos"]:
 		catalogo[o] = {}
@@ -60,8 +73,8 @@ func _probar(caso: Dictionary, mundo: Dictionary) -> void:
 	if r is String:
 		_comprobar(false, "%s (no compiló: %s)" % [caso["nombre"], r])
 		return
-	var programa: Array = r["eventos"][0]["codigo"]
-	var con_jugador: bool = not caso["cuando"] in ["inicio", "cada"]
+	var programa: Array = r["codigos"][caso["tipo_entidad"]][caso["suceso"]]["programa"] if de_entidad else r["eventos"][0]["codigo"]
+	var con_jugador: bool = caso["suceso"] != "cada" if de_entidad else not caso["cuando"] in ["inicio", "cada"]
 	var vars := {"jugadores": 1}
 	for nombre in mundo["variables"]:
 		vars["mundo." + nombre] = float(mundo["variables"][nombre])
@@ -76,6 +89,8 @@ func _probar(caso: Dictionary, mundo: Dictionary) -> void:
 			vars["mundo." + a["nombre"]] = Formula.evaluar(a["valor"], v)
 		elif a["tipo"] == "marca":
 			vars["marca." + a["nombre"]] = Formula.evaluar(a["valor"], v)
+		elif a["tipo"] == "memoria":
+			vars["memoria." + a["nombre"]] = Formula.evaluar(a["valor"], v)
 		return true
 	var estado := Codigo.nuevo_estado()
 	while true:
@@ -135,6 +150,23 @@ func _normalizar(a: Dictionary, v: Dictionary, jugador: String) -> Dictionary:
 		"sonido":
 			r["sonido"] = a["sonido"]
 			r["a_todos"] = a["a_todos"]
+		"cambiar_entidad":
+			var comps: Dictionary = a["componentes"].duplicate(true)
+			for f in a.get("formulas", []):
+				var x := Formula.evaluar(f[2], v)
+				if not comps.get(f[0]) is Dictionary:
+					comps[f[0]] = {}
+				comps[f[0]][f[1]] = x != 0.0 if "%s.%s" % [f[0], f[1]] in Eventos.BOOLEANOS else x
+			r["entidad"] = a["entidad"]
+			r["componentes"] = comps
+		"crear_entidad":
+			r["entidad"] = a["entidad_tipo"]
+			r["pos"] = (a["pos"] as Array).map(func(f: Array) -> float: return Formula.evaluar(f, v))
+		"borrar_entidad":
+			r["entidad"] = a["entidad"]
+		"memoria":
+			r["nombre"] = a["nombre"]
+			r["valor"] = Formula.evaluar(a["valor"], v)
 	return r
 
 
@@ -184,8 +216,6 @@ func _convertir_mundo(ruta: String) -> int:
 	for e in nuevo["eventos"]:
 		if e.has("hacer"):
 			var r := Codigo.desde_hacer(e["hacer"])
-			if not r["ok"] and str(r["motivo"]).begins_with("'cambiar_entidad'"):
-				continue   # aún no se escribe en código (S18): el evento se queda en bloques
 			if not r["ok"]:
 				_comprobar(false, "%s: no se pudo convertir: %s" % [ruta.get_file(), r["motivo"]])
 				continue
@@ -203,6 +233,12 @@ func _convertir_mundo(ruta: String) -> int:
 			continue
 		var esperado := []
 		for a in ev_antes["hacer"]:
+			if a["tipo"] == "cambiar_entidad":
+				# En código se cambia un campo por línea.
+				for c in a["componentes"]:
+					for campo in a["componentes"][c]:
+						esperado.append({"tipo": "cambiar_entidad", "entidad": a["entidad"], "componentes": {c: {campo: a["componentes"][c][campo]}}})
+				continue
 			esperado.append({"tipo": "esperar", "segundos": a["segundos"]} if a["tipo"] == "esperar" else _normalizar(a, {}, "Ana"))
 		var obtenido := []
 		var estado := Codigo.nuevo_estado()

@@ -38,11 +38,30 @@ const DISPARADORES := ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_z
 	"derrotar", "recoger", "hablar", "morir"]
 const ACCIONES := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "variable", "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque",
-	"aparecer_enemigo", "esperar", "sonido", "logro", "cambiar_entidad"]
+	"aparecer_enemigo", "esperar", "sonido", "logro", "cambiar_entidad", "crear_entidad", "borrar_entidad",
+	"memoria"]
 ## Acciones que necesitan a un jugador (no valen en "inicio" ni "cada").
 const DEL_JUGADOR := ["dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "marca", "logro"]
 const MAX_LOGROS := 100  # por mundo
+
+# --- Código por entidad (especificacion/codigo.md, «Código por entidad») ---
+## Sucesos a los que reacciona el código de un tipo de entidad.
+const SUCESOS := ["cada", "danio", "tecla", "tocar", "usar"]
+## Lo que el código puede leer de su entidad.
+const VARIABLES_ENTIDAD := ["entidad.x", "entidad.y", "entidad.z", "entidad.giro", "entidad.vida", "entidad.vida_max"]
+## Campos que el código puede cambiar con cambiar("componente.campo", valor).
+const CAMPOS := {"modelo": ["forma", "color", "brillo", "recurso", "escala"], "colision": ["solida"],
+	"vida": ["max", "reaparecer", "experiencia"], "recogible": ["objeto", "cantidad", "reaparecer"],
+	"movimiento": ["tipo", "velocidad"], "etiqueta": ["texto", "color"], "red": ["distancia"]}
+## Campos de sí o no: una fórmula que no vale 0 es «verdadero».
+const BOOLEANOS := ["colision.solida", "modelo.brillo"]
+const MAX_MEMORIA := 20                # números guardados por entidad (memoria.N)
+const MAX_CREADAS := 100               # entidades creadas por código vivas a la vez
+const MAX_EJECUCIONES_POR_SEGUNDO := 200  # códigos de entidad que arrancan por segundo
+const MAX_CADA_ENTIDAD_S := 3600.0
+const DISTANCIA_TECLA := 10.0          # metros: las entidades que oyen las teclas de acción
+const MAX_TECLA := 20                  # entidades que reaccionan a una misma tecla
 
 static var _regex_nombre := RegEx.create_from_string("^[a-z_][a-z0-9_]{0,29}$")
 static var _datos_validando := {}  # el .seed que se está compilando (para los sonidos)
@@ -61,6 +80,9 @@ var _acciones_segundo := 0
 var _segundo := 0
 var _enemigos_de_eventos := 0
 var estado_bloques := {}       # id -> {visible, pos} (para quien llega tarde)
+var _codigos := {}             # tipo de entidad -> {suceso: {programa, segundos}}
+var _ejecuciones_segundo := 0
+var _segundo_ejecuciones := 0
 
 
 # --- Validación (al cargar el mundo) --------------------------------------------
@@ -180,12 +202,68 @@ static func _compilar(d: Dictionary, catalogo: Dictionary, estadisticas: Array) 
 			acciones.append(r)
 		ev["hacer"] = acciones
 		compilados.append(ev)
-	return {"eventos": compilados, "variables": variables, "zonas": zonas_ok}
+	var codigos: Variant = _compilar_codigos(d, variables, catalogo, estadisticas, ids_bloques, tipos_enemigo)
+	if codigos is String:
+		return codigos
+	return {"eventos": compilados, "variables": variables, "zonas": zonas_ok, "codigos": codigos}
+
+
+## El código de cada tipo de entidad (`tipos_entidad.X.codigo`): {tipo: {suceso: {programa, segundos}}}
+## o un String con el error.
+static func _compilar_codigos(d: Dictionary, variables: Dictionary, catalogo: Dictionary, estadisticas: Array,
+		ids_bloques: Dictionary, tipos_enemigo: Dictionary) -> Variant:
+	var codigos := {}
+	var tipos: Variant = d.get("tipos_entidad", {})
+	if not tipos is Dictionary:
+		return codigos
+	var ids: Array = tipos.keys()
+	ids.sort()
+	for tipo in ids:
+		var t: Variant = tipos[tipo]
+		if not t is Dictionary or not t.has("codigo"):
+			continue
+		var quien := "el tipo de entidad '%s'" % tipo
+		var cod: Variant = t["codigo"]
+		if not cod is Dictionary:
+			return "%s: 'codigo' debe ser un objeto { suceso: \"código\" }" % quien
+		var sucesos: Array = cod.keys()
+		sucesos.sort()
+		var compilado := {}
+		for suceso in sucesos:
+			if not str(suceso) in SUCESOS:
+				return "%s usa el suceso '%s', que no existe (hay: %s)" % [quien, suceso, ", ".join(SUCESOS)]
+			var fuente: Variant = cod[suceso]
+			var segundos := 0.0
+			if suceso == "cada":
+				var seg: Variant = fuente.get("segundos") if fuente is Dictionary else null
+				if not (seg is int or seg is float) or float(seg) < MIN_CADA_S or float(seg) > MAX_CADA_ENTIDAD_S \
+						or not fuente.has("codigo"):
+					return "%s, código 'cada': necesita {\"segundos\": de 1 a 3600, \"codigo\": \"...\"}" % quien
+				segundos = float(seg)
+				fuente = fuente["codigo"]
+			var con_jugador: bool = suceso != "cada"
+			var permitidas := _variables_permitidas(variables, estadisticas, catalogo, con_jugador)
+			permitidas.append_array(VARIABLES_ENTIDAD)
+			permitidas.append("memoria.*")
+			if suceso == "danio":
+				permitidas.append("danio_recibido")
+			elif suceso == "tecla":
+				permitidas.append("tecla")
+			var compilar_accion := func(fuente_accion: Dictionary, donde: String, vars: Array) -> Variant:
+				return _compilar_accion(fuente_accion, donde, con_jugador, vars, variables, catalogo, estadisticas,
+					ids_bloques, tipos_enemigo, str(tipo))
+			var r := Codigo.compilar(fuente, "%s, código '%s'" % [quien, suceso], permitidas, compilar_accion,
+				func(texto: Variant, vars: Array, donde: String) -> Variant: return _formula(texto, vars, donde))
+			if not r["ok"]:
+				return r["motivo"]
+			compilado[suceso] = {"programa": r["programa"], "segundos": segundos}
+		codigos[tipo] = compilado
+	return codigos
 
 
 static func _compilar_accion(a: Variant, donde: String, con_jugador: bool, permitidas: Array,
 		variables: Dictionary, catalogo: Dictionary, estadisticas: Array, ids_bloques: Dictionary,
-		tipos_enemigo: Dictionary) -> Variant:
+		tipos_enemigo: Dictionary, tipo_entidad := "") -> Variant:
 	if not a is Dictionary:
 		return "%s debe ser un objeto { }" % donde
 	var tipo := ""
@@ -275,19 +353,84 @@ static func _compilar_accion(a: Variant, donde: String, con_jugador: bool, permi
 			r["sonido"] = str(v)
 			r["a_todos"] = str(a.get("a", "jugador" if con_jugador else "todos")) == "todos" or not con_jugador
 		"cambiar_entidad":
-			var i := _indice_entidad(_datos_validando, str(v))
-			if i < 0:
-				return "%s: no hay ninguna entidad con \"id\": \"%s\"" % [donde, v]
+			var id := str(v)
+			var tipos_ent: Dictionary = _datos_validando.get("tipos_entidad", {}) if _datos_validando.get("tipos_entidad") is Dictionary else {}
+			var destino: Dictionary
+			var nombre_destino := id
+			if id == "":
+				if tipo_entidad == "":
+					return "%s: 'cambiar' solo vale en el código de una entidad (aquí usa 'cambiar_entidad' con un id)" % donde
+				destino = Entidades.componentes(tipos_ent, tipo_entidad)
+				nombre_destino = tipo_entidad
+			else:
+				var i := _indice_entidad(_datos_validando, id)
+				if i < 0:
+					return "%s: no hay ninguna entidad con \"id\": \"%s\"" % [donde, v]
+				destino = Entidades.de_entidad(_datos_validando, i)
 			var cambios: Variant = a.get("componentes")
-			if not cambios is Dictionary or cambios.is_empty():
+			var formulas := []
+			if a.has("campo"):
+				var campo := str(a["campo"])
+				var partes := campo.split(".")
+				if partes.size() != 2 or not CAMPOS.has(partes[0]) or not partes[1] in CAMPOS[partes[0]]:
+					return "%s: '%s' no es un campo que se pueda cambiar (por ejemplo: etiqueta.texto, modelo.color, colision.solida)" % [donde, campo]
+				var valor: Variant = a.get("valor")
+				cambios = {}
+				if valor is Dictionary:
+					var c: Variant = _formula(valor.get("formula", ""), permitidas, "%s ('%s')" % [donde, campo])
+					if c is String:
+						return c
+					formulas.append([partes[0], partes[1], c])
+				else:
+					if campo in BOOLEANOS and (valor is int or valor is float):
+						valor = float(valor) != 0.0
+					cambios = {partes[0]: {partes[1]: valor}}
+			elif not cambios is Dictionary or cambios.is_empty():
 				return "%s: 'cambiar_entidad' necesita \"componentes\": { componente: { campo: valor } }" % donde
+			# Un campo de un componente que la entidad aún no tiene se revisa al ejecutarse (otra
+			# línea pudo ponerle antes los campos que le faltan).
 			var recursos: Variant = _datos_validando.get("recursos", {})
-			var error := Entidades.validar_cambios(str(v), Entidades.de_entidad(_datos_validando, i), cambios, catalogo,
-				recursos if recursos is Dictionary else {})
+			var error := ""
+			if not a.has("campo") or destino.has(str(a["campo"]).get_slice(".", 0)):
+				error = Entidades.validar_cambios(nombre_destino, destino, cambios, catalogo,
+					recursos if recursos is Dictionary else {})
 			if error != "":
 				return "%s: %s" % [donde, error]
+			r["entidad"] = id
+			r["componentes"] = (cambios as Dictionary).duplicate(true)
+			r["formulas"] = formulas
+		"crear_entidad":
+			var tipos_ent: Variant = _datos_validando.get("tipos_entidad", {})
+			if not tipos_ent is Dictionary or not tipos_ent.has(str(v)):
+				return "%s: el tipo de entidad '%s' no está en 'tipos_entidad'" % [donde, v]
+			var pos: Variant = a.get("pos")
+			if not pos is Array or pos.size() != 3:
+				return "%s: 'crear_entidad' necesita \"pos\": [x, y, z]" % donde
+			var arboles := []
+			for x in pos:
+				var c: Variant = _formula(x, permitidas, "%s ('pos')" % donde)
+				if c is String:
+					return c
+				arboles.append(c)
+			r["entidad_tipo"] = str(v)
+			r["pos"] = arboles
+		"borrar_entidad":
+			if str(v) == "":
+				if tipo_entidad == "":
+					return "%s: 'borrar' solo vale en el código de una entidad (aquí usa 'borrar_entidad' con un id)" % donde
+			elif _indice_entidad(_datos_validando, str(v)) < 0:
+				return "%s: no hay ninguna entidad con \"id\": \"%s\"" % [donde, v]
 			r["entidad"] = str(v)
-			r["componentes"] = cambios.duplicate(true)
+		"memoria":
+			if tipo_entidad == "":
+				return "%s: 'memoria' solo vale en el código de una entidad" % donde
+			if not _regex_nombre.search(str(v)):
+				return "%s: 'memoria' necesita un nombre en minúsculas" % donde
+			var c: Variant = _formula(a.get("valor", 1), permitidas, "%s ('valor')" % donde)
+			if c is String:
+				return c
+			r["nombre"] = str(v)
+			r["valor"] = c
 		"esperar":
 			if not (v is int or v is float) or v < 0.0 or v > MAX_ESPERA_S:
 				return "%s: 'esperar' debe ser un número de 0 a %d segundos" % [donde, MAX_ESPERA_S]
@@ -331,7 +474,7 @@ static func _formula(texto: Variant, permitidas: Array, donde: String) -> Varian
 		if v in permitidas or str(v).begins_with("marca."):
 			continue
 		var por_prefijo := false
-		for prefijo in ["pasaporte.", "visitado.", "logro."]:
+		for prefijo in ["pasaporte.", "visitado.", "logro.", "memoria."]:
 			if (prefijo + "*") in permitidas and str(v).begins_with(prefijo):
 				por_prefijo = true
 		if por_prefijo:
@@ -363,6 +506,7 @@ func preparar(cardinal: Node, datos: Dictionary, catalogo: Dictionary, estadisti
 	_eventos = r["eventos"]
 	_variables = (r["variables"] as Dictionary).duplicate()
 	_zonas = r["zonas"]
+	_codigos = r["codigos"]
 	for b in datos.get("bloques", []):
 		if b is Dictionary and b.has("id"):
 			estado_bloques[b["id"]] = {"visible": true, "pos": _v3(b.get("pos"))}
@@ -373,6 +517,15 @@ func preparar(cardinal: Node, datos: Dictionary, catalogo: Dictionary, estadisti
 			reloj.autostart = true
 			reloj.timeout.connect(_disparar_uno.bind(ev, null))
 			add_child(reloj)
+	for tipo in _codigos:
+		if _codigos[tipo].has("cada"):
+			var reloj := Timer.new()
+			reloj.wait_time = _codigos[tipo]["cada"]["segundos"]
+			reloj.autostart = true
+			reloj.timeout.connect(_cada_de_tipo.bind(tipo))
+			add_child(reloj)
+	if not _codigos.is_empty():
+		print("[Eventos] %d tipos de entidad con código." % _codigos.size())
 	if not _eventos.is_empty():
 		print("[Eventos] %d eventos, %d zonas y %d variables en este mundo." % [_eventos.size(), _zonas.size(), _variables.size()])
 	disparar.call_deferred("inicio", null, {})
@@ -445,14 +598,18 @@ func _ejecutar(acciones: Array, peer: int) -> void:
 	_en_curso -= 1
 
 
-## Ejecuta el código de un evento (core/codigo.gd). "esperar" pausa solo este código.
-func _ejecutar_codigo(programa: Array, peer: int, id_evento: String) -> void:
+## Ejecuta el código de un evento o de una entidad (core/codigo.gd). "esperar" pausa solo este
+## código. `entidad`: la que lo ejecuta (si deja de existir, el código termina); `extra`: variables
+## del suceso (danio_recibido, tecla).
+func _ejecutar_codigo(programa: Array, peer: int, id_evento: String, entidad: Node = null, extra := {}) -> void:
 	_en_curso += 1
 	var estado := Codigo.nuevo_estado()
 	var leer := func() -> Dictionary:
-		return _variables_para(_cardinal.jugador_de(peer) if peer != 0 else null)
+		return _variables_para(_cardinal.jugador_de(peer) if peer != 0 else null, entidad, extra)
 	while is_inside_tree():
-		var r := Codigo.avanzar(programa, estado, leer, _accion_de_codigo.bind(peer))
+		if entidad != null and (not is_instance_valid(entidad) or entidad.is_queued_for_deletion()):
+			break
+		var r := Codigo.avanzar(programa, estado, leer, _accion_de_codigo.bind(peer, entidad, extra))
 		if r.has("esperar"):
 			await get_tree().create_timer(r["esperar"]).timeout
 			continue
@@ -463,7 +620,7 @@ func _ejecutar_codigo(programa: Array, peer: int, id_evento: String) -> void:
 	_en_curso -= 1
 
 
-func _accion_de_codigo(a: Dictionary, locales: Dictionary, peer: int) -> bool:
+func _accion_de_codigo(a: Dictionary, locales: Dictionary, peer: int, entidad: Node = null, extra := {}) -> bool:
 	var ahora_s := int(Time.get_ticks_msec() / 1000)
 	if ahora_s != _segundo:
 		_segundo = ahora_s
@@ -474,12 +631,14 @@ func _accion_de_codigo(a: Dictionary, locales: Dictionary, peer: int) -> bool:
 	var jugador: Node = _cardinal.jugador_de(peer) if peer != 0 else null
 	if a["tipo"] in DEL_JUGADOR and jugador == null:
 		return true  # se fue mientras tanto
-	_accion(a, jugador, locales)
+	if entidad != null and (not is_instance_valid(entidad) or entidad.is_queued_for_deletion()):
+		return false  # la entidad ya no está
+	_accion(a, jugador, locales, entidad, extra)
 	return true
 
 
-func _accion(a: Dictionary, jugador: Node, locales := {}) -> void:
-	var v := _variables_para(jugador)
+func _accion(a: Dictionary, jugador: Node, locales := {}, entidad: Node = null, extra := {}) -> void:
+	var v := _variables_para(jugador, entidad, extra)
 	v.merge(locales, true)
 	match a["tipo"]:
 		"mensaje":
@@ -539,11 +698,67 @@ func _accion(a: Dictionary, jugador: Node, locales := {}) -> void:
 			print("[Eventos] %s consiguió el logro '%s'." % [jugador.nombre, a["nombre"]])
 			_cardinal.mensaje_a(jugador, "¡Logro conseguido: %s!" % a["nombre"])
 		"cambiar_entidad":
-			_cardinal.cambiar_entidad(a["entidad"], a["componentes"])
+			var cambios: Dictionary = a["componentes"].duplicate(true)
+			for f in a.get("formulas", []):
+				var x := Formula.evaluar(f[2], v)
+				if not cambios.get(f[0]) is Dictionary:
+					cambios[f[0]] = {}
+				cambios[f[0]][f[1]] = x != 0.0 if "%s.%s" % [f[0], f[1]] in BOOLEANOS else x
+			if a["entidad"] == "":
+				_cardinal.cambiar_esta_entidad(entidad, cambios)
+			else:
+				_cardinal.cambiar_entidad(a["entidad"], cambios)
+		"crear_entidad":
+			var p: Array = a["pos"]
+			_cardinal.crear_entidad_de_codigo(a["entidad_tipo"],
+				Vector3(Formula.evaluar(p[0], v), Formula.evaluar(p[1], v), Formula.evaluar(p[2], v)))
+		"borrar_entidad":
+			if a["entidad"] == "":
+				_cardinal.borrar_esta_entidad(entidad)
+			else:
+				_cardinal.borrar_entidad(a["entidad"])
+		"memoria":
+			if entidad.memoria.size() < MAX_MEMORIA or entidad.memoria.has(a["nombre"]):
+				entidad.memoria[a["nombre"]] = Formula.evaluar(a["valor"], v)
 		"aparecer_enemigo":
 			if _enemigos_de_eventos < MAX_ENEMIGOS_DE_EVENTOS:
 				_enemigos_de_eventos += 1
 				_cardinal.aparecer_enemigo_de_evento(a["enemigo"], a["pos"])
+
+
+# --- Código por entidad ----------------------------------------------------------
+
+## ¿El tipo de entidad tiene código para ese suceso?
+func tiene_codigo(tipo: String, suceso: String) -> bool:
+	return _codigos.has(tipo) and _codigos[tipo].has(suceso)
+
+
+## Algo le pasó a una entidad: ejecuta el código de su tipo para ese suceso (si lo tiene).
+##   jugador: quien la tocó, la usó, la golpeó o pulsó la tecla (null en «cada»).
+##   extra: variables del suceso ({danio_recibido} o {tecla}).
+func ejecutar_entidad(entidad: Node, suceso: String, jugador: Node, extra := {}) -> void:
+	if not tiene_codigo(entidad.tipo, suceso):
+		return
+	var ahora_s := int(Time.get_ticks_msec() / 1000)
+	if ahora_s != _segundo_ejecuciones:
+		_segundo_ejecuciones = ahora_s
+		_ejecuciones_segundo = 0
+	_ejecuciones_segundo += 1
+	if _ejecuciones_segundo > MAX_EJECUCIONES_POR_SEGUNDO:
+		if _ejecuciones_segundo == MAX_EJECUCIONES_POR_SEGUNDO + 1:
+			push_warning("[Eventos] Demasiados códigos de entidad por segundo (máximo %d): se ignoran." % MAX_EJECUCIONES_POR_SEGUNDO)
+		return
+	if _en_curso >= MAX_EN_CURSO:
+		push_warning("[Eventos] Demasiadas secuencias a la vez: se ignora el código '%s' de '%s'." % [suceso, entidad.tipo])
+		return
+	_ejecutar_codigo(_codigos[entidad.tipo][suceso]["programa"], jugador.peer_id if jugador else 0,
+		"%s (%s)" % [entidad.tipo, suceso], entidad, extra)
+
+
+## Reloj de un tipo con código «cada»: lo ejecutan todas sus entidades, en el orden en que nacieron.
+func _cada_de_tipo(tipo: String) -> void:
+	for entidad in _cardinal.entidades_de_tipo(tipo):
+		ejecutar_entidad(entidad, "cada", null)
 
 
 ## Un enemigo creado por un evento fue derrotado (deja sitio para otros).
@@ -590,8 +805,19 @@ static func _contiene(z: Dictionary, p: Vector3) -> bool:
 
 # --- Variables de las fórmulas ---------------------------------------------------------
 
-func _variables_para(jugador: Node) -> Dictionary:
+func _variables_para(jugador: Node, entidad: Node = null, extra := {}) -> Dictionary:
 	var v := {"jugadores": _cardinal.cantidad_jugadores()}
+	if entidad != null and is_instance_valid(entidad):
+		v["entidad.x"] = entidad.position.x
+		v["entidad.y"] = entidad.position.y
+		v["entidad.z"] = entidad.position.z
+		v["entidad.giro"] = entidad.rotation_degrees.y
+		v["entidad.vida"] = float(entidad.vida)
+		v["entidad.vida_max"] = float(entidad.vida_max)
+		for n in entidad.memoria:
+			v["memoria." + str(n)] = entidad.memoria[n]
+	for k in extra:
+		v[k] = float(extra[k])
 	for nombre in _variables:
 		v["mundo." + nombre] = _variables[nombre]
 	if jugador:

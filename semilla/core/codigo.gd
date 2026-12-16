@@ -34,13 +34,17 @@ const RESERVADAS := ["si", "sino", "entonces", "fin", "mientras", "hacer", "repe
 const FUNCIONES_FORMULA := ["min", "max", "abs", "redondear", "piso", "techo", "raiz", "limitar", "si",
 	"aleatorio", "azar"]
 
-## Acción -> [argumentos mínimos, máximos, tipos («t» texto, «f» fórmula, «n» número)]
+## Acción -> [argumentos mínimos, máximos, tipos («t» texto, «f» fórmula, «n» número,
+## «v» valor de un componente: texto, verdadero/falso, número o fórmula)]
 const ACCIONES := {
 	"mensaje": [1, 2, "tt"], "dar_objeto": [1, 2, "tf"], "quitar_objeto": [1, 2, "tf"],
 	"dar_experiencia": [1, 1, "f"], "danio": [1, 1, "f"], "restaurar": [2, 2, "tf"],
 	"teletransportar": [3, 3, "nnn"], "mover_bloque": [4, 5, "tnnnn"], "ocultar_bloque": [1, 1, "t"],
 	"mostrar_bloque": [1, 1, "t"], "aparecer_enemigo": [4, 4, "tnnn"], "sonido": [1, 2, "tt"],
 	"logro": [2, 2, "tt"],
+	# Entidades (especificacion/codigo.md, «Código por entidad»).
+	"cambiar": [2, 2, "tv"], "cambiar_entidad": [3, 3, "ttv"], "crear_entidad": [4, 4, "tfff"],
+	"borrar": [0, 0, ""], "borrar_entidad": [1, 1, "t"],
 }
 
 static var _re_local := RegEx.create_from_string("^[a-z][a-z0-9_]{0,29}$")
@@ -90,9 +94,9 @@ static func compilar(texto: Variant, prefijo: String, permitidas: Array, compila
 			var valor := m.get_string(2).strip_edges()
 			if valor == "":
 				return _mal(prefijo, num, "falta el valor después de '='")
-			if destino.begins_with("mundo.") or destino.begins_with("marca."):
-				var tipo := "variable" if destino.begins_with("mundo.") else "marca"
-				var a: Variant = compilar_accion.call({tipo: destino.substr(6), "valor": valor}, donde, vars)
+			if destino.begins_with("mundo.") or destino.begins_with("marca.") or destino.begins_with("memoria."):
+				var tipo := "variable" if destino.begins_with("mundo.") else destino.get_slice(".", 0)
+				var a: Variant = compilar_accion.call({tipo: destino.substr(destino.find(".") + 1), "valor": valor}, donde, vars)
 				if a is String:
 					return {"ok": false, "motivo": a}
 				programa.append(["accion", a, {}])
@@ -235,6 +239,10 @@ static func _accion(nombre: String, args: Array, prefijo: String, num: int) -> V
 			if not _re_numero.search(a):
 				return _mal(prefijo, num, "'%s': el argumento %d debe ser un número" % [nombre, i + 1])["motivo"]
 			valores.append(a.to_float())
+		elif tipo == "v":
+			if a == "":
+				return _mal(prefijo, num, "'%s': falta el valor" % nombre)["motivo"]
+			valores.append(valor_de(a))
 		else:
 			if _es_texto(a) or a == "":
 				return _mal(prefijo, num, "'%s': el argumento %d debe ser una fórmula, no un texto" % [nombre, i + 1])["motivo"]
@@ -272,7 +280,29 @@ static func _accion(nombre: String, args: Array, prefijo: String, num: int) -> V
 			return {"aparecer_enemigo": valores[0], "pos": [valores[1], valores[2], valores[3]]}
 		"logro":
 			return {"logro": valores[0], "nombre": valores[1]}
+		"cambiar":
+			return {"cambiar_entidad": "", "campo": valores[0], "valor": valores[1]}
+		"cambiar_entidad":
+			return {"cambiar_entidad": valores[0], "campo": valores[1], "valor": valores[2]}
+		"crear_entidad":
+			return {"crear_entidad": valores[0], "pos": [valores[1], valores[2], valores[3]]}
+		"borrar":
+			return {"borrar_entidad": ""}
+		"borrar_entidad":
+			return {"borrar_entidad": valores[0]}
 	return "acción desconocida"
+
+
+## El valor de un componente escrito en el código: "texto", verdadero, falso, un número o
+## una fórmula ({"formula": texto}, se calcula al ejecutarse).
+static func valor_de(a: String) -> Variant:
+	if _es_texto(a):
+		return a.substr(1, a.length() - 2)
+	if a == "verdadero" or a == "falso":
+		return a == "verdadero"
+	if _re_numero.search(a):
+		return a.to_float()
+	return {"formula": a}
 
 
 static func _mal(prefijo: String, linea: int, motivo: String) -> Dictionary:
@@ -338,7 +368,21 @@ static func desde_hacer(hacer: Array) -> Dictionary:
 		if not a is Dictionary:
 			return {"ok": false, "motivo": "una acción no es un objeto { }"}
 		if a.has("cambiar_entidad"):
-			return {"ok": false, "motivo": "'cambiar_entidad' todavía no se puede escribir en código (llega con el código por entidad); déjalo en bloques"}
+			var r := _cambiar_entidad_en_codigo(a)
+			if not r["ok"]:
+				return r
+			lineas.append_array(r["lineas"])
+			continue
+		if a.has("crear_entidad"):
+			var pos: Variant = a.get("pos", [])
+			var partes := []
+			for x in (pos if pos is Array else []):
+				partes.append(_formula_texto(x))
+			lineas.append("crear_entidad(\"%s\", %s)" % [str(a["crear_entidad"]), ", ".join(partes)])
+			continue
+		if a.has("borrar_entidad"):
+			lineas.append("borrar_entidad(\"%s\")" % str(a["borrar_entidad"]))
+			continue
 		var tipo := ""
 		for t in ACCIONES.keys() + ["variable", "marca", "esperar"]:
 			if a.has(t):
@@ -389,6 +433,32 @@ static func desde_hacer(hacer: Array) -> Dictionary:
 			if a.has(k) and (str(a[k]).contains("\"") or str(a.get("nombre", "")).contains("\"")):
 				return {"ok": false, "motivo": "un texto tiene comillas dobles («\"»); cámbialas por « » y vuelve a intentar"}
 	return {"ok": true, "codigo": codigo}
+
+
+## `{"cambiar_entidad": id, "componentes": {c: {campo: valor}}}` -> una línea por campo.
+static func _cambiar_entidad_en_codigo(a: Dictionary) -> Dictionary:
+	var lineas := []
+	var comps: Variant = a.get("componentes", {})
+	if not comps is Dictionary:
+		return {"ok": false, "motivo": "'componentes' debe ser un objeto"}
+	for c in comps:
+		if not comps[c] is Dictionary:
+			return {"ok": false, "motivo": "'componentes' debe ser un objeto"}
+		for campo in comps[c]:
+			var v: Variant = comps[c][campo]
+			var texto := ""
+			if v is String:
+				if v.contains("\"") or v.contains("\n"):
+					return {"ok": false, "motivo": "un texto tiene comillas dobles o saltos de línea; cámbialos y vuelve a intentar"}
+				texto = "\"%s\"" % v
+			elif v is bool:
+				texto = "verdadero" if v else "falso"
+			elif v is int or v is float:
+				texto = _numero(v)
+			else:
+				return {"ok": false, "motivo": "'%s.%s' tiene un valor que no se puede escribir en código (una lista o nada); déjalo en bloques" % [c, campo]}
+			lineas.append("cambiar_entidad(\"%s\", \"%s.%s\", %s)" % [str(a["cambiar_entidad"]), c, campo, texto])
+	return {"ok": true, "lineas": lineas}
 
 
 static func _formula_texto(v: Variant) -> String:

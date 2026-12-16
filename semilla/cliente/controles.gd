@@ -13,9 +13,14 @@ const ACCIONES := {
 	"derecha": ["Derecha", KEY_D],
 	"saltar": ["Saltar", KEY_SPACE],
 	"atacar": ["Atacar (también clic izquierdo)", KEY_J],
-	"hablar": ["Hablar con un personaje", KEY_E],
+	"hablar": ["Hablar con un personaje o usar algo", KEY_E],
 	"inventario": ["Abrir o cerrar el inventario", KEY_I],
 	"pocion": ["Beber poción", KEY_1],
+	# Teclas de acción para el código de las entidades (especificacion/codigo.md).
+	"accion_1": ["Acción 1 (la usan los mundos)", KEY_Z],
+	"accion_2": ["Acción 2 (la usan los mundos)", KEY_X],
+	"accion_3": ["Acción 3 (la usan los mundos)", KEY_C],
+	"accion_4": ["Acción 4 (la usan los mundos)", KEY_V],
 }
 ## Teclas que no se pueden asignar (las usa la propia interfaz).
 const RESERVADAS := [KEY_ESCAPE, KEY_F1, KEY_F5, KEY_ENTER, KEY_KP_ENTER]
