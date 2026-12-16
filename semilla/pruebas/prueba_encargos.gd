@@ -109,7 +109,11 @@ func _init() -> void:
 	_comprobar(e.hecho("ANA", mid) and ana.misiones.get("mundo/" + mid, {}) == {"estado": "completada"},
 		"el Cardinal recuerda que Ana lo hizo y queda completado (sin «!» sobre el NPC)")
 	t = Misiones.hablar(ana, datos["npcs"][0], datos["misiones"], catalogo, "mundo", e)
-	_comprobar(not t.contains(str(def["nombre"])) or mid != ana.misiones.keys()[0].get_slice("/", 1), "no se le vuelve a ofrecer el mismo")
+	# Dos encargos pueden llamarse igual (son al azar): solo cuenta el nombre si ningún otro lo comparte.
+	var mismo_nombre: bool = datos["misiones"].keys().filter(func(m: String) -> bool:
+		return m != mid and str(datos["misiones"][m].get("nombre", "")) == str(def["nombre"])).size() > 0
+	_comprobar(ana.misiones.get("mundo/" + mid, {}) == {"estado": "completada"}
+		and (mismo_nombre or not t.contains(str(def["nombre"]))), "no se le vuelve a ofrecer el mismo")
 
 	print("Se guardan y se recuperan al reiniciar:")
 	var otro_mundo := _mundo()
