@@ -178,7 +178,23 @@ func _ready() -> void:
 		_campo("distancia", "Se ve desde (metros; 0 = desde todo el mundo; -1 = lo normal)", "decimal", Callable(), -1.0, 1000.0,
 			func(e: Dictionary) -> Variant: return _comp(e, "red").get("distancia", -1),
 			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "red", {"distancia": v} if v >= 0.0 else null)),
-	], "Tipos de cosas de tu juego, armados con componentes: cómo se ven, si chocan, si se rompen, si se recogen. Ponlas en el mundo con la herramienta «Entidad» (tecla 0); cada una puede cambiar su letrero y su color en el Inspector.")
+		# Código por entidad (especificacion/codigo.md): uno por suceso; vacío = no reacciona.
+		_campo_codigo("usar", "Código al usarla (el jugador pulsa E cerca)"),
+		_campo_codigo("tocar", "Código al tocarla"),
+		_campo_codigo("danio", "Código al recibir un golpe (danio_recibido = cuánto)"),
+		_campo_codigo("tecla", "Código al pulsar una tecla de acción cerca (tecla = 1 a 4; Z, X, C, V)"),
+		_campo_codigo("cada", "Código cada cierto tiempo"),
+		_campo("cada_segundos", "Cada cuántos segundos", "decimal", Callable(), 1.0, 3600.0,
+			func(e: Dictionary) -> Variant: return float(_codigo_de(e).get("cada", {}).get("segundos", 5.0)) if _codigo_de(e).get("cada") is Dictionary else 5.0,
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_segundos_cada(e, v)),
+	], "Tipos de cosas de tu juego, armados con componentes: cómo se ven, si chocan, si se rompen, si se recogen, y con código que reacciona cuando las usan, las tocan, las golpean, pulsan una tecla o pasa el tiempo. Ponlas en el mundo con la herramienta «Entidad» (tecla 0); cada una puede cambiar su letrero y su color en el Inspector.")
+	var revisar := Button.new()
+	revisar.text = "Revisar el código"
+	revisar.tooltip_text = "Comprueba el código de este tipo sin guardarlo (el error se marca en rojo)."
+	revisar.pressed.connect(func() -> void: revisar_codigo_entidad())
+	var formulario_entidades: VBoxContainer = _secciones["tipos_entidad"]["formulario"]
+	formulario_entidades.add_child(revisar)
+	formulario_entidades.move_child(revisar, formulario_entidades.get_child_count() - 2)
 	_crear_tipo_juego()
 	_crear_reglas()
 	_logica = load("res://editor/logica_bloques.gd").new()
@@ -295,6 +311,8 @@ func _crear_control(c: Dictionary) -> Control:
 			return CheckBox.new()
 		"varias":
 			return VBoxContainer.new()
+		"codigo":
+			return load("res://editor/logica_bloques.gd").editor_de_codigo()
 	return Label.new()
 
 
@@ -363,8 +381,11 @@ func _poner_valor(c: Dictionary, v: Variant) -> void:
 	match c["tipo"]:
 		"texto":
 			(control as LineEdit).text = str(v) if v != null else ""
-		"largo":
+		"largo", "codigo":
 			(control as TextEdit).text = str(v) if v != null else ""
+			if c["tipo"] == "codigo":
+				for l in (control as TextEdit).get_line_count():
+					(control as TextEdit).set_line_background_color(l, Color(0, 0, 0, 0))
 		"lineas":
 			(control as TextEdit).text = "\n".join(PackedStringArray(v)) if v is Array else ""
 		"entero", "decimal":
@@ -402,6 +423,8 @@ func _leer_valor(c: Dictionary) -> Variant:
 			return (control as LineEdit).text.strip_edges()
 		"largo":
 			return (control as TextEdit).text.strip_edges()
+		"codigo":
+			return (control as TextEdit).text.strip_edges(false, true)
 		"lineas":
 			var lineas := []
 			for l in (control as TextEdit).text.split("\n"):
@@ -435,6 +458,54 @@ func guardar_entrada(clave: String) -> bool:
 	var e: Variant = _entrada(clave)
 	if e == null:
 		return _aviso("Elige primero un elemento de la lista (o crea uno con «Nuevo»).")
+	e = _leer_formulario(clave, e)
+	var valor: Variant = editor.datos.get(clave, [] if s["es_lista"] else {})
+	valor = valor.duplicate(true)
+	valor[id] = e
+	var ok := _poner(clave, valor, "Guardado.")
+	if clave == "tipos_entidad":
+		_marcar_error_codigo("" if ok else str(editor.ultimo_error))
+	return ok
+
+
+## Revisa el código del tipo de entidad elegido tal como está en el formulario, sin guardarlo.
+## Devuelve "" si el mundo quedaría bien, o el problema (y marca en rojo su línea).
+func revisar_codigo_entidad() -> String:
+	var id: Variant = _seleccion("tipos_entidad")
+	var e: Variant = _entrada("tipos_entidad")
+	if e == null:
+		_aviso("Elige primero un tipo de entidad.")
+		return "no hay un tipo elegido"
+	var datos: Dictionary = editor.datos.duplicate(true)
+	var tipos: Dictionary = datos.get("tipos_entidad", {})
+	tipos[id] = _leer_formulario("tipos_entidad", e)
+	datos["tipos_entidad"] = tipos
+	var error := Mundo.validar(datos)
+	_marcar_error_codigo(error)
+	_aviso("El código está bien (aún no se guardó: pulsa «Guardar cambios»)." if error == "" else "Hay un problema: " + error, error == "")
+	return error
+
+
+## Marca en rojo la línea del error en el código del suceso que falló.
+##   error: "… el tipo de entidad 'x', código 'usar', línea 3: …"
+func _marcar_error_codigo(error: String) -> void:
+	var m := RegEx.create_from_string("el tipo de entidad '([^']*)', código '([a-z]+)', línea (\\d+)").search(error)
+	for c in _secciones["tipos_entidad"]["campos"]:
+		if c["tipo"] != "codigo":
+			continue
+		var ed: CodeEdit = c["control"]
+		for l in ed.get_line_count():
+			ed.set_line_background_color(l, Color(0, 0, 0, 0))
+		if m and m.get_string(1) == str(_seleccion("tipos_entidad")) and c["id"] == "codigo_" + m.get_string(2):
+			var linea := int(m.get_string(3)) - 1
+			if linea >= 0 and linea < ed.get_line_count():
+				ed.set_line_background_color(linea, Color(0.8, 0.15, 0.1, 0.45))
+				ed.set_caret_line(linea)
+
+
+## La entrada `e` con lo que dice el formulario.
+func _leer_formulario(clave: String, e: Variant) -> Variant:
+	var s: Dictionary = _secciones[clave]
 	e = e.duplicate(true) if e is Dictionary else e
 	for c in s["campos"]:
 		var v: Variant = _leer_valor(c)
@@ -447,10 +518,7 @@ func guardar_entrada(clave: String) -> bool:
 				e.erase(c["id"])
 			else:
 				e[c["id"]] = v
-	var valor: Variant = editor.datos.get(clave, [] if s["es_lista"] else {})
-	valor = valor.duplicate(true)
-	valor[id] = e
-	return _poner(clave, valor, "Guardado.")
+	return e
 
 
 func borrar_entrada(clave: String) -> bool:
@@ -622,6 +690,44 @@ func _poner_botin(e: Dictionary, objeto: Variant, probabilidad: float) -> Dictio
 
 
 # --- Componentes de un tipo de entidad (pestaña «Entidades») -------------------
+
+## Un campo con el código de un suceso de un tipo de entidad (`codigo.<suceso>`).
+func _campo_codigo(suceso: String, etiqueta: String) -> Dictionary:
+	return _campo("codigo_" + suceso, etiqueta, "codigo", Callable(), 0, 0,
+		func(e: Dictionary) -> Variant:
+			var v: Variant = _codigo_de(e).get(suceso, "")
+			return str(v.get("codigo", "")) if v is Dictionary else str(v),
+		func(e: Dictionary, v: Variant) -> Dictionary: return _poner_codigo(e, suceso, str(v)))
+
+
+static func _codigo_de(e: Dictionary) -> Dictionary:
+	return e["codigo"] if e.get("codigo") is Dictionary else {}
+
+
+static func _poner_codigo(e: Dictionary, suceso: String, texto: String) -> Dictionary:
+	var codigo := _codigo_de(e).duplicate(true)
+	if texto.strip_edges() == "":
+		codigo.erase(suceso)
+	elif suceso == "cada":
+		var antes: Variant = codigo.get("cada")
+		codigo["cada"] = {"segundos": antes.get("segundos", 5) if antes is Dictionary else 5, "codigo": texto}
+	else:
+		codigo[suceso] = texto
+	if codigo.is_empty():
+		e.erase("codigo")
+	else:
+		e["codigo"] = codigo
+	return e
+
+
+static func _poner_segundos_cada(e: Dictionary, segundos: Variant) -> Dictionary:
+	var codigo := _codigo_de(e)
+	if codigo.get("cada") is Dictionary:
+		codigo = codigo.duplicate(true)
+		codigo["cada"]["segundos"] = segundos
+		e["codigo"] = codigo
+	return e
+
 
 static func _comps(e: Dictionary) -> Dictionary:
 	return e["componentes"] if e.get("componentes") is Dictionary else {}

@@ -8,6 +8,7 @@ extends SceneTree
 
 const Editor = preload("res://editor/editor.gd")
 const Mundo = preload("res://core/mundo.gd")
+const Codigo = preload("res://core/codigo.gd")
 const Operaciones = preload("res://editor/operaciones.gd")
 
 const ID := "prueba_editor"
@@ -98,6 +99,7 @@ func _probar() -> void:
 	await _probar_tutorial()
 	await _probar_logica()
 	await _probar_entidades()
+	await _probar_codigo_entidad()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -789,5 +791,58 @@ func _probar_entidades() -> void:
 	var cargado := Mundo.cargar(id)
 	_comprobar(Mundo.validar(cargado) == "" and cargado.get("entidades", []).size() >= 1 and cargado["entidades"][0].get("id") == "cofre_dorado"
 		and not JSON.stringify(cargado).contains("_id"), "el juego lo carga y lo acepta (sin los _id del editor)")
+	editor.queue_free()
+	DirAccess.remove_absolute(Mundo.ruta_de(id))
+
+
+## S18: el código de cada tipo de entidad se escribe y se revisa en «Juego del mundo → Entidades».
+func _probar_codigo_entidad() -> void:
+	print("Código por entidad en el editor:")
+	var id := "prueba_codigo_ent_" + str(Time.get_ticks_usec() % 100000)
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor._check_proyecto.button_pressed = false
+	editor.nuevo_mundo(id)
+	var panel: Node = editor.panel_juego
+	_comprobar(panel.nueva_entrada("tipos_entidad"), "crear un tipo de entidad")
+	_comprobar(_campo(panel, "tipos_entidad", "codigo_usar") is CodeEdit, "cada suceso tiene su editor de código con colores")
+	(_campo(panel, "tipos_entidad", "codigo_usar") as CodeEdit).text = "cambiar(\"etiqueta.texto\", \"Usado\")\nmemoria.veces = memoria.veces + 1"
+	_comprobar(panel.revisar_codigo_entidad() == "", "«Revisar el código» acepta un código bien escrito")
+	_comprobar(not editor.datos["tipos_entidad"]["entidad_1"].has("codigo"), "revisar no guarda nada")
+	(_campo(panel, "tipos_entidad", "codigo_tocar") as CodeEdit).text = "mensaje(\"hola\")\ncambiar(\"modelo.colr\", \"#ff0000\")"
+	var error: String = panel.revisar_codigo_entidad()
+	_comprobar(error.contains("código 'tocar', línea 2") and error.contains("no es un campo que se pueda cambiar"),
+		"un error se explica con su suceso y su línea: " + error)
+	var ed: CodeEdit = _campo(panel, "tipos_entidad", "codigo_tocar")
+	_comprobar(ed.get_line_background_color(1).a > 0.0 and ed.get_line_background_color(0).a == 0.0, "y su línea se marca en rojo")
+	_comprobar(not panel.guardar_entrada("tipos_entidad"), "no deja guardar un código con errores")
+	ed.text = "mensaje(\"hola {jugador}\")"
+	(_campo(panel, "tipos_entidad", "codigo_cada") as CodeEdit).text = "memoria.on = 1 - memoria.on"
+	(_campo(panel, "tipos_entidad", "cada_segundos") as SpinBox).value = 3
+	_comprobar(panel.guardar_entrada("tipos_entidad"), "guardar el tipo con su código")
+	var codigo: Dictionary = editor.datos["tipos_entidad"]["entidad_1"].get("codigo", {})
+	_comprobar(codigo.get("usar", "").begins_with("cambiar(") and codigo.get("tocar") == "mensaje(\"hola {jugador}\")"
+		and codigo.get("cada") == {"segundos": 3.0, "codigo": "memoria.on = 1 - memoria.on"} and not codigo.has("tecla"),
+		"se guarda un código por suceso, y «cada» con sus segundos: " + JSON.stringify(codigo))
+	panel.refrescar()
+	(panel._secciones["tipos_entidad"]["lista"] as ItemList).select(0)
+	panel._mostrar("tipos_entidad")
+	_comprobar((_campo(panel, "tipos_entidad", "codigo_cada") as CodeEdit).text == "memoria.on = 1 - memoria.on", "al volver a abrir el tipo se ve su código")
+	(_campo(panel, "tipos_entidad", "codigo_usar") as CodeEdit).text = ""
+	(_campo(panel, "tipos_entidad", "codigo_tocar") as CodeEdit).text = ""
+	(_campo(panel, "tipos_entidad", "codigo_cada") as CodeEdit).text = ""
+	_comprobar(panel.guardar_entrada("tipos_entidad") and not editor.datos["tipos_entidad"]["entidad_1"].has("codigo"),
+		"vaciar todos los códigos quita el 'codigo' del tipo")
+	_comprobar(editor.deshacer() and editor.datos["tipos_entidad"]["entidad_1"].has("codigo"), "Ctrl+Z lo devuelve")
+	# Un evento puede escribir cambiar_entidad en código (lo que quedó pendiente de S17).
+	var bloques := [{"cambiar_entidad": "cofre", "componentes": {"etiqueta": {"texto": "Abierto"}, "colision": {"solida": false}}}]
+	var r: Dictionary = Codigo.desde_hacer(bloques)
+	_comprobar(r["ok"] and r["codigo"] == "cambiar_entidad(\"cofre\", \"etiqueta.texto\", \"Abierto\")\ncambiar_entidad(\"cofre\", \"colision.solida\", falso)",
+		"«Pasar a código» escribe cambiar_entidad campo por campo: " + str(r.get("codigo", r.get("motivo"))))
+	var error_guardar: String = editor.guardar(false)
+	var cargado := Mundo.cargar(id)
+	_comprobar(error_guardar == "" and Mundo.validar(cargado) == "" and cargado["tipos_entidad"]["entidad_1"].has("codigo"),
+		"guardar el mundo con código por entidad y volver a cargarlo")
 	editor.queue_free()
 	DirAccess.remove_absolute(Mundo.ruta_de(id))

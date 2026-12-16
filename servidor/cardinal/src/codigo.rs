@@ -570,6 +570,18 @@ mod pruebas {
             Accion::Esperar(s) => json!({"tipo": "esperar", "segundos": s}),
             Accion::CambiarEntidad { entidad, cambios, formulas } => {
                 let mut c = cambios.clone();
+                for comp in c.values_mut().filter_map(Value::as_object_mut) {
+                    for valor in comp.values_mut() {
+                        if let Some(t) = valor.as_str() {
+                            let mut t = t.replace("{jugador}", jugador);
+                            for (k, x) in v {
+                                let bonito = if (x - x.round()).abs() < 1e-9 { format!("{}", *x as i64) } else { format!("{x:.1}") };
+                                t = t.replace(&format!("{{{k}}}"), &bonito);
+                            }
+                            *valor = json!(t);
+                        }
+                    }
+                }
                 for (comp, campo, f) in formulas {
                     let x = calc(f);
                     let valor = if crate::eventos::BOOLEANOS.contains(&format!("{comp}.{campo}").as_str()) { json!(x != 0.0) } else { json!(x) };

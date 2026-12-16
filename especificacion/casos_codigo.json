@@ -705,15 +705,17 @@
       "nombre": "entidad: usar cambia su letrero y su color",
       "tipo_entidad": "prueba",
       "suceso": "usar",
-      "codigo": "cambiar(\"etiqueta.texto\", \"Abierto\")\ncambiar(\"etiqueta.color\", \"#00ff00\")",
-      "variables": {},
+      "codigo": "cambiar(\"etiqueta.texto\", \"Abierto por {jugador} ({memoria.usos})\")\ncambiar(\"etiqueta.color\", \"#00ff00\")",
+      "variables": {
+        "memoria.usos": 2
+      },
       "acciones": [
         {
           "tipo": "cambiar_entidad",
           "entidad": "",
           "componentes": {
             "etiqueta": {
-              "texto": "Abierto"
+              "texto": "Abierto por Ana (2)"
             }
           }
         },
@@ -1104,7 +1106,7 @@
           "entidad": "puerta_1",
           "componentes": {
             "etiqueta": {
-              "texto": "Hola {jugador}"
+              "texto": "Hola Ana"
             }
           }
         },

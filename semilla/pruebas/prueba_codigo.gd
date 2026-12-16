@@ -152,6 +152,10 @@ func _normalizar(a: Dictionary, v: Dictionary, jugador: String) -> Dictionary:
 			r["a_todos"] = a["a_todos"]
 		"cambiar_entidad":
 			var comps: Dictionary = a["componentes"].duplicate(true)
+			for c in comps:
+				for campo in comps[c]:
+					if comps[c][campo] is String:
+						comps[c][campo] = _rellenar(comps[c][campo], v, jugador)
 			for f in a.get("formulas", []):
 				var x := Formula.evaluar(f[2], v)
 				if not comps.get(f[0]) is Dictionary:
@@ -167,6 +171,15 @@ func _normalizar(a: Dictionary, v: Dictionary, jugador: String) -> Dictionary:
 		"memoria":
 			r["nombre"] = a["nombre"]
 			r["valor"] = Formula.evaluar(a["valor"], v)
+	return r
+
+
+## Como el «mensaje»: {jugador} y {variable}.
+func _rellenar(texto: String, v: Dictionary, jugador: String) -> String:
+	var r := texto.replace("{jugador}", jugador)
+	for clave in v:
+		var numero: float = v[clave]
+		r = r.replace("{%s}" % clave, str(int(numero)) if is_equal_approx(numero, roundf(numero)) else "%.1f" % numero)
 	return r
 
 

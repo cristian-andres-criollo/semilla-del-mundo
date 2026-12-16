@@ -3763,6 +3763,14 @@ impl Juego {
             }
             Accion::CambiarEntidad { entidad: id, cambios, formulas } => {
                 let mut cambios = cambios.clone();
+                // Los textos rellenan {jugador} y {variables}, como en «mensaje».
+                for comp in cambios.values_mut().filter_map(Value::as_object_mut) {
+                    for valor in comp.values_mut() {
+                        if let Some(t) = valor.as_str().filter(|t| t.contains('{')) {
+                            *valor = json!(self.rellenar(t, &v, jugador));
+                        }
+                    }
+                }
                 for (c, campo, f) in formulas {
                     let x = calcular(f);
                     let valor = if crate::eventos::BOOLEANOS.contains(&format!("{c}.{campo}").as_str()) { json!(x != 0.0) } else { json!(x) };

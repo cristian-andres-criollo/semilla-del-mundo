@@ -699,6 +699,10 @@ func _accion(a: Dictionary, jugador: Node, locales := {}, entidad: Node = null, 
 			_cardinal.mensaje_a(jugador, "¡Logro conseguido: %s!" % a["nombre"])
 		"cambiar_entidad":
 			var cambios: Dictionary = a["componentes"].duplicate(true)
+			for c in cambios:   # los textos rellenan {jugador} y {variables}, como en «mensaje»
+				for campo in cambios[c]:
+					if cambios[c][campo] is String and "{" in cambios[c][campo]:
+						cambios[c][campo] = _rellenar(cambios[c][campo], v, jugador)
 			for f in a.get("formulas", []):
 				var x := Formula.evaluar(f[2], v)
 				if not cambios.get(f[0]) is Dictionary:

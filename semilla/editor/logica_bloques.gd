@@ -256,7 +256,7 @@ static func editor_de_codigo() -> CodeEdit:
 		colores.add_keyword_color(palabra, Color("#ff8fb1"))
 	for accion in Codigo.ACCIONES.keys() + ["esperar"]:
 		colores.add_keyword_color(accion, Color("#7ee0a1"))
-	for prefijo in ["mundo", "marca", "jugador", "objeto", "pasaporte", "visitado", "logro"]:
+	for prefijo in ["mundo", "marca", "jugador", "objeto", "pasaporte", "visitado", "logro", "entidad", "memoria"]:
 		colores.add_member_keyword_color(prefijo, Color("#9cc4ff"))
 	colores.add_color_region("\"", "\"", Color("#e6db74"))
 	colores.add_color_region("#", "", Color("#7f8796"), true)
