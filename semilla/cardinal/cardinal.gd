@@ -10,9 +10,16 @@ const Mundo = preload("res://core/mundo.gd")
 const Nexus = preload("res://nexus/nexus.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
 const Social = preload("res://cardinal/social.gd")
+const Moderacion = preload("res://cardinal/moderacion.gd")
+const Vigilancia = preload("res://cardinal/vigilancia.gd")
+const Equilibrio = preload("res://cardinal/equilibrio.gd")
 const ConexionNexus = preload("res://nexus/conexion.gd")
 const IA = preload("res://cardinal/ia.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
+const Encargos = preload("res://cardinal/encargos.gd")
+const Entidades = preload("res://core/entidades.gd")
+const PartidaServidor = preload("res://cardinal/partida.gd")
+const Partida = preload("res://core/partida.gd")
 
 const RADIO_RECOGER := 2.5             # distancia para recoger un objeto del suelo
 const DURACION_BOTIN_MS := 60000       # el botín de enemigos desaparece tras 1 minuto
@@ -31,11 +38,37 @@ var _contador_enemigos := 0
 var _spawner_botin: Node
 var _botines: Node
 var _contador_botin := 0
+var _spawner_entidades: Node
+var _entidades_nodo: Node
+var _contador_entidades := 0
+## Lo que los eventos cambiaron de cada entidad del .seed (índice -> cambios), para que reaparezca así.
+var _cambios_entidad := {}
+## Entidades del .seed que el código borró (índice -> true): no vuelven a aparecer.
+var _borradas := {}
+## Entidades creadas por código que siguen en el mundo (tope: Eventos.MAX_CREADAS).
+var _creadas_por_codigo := 0
+## Código «tocar»: qué jugadores ya están tocando cada entidad (id de instancia -> {peer: true}).
+var _tocando := {}
+const RADIO_ENTIDAD := 1.5   # distancia para recoger una entidad «recogible» (más su tamaño)
 var _social: Social
+var _moderacion: Moderacion
+var _ordenes_revisadas := 0   # ms: las órdenes del dueño se leen cada 2 s
+var _vigilancia_ms := 0       # ms: la vigilancia revisa el mundo una vez por segundo
+var correcciones := 0         # cuántas correcciones hizo la vigilancia (para las pruebas)
+var _equilibrio: Equilibrio
+var _equilibrio_ms := 0       # ms de la última revisión del equilibrio
+var _equilibrio_cada_s := 300.0
 var _nexus: ConexionNexus
 var _presentando := {}     # peer_id -> nombre, mientras el Nexus responde
 var _ia: IA
 var _eventos: Eventos   # lógica programable del mundo (cardinal/eventos.gd)
+var partida: PartidaServidor   # equipos, puntos y rondas (cardinal/partida.gd)
+var _partida_sucia := false    # hay que mandar «partida» a todos
+var _variables_hud := PackedStringArray()  # las «mundo.V» que muestra el HUD
+var encargos: Encargos  # misiones que crea el Cardinal (cardinal/encargos.gd)
+var _encargos_activos := true
+var _encargos_cada_s := 600.0
+var _proximo_encargo_ms := 0
 
 var _personajes := {}      # peer_id -> personaje (formato del Nexus)
 var _llegada_ms := {}      # peer_id -> momento en que apareció
@@ -59,22 +92,64 @@ func configurar_botines(spawner: Node, contenedor: Node) -> void:
 	_botines = contenedor
 
 
+func configurar_entidades(spawner: Node, contenedor: Node) -> void:
+	_spawner_entidades = spawner
+	_entidades_nodo = contenedor
+
+
 func _ready() -> void:
 	name = "Cardinal"
 	_social = Social.new(_jugadores)
+	# Moderación automática (cardinal/moderacion.gd): --cardinal=CARPETA, o una carpeta por mundo.
+	var carpeta_cardinal := str(Red.opciones["cardinal"]) if Red.opciones.get("cardinal") is String \
+		else "user://cardinal-datos".path_join(_id_mundo)
+	_moderacion = Moderacion.new(ProjectSettings.globalize_path(carpeta_cardinal), _id_mundo)
+	_social.moderacion = _moderacion
+	_social.aplicar_medida = _aplicar_medida
+	_social.personajes = _personajes
+	_social.guardar = _guardar
+	print("[Cardinal] Autónomo: moderación con %d palabras vigiladas; registro en %s." % [
+		_moderacion.cantidad_de_palabras(), ProjectSettings.globalize_path(carpeta_cardinal)])
+	_equilibrio = Equilibrio.new(ProjectSettings.globalize_path(carpeta_cardinal))
+	_equilibrio_cada_s = maxf(1.0, float(Red.opciones.get("equilibrio-cada", 300)))
+	_equilibrio_ms = Time.get_ticks_msec()
+	if _equilibrio.activo:
+		print("[Cardinal] Equilibrio automático: revisa la dificultad y el botín cada %d min (%d tipos ya ajustados)." % [
+			ceili(_equilibrio_cada_s / 60.0), _equilibrio.tipos_ajustados()])
+	else:
+		print("[Cardinal] Equilibrio automático apagado (equilibrio.json).")
+	# Encargos: --encargos-cada=SEGUNDOS, --sin-encargos para apagarlos.
+	encargos = Encargos.new(ProjectSettings.globalize_path(carpeta_cardinal))
+	_encargos_activos = not Red.opciones.has("sin-encargos")
+	_encargos_cada_s = maxf(1.0, float(Red.opciones.get("encargos-cada", 600)))
+	_proximo_encargo_ms = Time.get_ticks_msec() + 5000
+	var recuperados := encargos.cargar(_mundo.datos, _mundo.catalogo_objetos())
+	if recuperados > 0:
+		print("[Cardinal] %d encargos recuperados de la última vez." % recuperados)
 	_nexus = ConexionNexus.new(_id_mundo, Red.nexus_url, Red.nexus_clave, Red.nexus_cert)
 	add_child(_nexus)
 	_ia = IA.new()
 	add_child(_ia)
 	_eventos = Eventos.new()
 	add_child(_eventos)
+	partida = PartidaServidor.new(_mundo.datos)
+	_variables_hud = Partida.variables_del_hud(_mundo.datos)
 	_eventos.preparar(self, _mundo.datos, _mundo.catalogo_objetos(), _mundo.reglas().estadisticas())
+	if partida.activa:
+		partida.empezar(Time.get_ticks_msec())
+		_eventos.disparar.call_deferred("ronda_empieza", null, {})
+		print("[Cardinal] Partida: %d equipos%s." % [partida.equipos.size(),
+			", por rondas" if partida.con_rondas else ""])
 	multiplayer.peer_connected.connect(_on_jugador_conectado)
 	multiplayer.peer_disconnected.connect(_on_jugador_desconectado)
 	for e in _mundo.enemigos():
 		_crear_enemigo(str(e["tipo"]), Mundo.vector(e["pos"]))
 	for o in _mundo.objetos_en_suelo():
 		_crear_botin(str(o["objeto"]), Mundo.vector(o["pos"]), float(o.get("reaparicion", 30.0)))
+	for i in _mundo.entidades().size():
+		_crear_entidad_del_mundo(i)
+	if not _mundo.entidades().is_empty():
+		print("[Cardinal] %d entidades de %d tipos en el mundo." % [_mundo.entidades().size(), _mundo.tipos_entidad().size()])
 
 	_latido()
 	var reloj := Timer.new()
@@ -108,8 +183,21 @@ func _latido() -> void:
 	_guardar_todos()
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	var ahora := Time.get_ticks_msec()
+	_equilibrio.tiempo(delta, _jugadores.get_child_count())
+	if ahora - _equilibrio_ms >= int(_equilibrio_cada_s * 1000.0):
+		_equilibrio_ms = ahora
+		_revisar_equilibrio()
+	if ahora - _ordenes_revisadas >= 2000:
+		_ordenes_revisadas = ahora
+		_atender_ordenes()
+	if ahora - _vigilancia_ms >= 1000:
+		_vigilancia_ms = ahora
+		_vigilar()
+	if _encargos_activos and ahora >= _proximo_encargo_ms:
+		_proximo_encargo_ms = ahora + int(_encargos_cada_s * 1000.0)
+		revisar_encargos()
 	for jugador in _jugadores.get_children():
 		# Regla del mundo: quien cae por debajo del límite reaparece.
 		if jugador.position.y < _mundo.limite_caida():
@@ -126,7 +214,18 @@ func _physics_process(_delta: float) -> void:
 				_usar_portal(id, portal)
 				break
 	_revisar_botines(ahora)
+	_revisar_recogibles()
+	_revisar_toques()
 	_eventos.revisar_zonas(_jugadores.get_children())
+	if partida.activa:
+		match partida.tic(ahora):
+			"terminar":
+				terminar_ronda()
+			"empezar":
+				_empezar_ronda()
+		if _partida_sucia:
+			_partida_sucia = false
+			enviar_partida()
 
 
 # --- Identidad ---------------------------------------------------------------
@@ -151,6 +250,13 @@ func presentar_jugador(id: int, nombre: String, contrasena: String, cuenta := ""
 	nombre = nombre.strip_edges()
 	if not Nexus.nombre_valido(nombre):
 		_rechazar(id, "Nombre no válido: usa de 3 a 16 letras, números o _ (sin espacios ni tildes).")
+		return
+	if _moderacion.vetado(nombre):
+		_rechazar(id, "El dueño de este mundo te vetó: no puedes entrar.")
+		return
+	var expulsion := _moderacion.expulsado(nombre, Time.get_unix_time_from_system())
+	if not expulsion.is_empty():
+		_rechazar(id, "El Cardinal te expulsó de este mundo por %s. Podrás volver en %d min." % [expulsion["motivo"], ceili(expulsion["quedan"] / 60.0)])
 		return
 	_presentando[id] = nombre
 	var anfitrion := id == multiplayer.get_unique_id()
@@ -187,6 +293,10 @@ func presentar_jugador(id: int, nombre: String, contrasena: String, cuenta := ""
 	_llegada_ms[id] = Time.get_ticks_msec()
 	_nexus.guardar(personaje.duplicate(true))
 	_crear_jugador(id, personaje)
+	if partida.activa:
+		partida.entrar(str(personaje["nombre"]))
+		_poner_equipo_al_nodo(id)
+		_partida_sucia = true
 	_eventos.disparar.call_deferred("entrar_mundo", _jugadores.get_node_or_null(str(id)), {})
 
 	var nivel := int(personaje["nivel"])
@@ -209,6 +319,148 @@ func _avisos_de_cuenta(id: int, r: Dictionary) -> void:
 		_main.mostrar_mensaje.rpc_id(id, str(r["aviso"]))
 	if r.get("recuperacion") is String:
 		_main.mostrar_mensaje.rpc_id(id, "Tu código de recuperación es %s. Guárdalo: si olvidas la contraseña, ponlo en «Mi cuenta → Recuperar»." % r["recuperacion"])
+
+
+## Lo que decide la moderación: aviso, silencio o expulsión (los mismos textos que en Rust).
+func _aplicar_medida(jugador: Node, medida: Dictionary) -> void:
+	match str(medida["tipo"]):
+		"aviso":
+			_social._sistema(jugador, str(medida["texto"]))
+		"silencio":
+			var t := "El Cardinal te silenció %d min. Puedes seguir jugando, pero no hablar." % ceili(int(medida["segundos"]) / 60.0)
+			_social._sistema(jugador, t)
+			_main.mostrar_mensaje.rpc_id(jugador.peer_id, t)
+		"expulsion":
+			print("[Cardinal] %s fue expulsado %d min." % [jugador.nombre, ceili(int(medida["segundos"]) / 60.0)])
+			_sacar(jugador.peer_id, "El Cardinal te expulsó de este mundo %d min por tu comportamiento." % ceili(int(medida["segundos"]) / 60.0))
+
+
+## Equilibrio automático (cardinal/equilibrio.gd): ajusta cada tipo de enemigo según lo que pasó.
+func _revisar_equilibrio() -> void:
+	for c in _equilibrio.revisar():
+		var nombre := str(_mundo.tipos_enemigo().get(c["tipo"], {}).get("nombre", c["tipo"]))
+		print("[Cardinal] Equilibrio: %s — dificultad ×%s → ×%s, botín ×%s → ×%s (%s)." % [
+			nombre, c["antes"][0], c["despues"][0], c["antes"][1], c["despues"][1], c["motivo"]])
+		_moderacion.registrar({"tipo": "equilibrio", "enemigo": c["tipo"], "dificultad": c["despues"][0], "botin": c["despues"][1],
+			"antes": {"dificultad": c["antes"][0], "botin": c["antes"][1]}, "motivo": c["motivo"]})
+
+
+## Vigilancia (cardinal/vigilancia.gd): corrige lo imposible y lo anota para el dueño.
+## Retira los encargos viejos que nadie hace y da a cada NPC hasta dos nuevos.
+func revisar_encargos() -> void:
+	var activo := func(mid: String) -> bool:
+		var k := Misiones.clave(_id_mundo, mid)
+		for j in _jugadores.get_children():
+			if str(j.misiones.get(k, {}).get("estado", "")) == "activa":
+				return true
+		return false
+	var r := RandomNumberGenerator.new()
+	var ahora := Time.get_unix_time_from_system()
+	var antes := encargos.encargos.keys()
+	for nuevo in encargos.revisar(_mundo.datos, _mundo.catalogo_objetos(), activo, ahora, r):
+		var npc: Dictionary = nuevo[0]
+		var mid: String = nuevo[1]
+		var def: Dictionary = nuevo[2]
+		print("[Cardinal] Nuevo encargo de %s: '%s' (%s %d × %s, %d EXP)." % [str(npc.get("nombre", npc.get("id"))),
+			def["nombre"], def["tipo"], int(def["cantidad"]), def["objetivo"], int(def["recompensa"]["experiencia"])])
+		_moderacion.registrar({"tipo": "encargo", "npc": str(npc.get("id")), "mision": mid, "definicion": def})
+		_redactar_encargo(npc, mid, def)
+	if encargos.encargos.keys() != antes:
+		# Los retirados se borran de los personajes que están jugando.
+		for mid in antes:
+			if not encargos.es_encargo(mid):
+				var k := Misiones.clave(_id_mundo, mid)
+				for j in _jugadores.get_children():
+					if j.misiones.has(k):
+						var sin: Dictionary = j.misiones.duplicate()
+						sin.erase(k)
+						j.misiones = sin
+		enviar_misiones()
+
+
+## Las misiones de un personaje que llega, sin los encargos de este mundo que ya no existen.
+func sin_encargos_viejos(misiones: Dictionary) -> Dictionary:
+	var prefijo := _id_mundo + "/encargo_"
+	var limpias := {}
+	for k in misiones:
+		if not str(k).begins_with(prefijo) or encargos.es_encargo(str(k).substr(_id_mundo.length() + 1)):
+			limpias[k] = misiones[k]
+	return limpias
+
+
+## Las misiones del mundo y qué ofrece cada NPC, a un jugador (peer) o a todos (0).
+## Solo hace falta cuando el Cardinal tiene encargos: si no, el .seed ya lo dice.
+func enviar_misiones(peer := 0) -> void:
+	if encargos == null or (peer != 0 and encargos.encargos.is_empty()):
+		return
+	var ofrece := {}
+	for n in _mundo.npcs():
+		ofrece[str(n.get("id", ""))] = n.get("misiones", [])
+	if peer == 0:
+		_main.actualizar_misiones.rpc(_mundo.misiones(), ofrece)
+	else:
+		_main.actualizar_misiones.rpc_id(peer, _mundo.misiones(), ofrece)
+
+
+## Si la IA está activa, el NPC reescribe el encargo con su voz (solo el texto).
+func _redactar_encargo(npc: Dictionary, mid: String, def: Dictionary) -> void:
+	if not _ia.activa:
+		return
+	var pedido := Encargos.pedido_ia(npc, def)
+	_ia.conversar([{"role": "system", "content": pedido[0]}, {"role": "user", "content": pedido[1]}], 160, 0.8,
+		func(respuesta: String) -> void:
+			if respuesta == "" or not encargos.es_encargo(mid):
+				return
+			var texto := Encargos.leer_texto_ia(respuesta)
+			if texto.is_empty():
+				print("[IA] El texto del encargo '%s' no sirve; se queda el de la plantilla." % mid)
+				return
+			var n: Array = _moderacion.filtrar(texto[0])
+			var d: Array = _moderacion.filtrar(texto[1])
+			if n[1] or d[1]:
+				print("[IA] El texto del encargo '%s' tenía lenguaje ofensivo: se descarta." % mid)
+				return
+			if encargos.poner_texto(_mundo.datos, mid, n[0], d[0]):
+				print("[IA] %s escribió su encargo: '%s' — %s" % [str(npc.get("nombre", npc.get("id"))), n[0], d[0]])
+				enviar_misiones(), true)
+
+
+func _vigilar() -> void:
+	var arreglos := []
+	for j in _jugadores.get_children():
+		if _viajando.has(j.peer_id):
+			continue
+		var r := Vigilancia.revisar_jugador(j)
+		for texto in r["arreglos"]:
+			arreglos.append([j.nombre, texto])
+		if r["revivir"]:
+			j.revivir(_punto_libre(j))
+	for e in _spawner_enemigos.get_node(_spawner_enemigos.spawn_path).get_children() if _spawner_enemigos else []:
+		if "casa" in e:
+			for texto in Vigilancia.revisar_enemigo(e, _mundo.limite_caida()):
+				arreglos.append([e.nombre_visible, texto])
+	for a in arreglos:
+		correcciones += 1
+		print("[Cardinal] Corrección: %s %s." % [a[0], a[1]])
+		_moderacion.registrar({"tipo": "correccion", "quien": a[0], "detalle": a[1]})
+
+
+## Las órdenes del dueño (panel de moderación de la app): quien queda vetado sale enseguida.
+func _atender_ordenes() -> void:
+	for nombre in _moderacion.atender_ordenes(Time.get_unix_time_from_system()):
+		for j in _jugadores.get_children():
+			if str(j.nombre).to_lower() == str(nombre).to_lower():
+				print("[Cardinal] %s sale del mundo: el dueño lo vetó." % j.nombre)
+				_sacar(j.peer_id, "El dueño de este mundo te vetó.")
+
+
+## Avisa y cierra la conexión (al anfitrión no: su PC es el servidor).
+func _sacar(id: int, texto: String) -> void:
+	_main.mostrar_mensaje.rpc_id(id, texto)
+	if id != multiplayer.get_unique_id():
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			if id in multiplayer.get_peers():
+				multiplayer.multiplayer_peer.disconnect_peer(id))
 
 
 func _rechazar(id: int, motivo: String) -> void:
@@ -235,7 +487,7 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 		"inventario": personaje.get("inventario", {}),
 		"equipo": personaje.get("equipo", {}),
 		"catalogo": _mundo.catalogo_objetos(),
-		"misiones": personaje.get("misiones", {}),
+		"misiones": sin_encargos_viejos(personaje.get("misiones", {})),
 		"marcas": personaje.get("marcas", {}),
 		"visitados": personaje.get("visitados", {}),
 		"logros": personaje.get("logros", {}),
@@ -244,6 +496,8 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 	})
 	jugador.murio.connect(_on_jugador_murio)
 	jugador.quiere_hablar.connect(_on_quiere_hablar)
+	jugador.quiere_usar_entidad.connect(_on_quiere_usar_entidad)
+	jugador.pulso_tecla.connect(_on_tecla)
 	jugador.quiere_chatear.connect(_on_quiere_chatear)
 	jugador.subio_nivel.connect(func(j: Node) -> void: _guardar(j.peer_id))
 
@@ -276,6 +530,9 @@ func _on_jugador_desconectado(id: int) -> void:
 	_presentando.erase(id)
 	_ia.olvidar(id)
 	_eventos.olvidar(id)
+	if partida.activa and _personajes.has(id):
+		partida.salir(str(_personajes[id]["nombre"]))
+		_partida_sucia = true
 	_personajes.erase(id)
 	_llegada_ms.erase(id)
 	_viajando.erase(id)
@@ -294,7 +551,7 @@ func _on_quiere_hablar(jugador: Node, npc_id: String) -> void:
 	var p := Mundo.vector(npc["pos"])
 	if Vector2(jugador.position.x - p.x, jugador.position.z - p.z).length() > jugador.DISTANCIA_HABLAR + 0.5:
 		return
-	var texto := Misiones.hablar(jugador, npc, _mundo.misiones(), _mundo.catalogo_objetos(), _id_mundo)
+	var texto := Misiones.hablar(jugador, npc, _mundo.misiones(), _mundo.catalogo_objetos(), _id_mundo, encargos)
 	_eventos.disparar("hablar", jugador, {"npc": npc_id})
 	var lineas: PackedStringArray = []
 	for linea in npc.get("dialogo", []):
@@ -304,6 +561,9 @@ func _on_quiere_hablar(jugador: Node, npc_id: String) -> void:
 
 ## Chat: "/decir texto" es para el NPC cercano; lo demás va al chat normal.
 func _on_quiere_chatear(jugador: Node, texto: String) -> void:
+	texto = _social.moderar(jugador, texto)
+	if texto == "":
+		return
 	var limpio := texto.strip_edges()
 	var comando := limpio.get_slice(" ", 0).to_lower()
 	if comando == "/decir" or comando == "/d":
@@ -497,21 +757,32 @@ func _usar_portal(id: int, portal: Dictionary) -> void:
 	if not id in multiplayer.get_peers():
 		return
 	print("[Cardinal] %s viaja a '%s' (%s:%d)." % [personaje["nombre"], destino, servidor["ip"], int(servidor["puerto"])])
-	_main.viajar.rpc_id(id, str(servidor["ip"]), int(servidor["puerto"]), str(servidor.get("nombre", destino)))
+	# Con el certificado que el destino anunció en su latido: el cliente lo fija y entra sin
+	# preguntar, aunque ese mundo esté en otra PC con su propio certificado.
+	var cert := str(servidor.get("cert", "")) if str(servidor.get("cert", "")).contains("BEGIN CERTIFICATE") else ""
+	_main.viajar.rpc_id(id, str(servidor["ip"]), int(servidor["puerto"]), str(servidor.get("nombre", destino)), "", cert)
 
 
 # --- Enemigos ----------------------------------------------------------------
 
 func _crear_enemigo(tipo: String, posicion: Vector3) -> Node:
 	_contador_enemigos += 1
+	# Equilibrio automático: la vida y el ataque de este tipo, ajustados según cómo se juega.
+	var def: Dictionary = (_mundo.tipos_enemigo()[tipo] as Dictionary).duplicate(true)
+	var dificultad: float = _equilibrio.ajuste(tipo)[0] if _equilibrio else 1.0
+	if dificultad != 1.0:
+		for k in ["vida", "ataque"]:
+			if def.get(k) is int or def.get(k) is float:
+				def[k] = maxi(roundi(float(def[k]) * dificultad), 1 if k == "vida" else 0)
 	var enemigo: Node = _spawner_enemigos.spawn({
 		"n": _contador_enemigos,
 		"tipo": tipo,
 		"reglas": _mundo.datos_reglas(),
-		"def": _mundo.tipos_enemigo()[tipo],
+		"def": def,
 		"pos": posicion,
 	})
 	enemigo.murio.connect(_on_enemigo_murio)
+	enemigo.derroto_jugador.connect(func(e: Node) -> void: _equilibrio.muerte(e.tipo))
 	return enemigo
 
 
@@ -531,9 +802,13 @@ func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
 			Misiones.registrar_derrota(j, enemigo.tipo, _mundo.misiones(), _id_mundo)
 		_eventos.disparar("derrotar", atacante, {"enemigo": enemigo.tipo})
 	_main.mostrar_estallido.rpc(enemigo.position, enemigo.color)
-	# Botín: cada entrada tiene su probabilidad de caer.
+	if is_instance_valid(atacante) and atacante.has_method("ganar_experiencia"):
+		var combate: float = (Time.get_ticks_msec() - enemigo.primer_golpe_ms) / 1000.0 if enemigo.primer_golpe_ms >= 0 else 0.0
+		_equilibrio.derrota(enemigo.tipo, combate)
+	# Botín: cada entrada tiene su probabilidad de caer (el equilibrio la ajusta si se «farmea»).
+	var botin_ajustado: float = _equilibrio.ajuste(enemigo.tipo)[1]
 	for b in _mundo.tipos_enemigo()[enemigo.tipo].get("botin", []):
-		if randf() < float(b.get("probabilidad", 1.0)):
+		if randf() < float(b.get("probabilidad", 1.0)) * botin_ajustado:
 			var desvio := Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3))
 			_crear_botin(str(b["objeto"]), enemigo.position + desvio, -1.0)
 	var tipo: String = enemigo.tipo
@@ -589,6 +864,241 @@ func _revisar_botines(ahora: int) -> void:
 				break
 
 
+# --- Entidades del creador (especificacion/entidades.md) ------------------------
+
+## Pone una entidad de ese tipo en el mundo (null si el tipo no existe o no hay dónde).
+## `comps`: sus componentes (por defecto, los del tipo); `indice`: su lugar en `entidades` del .seed.
+func crear_entidad(tipo: String, posicion: Vector3, giro: float, comps: Variant = null, indice := -1) -> Node:
+	var tipos := _mundo.tipos_entidad()
+	if not tipos.has(tipo) or _spawner_entidades == null:
+		return null
+	_contador_entidades += 1
+	var entidad: Node = _spawner_entidades.spawn({
+		"n": _contador_entidades,
+		"tipo": tipo,
+		"comps": comps if comps is Dictionary else Entidades.componentes(tipos, tipo),
+		"base": Entidades.componentes(tipos, tipo),
+		"nombre": str(tipos[tipo].get("nombre", tipo)),
+		"pos": posicion,
+		"giro": giro,
+		"reglas": _mundo.datos_reglas(),
+	})
+	if entidad:
+		entidad.set_meta("indice", indice)
+		entidad.rota.connect(_on_entidad_rota)
+		entidad.golpeada.connect(_on_entidad_golpeada)
+	return entidad
+
+
+## La entidad `i` del .seed, con sus componentes propios y lo que le cambiaron los eventos.
+func _crear_entidad_del_mundo(i: int) -> Node:
+	if _borradas.has(i):
+		return null
+	var e: Dictionary = _mundo.entidades()[i]
+	var comps := Entidades.combinar(Entidades.de_entidad(_mundo.datos, i), _cambios_entidad.get(i, {}))
+	return crear_entidad(str(e["tipo"]), Mundo.vector(e["pos"]), float(e.get("giro", 0.0)), comps, i)
+
+
+## Acción `cambiar_entidad` de los eventos: cambia componentes de la entidad con ese `id` (y lo
+## recuerda, para cuando reaparezca). Los clientes reciben solo lo que cambió (red/protocolo.gd).
+func cambiar_entidad(id: String, cambios: Dictionary) -> void:
+	var i := Eventos._indice_entidad(_mundo.datos, id)
+	if i < 0:
+		return
+	var ahora := Entidades.combinar(Entidades.de_entidad(_mundo.datos, i), _cambios_entidad.get(i, {}))
+	var error := Entidades.validar_cambios(id, ahora, cambios, _mundo.catalogo_objetos(), _recursos_mundo())
+	if error != "":
+		push_warning("[Cardinal] No se cambió la entidad '%s': %s." % [id, error])
+		return
+	_cambios_entidad[i] = Entidades.combinar(_cambios_entidad.get(i, {}), cambios)
+	if _entidades_nodo:
+		for entidad in _entidades_nodo.get_children():
+			if int(entidad.get_meta("indice", -1)) == i and not entidad.is_queued_for_deletion():
+				entidad.cambiar_comps(cambios)
+	print("[Cardinal] Un evento cambió la entidad '%s': %s." % [id, JSON.stringify(cambios)])
+
+
+func _recursos_mundo() -> Dictionary:
+	var r: Variant = _mundo.datos.get("recursos", {})
+	return r if r is Dictionary else {}
+
+
+## `cambiar(...)` en el código de una entidad: se cambia a sí misma. Si es una del .seed, se
+## recuerda como con `cambiar_entidad` (vuelve así si reaparece).
+func cambiar_esta_entidad(entidad: Node, cambios: Dictionary) -> void:
+	if entidad == null or not is_instance_valid(entidad) or entidad.is_queued_for_deletion():
+		return
+	var error := Entidades.validar_cambios(entidad.tipo, entidad.comps, cambios, _mundo.catalogo_objetos(), _recursos_mundo())
+	if error != "":
+		push_warning("[Cardinal] No se cambió la entidad '%s': %s." % [entidad.tipo, error])
+		return
+	var i := int(entidad.get_meta("indice", -1))
+	if i >= 0:
+		_cambios_entidad[i] = Entidades.combinar(_cambios_entidad.get(i, {}), cambios)
+	entidad.cambiar_comps(cambios)
+	print("[Cardinal] El código de '%s' la cambió: %s." % [entidad.tipo, JSON.stringify(cambios)])
+
+
+## `crear_entidad(...)` del código: una entidad nueva de ese tipo (no reaparece). Como mucho
+## Eventos.MAX_CREADAS a la vez, para que el código no pueda llenar el servidor.
+func crear_entidad_de_codigo(tipo: String, posicion: Vector3) -> void:
+	if _creadas_por_codigo >= Eventos.MAX_CREADAS:
+		push_warning("[Cardinal] Ya hay %d entidades creadas por código: no se crea '%s'." % [Eventos.MAX_CREADAS, tipo])
+		return
+	var entidad := crear_entidad(tipo, posicion, 0.0)
+	if entidad:
+		entidad.set_meta("de_codigo", true)
+		_creadas_por_codigo += 1
+		print("[Cardinal] El código creó '%s' en %s." % [tipo, posicion])
+
+
+## `borrar()` del código: la entidad se quita sin soltar nada y no vuelve.
+func borrar_esta_entidad(entidad: Node) -> void:
+	if entidad == null or not is_instance_valid(entidad) or entidad.has_meta("quitada"):
+		return
+	var i := int(entidad.get_meta("indice", -1))
+	if i >= 0:
+		_borradas[i] = true
+	print("[Cardinal] El código borró '%s'." % entidad.tipo)
+	_quitar_entidad(entidad, -1.0)
+
+
+## `borrar_entidad("id")`: la entidad del .seed con ese id se quita y no vuelve.
+func borrar_entidad(id: String) -> void:
+	var i := Eventos._indice_entidad(_mundo.datos, id)
+	if i < 0:
+		return
+	_borradas[i] = true
+	for entidad in _entidades_nodo.get_children() if _entidades_nodo else []:
+		if int(entidad.get_meta("indice", -1)) == i and not entidad.has_meta("quitada"):
+			print("[Cardinal] El código borró la entidad '%s'." % id)
+			_quitar_entidad(entidad, -1.0)
+
+
+## Las entidades vivas de un tipo, en el orden en que nacieron (para el código «cada»).
+func entidades_de_tipo(tipo: String) -> Array:
+	if _entidades_nodo == null:
+		return []
+	return _entidades_nodo.get_children().filter(func(e: Node) -> bool:
+		return e.tipo == tipo and not e.has_meta("quitada") and not e.is_queued_for_deletion())
+
+
+## Un golpe a una entidad: su código «danio» (antes de ver si se rompe).
+func _on_entidad_golpeada(entidad: Node, cantidad: int, atacante: Node) -> void:
+	if is_instance_valid(atacante) and atacante.is_in_group("jugadores"):
+		_eventos.ejecutar_entidad(entidad, "danio", atacante, {"danio_recibido": cantidad})
+
+
+## Un jugador pulsó «usar» (tecla E) cerca de una entidad: su código «usar».
+func _on_quiere_usar_entidad(jugador: Node, id_red: int) -> void:
+	if _entidades_nodo == null:
+		return
+	for entidad in _entidades_nodo.get_children():
+		if int(entidad.get_meta("id_red", -1)) != id_red or entidad.has_meta("quitada"):
+			continue
+		if _cerca_de_entidad(jugador, entidad, jugador.DISTANCIA_HABLAR + 0.5):
+			_eventos.ejecutar_entidad(entidad, "usar", jugador)
+		return
+
+
+## Un jugador pulsó una tecla de acción (1 a 4): el código «tecla» de las entidades cercanas
+## (hasta Eventos.MAX_TECLA, de la más cercana a la más lejana).
+func _on_tecla(jugador: Node, tecla: int) -> void:
+	if _entidades_nodo == null or tecla < 1 or tecla > 4:
+		return
+	var cerca := []
+	for entidad in _entidades_nodo.get_children():
+		if entidad.has_meta("quitada") or not _eventos.tiene_codigo(entidad.tipo, "tecla"):
+			continue
+		var d: float = jugador.position.distance_to(entidad.position)
+		if d <= Eventos.DISTANCIA_TECLA:
+			cerca.append([d, entidad])
+	cerca.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for par in cerca.slice(0, Eventos.MAX_TECLA):
+		_eventos.ejecutar_entidad(par[1], "tecla", jugador, {"tecla": tecla})
+
+
+## ¿El jugador toca (o está a `margen` metros de) la entidad? Mide en el plano desde su borde.
+func _cerca_de_entidad(jugador: Node, entidad: Node, margen: float) -> bool:
+	var tam: Vector3 = Entidades.tamano(entidad.comps) if entidad.comps.has("modelo") else Vector3.ZERO
+	var hacia: Vector3 = jugador.position - entidad.position
+	return Vector2(hacia.x, hacia.z).length() <= margen + maxf(tam.x, tam.z) / 2.0 and absf(hacia.y) <= 2.0 + tam.y
+
+
+## Código «tocar»: se ejecuta cuando un jugador empieza a tocar la entidad (vuelve a valer al
+## separarse).
+func _revisar_toques() -> void:
+	if _entidades_nodo == null:
+		return
+	for entidad in _entidades_nodo.get_children():
+		if entidad.has_meta("quitada") or not _eventos.tiene_codigo(entidad.tipo, "tocar"):
+			continue
+		var clave := entidad.get_instance_id()
+		var antes: Dictionary = _tocando.get(clave, {})
+		var ahora := {}
+		for jugador in _jugadores.get_children():
+			if jugador.vida > 0 and _cerca_de_entidad(jugador, entidad, RADIO_ENTIDAD):
+				ahora[jugador.peer_id] = true
+				if not antes.has(jugador.peer_id):
+					_eventos.ejecutar_entidad(entidad, "tocar", jugador)
+		_tocando[clave] = ahora
+
+
+## Se rompió (vida a 0): da su experiencia, suelta lo suyo y, si toca, vuelve más tarde.
+func _on_entidad_rota(entidad: Node, atacante: Node) -> void:
+	if entidad.has_meta("quitada"):
+		return  # su código la borró al golpearla
+	var vida: Dictionary = entidad.comps.get("vida", {})
+	var quien := str(atacante.nombre) if is_instance_valid(atacante) and "nombre" in atacante else "alguien"
+	print("[Cardinal] %s rompió %s." % [quien, entidad.nombre_visible])
+	var experiencia := int(vida.get("experiencia", 0))
+	if experiencia > 0 and is_instance_valid(atacante) and atacante.has_method("ganar_experiencia"):
+		atacante.ganar_experiencia(experiencia)
+	for b in vida.get("soltar", []):
+		if randf() < float(b.get("probabilidad", 1.0)):
+			var desvio := Vector3(randf_range(-0.6, 0.6), 0.0, randf_range(-0.6, 0.6))
+			_crear_botin(str(b["objeto"]), entidad.position + desvio, -1.0)
+	_main.mostrar_estallido.rpc(entidad.position, Color(0.85, 0.75, 0.55))
+	_quitar_entidad(entidad, float(vida.get("reaparecer", -1.0)))
+
+
+## La quita del mundo y, si reaparecer >= 0, la vuelve a poner donde estaba.
+func _quitar_entidad(entidad: Node, reaparecer: float) -> void:
+	if entidad.has_meta("quitada"):
+		return
+	entidad.set_meta("quitada", true)
+	_tocando.erase(entidad.get_instance_id())
+	if entidad.has_meta("de_codigo"):
+		_creadas_por_codigo = maxi(0, _creadas_por_codigo - 1)
+	var indice := int(entidad.get_meta("indice", -1))
+	if reaparecer >= 0.0 and indice >= 0:
+		get_tree().create_timer(maxf(reaparecer, 0.05)).timeout.connect(func() -> void: _crear_entidad_del_mundo(indice))
+	entidad.queue_free()
+
+
+## Los jugadores que tocan una entidad «recogible» se llevan su objeto.
+func _revisar_recogibles() -> void:
+	if _entidades_nodo == null:
+		return
+	for entidad in _entidades_nodo.get_children():
+		if entidad.has_meta("quitada") or entidad.is_queued_for_deletion() or not entidad.comps.has("recogible"):
+			continue
+		var r: Dictionary = entidad.comps["recogible"]
+		var tam: Vector3 = Entidades.tamano(entidad.comps) if entidad.comps.has("modelo") else Vector3.ZERO
+		var alcance := RADIO_ENTIDAD + maxf(tam.x, tam.z) / 2.0
+		for jugador in _jugadores.get_children():
+			if jugador.vida <= 0:
+				continue
+			var hacia: Vector3 = jugador.position - entidad.position
+			if Vector2(hacia.x, hacia.z).length() > alcance or absf(hacia.y) > 2.0 + tam.y:
+				continue
+			if jugador.dar_objeto(str(r["objeto"]), int(r.get("cantidad", 1))):
+				print("[Cardinal] %s recogió %s." % [jugador.nombre, entidad.nombre_visible])
+				_eventos.disparar("recoger", jugador, {"objeto": str(r["objeto"])})
+				_quitar_entidad(entidad, float(r.get("reaparecer", -1.0)))
+				break
+
+
 # --- Para los eventos del mundo (cardinal/eventos.gd) --------------------------
 
 func id_mundo() -> String:
@@ -634,6 +1144,96 @@ func sonido_a(jugador: Node, nombre_recurso: String) -> void:
 func sonido_a_todos(nombre_recurso: String) -> void:
 	for id in _personajes:
 		_main.reproducir_sonido.rpc_id(id, nombre_recurso)
+
+
+# --- La partida (especificacion/partida.md) ----------------------------------------
+
+func _poner_equipo_al_nodo(id: int) -> void:
+	var jugador := _jugadores.get_node_or_null(str(id))
+	if jugador and _personajes.has(id):
+		jugador.equipo_partida = partida.equipo(str(_personajes[id]["nombre"]))
+
+
+## Los valores de la partida para las fórmulas de los eventos.
+func variables_partida(jugador: Node) -> Dictionary:
+	var ahora := Time.get_ticks_msec()
+	var queda := partida.queda(ahora) if partida.estado == "jugando" else 0.0
+	var v := {"ronda": partida.ronda, "tiempo_ronda": queda, "ganador_equipo": partida.ganador_equipo}
+	if jugador:
+		v["puntos"] = int(partida.puntos.get(jugador.nombre, 0))
+		v["puntos_equipo"] = int(partida.puntos_equipo.get(partida.equipo(jugador.nombre), 0))
+	return v
+
+
+func sumar_puntos(jugador: Node, cantidad: int) -> void:
+	if not partida.activa or cantidad == 0:
+		return
+	var llego := partida.sumar(jugador.nombre, cantidad)
+	_partida_sucia = true
+	if llego:
+		terminar_ronda()
+
+
+func poner_equipo(jugador: Node, id_equipo: String) -> void:
+	if not partida.activa or partida.equipo(jugador.nombre) == id_equipo:
+		return
+	partida.poner_equipo(jugador.nombre, id_equipo)
+	_poner_equipo_al_nodo(jugador.peer_id)
+	_partida_sucia = true
+
+
+## Termina la ronda en juego: anuncia quién ganó y dispara «ronda_termina».
+func terminar_ronda() -> void:
+	if not partida.terminar(Time.get_ticks_msec()):
+		return
+	var texto := "¡Empate!"
+	if partida.ganador in partida.nombres_equipo:
+		texto = "¡Gana el equipo %s!" % partida.nombres_equipo[partida.ganador]
+	elif partida.ganador != "empate":
+		texto = "¡Gana %s!" % partida.ganador
+	print("[Cardinal] Fin de la ronda %d: %s" % [partida.ronda, texto])
+	anuncio_a_todos(texto)
+	_partida_sucia = true
+	_eventos.disparar("ronda_termina", null, {})
+
+
+func _empezar_ronda() -> void:
+	partida.siguiente(Time.get_ticks_msec())
+	if partida.reiniciar:
+		for j in _jugadores.get_children():
+			j.revivir(_punto_libre(j))
+	print("[Cardinal] Empieza la ronda %d." % partida.ronda)
+	anuncio_a_todos("Ronda %d" % partida.ronda)
+	_partida_sucia = true
+	_eventos.disparar("ronda_empieza", null, {})
+
+
+## Una variable del mundo cambió: si el HUD la muestra, se manda la partida.
+func variable_cambiada(nombre: String) -> void:
+	if partida.activa and nombre in _variables_hud:
+		_partida_sucia = true
+
+
+func enviar_partida(peer := 0) -> void:
+	if not partida.activa:
+		return
+	var variables := {}
+	for n in _variables_hud:
+		variables[n] = _eventos.valor_variable(n)
+	var m := partida.mensaje(variables)
+	var queda := partida.queda(Time.get_ticks_msec())
+	for id in ([peer] if peer != 0 else _personajes.keys()):
+		_main.actualizar_partida.rpc_id(id, m["estado"], m["ronda"], queda, _personajes.size(), m["equipos"],
+			m["tabla"], m["ganador"], m["variables"])
+
+
+func anuncio_a(jugador: Node, texto: String) -> void:
+	_main.mostrar_anuncio.rpc_id(jugador.peer_id, texto)
+
+
+func anuncio_a_todos(texto: String) -> void:
+	for id in _personajes:
+		_main.mostrar_anuncio.rpc_id(id, texto)
 
 
 func aparecer_enemigo_de_evento(tipo: String, posicion: Vector3) -> void:

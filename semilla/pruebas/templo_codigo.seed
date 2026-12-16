@@ -1,0 +1,41 @@
+{
+	"formato": "semilla-mundo",
+	"version": 2,
+	"nombre": "Templo del código",
+	"descripcion": "Mundo de ejemplo de los eventos con código (especificacion/codigo.md): saludos que cambian, una llave, una reja con cuenta regresiva, oleadas de guardianes y un logro.",
+	"aparicion": { "centro": [0, 1, 6], "radio": 1 },
+	"limite_caida": -20,
+	"variables": { "oleadas": 0, "guardianes": 0 },
+	"zonas": {
+		"altar": { "centro": [-6, 0, 4], "radio": 1.5 },
+		"puerta": { "pos": [0, 1, -3], "tam": [4, 3, 2] },
+		"sala": { "pos": [0, 1, -12], "tam": [10, 4, 8] }
+	},
+	"objetos": { "llave": { "nombre": "Llave del templo", "tipo": "consumible", "color": "#e0c040" } },
+	"tipos_enemigo": {
+		"guardian": {
+			"nombre": "Guardián", "color": "#c08a3a",
+			"vida": 20, "ataque": 2, "defensa": 1,
+			"velocidad": 2, "vision": 8, "experiencia": 5, "reaparicion": 0
+		}
+	},
+	"bloques": [
+		{ "pos": [0, -0.5, -3], "tam": [24, 1, 26], "color": "#5a5650", "acabado": "baldosa" },
+		{ "id": "reja", "pos": [0, 1.5, -4.5], "tam": [4, 3, 0.4], "color": "#6a6f78", "acabado": "metal" },
+		{ "pos": [-4, 1.5, -4.5], "tam": [4, 3, 0.6], "color": "#8a8070", "acabado": "piedra" },
+		{ "pos": [4, 1.5, -4.5], "tam": [4, 3, 0.6], "color": "#8a8070", "acabado": "piedra" },
+		{ "pos": [-6, 0.4, 4], "tam": [1.2, 0.8, 1.2], "color": "#d8c070", "acabado": "piedra" }
+	],
+	"eventos": [
+		{ "id": "bienvenida", "cuando": "entrar_mundo",
+			"codigo": "# Saluda distinto según cuántas veces has venido\nmarca.visitas = marca.visitas + 1\nsi marca.visitas == 1 entonces\n  mensaje(\"Bienvenido al Templo del código, {jugador}. Busca la llave en el altar.\")\nsino si marca.visitas % 5 == 0 entonces\n  mensaje(\"¡Visita número {marca.visitas}! El templo te regala pociones.\")\n  dar_objeto(\"pocion\", marca.visitas / 5)\nsino\n  mensaje(\"Hola otra vez, {jugador} (visita {marca.visitas}).\")\nfin" },
+		{ "id": "altar", "cuando": "entrar_zona", "zona": "altar", "una_vez_por_jugador": true,
+			"codigo": "dar_objeto(\"llave\")\nmensaje(\"Encontraste la llave del templo.\")" },
+		{ "id": "puerta", "cuando": "entrar_zona", "zona": "puerta", "espera": 8,
+			"codigo": "si objeto.llave >= 1 entonces\n  ocultar_bloque(\"reja\")\n  quedan = 5\n  mientras quedan > 0 hacer\n    mensaje(\"La reja se cierra en {quedan}...\")\n    quedan = quedan - 1\n    esperar(1)\n  fin\n  mostrar_bloque(\"reja\")\nsino\n  marca.intentos = marca.intentos + 1\n  si marca.intentos >= 3 entonces\n    mensaje(\"Sin la llave no pasarás. Mira en el altar, a la izquierda.\")\n  sino\n    mensaje(\"Está cerrada.\")\n  fin\nfin" },
+		{ "id": "guardianes", "cuando": "entrar_zona", "zona": "sala", "una_vez": true,
+			"codigo": "# Tres oleadas de guardianes, cada una más grande\noleada = 1\nrepetir 3 veces\n  mensaje(\"Oleada {oleada}\", \"todos\")\n  repetir oleada veces\n    aparecer_enemigo(\"guardian\", 0, 1, -14)\n  fin\n  mundo.oleadas = mundo.oleadas + 1\n  oleada = oleada + 1\n  esperar(6)\nfin\nmensaje(\"El templo queda en silencio.\", \"todos\")" },
+		{ "id": "premio", "cuando": "derrotar", "enemigo": "guardian",
+			"codigo": "mundo.guardianes = mundo.guardianes + 1\ndar_experiencia(10 + 2 * jugador.nivel)\nsi mundo.guardianes == 6 entonces\n  logro(\"templo\", \"Señor del templo\")\n  mensaje(\"{jugador} venció a los 6 guardianes.\", \"todos\")\nfin" }
+	]
+}

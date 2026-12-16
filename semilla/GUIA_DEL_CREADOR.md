@@ -103,6 +103,23 @@ Con `"eventos"` haces puertas que se abren, trampas, tesoros, enemigos que apare
 medida: «**cuando** pasa algo, **si** se cumple algo, **haz** esto». La plantilla `exploracion` es un buen ejemplo
 para copiar. Guía completa: README, sección «Eventos».
 
+**¿Quieres más? Escribe código.** Si la lógica crece (contar, repetir, elegir entre varios caminos), un evento
+puede llevar código en español en lugar de bloques:
+
+```
+si objeto.llave >= 1 entonces
+  ocultar_bloque("reja")
+  esperar(5)
+  mostrar_bloque("reja")
+sino
+  mensaje("Está cerrada. Busca la llave.")
+fin
+```
+
+Son las mismas acciones de los bloques, más `si`/`sino`, `mientras`, `repetir N veces` y variables propias. No puede
+romper nada: no toca archivos ni la red, y se detiene solo si da demasiadas vueltas. Guía: README, sección «Eventos
+con código».
+
 **Conecta tu mundo con otros:** un evento puede leer el *pasaporte* del jugador (lo que hizo en otros mundos):
 `"si": "pasaporte.valle.llave >= 1"` abre una puerta solo a quien consiguió la llave en el mundo «valle», y la
 acción `{ "logro": "heroe", "nombre": "Héroe del templo" }` le da un logro que queda en su pasaporte para siempre.

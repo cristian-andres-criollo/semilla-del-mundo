@@ -9,6 +9,7 @@ fue bien. Usa el cliente WebSocket de cliente_protocolo.py.
 """
 
 import argparse
+import json
 import importlib.util
 import os
 import socket
@@ -34,13 +35,18 @@ class Jugador:
         self.avisos = []
 
     def escuchar(self, segundos):
+        if getattr(self, "cerrado", False):
+            return
         fin = time.time() + segundos
         while time.time() < fin:
             try:
                 m = self.ws.recibir()
             except (socket.timeout, ssl.SSLError, TimeoutError):
                 continue
+            except (ConnectionError, OSError):
+                m = None  # el servidor cerró la conexión (por ejemplo, al vetarlo)
             if m is None:
+                self.cerrado = True
                 return
             if m.get("t") == "chat":
                 self.chats.append(m)
@@ -61,6 +67,8 @@ def main():
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--puerto", type=int, default=7777)
     p.add_argument("--cert", default="")
+    p.add_argument("--cardinal", default="", help="carpeta del Cardinal (para las órdenes del dueño)")
+    p.add_argument("--sin-bloquear", action="store_true", help="sin /bloquear (el servidor de Godot aún no lo tiene)")
     a = p.parse_args()
     bien = True
 
@@ -85,21 +93,46 @@ def main():
               "el insulto disfrazado llega tapado a los demás")
     comprobar(any("Aviso del Cardinal (1/5)" in t for t in beto.textos("sistema")), "quien insulta recibe un aviso")
 
-    ana.decir("/bloquear Beto")
-    ambos(1.5)
-    comprobar(any("Bloqueaste a Beto" in t for t in ana.textos("sistema")), "Ana bloquea a Beto")
-    antes = len(ana.textos("general"))
-    beto.decir("hola Ana")
-    ambos(1.5)
-    comprobar(len(ana.textos("general")) == antes, "Ana ya no ve los mensajes de Beto")
-    beto.decir("/p Ana hola")
-    ambos(1.5)
-    comprobar(any("no acepta tus mensajes" in t for t in beto.textos("sistema")), "Beto no puede escribirle en privado")
+    if not a.sin_bloquear:
+        ana.decir("/bloquear Beto")
+        ambos(1.5)
+        comprobar(any("Bloqueaste a Beto" in t for t in ana.textos("sistema")), "Ana bloquea a Beto")
+        antes = len(ana.textos("general"))
+        beto.decir("hola Ana")
+        ambos(1.5)
+        comprobar(len(ana.textos("general")) == antes, "Ana ya no ve los mensajes de Beto")
+        beto.decir("/p Ana hola")
+        ambos(1.5)
+        comprobar(any("no acepta tus mensajes" in t for t in beto.textos("sistema")), "Beto no puede escribirle en privado")
 
     ana.decir("/reportar Beto me insulta")
     ambos(1.5)
     comprobar(any("Tu reporte sobre Beto quedó registrado" in t for t in ana.textos("sistema")),
               "Ana reporta a Beto y el Cardinal lo registra")
+
+    if a.cardinal:
+        # El dueño, desde el panel de moderación de la app, veta a Beto: sale del mundo y no puede volver.
+        with open(os.path.join(a.cardinal, "ordenes.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"orden": "vetar", "jugador": "Beto"}) + "\n")
+        ambos(3.5)
+        comprobar(any("te vetó" in t for t in beto.avisos), "el dueño veta a Beto desde el panel y sale del mundo")
+        otra = cliente.WebSocket(a.host, a.puerto, a.cert)
+        otra.recibir()
+        otra.enviar({"t": "hola", "protocolo": 1, "nombre": "Beto", "contrasena": "clave123"})
+        otra.s.settimeout(0.3)
+        vistos = []
+        fin = time.time() + 2.5
+        while time.time() < fin:
+            try:
+                m = otra.recibir()
+            except (socket.timeout, ssl.SSLError, TimeoutError):
+                continue
+            if m is None:
+                break
+            vistos.append(json.dumps(m, ensure_ascii=False))
+        comprobar(any("te vetó" in v for v in vistos), "Beto vetado no puede volver a entrar")
+        with open(os.path.join(a.cardinal, "moderacion.json"), encoding="utf-8") as f:
+            comprobar("beto" in json.load(f).get("vetados", []), "el veto queda guardado en moderacion.json")
 
     ana.ws.cerrar()
     beto.ws.cerrar()

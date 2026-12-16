@@ -1,0 +1,191 @@
+{
+ "_explicacion": "Casos compartidos de la moderación automática (especificacion/cardinal.md). Los prueban igual el Cardinal de Godot (semilla/pruebas/prueba_moderacion.gd) y el de Rust (cargo test).",
+ "filtrar": [
+  [
+   "hola, ¿qué tal?",
+   "hola, ¿qué tal?",
+   false
+  ],
+  [
+   "eres un CABRÓN!",
+   "eres un ******!",
+   true
+  ],
+  [
+   "m13rd4 de juego",
+   "****** de juego",
+   true
+  ],
+  [
+   "puuuuta vida",
+   "******* vida",
+   true
+  ],
+  [
+   "una pera y un pendejo",
+   "una pera y un *******",
+   true
+  ],
+  [
+   "computadora disputa",
+   "computadora disputa",
+   false
+  ],
+  [
+   "shiiiit happens",
+   "******* happens",
+   true
+  ],
+  [
+   "Hijue_puta",
+   "Hijue_****",
+   true
+  ],
+  [
+   "$ubn0rm4l!!",
+   "*********!!",
+   true
+  ],
+  [
+   "perra y pera",
+   "perra y pera",
+   false
+  ]
+ ],
+ "faltas": [
+  {
+   "jugador": "Beto",
+   "faltas": [
+    [
+     0,
+     "lenguaje ofensivo"
+    ],
+    [
+     1,
+     "lenguaje ofensivo"
+    ],
+    [
+     2,
+     "spam"
+    ],
+    [
+     130,
+     "spam"
+    ],
+    [
+     131,
+     "spam"
+    ]
+   ],
+   "medidas": [
+    "aviso:Aviso del Cardinal (1/5): lenguaje ofensivo. Si sigues, te silenciaré.",
+    "aviso:Aviso del Cardinal (2/5): lenguaje ofensivo. Si sigues, te silenciaré.",
+    "silencio:120",
+    "silencio:600",
+    "expulsion:1800"
+   ],
+   "expulsado": [
+    [
+     500,
+     true
+    ],
+    [
+     2000,
+     false
+    ]
+   ]
+  },
+  {
+   "jugador": "Caro",
+   "faltas": [
+    [
+     0,
+     "spam"
+    ],
+    [
+     1,
+     "spam"
+    ],
+    [
+     700,
+     "spam"
+    ]
+   ],
+   "medidas": [
+    "aviso:Aviso del Cardinal (1/5): spam. Si sigues, te silenciaré.",
+    "aviso:Aviso del Cardinal (2/5): spam. Si sigues, te silenciaré.",
+    "aviso:Aviso del Cardinal (1/5): spam. Si sigues, te silenciaré."
+   ]
+  },
+  {
+   "jugador": "Dani",
+   "faltas": [
+    [
+     0,
+     "spam"
+    ],
+    [
+     1,
+     "spam"
+    ],
+    [
+     2,
+     "spam"
+    ]
+   ],
+   "medidas": [
+    "aviso:Aviso del Cardinal (1/5): spam. Si sigues, te silenciaré.",
+    "aviso:Aviso del Cardinal (2/5): spam. Si sigues, te silenciaré.",
+    "silencio:120"
+   ],
+   "silenciado": [
+    [
+     3,
+     true
+    ],
+    [
+     123,
+     false
+    ]
+   ],
+   "expulsado": [
+    [
+     3,
+     false
+    ]
+   ]
+  }
+ ],
+ "reportes": [
+  {
+   "de": "Dani",
+   "a": "dani",
+   "ahora": 0,
+   "resultado": "error:No puedes reportarte a ti mismo."
+  },
+  {
+   "de": "Ana",
+   "a": "Dani",
+   "ahora": 0,
+   "resultado": "ok"
+  },
+  {
+   "de": "ana",
+   "a": "Dani",
+   "ahora": 1,
+   "resultado": "error:Ya reportaste a Dani hace poco; el Cardinal lo tiene en cuenta."
+  },
+  {
+   "de": "Beto",
+   "a": "Dani",
+   "ahora": 2,
+   "resultado": "ok"
+  },
+  {
+   "de": "Caro",
+   "a": "Dani",
+   "ahora": 3,
+   "resultado": "silencio:600"
+  }
+ ]
+}

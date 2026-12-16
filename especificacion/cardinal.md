@@ -5,7 +5,12 @@ aunque su dueño no esté mirando. Las reglas del juego están en [mundo.md](mun
 [protocolo.md](protocolo.md); esto es lo que el Cardinal añade encima.
 
 **Implementación de referencia:** el Cardinal en Rust (`servidor/cardinal/src/moderacion.rs`, `equilibrio.rs`,
-`encargos.rs` y la vigilancia de `juego.rs`) y el Nexus en Rust (copias de seguridad y reparación). El Cardinal de Godot todavía no lo hace.
+`encargos.rs` y la vigilancia de `juego.rs`) y el Nexus en Rust (copias de seguridad y reparación). El Cardinal de Godot
+hace la **moderación automática** (`semilla/cardinal/moderacion.gd`: filtro, faltas y sanciones, `/reportar`, vetos y
+órdenes del dueño y `/bloquear`, con los mismos textos; casos compartidos en `casos_moderacion.json`) y la
+**vigilancia** (`semilla/cardinal/vigilancia.gd`) y el **equilibrio automático** (`semilla/cardinal/equilibrio.gd`, casos
+compartidos en `casos_equilibrio.json`; `--equilibrio-cada=SEGUNDOS`) y los **encargos** (`semilla/cardinal/encargos.gd`,
+con las mismas reglas, textos, opciones y `encargos.json`). Los dos servidores hacen lo mismo.
 
 ## 1. Moderación automática
 
@@ -42,6 +47,20 @@ Las sanciones en curso se guardan (`sanciones.json`) y siguen vigentes aunque el
 | `/desbloquear Nombre`, `/bloqueados` | Quitar un bloqueo y ver la lista. |
 
 Quien escribe a alguien que lo bloqueó recibe «no acepta tus mensajes» (o «tus invitaciones»).
+
+### Lo que hace el dueño
+
+Desde la app (**Publicar → Moderación**) el dueño ve los reportes (con las últimas frases del reportado), las
+sanciones en curso y los vetados de cada mundo que publicó, y decide. Cada decisión es una línea en `ordenes.jsonl`
+de la carpeta del Cardinal, que este lee **cada 2 s** (o al arrancar) y borra:
+
+| Orden | Qué hace |
+|---|---|
+| `{"orden": "vetar", "jugador": "Nombre"}` | **Veto para siempre**: sale del mundo enseguida y no puede volver («El dueño de este mundo te vetó»). Se guarda en `vetados` de `moderacion.json` |
+| `{"orden": "quitar_veto", "jugador": "Nombre"}` | Le quita el veto |
+| `{"orden": "perdonar", "jugador": "Nombre"}` | Le quita la sanción en curso (silencio o expulsión) y sus faltas |
+
+Cada orden aplicada queda en `registro.jsonl` (`veto`, `quitar_veto`, `perdon`).
 
 ## 2. Vigilancia: el segundo núcleo
 
@@ -85,8 +104,11 @@ Cardinal da a cada NPC hasta **2 encargos**:
   JSON. La IA nunca decide qué se pide ni cuánto se paga; su texto se revisa (largo, formato) y pasa por el filtro de
   la moderación. Sin IA, o si su texto no sirve, queda el de la plantilla.
 - El NPC los ofrece **después de sus propias misiones**: al terminarlas, se despide y propone un encargo.
-- Cada jugador hace cada encargo una vez. Un encargo que nadie está haciendo se retira a las **2 horas** y llega otro.
+- Cada jugador hace cada encargo una vez: al entregarlo queda `completada` en su personaje (sin «!» sobre el NPC)
+  hasta que el Cardinal lo retira; entonces se borra, también de quien vuelva más tarde. Un encargo que nadie está haciendo se retira a las **2 horas** y llega otro.
 - Se guardan en `encargos.json` (con quién los hizo) y siguen al reiniciar. Su id es `encargo_<npc>_<n>`.
+- Cada vez que cambian (nuevos, retirados o con texto nuevo de la IA) el servidor avisa a todos con el mensaje
+  `misiones` ([protocolo.md](protocolo.md)), así el jugador ve el encargo en su pantalla y el «!» sobre el NPC.
 
 ## 5. Auto-mantenimiento
 
@@ -108,5 +130,6 @@ En la carpeta del Cardinal (`--cardinal=CARPETA`, `./cardinal-datos` si no se in
 | `registro.jsonl` | Lo que hizo el Cardinal: `{"tipo": "aviso" \| "silencio" \| "expulsion" \| "correccion" \| "equilibrio" \| "encargo", …, "fecha", "mundo"}` |
 | `reportes.jsonl` | Los reportes: `{"de", "a", "motivo", "ultimas_frases", "fecha", "mundo"}` |
 | `sanciones.json` | Las sanciones en curso: `{"<nombre en minúsculas>": {"tipo", "hasta" (segundos Unix), "motivo"}}` |
-| `moderacion.json`, `equilibrio.json` | La configuración que escribe el dueño (palabras propias, límites del equilibrio). |
+| `moderacion.json`, `equilibrio.json` | La configuración que escribe el dueño (palabras propias, `vetados`, límites del equilibrio). |
+| `ordenes.jsonl` | Las órdenes del panel de moderación, pendientes de aplicar (ver «Lo que hace el dueño»). |
 | `equilibrio_estado.json`, `encargos.json` | Los ajustes de cada enemigo y los encargos en curso. |

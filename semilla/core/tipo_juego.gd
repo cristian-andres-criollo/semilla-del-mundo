@@ -14,11 +14,14 @@ extends RefCounted
 ##     "max_jugadores": N                         (por defecto según el modo)
 ##     "fisica": {"gravedad": 9.8, "doble_salto": false, "control_aire": 1.0}
 ##     "luz":    {"ciclo": false, "duracion": 600, "hora": 12}       día y noche
+##     "dibujo": "normal" | "plano"              plano: colores planos con contorno, cámara
+##                                               ortográfica y fondo con paralaje (pensado para 2D)
 ##   }
 
 const VISTAS := ["3d", "2.5d", "2d"]
 const CAMARAS := ["tercera_persona", "primera_persona", "isometrica", "cenital", "lateral"]
 const MAPAS := ["abierto", "cerrado"]
+const DIBUJOS := ["normal", "plano"]
 const MODOS := ["un_jugador", "cooperativo", "mmorpg", "jcj"]
 const MAX_POR_MODO := {"un_jugador": 1, "cooperativo": 8, "mmorpg": 200, "jcj": 32}
 const GRAVEDAD := 9.8
@@ -32,6 +35,7 @@ const NOMBRES := {
 	"abierto": "Abierto: sin muros (si te caes, reapareces)", "cerrado": "Cerrado: muros invisibles en el borde",
 	"un_jugador": "Un jugador", "cooperativo": "Cooperativo (hasta 8, contra los enemigos)",
 	"mmorpg": "MMORPG (muchos jugadores a la vez)", "jcj": "Jugador contra jugador (JcJ)",
+	"normal": "Normal (luz y sombras)", "plano": "Plano (dibujo animado: colores planos y contorno)",
 }
 
 ## Mecánicas de zona. "solida": se choca con ella (las demás se atraviesan).
@@ -88,6 +92,7 @@ static func leer(d: Dictionary) -> Dictionary:
 	return {
 		"vista": vista,
 		"camara": camara,
+		"dibujo": str(j.get("dibujo", "normal")) if str(j.get("dibujo", "normal")) in DIBUJOS else "normal",
 		"mapa": str(mapa.get("tipo", "abierto")) if str(mapa.get("tipo", "abierto")) in MAPAS else "abierto",
 		"tamano": tamano,
 		"centro": Vector2(float(_n(mapa, "centro", [0, 0])[0]), float(_n(mapa, "centro", [0, 0])[1])),
@@ -118,7 +123,7 @@ static func validar(d: Dictionary) -> String:
 		var j: Variant = d["juego"]
 		if not j is Dictionary:
 			return "'juego' debe ser un objeto { }"
-		for par in [["vista", VISTAS], ["camara", CAMARAS], ["modo", MODOS]]:
+		for par in [["vista", VISTAS], ["camara", CAMARAS], ["modo", MODOS], ["dibujo", DIBUJOS]]:
 			if j.has(par[0]) and not str(j[par[0]]) in par[1]:
 				return "juego: '%s' debe ser uno de %s" % [par[0], ", ".join(par[1])]
 		if j.has("mapa"):
@@ -184,7 +189,8 @@ static func zonas(d: Dictionary) -> Array:
 			var giro := deg_to_rad(float(b.get("giro", 0.0)))
 			var p: Array = b["pos"]
 			var t: Array = b["tam"]
-			lista.append({"mecanica": str(b["mecanica"]), "centro": Vector3(float(p[0]), float(p[1]), float(p[2])),
+			lista.append({"mecanica": str(b["mecanica"]), "id": str(b.get("id", "")), "activo": true,
+				"centro": Vector3(float(p[0]), float(p[1]), float(p[2])),
 				"medio": Vector3(absf(float(t[0])), absf(float(t[1])), absf(float(t[2]))) * 0.5,
 				"seno": sin(giro), "coseno": cos(giro), "bloque": b})
 	return lista
@@ -207,6 +213,8 @@ static func sentir(zs: Array, pos: Vector3, radio: float) -> Dictionary:
 		"danio": 0.0, "cura": 0.0, "superficie": "", "fuerza": 0.0}
 	var centro := pos + Vector3(0.0, 0.5, 0.0)
 	for z in zs:
+		if not z.get("activo", true):
+			continue   # un evento la ocultó
 		var m: String = z["mecanica"]
 		if m == "hielo" or m == "trampolin":
 			var arriba: float = z["centro"].y + z["medio"].y

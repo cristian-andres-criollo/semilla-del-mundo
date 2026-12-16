@@ -56,7 +56,11 @@ arrancar "$TMP/combate_servidor.log" $((DURACION + 12)) --server --mundo=res://p
 # --- 2. Viaje: dos mundos y un bot que camina hacia los portales ----------------
 N2="$(ruta "$TMP/nexus2")"
 arrancar "$TMP/viaje_a.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7902 --nexus="$N2"
-arrancar "$TMP/viaje_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7903 --nexus="$N2"
+# La arena B está «en otra PC»: tiene su propio certificado. El viajero no lo conoce; se
+# lo da el viaje (la arena B lo anuncia al Nexus en su latido).
+timeout 120 "$GODOT" --headless --path . -- --crear-certificado="$(ruta "$TMP/pc_b")" >>"$TMP/certificado.log" 2>&1
+arrancar "$TMP/viaje_b.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_b.seed --puerto=7903 --nexus="$N2" \
+	--cert="$(ruta "$TMP/pc_b.crt")" --llave="$(ruta "$TMP/pc_b.key")"
 # --- 3. Persistencia: jugar, salir y volver a entrar con el mismo nombre ---------
 N3="$(ruta "$TMP/nexus3")"
 arrancar "$TMP/persistencia_servidor.log" $((DURACION + 25)) --server --mundo=res://pruebas/arena_a.seed --puerto=7904 --nexus="$N3"
@@ -86,6 +90,7 @@ arrancar "$TMP/intruso.log" 20 --server --mundo=res://pruebas/arena_b.seed --pue
 arrancar "$TMP/sin_cert_nexus.log" 20 --server --mundo=res://pruebas/arena_b.seed --puerto=7910 --nexus="$NX" --nexus-clave="$CLAVE_NEXUS"
 # --- 7. NPC con IA: un Ollama falso (no hace falta Ollama), y otro --ia sin nada ---
 N9="$(ruta "$TMP/nexus9")"
+esperar "$TMP/ia_ollama_falso.log" "Escuchando en" 30   # en GitHub, Godot tarda en arrancar
 arrancar "$TMP/ia_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7911 --nexus="$N9" --ia=http://127.0.0.1:7990 --ia-espera=3
 N10="$(ruta "$TMP/nexus10")"
 arrancar "$TMP/ia_caida_servidor.log" $((DURACION + 12)) --server --mundo=res://pruebas/arena_a.seed --puerto=7912 --nexus="$N10" --ia=http://127.0.0.1:7991 --ia-espera=3
@@ -115,7 +120,7 @@ arrancar "$TMP/unica_a.log" "$DURACION" --join=127.0.0.1 --puerto=7907 --nombre=
 ( sleep 7; arrancar "$TMP/unica_b.log" 8 --join=127.0.0.1 --puerto=7908 --nombre=Unica --contrasena=solo-una ) &
 # Fase E: un cliente que solo confía en otro certificado no se conecta.
 arrancar "$TMP/cert_ajeno.log" 12 --join=127.0.0.1 --puerto=7901 --nombre=Desconfiado --contrasena=clave123 --cert-servidor="$(ruta "$TMP/ajeno.crt")"
-arrancar "$TMP/misiones_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --contrasena=clave123 --bot=npc --diagnostico
+arrancar "$TMP/misiones_cliente.log" $((DURACION + 8)) --join=127.0.0.1 --puerto=7905 --nombre=Aventurero --contrasena=clave123 --bot=npc --diagnostico
 arrancar "$TMP/combate_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7901 --nombre=Luchador --contrasena=clave123 --bot=quieto --diagnostico
 arrancar "$TMP/viaje_cliente.log" "$DURACION" --join=127.0.0.1 --puerto=7902 --nombre=Viajero --contrasena=clave123 --bot=portal --diagnostico
 arrancar "$TMP/persistencia_1.log" 20 --join=127.0.0.1 --puerto=7904 --nombre=Persistente --contrasena=clave123 --bot=quieto --salir-tras=13
@@ -157,6 +162,7 @@ comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero.*DEF(19|2[0-9]
 
 echo "Viaje entre mundos:"
 comprobar "$TMP/viaje_cliente.log" "Viajando a 'Arena de pruebas B'" "el portal envía al cliente al otro servidor"
+comprobar "$TMP/viaje_cliente.log" "Viajando a 'Arena de pruebas B'.*con su certificado" "el viaje trae el certificado del destino (otra PC, otro certificado)"
 comprobar "$TMP/viaje_cliente.log" "llegó desde 'arena_a'" "llega a la arena B recordando el origen"
 comprobar "$TMP/viaje_cliente.log" "'Arena de pruebas B'.*Viajero Nv[0-9]+ HP3[0-9][0-9]/" "la arena B convierte sus estadísticas"
 comprobar "$TMP/viaje_cliente.log" "llegó desde 'arena_b'" "vuelve a la arena A por el otro portal"

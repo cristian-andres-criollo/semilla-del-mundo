@@ -1,0 +1,136 @@
+# Memoria del proyecto: La Semilla del Mundo
+
+Este archivo se carga solo al empezar cada sesión de Claude Code en este repositorio. Es la memoria del proyecto:
+qué es, cómo se trabaja, qué decidió el dueño y en qué va el plan. **Mantenerlo al día** cuando cambie algo
+importante (una decisión, una fase terminada, una regla nueva).
+
+## Qué es
+
+Un motor y una app al estilo de «La Semilla» (The Seed) de SAO: cualquiera instala, crea un mundo (un juego
+completo), lo publica en internet y otros entran; el **Cardinal** (con IA opcional) lo cuida solo.
+
+- `semilla/`: el juego y el editor en GDScript, sobre el **motor propio «Semilla»** (fork de Godot 4.7.2,
+  repo `cristian-andres-criollo/Godot-semilla`, versión en `SEMILLA_VERSION` de `.github/workflows/pruebas.yml`).
+- `servidor/`: servidores en Rust: `semilla-cardinal` (el mundo; el que usa «Publicar»), `semilla-nexus`
+  (cuentas, viajes, federación) y `semilla-relevo` (entrar con código corto sin abrir puertos).
+- `especificacion/`: formato `.seed`, protocolo (WebSocket + TLS + JSON), Cardinal, Nexus, federación,
+  **hoja de ruta (`hoja-de-ruta.md`) y plan de acción (`plan-de-accion.md`)**.
+- `investigacion/`: mediciones e informes (acoplamiento, fallos, carga, CPU) y el **tablero de avance**.
+
+## Reglas del dueño (respetarlas siempre)
+
+- **Responder siempre en español**, claro y sin jerga innecesaria.
+- **Commits autorizados**: «tienes autorización para subir los commits; no me estés preguntando, subes un commit y
+  sigues con la siguiente tarea». Rama de trabajo: la que indique la sesión (la última fue `claude/stoic-meitner-xn86m1`).
+- **No** publicar releases, **no** fusionar PRs, **no** lanzar la beta sin que el dueño lo pida.
+- **La tesis está en pausa**: «no hagas nada de la tesis por ahora, solo del proyecto».
+- **Solo el programa y el motor**: nada de plantillas de juego por ahora.
+- **La beta cerrada la decide el dueño**: no insistir con eso.
+- **Decisiones de presupuesto del dueño**: firma de código en Windows, relevo y directorio oficiales en la nube.
+- El dueño trabaja en una **laptop Intel Core i5 con 16 GB de RAM**: todo debe correr fluido ahí.
+- Zona horaria del dueño: **Colombia (America/Bogota)**. Plan de Claude: **Pro** (el cupo se recarga en bloques
+  de ~5 horas).
+
+## Cómo se trabaja
+
+- Lo mismo se implementa **en los dos servidores** (Godot y Rust) con los mismos resultados, y se prueba en los dos.
+- Cada cambio va con pruebas (`semilla/pruebas/`) y documentación (README, `especificacion/`).
+- Motor para probar en local: `bash .github/scripts/descargar_motor.sh` (deja el binario en `/tmp/motor-semilla/`),
+  y `GODOT=<ese binario>`. Pruebas GDScript: `$GODOT --headless --path semilla -s res://pruebas/prueba_X.gd`;
+  pruebas de red: `bash semilla/pruebas/prueba_X.sh`; Rust: `cd servidor && cargo test`.
+- Correr las pruebas **en headless**, como el CI. Con ventana (xvfb), 3 casos de copiar/pegar del editor fallan
+  porque usan el portapapeles real: no es un error.
+- Antes de medir rendimiento o correr pruebas de red, **cerrar los procesos viejos** (bots, servidores): si no,
+  la máquina se satura y las pruebas fallan por tiempos.
+- La máquina de la nube no tiene GPU: los FPS no sirven; medir **conteos** (llamadas de dibujo, objetos, triángulos).
+- **GitHub Actions**: del 2026-12-09 al 15 la cuenta estuvo sin cupo (límite de gasto) y GitHub no arrancaba los
+  trabajos. El **2026-12-16 el dueño hizo público el repositorio** y en repositorios públicos Actions es gratis: las
+  pruebas vuelven a correr en GitHub. Igual conviene correr en local las pruebas afectadas antes de cada commit. La
+  compilación para macOS sigue apagada (`if: false` en `.github/workflows/publicar.yml`) por decisión del dueño.
+
+## Tablero de avance
+
+- Publicado en https://claude.ai/artifact/F9sQHJmRzSatq5j1J58r7Y (pestañas Jornada y Proyecto).
+- Fuente: `investigacion/tablero/tablero.html` + `investigacion/tablero/datos.json`. La página relee `datos.json`
+  cada minuto. Para actualizarlo: editar `datos.json` (estados, avance, burndown, commits, cifras) y volver a
+  publicar el Artifact con esa URL, pasando `datos.json` en `files`.
+- El plan general **no muestra fechas ni duración**: se mide en sprints (S1, S2…).
+- **Jornada automática (pedido del dueño, 2026-12-15)**: cada día hay una jornada nueva y, si se cumplen todas las
+  metas antes de que acabe el día, se reemplazan por las del día siguiente (las cumplidas quedan en «cumplidas»).
+  La página lo hace sola con la hora de Bogotá aunque `datos.json` sea viejo, y `actualizar.py` lo guarda: cualquier
+  orden en un día nuevo archiva la jornada anterior (`jornadas_anteriores`) y abre la de hoy; `terminar` de la
+  última meta trae las siguientes; `empezar` de una tarea del plan que no estaba la agrega; `agregar` y `nueva`
+  existen. Las próximas metas salen de `proximas_jornadas` (lista de `{titulo, tareas}`) o, si está vacía, de las
+  tareas «por hacer» del plan en orden de sprint (2 por día).
+
+## El giro: motor para cualquier género (decidido por el dueño el 2026-12-09)
+
+La Semilla de SAO era un motor con el que se hicieron juegos de muchos géneros; la nuestra debe servir igual, no
+ser un juego de rol configurable. Plan en `especificacion/hoja-de-ruta.md` («El giro»), por sprints:
+**A** núcleo general (S16 entidades por componentes, S17 red general, S18 código por entidad) · **B** juego
+programable (S19 HUD/puntos/equipos/rondas, S20 WASM) · **C** mundos y física (S21 física, S22 vóxeles por
+trozos, S23 predicción) · **D** herramientas (S24 editor de entidades, S25 biblioteca) · **E** S26 mundos de
+prueba de seis géneros. Código del creador en dos capas: Código Semilla (común) y WASM (avanzado). El rol actual
+pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas del motor**, no plantillas.
+
+- **S16 ✅ (2026-12-09)**: entidades por componentes (`especificacion/entidades.md`, `tipos_entidad` + `entidades`
+  en el `.seed`; componentes modelo, colision, vida, recogible, movimiento, etiqueta). Godot: `core/entidades.gd`
+  (validación), `core/entidad.gd` (nodo), clase de red `entidad`; Rust: `entidades.rs` + `juego.rs`. 44 casos
+  compartidos en `especificacion/casos_entidades.json`; prueba de red en los dos servidores
+  (`pruebas/prueba_entidades_red.sh`, mundo `pruebas/arena_entidades.seed`).
+- **S17 ✅ (2026-12-15)**: red general. Las entidades viajan por componentes (`comps`: en `aparecer` solo lo que
+  difiere del tipo, en `cambio` solo los campos cambiados, `null` quita); `entidades[].id` y `componentes` propios;
+  componente `red {distancia}` (0 = la ven todos); acción de evento `cambiar_entidad` (aún no en Código Semilla:
+  llega con S18); rejilla de interés en Godot (`red/protocolo.gd`) y Rust (`juego.rs`). Editor: herramienta Entidad
+  (tecla 0), «Juego del mundo → Entidades», Inspector y Jerarquía. Casos compartidos en `casos_entidades.json`
+  (validar, combinar, diferencia, eventos); prueba de red `pruebas/prueba_red_entidades.sh`.
+- **S18 ✅ (2026-12-15)**: código por entidad. `tipos_entidad.X.codigo` con sucesos `usar` (E), `tocar`, `danio`,
+  `tecla` (teclas de acción Z, X, C, V; mensajes `usar_entidad` y `tecla` del protocolo) y `cada`
+  `{segundos, codigo}`; variables `entidad.*` y `memoria.N`; acciones `cambiar`, `cambiar_entidad` (también en el
+  código de los eventos), `crear_entidad`, `borrar`, `borrar_entidad`; topes: 100 entidades creadas por código,
+  200 ejecuciones por segundo. Godot: `cardinal/eventos.gd` + `cardinal/cardinal.gd`; Rust: `eventos.rs` +
+  `juego.rs`. Casos en `casos_codigo.json`; prueba de red `pruebas/prueba_codigo_entidades.sh`; editor:
+  «Juego del mundo → Entidades» con código por suceso y «Revisar el código».
+- **S19 ✅ (2026-12-15)**: la partida (`especificacion/partida.md`, sección `partida` del `.seed`): equipos (2-8,
+  reparto al de menos jugadores), rondas (`duracion`, `puntos_para_ganar`, `espera`, `reiniciar`), HUD (textos con
+  `{puntos}`, `{equipo}`, `{tiempo}`, `{mundo.V}`…, marcador, 6 lugares) y anuncios; acciones `sumar_puntos`,
+  `poner_equipo`, `terminar_ronda`, `anunciar`; eventos `ronda_empieza`/`ronda_termina` (`ganador_equipo`);
+  mensajes `partida` y `anuncio`; en jcj los del mismo equipo no se dañan. Godot: `core/partida.gd`,
+  `cardinal/partida.gd`, `cliente/hud_partida.gd`; Rust: `partida.rs` + `juego.rs`. Casos en `casos_partida.json`
+  y `casos_codigo.json`; prueba de red `pruebas/prueba_partida_red.sh`. **Siguiente: S20 (WASM).**
+
+## Estado del plan (actualizado el 2026-12-15)
+
+Hoja de ruta: 5 años de desarrollo con betas cerradas y publicación al público al final del año 5; luego 15 años de
+mejora continua.
+
+| Bloque | Estado |
+|---|---|
+| Año 1: interfaz nueva, F1, teclas reasignables, tutorial, certificados automáticos, publicar en un paso, IA en cadena | ✅ Hecho |
+| Años 2-3: editor estilo Unity, biblioteca, lógica con bloques, supervisor de fallos | ✅ Hecho |
+| Lógica **con código** (`codigo` en los eventos, Godot y Rust, editor con colores) | ✅ Hecho el 2026-12-09 (`especificacion/codigo.md`, 51 casos compartidos en `especificacion/casos_codigo.json`) |
+| Gráficos, sonido, animación, VRM, 2D plano | 🟡 Primera versión. VRM: pelo elástico, expresiones (parpadeo, vocales al hablar, alegría/enojo/tristeza/sorpresa), miran a quien habla (cabeza y ojos), MToon (sombra de color y con textura, MatCap, contorno). VR: menú de muñeca (datos, chat, inventario, frases, teclado), rayo del mando, manos con dedos. Sin probar con visor real |
+| Red con cientos de jugadores | 🟡 150 bots en Rust; falta con personas reales |
+| Moderación | 🟡 Automática en el Cardinal de Rust (filtro, avisos → silencio → expulsión, `/reportar`, `/bloquear`) y panel del dueño en la app (Publicar → Moderación: vetar, perdonar, quitar veto vía `ordenes.jsonl`); el servidor de Godot también modera igual (filtro, sanciones, `/reportar`, `/bloquear`, vetos; casos compartidos en `especificacion/casos_moderacion.json`), y también tiene la vigilancia, el equilibrio automático y los encargos (`cardinal/encargos.gd`) como el de Rust. Los encargos nuevos llegan al jugador con el mensaje `misiones` del protocolo |
+| Rendimiento en laptops i5 | ✅ Partes 1 y 2 hechas (fusión de muñecos, LOD lejano, MultiMesh de bloques, modo liviano Mobile, prueba de rendimiento con un clic); falta medir en una laptop real |
+| Cobertura de pruebas ≥ 60 % | 🟡 Rust: 65,9 % de las líneas solo con `cargo test` (`investigacion/cobertura.sh`, informe `investigacion/informes/cobertura-2026-12-09.md`); GDScript sin herramienta para medirlo |
+| Investigación: líneas 1 y 3 | 🟡 Primera versión (la tesis está en pausa) |
+| Investigación: líneas 2 (ECS) y 4 (comparar motores) | ❌ Pendiente |
+| Betas cerradas, firma de código, relevo oficial, publicación | ⏸️ Las decide el dueño |
+
+Sprints cerrados (S1-S12): avatares y VR · reglas · eventos · contenido propio · motor propio y Rust · editor estilo
+Unity · editor avanzado · robustez y aspecto · tipo de juego y mecánicas · publicar y aguantar · crear fácil ·
+pulido y rendimiento · scripts con código (S13) · rendimiento 2 (S14) · Cardinal en Godot, avatares y VR (S15: SEM-61..90).
+
+## Rendimiento en el i5 del dueño
+
+Informe: `investigacion/informes/cpu-i5-2026-12-07.md`.
+
+- Hecho: muñecos fusionados (de ~20 mallas a 7-8), detalle según la calidad, límite de FPS (30/60/sin límite),
+  12 FPS en segundo plano, calidad baja con 3D al 75 % y FSR, nombres con distancia máxima.
+- Parte 2 (hecha el 2026-12-09): personajes lejanos como una malla sin sombra (−23 % dibujos en baja), bloques
+  repetidos en MultiMesh (400 bloques: 847 → 51 dibujos), Ajustes → Modo de dibujo → Liviano (renderizador Mobile
+  vía override.cfg, al reiniciar; +60 % FPS en baja con llvmpipe) y Ajustes → «Probar el rendimiento» (informe en
+  el Escritorio). Siguiente: que el dueño corra la prueba en su laptop en modo normal y liviano.
+- Para jugar en el i5: calidad baja si la gráfica es integrada, límite de 30 FPS en batería; para publicar,
+  el Cardinal de Rust (4× menos CPU y 13× menos memoria que el servidor de Godot).

@@ -5,6 +5,7 @@
 use crate::fisica::V3;
 use crate::formula::{self, Nodo};
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 const MAX_EVENTOS: usize = 200;
 const MAX_ACCIONES: usize = 20;
@@ -13,13 +14,39 @@ const MAX_VARIABLES: usize = 100;
 const MAX_ESPERA_S: f64 = 300.0;
 const MIN_CADA_S: f64 = 1.0;
 
-const DISPARADORES: &[&str] = &["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir"];
+const DISPARADORES: &[&str] = &["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina"];
+/// Disparadores sin jugador.
+const SIN_JUGADOR: &[&str] = &["inicio", "cada", "ronda_empieza", "ronda_termina"];
 const ACCIONES: &[&str] = &[
     "mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "variable",
     "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque", "aparecer_enemigo", "esperar", "sonido", "logro",
+    "cambiar_entidad", "crear_entidad", "borrar_entidad", "memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar",
 ];
-/// Acciones que necesitan a un jugador (no valen en "inicio" ni "cada").
-const DEL_JUGADOR: &[&str] = &["dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "marca", "logro"];
+// --- Código por entidad (especificacion/codigo.md, «Código por entidad») ---
+/// Sucesos a los que reacciona el código de un tipo de entidad.
+pub const SUCESOS: &[&str] = &["cada", "danio", "tecla", "tocar", "usar"];
+/// Lo que el código puede leer de su entidad.
+const VARIABLES_ENTIDAD: &[&str] = &["entidad.x", "entidad.y", "entidad.z", "entidad.giro", "entidad.vida", "entidad.vida_max"];
+/// Campos que el código puede cambiar con cambiar("componente.campo", valor).
+const CAMPOS: &[(&str, &[&str])] = &[
+    ("modelo", &["forma", "color", "brillo", "recurso", "escala"]), ("colision", &["solida"]),
+    ("vida", &["max", "reaparecer", "experiencia"]), ("recogible", &["objeto", "cantidad", "reaparecer"]),
+    ("movimiento", &["tipo", "velocidad"]), ("etiqueta", &["texto", "color"]), ("red", &["distancia"]),
+];
+/// Campos de sí o no: una fórmula que no vale 0 es «verdadero».
+pub const BOOLEANOS: &[&str] = &["colision.solida", "modelo.brillo"];
+pub const MAX_MEMORIA: usize = 20;
+pub const MAX_CREADAS: usize = 100;
+pub const MAX_EJECUCIONES_POR_SEGUNDO: u32 = 200;
+const MAX_CADA_ENTIDAD_S: f64 = 3600.0;
+pub const DISTANCIA_TECLA: f64 = 10.0;
+pub const MAX_TECLA: usize = 20;
+
+/// Acciones que necesitan a un jugador (no valen en "inicio", "cada" ni los de ronda).
+const DEL_JUGADOR: &[&str] = &[
+    "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "marca", "logro", "sumar_puntos",
+    "poner_equipo",
+];
 
 #[derive(Debug, Clone)]
 pub enum Zona {
@@ -54,9 +81,21 @@ pub enum Accion {
     MostrarBloque(String),
     MoverBloque { bloque: String, pos: V3, duracion: f64 },
     AparecerEnemigo { tipo: String, pos: V3 },
+    /// Cambia componentes de la entidad con ese `id` ("" = la que ejecuta el código;
+    /// especificacion/entidades.md). `formulas`: (componente, campo, fórmula) que se calculan al ejecutarse.
+    CambiarEntidad { entidad: String, cambios: Map<String, Value>, formulas: Vec<(String, String, Nodo)> },
+    CrearEntidad { tipo: String, pos: [Nodo; 3] },
+    /// "" = la que ejecuta el código.
+    BorrarEntidad(String),
+    Memoria { nombre: String, valor: Nodo },
     Esperar(f64),
     Sonido { nombre: String, a_todos: bool },
     Logro { id: String, nombre: String },
+    // La partida (especificacion/partida.md).
+    SumarPuntos(Nodo),
+    PonerEquipo(String),
+    TerminarRonda,
+    Anunciar { texto: String, a_todos: bool },
 }
 
 impl Accion {
@@ -65,6 +104,7 @@ impl Accion {
             self,
             Accion::DarObjeto { .. } | Accion::QuitarObjeto { .. } | Accion::DarExperiencia(_) | Accion::Restaurar(_)
                 | Accion::Danio(_) | Accion::Teletransportar(_) | Accion::Marca { .. } | Accion::Logro { .. }
+                | Accion::SumarPuntos(_) | Accion::PonerEquipo(_)
         )
     }
 }
@@ -82,12 +122,31 @@ pub struct Evento {
     pub segundos: f64,
     pub si: Option<Nodo>,
     pub hacer: Vec<Accion>,
+    /// El código del evento (especificacion/codigo.md), en lugar de `hacer`.
+    pub codigo: Option<Arc<Vec<crate::codigo::Instr>>>,
+}
+
+/// El código de un tipo de entidad para un suceso.
+#[derive(Debug, Clone)]
+pub struct CodigoEntidad {
+    pub suceso: String,
+    /// Solo en «cada».
+    pub segundos: f64,
+    pub programa: Arc<Vec<crate::codigo::Instr>>,
 }
 
 pub struct Eventos {
     pub eventos: Vec<Evento>,
     pub variables: Vec<(String, f64)>,
     pub zonas: Vec<(String, Zona)>,
+    /// tipo de entidad -> su código por suceso
+    pub codigos: Vec<(String, Vec<CodigoEntidad>)>,
+}
+
+impl Eventos {
+    pub fn codigo(&self, tipo: &str, suceso: &str) -> Option<&CodigoEntidad> {
+        self.codigos.iter().find(|(t, _)| t == tipo)?.1.iter().find(|c| c.suceso == suceso)
+    }
 }
 
 /// `^[a-z_][a-z0-9_]{0,29}$`
@@ -179,7 +238,7 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
         if !DISPARADORES.contains(&cuando.as_str()) {
             return Err(format!("{nombre_evento} necesita 'cuando': uno de {}", DISPARADORES.join(", ")));
         }
-        let con_jugador = cuando != "inicio" && cuando != "cada";
+        let con_jugador = !SIN_JUGADOR.contains(&cuando.as_str());
         let mut ev = Evento {
             id: e.get("id").map(texto).unwrap_or_else(|| format!("evento_{}", i + 1)),
             cuando: cuando.clone(),
@@ -191,6 +250,7 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
             segundos: 0.0,
             si: None,
             hacer: vec![],
+            codigo: None,
         };
         match cuando.as_str() {
             "entrar_zona" | "salir_zona" => {
@@ -227,9 +287,27 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
             },
             _ => {}
         }
-        let permitidas = permitidas(&lista_variables, estadisticas, catalogo, con_jugador);
+        let mut permitidas = permitidas(&lista_variables, estadisticas, catalogo, con_jugador);
+        if cuando == "ronda_termina" {
+            permitidas.push("ganador_equipo".into());
+        }
         if let Some(si) = e.get("si") {
             ev.si = Some(formula_con(si, &permitidas, &format!("{nombre_evento} ('si')"))?);
+        }
+        if let Some(fuente) = e.get("codigo") {
+            if e.contains_key("hacer") {
+                return Err(format!("{nombre_evento}: usa 'hacer' o 'codigo', no los dos"));
+            }
+            let programa = crate::codigo::compilar(
+                fuente,
+                &format!("{nombre_evento}, código"),
+                &permitidas,
+                &|texto, vars, donde| formula_con(&Value::String(texto.to_string()), vars, donde),
+                &|a, donde, vars| accion(a, donde, con_jugador, vars, variables, catalogo, estadisticas, &ids_bloques, &tipos_enemigo, d, ""),
+            )?;
+            ev.codigo = Some(Arc::new(programa));
+            compilados.push(ev);
+            continue;
         }
         let hacer = match e.get("hacer") {
             Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_ACCIONES => a,
@@ -237,18 +315,76 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
         };
         for (j, a) in hacer.iter().enumerate() {
             let donde = format!("{nombre_evento}, acción {}", j + 1);
-            ev.hacer.push(accion(a, &donde, con_jugador, &permitidas, variables, catalogo, estadisticas, &ids_bloques, &tipos_enemigo, d)?);
+            ev.hacer.push(accion(a, &donde, con_jugador, &permitidas, variables, catalogo, estadisticas, &ids_bloques, &tipos_enemigo, d, "")?);
         }
         compilados.push(ev);
     }
-    Ok(Eventos { eventos: compilados, variables: lista_variables, zonas: lista_zonas })
+    // El código de cada tipo de entidad (`tipos_entidad.X.codigo`), en orden alfabético.
+    let mut codigos = vec![];
+    let tipos_entidad = d.get("tipos_entidad").and_then(Value::as_object).cloned().unwrap_or_default();
+    let mut ids: Vec<&String> = tipos_entidad.keys().collect();
+    ids.sort();
+    for tipo in ids {
+        let Some(fuente_tipo) = tipos_entidad[tipo].as_object().and_then(|t| t.get("codigo")) else { continue };
+        let quien = format!("el tipo de entidad '{tipo}'");
+        let Some(cod) = fuente_tipo.as_object() else {
+            return Err(format!("{quien}: 'codigo' debe ser un objeto {{ suceso: \"código\" }}"));
+        };
+        let mut sucesos: Vec<&String> = cod.keys().collect();
+        sucesos.sort();
+        let mut lista = vec![];
+        for suceso in sucesos {
+            if !SUCESOS.contains(&suceso.as_str()) {
+                return Err(format!("{quien} usa el suceso '{suceso}', que no existe (hay: {})", SUCESOS.join(", ")));
+            }
+            let mut fuente = &cod[suceso];
+            let mut segundos = 0.0;
+            if suceso == "cada" {
+                let seg = fuente.get("segundos").and_then(Value::as_f64);
+                match (seg, fuente.get("codigo")) {
+                    (Some(s), Some(c)) if (MIN_CADA_S..=MAX_CADA_ENTIDAD_S).contains(&s) => {
+                        segundos = s;
+                        fuente = c;
+                    }
+                    _ => return Err(format!("{quien}, código 'cada': necesita {{\"segundos\": de 1 a 3600, \"codigo\": \"...\"}}")),
+                }
+            }
+            let con_jugador = suceso != "cada";
+            let mut permitidas = permitidas(&lista_variables, estadisticas, catalogo, con_jugador);
+            permitidas.extend(VARIABLES_ENTIDAD.iter().map(|v| v.to_string()));
+            permitidas.push("memoria.*".into());
+            match suceso.as_str() {
+                "danio" => permitidas.push("danio_recibido".into()),
+                "tecla" => permitidas.push("tecla".into()),
+                _ => {}
+            }
+            let programa = crate::codigo::compilar(
+                fuente,
+                &format!("{quien}, código '{suceso}'"),
+                &permitidas,
+                &|texto, vars, donde| formula_con(&Value::String(texto.to_string()), vars, donde),
+                &|a, donde, vars| accion(a, donde, con_jugador, vars, variables, catalogo, estadisticas, &ids_bloques, &tipos_enemigo, d, tipo),
+            )?;
+            lista.push(CodigoEntidad { suceso: suceso.clone(), segundos, programa: Arc::new(programa) });
+        }
+        codigos.push((tipo.clone(), lista));
+    }
+    Ok(Eventos { eventos: compilados, variables: lista_variables, zonas: lista_zonas, codigos })
+}
+
+/// La posición en `entidades` de la que tiene ese `id`.
+pub fn indice_entidad(d: &Map<String, Value>, id: &str) -> Option<usize> {
+    if id.is_empty() {
+        return None;
+    }
+    d.get("entidades")?.as_array()?.iter().position(|e| e.get("id").and_then(Value::as_str) == Some(id))
 }
 
 #[allow(clippy::too_many_arguments)]
 fn accion(
     a: &Value, donde: &str, con_jugador: bool, permitidas: &[String], variables: &Map<String, Value>,
     catalogo: &Map<String, Value>, estadisticas: &[String], ids_bloques: &[String], tipos_enemigo: &Map<String, Value>,
-    datos: &Map<String, Value>,
+    datos: &Map<String, Value>, tipo_entidad: &str,
 ) -> Result<Accion, String> {
     let Value::Object(a) = a else { return Err(format!("{donde} debe ser un objeto {{ }}")) };
     let mut tipo = "";
@@ -264,7 +400,7 @@ fn accion(
         return Err(format!("{donde} no dice qué hacer (una de: {})", ACCIONES.join(", ")));
     }
     if DEL_JUGADOR.contains(&tipo) && !con_jugador {
-        return Err(format!("{donde}: '{tipo}' necesita un jugador, y este evento no lo tiene ('inicio' o 'cada')"));
+        return Err(format!("{donde}: '{tipo}' necesita un jugador, y este evento no lo tiene ('inicio', 'cada' o los de ronda)"));
     }
     let v = &a[tipo];
     let destino_todos = |a: &Map<String, Value>| {
@@ -341,6 +477,99 @@ fn accion(
                 None => return Err(format!("{donde}: 'aparecer_enemigo' necesita \"pos\": [x, y, z]")),
             }
         }
+        "cambiar_entidad" => {
+            let id = texto(v);
+            let vacio = Map::new();
+            let recursos = datos.get("recursos").and_then(Value::as_object).unwrap_or(&vacio);
+            let (destino, nombre_destino) = if id.is_empty() {
+                if tipo_entidad.is_empty() {
+                    return Err(format!("{donde}: 'cambiar' solo vale en el código de una entidad (aquí usa 'cambiar_entidad' con un id)"));
+                }
+                let tipos = datos.get("tipos_entidad").and_then(Value::as_object).unwrap_or(&vacio);
+                (crate::entidades::componentes(tipos, tipo_entidad).cloned().unwrap_or_default(), tipo_entidad.to_string())
+            } else {
+                let Some(i) = indice_entidad(datos, &id) else {
+                    return Err(format!("{donde}: no hay ninguna entidad con \"id\": \"{id}\""));
+                };
+                (crate::entidades::de_entidad(datos, i), id.clone())
+            };
+            let mut formulas = vec![];
+            let mut revisar = true;
+            let cambios = if let Some(campo) = a.get("campo") {
+                let campo = texto(campo);
+                let partes: Vec<&str> = campo.split('.').collect();
+                let valido = partes.len() == 2
+                    && CAMPOS.iter().any(|(c, campos)| *c == partes[0] && campos.contains(&partes[1]));
+                if !valido {
+                    return Err(format!(
+                        "{donde}: '{campo}' no es un campo que se pueda cambiar (por ejemplo: etiqueta.texto, modelo.color, colision.solida)"
+                    ));
+                }
+                // Un campo de un componente que la entidad aún no tiene se revisa al ejecutarse.
+                revisar = destino.contains_key(partes[0]);
+                let mut cambios = Map::new();
+                match a.get("valor").cloned().unwrap_or(Value::Null) {
+                    Value::Object(f) => {
+                        let c = formula_con(f.get("formula").unwrap_or(&Value::Null), permitidas, &format!("{donde} ('{campo}')"))?;
+                        formulas.push((partes[0].to_string(), partes[1].to_string(), c));
+                    }
+                    mut valor => {
+                        if BOOLEANOS.contains(&campo.as_str()) {
+                            if let Some(x) = valor.as_f64() {
+                                valor = Value::Bool(x != 0.0);
+                            }
+                        }
+                        let mut c = Map::new();
+                        c.insert(partes[1].to_string(), valor);
+                        cambios.insert(partes[0].to_string(), Value::Object(c));
+                    }
+                }
+                cambios
+            } else {
+                match a.get("componentes").and_then(Value::as_object).filter(|c| !c.is_empty()) {
+                    Some(c) => c.clone(),
+                    None => return Err(format!("{donde}: 'cambiar_entidad' necesita \"componentes\": {{ componente: {{ campo: valor }} }}")),
+                }
+            };
+            if revisar {
+                crate::entidades::validar_cambios(&nombre_destino, &destino, &cambios, catalogo, recursos)
+                    .map_err(|e| format!("{donde}: {e}"))?;
+            }
+            Accion::CambiarEntidad { entidad: id, cambios, formulas }
+        }
+        "crear_entidad" => {
+            let t = texto(v);
+            if !datos.get("tipos_entidad").and_then(Value::as_object).is_some_and(|m| m.contains_key(&t)) {
+                return Err(format!("{donde}: el tipo de entidad '{t}' no está en 'tipos_entidad'"));
+            }
+            let Some(pos) = a.get("pos").and_then(Value::as_array).filter(|p| p.len() == 3) else {
+                return Err(format!("{donde}: 'crear_entidad' necesita \"pos\": [x, y, z]"));
+            };
+            let f = |x: &Value| formula_con(x, permitidas, &format!("{donde} ('pos')"));
+            Accion::CrearEntidad { tipo: t, pos: [f(&pos[0])?, f(&pos[1])?, f(&pos[2])?] }
+        }
+        "borrar_entidad" => {
+            let id = texto(v);
+            if id.is_empty() {
+                if tipo_entidad.is_empty() {
+                    return Err(format!("{donde}: 'borrar' solo vale en el código de una entidad (aquí usa 'borrar_entidad' con un id)"));
+                }
+            } else if indice_entidad(datos, &id).is_none() {
+                return Err(format!("{donde}: no hay ninguna entidad con \"id\": \"{id}\""));
+            }
+            Accion::BorrarEntidad(id)
+        }
+        "memoria" => {
+            if tipo_entidad.is_empty() {
+                return Err(format!("{donde}: 'memoria' solo vale en el código de una entidad"));
+            }
+            let nombre = texto(v);
+            if !nombre_valido(&nombre) {
+                return Err(format!("{donde}: 'memoria' necesita un nombre en minúsculas"));
+            }
+            let valor = formula_con(a.get("valor").unwrap_or(&Value::from(1)), permitidas, &format!("{donde} ('valor')"))?;
+            Accion::Memoria { nombre, valor }
+        }
         "logro" => {
             let id = texto(v);
             if !nombre_valido(&id) {
@@ -352,6 +581,31 @@ fn accion(
             }
             Accion::Logro { id, nombre }
         }
+        "sumar_puntos" => {
+            if !datos.get("partida").is_some_and(Value::is_object) {
+                return Err(format!("{donde}: 'sumar_puntos' necesita la sección 'partida' del mundo"));
+            }
+            Accion::SumarPuntos(formula_con(v, permitidas, &format!("{donde} ('sumar_puntos')"))?)
+        }
+        "poner_equipo" => {
+            let id = texto(v);
+            let existe = datos.get("partida").and_then(|p| p.get("equipos")).and_then(Value::as_array).into_iter().flatten()
+                .any(|e| e.get("id").map(texto).as_deref() == Some(id.as_str()));
+            if !existe {
+                return Err(format!("{donde}: el equipo '{id}' no está en 'partida.equipos'"));
+            }
+            Accion::PonerEquipo(id)
+        }
+        "terminar_ronda" => {
+            if !datos.get("partida").and_then(|p| p.get("rondas")).is_some_and(Value::is_object) {
+                return Err(format!("{donde}: 'terminar_ronda' necesita 'partida.rondas'"));
+            }
+            Accion::TerminarRonda
+        }
+        "anunciar" => match v.as_str() {
+            Some(t) if !t.trim().is_empty() && t.chars().count() <= 80 => Accion::Anunciar { texto: t.to_string(), a_todos: destino_todos(a) },
+            _ => return Err(format!("{donde}: 'anunciar' debe ser un texto de 1 a 80 caracteres")),
+        },
         "sonido" => {
             let nombre = texto(v);
             let recurso = datos.get("recursos").and_then(|r| r.get(&nombre));
@@ -368,11 +622,13 @@ fn accion(
 }
 
 fn permitidas(variables: &[(String, f64)], estadisticas: &[String], catalogo: &Map<String, Value>, con_jugador: bool) -> Vec<String> {
-    let mut p = vec!["jugadores".to_string()];
+    let mut p = vec!["jugadores".to_string(), "ronda".into(), "tiempo_ronda".into()];
     p.extend(variables.iter().map(|(n, _)| format!("mundo.{n}")));
     if con_jugador {
         p.push("jugador.nivel".into());
         p.push("jugador.logros".into());
+        p.push("puntos".into());
+        p.push("puntos_equipo".into());
         p.extend(["pasaporte.*", "visitado.*", "logro.*"].map(String::from));
         for id in estadisticas {
             p.push(format!("jugador.{id}"));
@@ -389,7 +645,7 @@ fn formula_con(v: &Value, permitidas: &[String], donde: &str) -> Result<Nodo, St
         if permitidas.contains(var) || var.starts_with("marca.") {
             continue;
         }
-        let por_prefijo = ["pasaporte.", "visitado.", "logro."]
+        let por_prefijo = ["pasaporte.", "visitado.", "logro.", "memoria."]
             .iter()
             .any(|pre| permitidas.contains(&format!("{pre}*")) && var.starts_with(pre));
         if por_prefijo {
@@ -417,9 +673,22 @@ mod pruebas {
         let d: Value = serde_json::from_str(texto).unwrap();
         let e = compilar_json(d).unwrap();
         assert_eq!((e.eventos.len(), e.zonas.len(), e.variables.len()), (6, 2, 2));
-        assert!(matches!(e.eventos[3].hacer[2], Accion::Esperar(s) if s == 3.0));
+        assert!(e.eventos[3].codigo.as_ref().is_some_and(|c| c.iter().any(|i| matches!(i, crate::codigo::Instr::Esperar(_)))));
+        assert!(e.eventos[2].hacer.len() == 2 && e.eventos[0].codigo.is_some());
         let trampa = &e.zonas.iter().find(|(n, _)| n == "trampa").unwrap().1;
         assert!(trampa.contiene(&V3::new(7.0, 0.0, 0.0)) && !trampa.contiene(&V3::new(0.0, 0.0, 0.0)));
+    }
+
+    #[test]
+    fn compila_el_templo_del_codigo() {
+        let d: Value = serde_json::from_str(include_str!("../../../semilla/pruebas/templo_codigo.seed")).unwrap();
+        let mut catalogo = crate::mundo::catalogo_base();
+        for (k, v) in d["objetos"].as_object().unwrap() {
+            catalogo.insert(k.clone(), v.clone());
+        }
+        let e = compilar(d.as_object().unwrap(), &catalogo, &["vida".into(), "ataque".into(), "defensa".into()]).unwrap();
+        assert_eq!(e.eventos.len(), 5);
+        assert!(e.eventos.iter().all(|ev| ev.codigo.is_some() && ev.hacer.is_empty()));
     }
 
     #[test]

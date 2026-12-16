@@ -123,6 +123,30 @@ func _probar_sesiones() -> void:
 	OS.delay_msec(300)
 	_comprobar(not Nexus.sesion("Yui").is_empty(), "los latidos de su mundo la mantienen viva")
 	Nexus.caducidad_sesion_s = 20.0
+
+	# Un mundo que se cae de golpe se detecta en cuanto se salta un latido (su puerto ya no
+	# contesta), sin esperar 15 s; su sesión se libera con él. Uno que sigue vivo, no.
+	var vivo := TCPServer.new()
+	vivo.listen(0, "127.0.0.1")
+	var sondeo := TCPServer.new()
+	sondeo.listen(0, "127.0.0.1")
+	var puerto_caido := sondeo.get_local_port()
+	sondeo.stop()
+	Nexus.registrar_mundo("vivo", "Vivo", "203.0.113.5", vivo.get_local_port())
+	Nexus.registrar_mundo("caido", "Caído", "203.0.113.5", puerto_caido)
+	for id in ["vivo", "caido"]:
+		var ruta := "%s/mundos/%s.json" % [Nexus.raiz, id]
+		var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ruta))
+		m["latido"] = Time.get_unix_time_from_system() - 8.0
+		FileAccess.open(ruta, FileAccess.WRITE).store_string(JSON.stringify(m))
+	var f := FileAccess.open("%s/sesiones/asuna.json" % Nexus.raiz, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"mundo": "caido", "latido": Time.get_unix_time_from_system() - 8.0}))
+	f.close()
+	_comprobar(not Nexus.buscar_mundo("vivo").is_empty(), "un mundo atrasado cuyo puerto contesta sigue en línea")
+	_comprobar(Nexus.sesion("Asuna").is_empty(), "la sesión en un mundo caído se libera enseguida")
+	_comprobar(Nexus.buscar_mundo("caido").is_empty() and not FileAccess.file_exists("%s/mundos/caido.json" % Nexus.raiz),
+		"el mundo caído sale de la lista sin esperar a que caduque")
+	vivo.stop()
 	_comprobar(Nexus.entrar("Kirito", "", true, "inicio")["ok"] and Nexus.sesion("Kirito").get("mundo") == "inicio",
 		"el anfitrión también ocupa su sesión")
 

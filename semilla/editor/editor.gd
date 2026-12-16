@@ -28,15 +28,16 @@ const CATALOGO_ENEMIGOS := Operaciones.CATALOGO_ENEMIGOS
 ## Autor de los cambios hechos en esta PC (1 = anfitrión o editor a solas).
 const AUTOR_LOCAL := 1
 
-enum Herramienta { SELECCIONAR, BLOQUE, ENEMIGO, PORTAL, NPC, APARICION, BORRAR, MODELO, TERRENO }
-const NOMBRES_HERRAMIENTA := ["Seleccionar", "Bloque", "Enemigo", "Portal", "Personaje", "Aparición", "Borrar", "Modelo", "Terreno"]
+enum Herramienta { SELECCIONAR, BLOQUE, ENEMIGO, PORTAL, NPC, APARICION, BORRAR, MODELO, TERRENO, ENTIDAD }
+const NOMBRES_HERRAMIENTA := ["Seleccionar", "Bloque", "Enemigo", "Portal", "Personaje", "Aparición", "Borrar", "Modelo", "Terreno", "Entidad"]
 const AYUDA_HERRAMIENTA := [
 	"Elige un objeto con clic (o en la Jerarquía) y arrástralo para moverlo. Flechas: mover · RePág/AvPág: subir/bajar · Ctrl+D: duplicar · Supr: borrar · F: ver",
 	"Clic: pone un bloque apoyado en lo que señalas · R: girar 15°",
 	"Clic: pone un enemigo", "Clic: pone un portal", "Clic: pone un personaje (NPC)",
 	"Clic: mueve el punto donde aparecen los jugadores", "Clic: borra lo que señalas",
 	"Clic: pone el modelo elegido en la Biblioteca · R: girar 15°",
-	"Mantén el clic sobre el terreno para esculpirlo con el pincel elegido (un trazo = un Ctrl+Z)"]
+	"Mantén el clic sobre el terreno para esculpirlo con el pincel elegido (un trazo = un Ctrl+Z)",
+	"Clic: pone una entidad del tipo elegido (los tipos se crean en «Juego del mundo → Entidades») · R: girar 15° · tecla 0"]
 const PanelJuego = preload("res://editor/panel_juego.gd")
 const Jerarquia = preload("res://editor/jerarquia.gd")
 const Inspector = preload("res://editor/inspector.gd")
@@ -48,6 +49,8 @@ const Gizmo = preload("res://editor/gizmo.gd")
 const Terreno = preload("res://core/terreno.gd")
 const PINCELES := {"subir": "Subir", "bajar": "Bajar", "aplanar": "Aplanar", "suavizar": "Suavizar"}
 const Tema = preload("res://cliente/tema.gd")
+const Entidades = preload("res://core/entidades.gd")
+const Entidad = preload("res://core/entidad.gd")
 
 var datos: Dictionary = {}
 var id_mundo := ""
@@ -75,6 +78,10 @@ var mecanica_bloque := ""
 var acabado_bloque := ""
 var giro := 0.0
 var tipo_enemigo := "limo"
+## Herramienta Entidad: el tipo que se pone (de `tipos_entidad`).
+var tipo_entidad := ""
+var _seccion_entidad: VBoxContainer
+var _selector_entidad: OptionButton
 var destino_portal := ""
 var nombre_portal := ""
 ## Herramienta Modelo: "biblioteca:pino" (de la Biblioteca) o el nombre de un recurso del mundo.
@@ -415,6 +422,26 @@ func colocar_enemigo(tipo: String, posicion: Vector3) -> bool:
 	return _enviar({"op": "agregar", "lista": "enemigos", "elemento": {"tipo": tipo, "pos": _a_lista(posicion)}})
 
 
+## Pone una entidad del creador (especificacion/entidades.md) de un tipo que ya existe.
+func colocar_entidad(tipo: String, posicion: Vector3) -> bool:
+	if not datos.get("tipos_entidad", {}).has(tipo):
+		poner_estado("Crea primero un tipo de entidad en «Juego del mundo → Entidades»." if tipo == ""
+			else "No existe el tipo de entidad '%s'." % tipo)
+		return false
+	var elemento := {"tipo": tipo, "pos": _a_lista(posicion)}
+	if giro != 0.0:
+		elemento["giro"] = giro
+	return _enviar({"op": "agregar", "lista": "entidades", "elemento": elemento})
+
+
+## Los componentes con que se verá una entidad del editor (los de su tipo más los propios).
+func componentes_de_entidad(e: Dictionary) -> Dictionary:
+	var tipos: Variant = datos.get("tipos_entidad", {})
+	var base := Entidades.componentes(tipos if tipos is Dictionary else {}, str(e.get("tipo", "")))
+	var propios: Variant = e.get("componentes", {})
+	return Entidades.combinar(base, propios if propios is Dictionary else {})
+
+
 func colocar_portal(posicion: Vector3, destino: String, nombre: String) -> bool:
 	destino = destino.strip_edges().to_lower()
 	if destino == "":
@@ -465,6 +492,17 @@ func buscar_en(punto: Vector3, objeto: Object) -> Dictionary:
 			var p := Mundo.vector(lista[i]["pos"])
 			if Vector2(p.x - punto.x, p.z - punto.z).length() <= 1.5 and absf(p.y - punto.y) < 3.0:
 				return {"lista": lista_nombre, "id": str(lista[i]["_id"])}
+	# Entidades: la más cercana dentro de su tamaño (al menos 1 m alrededor).
+	var entidades: Array = datos.get("entidades", [])
+	for i in range(entidades.size() - 1, -1, -1):
+		var e: Variant = entidades[i]
+		if not e is Dictionary:
+			continue
+		var p := Mundo.vector(e.get("pos"))
+		var tam := Entidades.tamano(componentes_de_entidad(e))
+		var radio := maxf(1.0, maxf(tam.x, tam.z) / 2.0 + 0.3)
+		if Vector2(p.x - punto.x, p.z - punto.z).length() <= radio and punto.y >= p.y - 1.0 and punto.y <= p.y + tam.y + 1.0:
+			return {"lista": "entidades", "id": str(e.get("_id", ""))}
 	var npcs: Array = datos.get("npcs", [])
 	for i in range(npcs.size() - 1, -1, -1):
 		var p := Mundo.vector(npcs[i].get("pos")) if npcs[i] is Dictionary else Vector3.INF
@@ -493,7 +531,8 @@ func borrar_en(punto: Vector3, objeto: Object) -> String:
 		return ""
 	if not _borrar(cual):
 		return ""
-	return {"enemigos": "enemigo", "portales": "portal", "npcs": "npc", "bloques": "bloque", "modelos": "modelo"}[cual["lista"]]
+	return {"enemigos": "enemigo", "portales": "portal", "npcs": "npc", "bloques": "bloque", "modelos": "modelo",
+		"entidades": "entidad"}[cual["lista"]]
 
 
 func _borrar(cual: Dictionary) -> bool:
@@ -692,8 +731,8 @@ func duplicar_seleccion() -> bool:
 		npcs.append(e)
 		return poner_seccion("npcs", npcs) and seleccionar("npcs", e["id"])
 	var lista_nombre: String = seleccion["lista"]
-	if e.has("id") and lista_nombre == "bloques":
-		e.erase("id")  # el nombre de un bloque (para eventos) es único
+	if e.has("id") and lista_nombre in ["bloques", "entidades"]:
+		e.erase("id")  # el nombre de un bloque o una entidad (para eventos) es único
 	if not _enviar({"op": "agregar", "lista": lista_nombre, "elemento": e}):
 		return false
 	var lista: Array = datos[lista_nombre]
@@ -788,12 +827,17 @@ func _pegar(copia: Dictionary, desplazamiento: Vector3) -> bool:
 		if lista == "modelos" and not recursos.has(str(e.get("recurso", ""))):
 			omitidos += 1  # un modelo de otro mundo cuyo archivo este no tiene
 			continue
+		if lista == "entidades" and not datos.get("tipos_entidad", {}).has(str(e.get("tipo", ""))):
+			omitidos += 1  # una entidad de un tipo que este mundo no tiene
+			continue
 		var nuevo: Dictionary = e.duplicate(true)
+		if lista == "entidades" and nuevo.has("id"):
+			nuevo.erase("id")  # su nombre es único: la copia va sin nombre
 		nuevo["pos"] = _a_lista(Mundo.vector(nuevo["pos"]) + desplazamiento)
 		ops.append({"op": "agregar", "lista": lista, "elemento": nuevo})
 		cuantos[lista] = int(cuantos.get(lista, 0)) + 1
 	if ops.is_empty():
-		poner_estado("Nada que pegar aquí%s." % (" (los modelos copiados no están en este mundo)" if omitidos > 0 else ""))
+		poner_estado("Nada que pegar aquí%s." % (" (los modelos o tipos de entidad copiados no están en este mundo)" if omitidos > 0 else ""))
 		return false
 	if not _enviar({"op": "lote", "ops": ops}):
 		return false
@@ -805,7 +849,7 @@ func _pegar(copia: Dictionary, desplazamiento: Vector3) -> bool:
 			for i in range(arr.size() - int(cuantos[lista]), arr.size()):
 				pares.append({"lista": lista, "id": str(arr[i]["_id"])})
 		seleccionar_varios(pares, pares[0])
-	poner_estado("Pegado: %d%s." % [ops.size(), " (%d modelos de otro mundo no se pegaron)" % omitidos if omitidos > 0 else ""])
+	poner_estado("Pegado: %d%s." % [ops.size(), " (%d modelos o entidades de otro mundo no se pegaron)" % omitidos if omitidos > 0 else ""])
 	return true
 
 
@@ -1182,6 +1226,9 @@ func _reconstruir() -> void:
 		esfera.radius = tamano * 0.5
 		esfera.height = tamano * 0.7
 		_crear_marcador(Mundo.vector(e["pos"]), esfera, color, str(tipo.get("nombre", e["tipo"])), tamano * 0.35)
+	for e in datos.get("entidades", []):
+		if e is Dictionary:
+			_crear_entidad_vista(e)
 	var aparicion: Dictionary = datos.get("aparicion", {})
 	var disco := CylinderMesh.new()
 	disco.top_radius = maxf(float(aparicion.get("radio", 3.0)), 0.5)
@@ -1195,6 +1242,41 @@ func _reconstruir() -> void:
 		_jerarquia.refrescar()
 	if not seleccion.is_empty():
 		seleccion_cambiada.emit()  # el Inspector muestra los valores nuevos
+
+
+## Una entidad tal como se verá en el juego (core/entidad.gd), con su nombre encima si no tiene letrero.
+func _crear_entidad_vista(e: Dictionary) -> void:
+	var tipos: Dictionary = datos.get("tipos_entidad", {})
+	var tipo := str(e.get("tipo", ""))
+	var comps := componentes_de_entidad(e)
+	var nodo := Entidad.new()
+	nodo.configurar({"tipo": tipo, "comps": comps, "nombre": str(tipos.get(tipo, {}).get("nombre", tipo)),
+		"pos": Mundo.vector(e.get("pos")), "giro": float(e.get("giro", 0.0)), "reglas": {}})
+	nodo.set_meta("id_entidad", str(e.get("_id", "")))
+	_marcadores.add_child(nodo)
+	if not comps.has("modelo"):
+		# Sin modelo no se vería: un rombo pequeño para poder elegirla.
+		var marca := MeshInstance3D.new()
+		var esfera := SphereMesh.new()
+		esfera.radius = 0.25
+		esfera.height = 0.5
+		marca.mesh = esfera
+		marca.position.y = 0.25
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.7, 0.5, 1.0, 0.7)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		marca.material_override = material
+		nodo.add_child(marca)
+	if not comps.has("etiqueta"):
+		var l := Label3D.new()
+		l.text = nodo.nombre_visible + (" (%s)" % e["id"] if e.has("id") else "")
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.position.y = Entidades.tamano(comps).y + 0.5 if comps.has("modelo") else 0.9
+		l.modulate = Color(0.8, 0.7, 1.0)
+		l.font_size = 48
+		l.pixel_size = 0.008
+		l.outline_size = 10
+		nodo.add_child(l)
 
 
 func _crear_marcador(posicion: Vector3, malla: Mesh, color: Color, texto: String, altura: float) -> void:
@@ -1322,6 +1404,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			mover_seleccion(direccion * paso)
 		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9:
 			_elegir_herramienta(event.physical_keycode - KEY_1)
+		elif event.physical_keycode == KEY_0:
+			_elegir_herramienta(Herramienta.ENTIDAD)
 		elif event.physical_keycode == KEY_R:
 			giro = fmod(giro + 15.0, 360.0)
 			_actualizar_etiqueta_giro()
@@ -1362,7 +1446,7 @@ func _actualizar_gizmo() -> void:
 	_gizmo.visible = true
 	if varios_seleccionados() and _gizmo.modo != "mover":
 		poner_modo_gizmo("mover")  # con varios, las flechas mueven a todos juntos
-	_gizmo.puede_girar = lista in ["bloques", "modelos", "npcs"]
+	_gizmo.puede_girar = lista in ["bloques", "modelos", "npcs", "entidades"]
 	_gizmo.puede_escalar = lista in ["bloques", "modelos", "npcs"]
 	_gizmo.escala_por_eje = lista == "bloques"
 	var valores := _valores_gizmo()
@@ -1520,6 +1604,9 @@ func _aplicar_herramienta() -> void:
 				poner_estado("Este mundo no tiene terreno: créalo a la derecha («Crear terreno»).")
 			else:
 				empezar_trazo()
+		Herramienta.ENTIDAD:
+			if colocar_entidad(tipo_entidad, _cursor_pos.snapped(rejilla)):
+				poner_estado("Entidad '%s' colocada." % tipo_entidad)
 		Herramienta.MODELO:
 			if modelo_elegido == "":
 				poner_estado("Elige un modelo en la Biblioteca.")
@@ -1600,6 +1687,12 @@ func _actualizar_fantasma() -> void:
 			_fantasma.mesh = _malla_esfera
 			_fantasma.scale = Vector3(0.8, 2.0, 0.8)
 			_fantasma.position = _cursor_pos.snapped(rejilla) + Vector3(0.0, 1.0, 0.0)
+		Herramienta.ENTIDAD:
+			var tam := Entidades.tamano(Entidades.componentes(datos.get("tipos_entidad", {}), tipo_entidad))
+			_fantasma.mesh = _malla_caja
+			_fantasma.scale = tam
+			_fantasma.rotation_degrees.y = giro
+			_fantasma.position = _cursor_pos.snapped(rejilla) + Vector3(0.0, tam.y / 2.0, 0.0)
 		Herramienta.APARICION:
 			_fantasma.mesh = _malla_disco
 			_fantasma.position = _cursor_pos.snapped(rejilla) + Vector3(0.0, 0.05, 0.0)
@@ -2016,6 +2109,20 @@ func _crear_seccion_herramienta(caja: VBoxContainer) -> void:
 	_selector_enemigo.item_selected.connect(func(i: int) -> void: tipo_enemigo = _selector_enemigo.get_item_text(i))
 	seccion.add_child(_selector_enemigo)
 
+	# Entidad
+	seccion = VBoxContainer.new()
+	_seccion_entidad = seccion
+	_seccion_herramienta.add_child(seccion)
+	seccion.add_child(_texto("Tipo de entidad:"))
+	_selector_entidad = OptionButton.new()
+	_selector_entidad.item_selected.connect(func(i: int) -> void: tipo_entidad = str(_selector_entidad.get_item_metadata(i)))
+	seccion.add_child(_selector_entidad)
+	var boton_tipos := Button.new()
+	boton_tipos.text = "Crear o cambiar tipos…"
+	boton_tipos.tooltip_text = "Juego del mundo → Entidades: cómo se ve cada tipo, si choca, si se rompe o se recoge"
+	boton_tipos.pressed.connect(func() -> void: abrir_tipos_entidad())
+	seccion.add_child(boton_tipos)
+
 	# Portal
 	seccion = VBoxContainer.new()
 	_seccion_portal = seccion
@@ -2171,6 +2278,12 @@ func _abrir_panel_juego() -> void:
 	panel_juego.popup_centered()
 
 
+## Abre «Juego del mundo» en la pestaña de los tipos de entidad.
+func abrir_tipos_entidad() -> void:
+	_abrir_panel_juego()
+	panel_juego.mostrar_pestana("Entidades")
+
+
 func _titulo(padre: Control, texto: String) -> void:
 	var etiqueta := Label.new()
 	etiqueta.text = texto
@@ -2192,11 +2305,13 @@ func _elegir_herramienta(h: int) -> void:
 		_botones_herramienta[h].button_pressed = true
 	_seccion_bloque.visible = h == Herramienta.BLOQUE
 	_seccion_enemigo.visible = h == Herramienta.ENEMIGO
+	_seccion_entidad.visible = h == Herramienta.ENTIDAD
 	_seccion_portal.visible = h == Herramienta.PORTAL
 	_seccion_modelo.visible = h == Herramienta.MODELO
 	_seccion_terreno.visible = h == Herramienta.TERRENO
 	_actualizar_seccion_terreno()
-	_seccion_herramienta.visible = h in [Herramienta.BLOQUE, Herramienta.ENEMIGO, Herramienta.PORTAL, Herramienta.MODELO, Herramienta.TERRENO]
+	_seccion_herramienta.visible = h in [Herramienta.BLOQUE, Herramienta.ENEMIGO, Herramienta.PORTAL, Herramienta.MODELO,
+		Herramienta.TERRENO, Herramienta.ENTIDAD]
 	_titulo_herramienta.text = "Poner: " + NOMBRES_HERRAMIENTA[h]
 	if is_inside_tree():
 		poner_estado(AYUDA_HERRAMIENTA[h])
@@ -2237,6 +2352,19 @@ func _sincronizar_interfaz() -> void:
 			_selector_enemigo.select(_selector_enemigo.item_count - 1)
 	if _selector_enemigo.selected >= 0:
 		tipo_enemigo = _selector_enemigo.get_item_text(_selector_enemigo.selected)
+	_selector_entidad.clear()
+	var tipos_e: Dictionary = datos.get("tipos_entidad", {}) if datos.get("tipos_entidad") is Dictionary else {}
+	if not tipos_e.has(tipo_entidad):
+		tipo_entidad = str(tipos_e.keys()[0]) if not tipos_e.is_empty() else ""
+	for tipo in tipos_e:
+		var def: Variant = tipos_e[tipo]
+		_selector_entidad.add_item(str(def.get("nombre", tipo)) if def is Dictionary else str(tipo))
+		_selector_entidad.set_item_metadata(_selector_entidad.item_count - 1, tipo)
+		if str(tipo) == tipo_entidad:
+			_selector_entidad.select(_selector_entidad.item_count - 1)
+	if tipos_e.is_empty():
+		_selector_entidad.add_item("(no hay tipos: créalos abajo)")
+		_selector_entidad.set_item_metadata(0, "")
 	if _biblioteca and _biblioteca.is_inside_tree():
 		_biblioteca.refrescar()
 	_actualizar_seccion_terreno()

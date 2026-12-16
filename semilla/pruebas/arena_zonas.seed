@@ -1,0 +1,19 @@
+{
+	"formato": "semilla-mundo",
+	"version": 2,
+	"nombre": "Arena de zonas con eventos",
+	"descripcion": "Los eventos ocultan una zona de lava y traen una corriente de viento desde lejos.",
+	"juego": { "vista": "2d", "mapa": { "tipo": "cerrado", "tamano": [40, 10] } },
+	"aparicion": { "centro": [-16, 1, 0], "radio": 0 },
+	"limite_caida": -20,
+	"jugador": { "vida": 100, "ataque": 10, "defensa": 2 },
+	"bloques": [
+		{ "pos": [0, -0.5, 0], "tam": [40, 1, 10], "color": "#6a8a5a" },
+		{ "id": "lava", "pos": [-8, 0.5, 0], "tam": [4, 1, 10], "mecanica": "lava", "danio": 40 },
+		{ "id": "chorro", "pos": [10, 6, 300], "tam": [4, 12, 10], "mecanica": "viento", "empuje": [0, 25, 0] }
+	],
+	"eventos": [
+		{ "id": "apagar_lava", "cuando": "inicio", "hacer": [ { "ocultar_bloque": "lava" } ] },
+		{ "id": "traer_viento", "cuando": "inicio", "hacer": [ { "mover_bloque": "chorro", "a": [10, 6, 0], "duracion": 0 } ] }
+	]
+}

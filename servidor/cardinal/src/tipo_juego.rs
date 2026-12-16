@@ -7,6 +7,8 @@ use serde_json::{Map, Value};
 
 pub const VISTAS: [&str; 3] = ["3d", "2.5d", "2d"];
 pub const CAMARAS: [&str; 5] = ["tercera_persona", "primera_persona", "isometrica", "cenital", "lateral"];
+/// Cómo se dibuja (solo lo usa el cliente; aquí se valida): "plano" = 2D de dibujo animado.
+pub const DIBUJOS: [&str; 2] = ["normal", "plano"];
 pub const MODOS: [&str; 4] = ["un_jugador", "cooperativo", "mmorpg", "jcj"];
 pub const MECANICAS: [&str; 8] = ["agua", "lava", "hielo", "trampolin", "viento", "gravedad", "escalera", "curacion"];
 
@@ -132,7 +134,7 @@ pub fn es_solido(b: &Value) -> bool {
 pub fn validar(d: &Map<String, Value>) -> Result<(), String> {
     if let Some(j) = d.get("juego") {
         let Some(j) = j.as_object() else { return Err("'juego' debe ser un objeto { }".into()) };
-        for (k, lista) in [("vista", &VISTAS[..]), ("camara", &CAMARAS[..]), ("modo", &MODOS[..])] {
+        for (k, lista) in [("vista", &VISTAS[..]), ("camara", &CAMARAS[..]), ("modo", &MODOS[..]), ("dibujo", &DIBUJOS[..])] {
             if let Some(v) = j.get(k) {
                 if !v.as_str().is_some_and(|v| lista.contains(&v)) {
                     return Err(format!("juego: '{k}' debe ser uno de {}", lista.join(", ")));
@@ -210,7 +212,10 @@ pub fn validar(d: &Map<String, Value>) -> Result<(), String> {
 #[derive(Debug, Clone)]
 pub struct Zona {
     pub mecanica: String,
-    centro: V3,
+    /// El "id" del bloque (si tiene): los eventos lo ocultan, muestran o mueven, y la zona con él.
+    pub id: String,
+    pub activo: bool,
+    pub centro: V3,
     medio: V3,
     seno: f64,
     coseno: f64,
@@ -236,6 +241,8 @@ pub fn zonas(d: &Map<String, Value>) -> Vec<Zona> {
         let valor = parametros(m).first().map(|(p, def, min, max)| crate::mundo::num(b.get(*p), *def).clamp(*min, *max)).unwrap_or(0.0);
         lista.push(Zona {
             mecanica: m.to_string(),
+            id: b.get("id").and_then(Value::as_str).unwrap_or("").to_string(),
+            activo: true,
             centro: crate::mundo::v3(b.get("pos"), V3::ZERO),
             medio: V3::new(t.x.abs() * 0.5, t.y.abs() * 0.5, t.z.abs() * 0.5),
             seno: giro.sin(),
@@ -263,7 +270,7 @@ pub struct Sentido {
 pub fn sentir(zs: &[Zona], pos: V3, radio: f64) -> Sentido {
     let mut r = Sentido { fluido: false, empuje: V3::ZERO, factor: 1.0, escalera: false, danio: 0.0, cura: 0.0, superficie: "", fuerza: 0.0 };
     let centro = pos + V3::new(0.0, 0.5, 0.0);
-    for z in zs {
+    for z in zs.iter().filter(|z| z.activo) {
         match z.mecanica.as_str() {
             m @ ("hielo" | "trampolin") => {
                 let arriba = z.centro.y + z.medio.y;
@@ -422,6 +429,8 @@ mod pruebas {
         assert!(cerca(TipoJuego::leer(&mapa(json!({"juego": {"fisica": {"gravedad": 500}}}))).gravedad, 40.0));
         assert!(cerca(TipoJuego::leer(&mapa(json!({"aparicion": {"centro": [1, 2, 3]}}))).plano_z, 3.0));
         assert!(validar(&mapa(json!({"juego": {"vista": "4d"}}))).is_err());
+        assert!(validar(&mapa(json!({"juego": {"vista": "2d", "dibujo": "plano"}}))).is_ok());
+        assert!(validar(&mapa(json!({"juego": {"dibujo": "acuarela"}}))).is_err());
         assert!(validar(&mapa(json!({"juego": {"mapa": {"tipo": "redondo"}}}))).is_err());
         assert!(validar(&mapa(json!({"juego": {"fisica": {"gravedad": 0}}}))).is_err());
         assert!(validar(&mapa(json!({"bloques": [{"pos": [0, 0, 0], "tam": [1, 1, 1], "mecanica": "magma"}]}))).is_err());

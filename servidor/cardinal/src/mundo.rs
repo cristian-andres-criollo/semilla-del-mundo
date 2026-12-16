@@ -81,24 +81,36 @@ impl Mundo {
                 continue;
             }
             let recurso = m.get("recurso").and_then(Value::as_str).unwrap_or("");
-            let Some((min, max)) = self.recursos.iter().find(|(n, _)| n == recurso).and_then(|(_, r)| r.caja) else { continue };
+            let Some(r) = self.recursos.iter().find(|(n, _)| n == recurso).map(|(_, r)| r) else { continue };
+            // "piezas": una caja por cada malla del modelo (se ajusta a su forma); si no, una sola.
+            let cajas: Vec<(V3, V3)> = if m.get("colision").and_then(Value::as_str) == Some("piezas") && !r.piezas.is_empty() {
+                r.piezas.clone()
+            } else {
+                r.caja.into_iter().collect()
+            };
             let escala = match m.get("escala") {
                 Some(Value::Array(_)) => v3(m.get("escala"), V3::new(1.0, 1.0, 1.0)),
                 Some(e) => { let k = e.as_f64().unwrap_or(1.0); V3::new(k, k, k) }
                 None => V3::new(1.0, 1.0, 1.0),
             };
-            let (min, max) = (V3::new(min.x * escala.x, min.y * escala.y, min.z * escala.z), V3::new(max.x * escala.x, max.y * escala.y, max.z * escala.z));
-            let tam = V3::new((max.x - min.x).abs(), (max.y - min.y).abs(), (max.z - min.z).abs());
-            if (tam.x * tam.x + tam.y * tam.y + tam.z * tam.z).sqrt() <= 0.01 {
-                continue;
-            }
-            let medio = (min + max) * 0.5;
             let giro = num(m.get("giro"), 0.0).to_radians();
             let (seno, coseno) = giro.sin_cos();
             let pos = v3(m.get("pos"), V3::ZERO);
-            let centro = pos + V3::new(medio.x * coseno + medio.z * seno, medio.y, -medio.x * seno + medio.z * coseno);
-            self.bloques.push(Bloque::nuevo(centro, tam, giro));
-            solidos += 1;
+            let mut puestas = 0;
+            for (min, max) in cajas {
+                let (min, max) = (V3::new(min.x * escala.x, min.y * escala.y, min.z * escala.z), V3::new(max.x * escala.x, max.y * escala.y, max.z * escala.z));
+                let tam = V3::new((max.x - min.x).abs(), (max.y - min.y).abs(), (max.z - min.z).abs());
+                if (tam.x * tam.x + tam.y * tam.y + tam.z * tam.z).sqrt() <= 0.01 {
+                    continue;
+                }
+                let medio = (min + max) * 0.5;
+                let centro = pos + V3::new(medio.x * coseno + medio.z * seno, medio.y, -medio.x * seno + medio.z * coseno);
+                self.bloques.push(Bloque::nuevo(centro, tam, giro));
+                puestas += 1;
+            }
+            if puestas > 0 {
+                solidos += 1;
+            }
         }
         if !self.recursos.is_empty() {
             let total: usize = self.recursos.iter().map(|(_, r)| r.bytes.len()).sum();
@@ -155,6 +167,8 @@ impl Mundo {
             }
         }
         validar_misiones(&datos, &catalogo)?;
+        crate::entidades::validar(&datos, &catalogo)?;
+        crate::partida::validar(&datos)?;
         recursos::validar_declaracion(&datos)?;
         let estadisticas: Vec<String> = reglas.estadisticas.iter().map(|e| e.id.clone()).collect();
         let eventos = eventos::compilar(&datos, &catalogo, &estadisticas)?;

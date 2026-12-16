@@ -8,6 +8,7 @@ extends SceneTree
 
 const Editor = preload("res://editor/editor.gd")
 const Mundo = preload("res://core/mundo.gd")
+const Codigo = preload("res://core/codigo.gd")
 const Operaciones = preload("res://editor/operaciones.gd")
 
 const ID := "prueba_editor"
@@ -97,6 +98,8 @@ func _probar() -> void:
 	await _probar_autoguardado()
 	await _probar_tutorial()
 	await _probar_logica()
+	await _probar_entidades()
+	await _probar_codigo_entidad()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -695,5 +698,151 @@ func _probar_logica() -> void:
 	_comprobar(not l.guardar() and editor.datos["eventos"].size() == 1, "una condición mal escrita se rechaza (con las reglas del juego)")
 	l.quitar_programa(1)
 	_comprobar(editor.deshacer() and editor.datos.get("eventos", []).is_empty(), "Ctrl+Z deshace la lógica guardada")
+	# Pasar a código: los bloques se escriben como código, se edita con colores y los errores marcan la línea.
+	l.cargar([{"cuando": "entrar_mundo", "hacer": [{"mensaje": "Hola {jugador}"}, {"dar_experiencia": "10"}]}])
+	_comprobar(l.pasar_a_codigo(0) and l.programas[0]["codigo"] == "mensaje(\"Hola {jugador}\")\ndar_experiencia(10)"
+		and not l.programas[0].has("hacer"), "«Pasar a código» escribe los bloques como código")
+	var ed: CodeEdit = l._editores.get(0)
+	_comprobar(ed != null and ed.text == l.programas[0]["codigo"] and ed.syntax_highlighter is CodeHighlighter,
+		"el evento se muestra en un editor de código con colores")
+	l._usar("hacer", "mostrar_bloque", 0)
+	_comprobar(str(l.programas[0]["codigo"]).ends_with("mostrar_bloque(\"\")"), "un bloque de la paleta se escribe como una línea más")
+	l.programas[0]["codigo"] = "repetir 3 veces\n  dar_experiencia(5)\nfin\nsi jugador.nivel > 2\n  mensaje(\"bien\")\nfin"
+	l._redibujar()
+	_comprobar(not l.guardar() and str(editor.ultimo_error).contains("línea 4: falta 'entonces'"),
+		"un error de código se explica con su línea")
+	ed = l._editores.get(0)
+	_comprobar(ed != null and ed.get_line_background_color(3).a > 0.0 and ed.get_line_background_color(0).a == 0.0,
+		"y la línea del error se marca en rojo")
+	l.programas[0]["codigo"] = "repetir 3 veces\n  dar_experiencia(5)\nfin\nsi jugador.nivel > 2 entonces\n  mensaje(\"bien\")\nfin"
+	l._redibujar()
+	_comprobar(l.guardar() and editor.datos["eventos"][0].has("codigo") and Mundo.validar(editor.datos) == "",
+		"corregido, se guarda en el .seed como código y el mundo es válido")
 	editor.queue_free()
 	await process_frame
+
+
+## S17: crear tipos de entidad en el panel, ponerlas con la herramienta, editarlas en el
+## Inspector (tipo, nombre, letrero y color propios), deshacer, guardar y que el juego las acepte.
+func _probar_entidades() -> void:
+	print("Entidades en el editor:")
+	var id := "prueba_entidades_" + str(Time.get_ticks_usec() % 100000)
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor._check_proyecto.button_pressed = false
+	editor.nuevo_mundo(id)
+	var panel: Node = editor.panel_juego
+	_comprobar(not editor.colocar_entidad("", Vector3(1, 0, 1)), "sin tipos no se puede poner una entidad (y se explica)")
+	_comprobar(panel.nueva_entrada("tipos_entidad") and editor.datos["tipos_entidad"].has("entidad_1"), "crear un tipo de entidad en el panel")
+	_campo(panel, "tipos_entidad", "nombre").text = "Cofre"
+	_campo(panel, "tipos_entidad", "tamano").text = "1, 0.8, 0.7"
+	_campo(panel, "tipos_entidad", "vida").value = 30
+	_campo(panel, "tipos_entidad", "experiencia").value = 5
+	_campo(panel, "tipos_entidad", "reaparecer").value = 60
+	_campo(panel, "tipos_entidad", "letrero").text = "Cofre viejo"
+	_comprobar(panel.guardar_entrada("tipos_entidad"), "guardar el tipo con sus componentes")
+	var comps: Dictionary = editor.datos["tipos_entidad"]["entidad_1"]["componentes"]
+	_comprobar(comps.get("modelo", {}).get("tamano") == [1.0, 0.8, 0.7] and comps.has("colision")
+		and int(comps.get("vida", {}).get("max", 0)) == 30 and float(comps["vida"].get("reaparecer", -1)) == 60.0
+		and comps.get("etiqueta", {}).get("texto") == "Cofre viejo" and not comps.has("recogible"),
+		"el tipo queda con modelo, colisión, vida y letrero: %s" % JSON.stringify(comps))
+	panel.refrescar()
+	(panel._secciones["tipos_entidad"]["lista"] as ItemList).select(0)
+	panel._mostrar("tipos_entidad")
+	(_campo(panel, "tipos_entidad", "forma") as OptionButton).select(0)   # invisible
+	_comprobar(panel.guardar_entrada("tipos_entidad") and not editor.datos["tipos_entidad"]["entidad_1"]["componentes"].has("modelo")
+		and not editor.datos["tipos_entidad"]["entidad_1"]["componentes"].has("colision"), "sin modelo, el tipo queda invisible y sin colisión")
+	_comprobar(editor.deshacer() and editor.datos["tipos_entidad"]["entidad_1"]["componentes"].has("modelo"), "Ctrl+Z vuelve a ponerle el modelo")
+	editor._sincronizar_interfaz()
+	_comprobar(editor.tipo_entidad == "entidad_1", "la herramienta Entidad ofrece el tipo nuevo")
+	editor.giro = 90.0
+	_comprobar(editor.colocar_entidad(editor.tipo_entidad, Vector3(3, 0, -2)) and editor.datos["entidades"].size() == 1, "poner una entidad con la herramienta")
+	editor.giro = 0.0
+	var e: Dictionary = editor.datos["entidades"][0]
+	_comprobar(e["tipo"] == "entidad_1" and e["pos"] == [3.0, 0.0, -2.0] and e.get("giro") == 90.0, "con su tipo, posición y giro")
+	var vistas: Array = editor._marcadores.get_children().filter(func(n: Node) -> bool: return n.has_meta("id_entidad"))
+	_comprobar(vistas.size() == 1 and vistas[0].comps.has("modelo"), "se ve en el mundo como en el juego")
+	_comprobar(editor.buscar_en(Vector3(3.2, 0.5, -2), null) == {"lista": "entidades", "id": str(e["_id"])}, "un clic sobre ella la encuentra")
+	_comprobar(editor.seleccionar("entidades", str(e["_id"])), "seleccionarla")
+	_comprobar(editor.cambiar_seleccion({"id": "cofre_dorado", "componentes": {"etiqueta": {"texto": "Cofre de oro"}, "modelo": {"color": "#ffd23f"}}}),
+		"darle un nombre y un letrero y color propios (Inspector)")
+	e = editor.datos["entidades"][0]
+	_comprobar(e.get("id") == "cofre_dorado" and editor.componentes_de_entidad(e)["etiqueta"]["texto"] == "Cofre de oro"
+		and editor.componentes_de_entidad(e)["vida"]["max"] == 30, "lo propio se suma a lo de su tipo")
+	_comprobar(not editor.cambiar_seleccion({"componentes": {"vida": {"max": -5}}}) and editor.ultimo_error.contains("vida"),
+		"un componente propio inválido se rechaza y se dice por qué")
+	_comprobar(not editor.cambiar_seleccion({"tipo": "no_existe"}), "no deja usar un tipo que no existe")
+	_comprobar(editor.mover_seleccion(Vector3(1, 0, 0)) and editor.datos["entidades"][0]["pos"] == [4.0, 0.0, -2.0], "moverla con las flechas")
+	_comprobar(editor.duplicar_seleccion() and editor.datos["entidades"].size() == 2, "duplicarla")
+	_comprobar(editor.datos["entidades"].size() == 2 and not editor.datos["entidades"][1].has("id")
+		and editor.datos["entidades"][1].has("componentes"), "la copia lleva sus componentes propios, pero no su nombre (es único)")
+	_comprobar(editor.borrar_en(Vector3(6, 0.4, -2), null) == "entidad" and editor.datos["entidades"].size() == 1, "borrar la copia con la herramienta Borrar")
+	_comprobar(not editor.poner_seccion("tipos_entidad", null) and editor.ultimo_error.contains("tipos_entidad"),
+		"no deja borrar un tipo que usan las entidades del mundo")
+	# Un evento que cambia la entidad, desde el panel de eventos.
+	var accion: Dictionary = panel.accion_de("cambiar_entidad", "cofre_dorado", "etiqueta.texto = Abierto; modelo.color = #00ff00; red.distancia = 0")
+	_comprobar(accion == {"cambiar_entidad": "cofre_dorado", "componentes": {"etiqueta": {"texto": "Abierto"}, "modelo": {"color": "#00ff00"}, "red": {"distancia": 0.0}}},
+		"la acción «cambiar_entidad» se arma desde sus casillas")
+	_comprobar(panel._valores_accion(accion, "cambiar_entidad")[1].contains("etiqueta.texto = Abierto"), "y se vuelve a mostrar igual")
+	_comprobar(editor.poner_seccion("eventos", [{"cuando": "entrar_mundo", "hacer": [accion]}]), "un evento con cambiar_entidad es válido")
+	var error: String = editor.guardar(false)
+	_comprobar(error == "", "guardar el mundo con entidades " + error)
+	var cargado := Mundo.cargar(id)
+	_comprobar(Mundo.validar(cargado) == "" and cargado.get("entidades", []).size() >= 1 and cargado["entidades"][0].get("id") == "cofre_dorado"
+		and not JSON.stringify(cargado).contains("_id"), "el juego lo carga y lo acepta (sin los _id del editor)")
+	editor.queue_free()
+	DirAccess.remove_absolute(Mundo.ruta_de(id))
+
+
+## S18: el código de cada tipo de entidad se escribe y se revisa en «Juego del mundo → Entidades».
+func _probar_codigo_entidad() -> void:
+	print("Código por entidad en el editor:")
+	var id := "prueba_codigo_ent_" + str(Time.get_ticks_usec() % 100000)
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor._check_proyecto.button_pressed = false
+	editor.nuevo_mundo(id)
+	var panel: Node = editor.panel_juego
+	_comprobar(panel.nueva_entrada("tipos_entidad"), "crear un tipo de entidad")
+	_comprobar(_campo(panel, "tipos_entidad", "codigo_usar") is CodeEdit, "cada suceso tiene su editor de código con colores")
+	(_campo(panel, "tipos_entidad", "codigo_usar") as CodeEdit).text = "cambiar(\"etiqueta.texto\", \"Usado\")\nmemoria.veces = memoria.veces + 1"
+	_comprobar(panel.revisar_codigo_entidad() == "", "«Revisar el código» acepta un código bien escrito")
+	_comprobar(not editor.datos["tipos_entidad"]["entidad_1"].has("codigo"), "revisar no guarda nada")
+	(_campo(panel, "tipos_entidad", "codigo_tocar") as CodeEdit).text = "mensaje(\"hola\")\ncambiar(\"modelo.colr\", \"#ff0000\")"
+	var error: String = panel.revisar_codigo_entidad()
+	_comprobar(error.contains("código 'tocar', línea 2") and error.contains("no es un campo que se pueda cambiar"),
+		"un error se explica con su suceso y su línea: " + error)
+	var ed: CodeEdit = _campo(panel, "tipos_entidad", "codigo_tocar")
+	_comprobar(ed.get_line_background_color(1).a > 0.0 and ed.get_line_background_color(0).a == 0.0, "y su línea se marca en rojo")
+	_comprobar(not panel.guardar_entrada("tipos_entidad"), "no deja guardar un código con errores")
+	ed.text = "mensaje(\"hola {jugador}\")"
+	(_campo(panel, "tipos_entidad", "codigo_cada") as CodeEdit).text = "memoria.on = 1 - memoria.on"
+	(_campo(panel, "tipos_entidad", "cada_segundos") as SpinBox).value = 3
+	_comprobar(panel.guardar_entrada("tipos_entidad"), "guardar el tipo con su código")
+	var codigo: Dictionary = editor.datos["tipos_entidad"]["entidad_1"].get("codigo", {})
+	_comprobar(codigo.get("usar", "").begins_with("cambiar(") and codigo.get("tocar") == "mensaje(\"hola {jugador}\")"
+		and codigo.get("cada") == {"segundos": 3.0, "codigo": "memoria.on = 1 - memoria.on"} and not codigo.has("tecla"),
+		"se guarda un código por suceso, y «cada» con sus segundos: " + JSON.stringify(codigo))
+	panel.refrescar()
+	(panel._secciones["tipos_entidad"]["lista"] as ItemList).select(0)
+	panel._mostrar("tipos_entidad")
+	_comprobar((_campo(panel, "tipos_entidad", "codigo_cada") as CodeEdit).text == "memoria.on = 1 - memoria.on", "al volver a abrir el tipo se ve su código")
+	(_campo(panel, "tipos_entidad", "codigo_usar") as CodeEdit).text = ""
+	(_campo(panel, "tipos_entidad", "codigo_tocar") as CodeEdit).text = ""
+	(_campo(panel, "tipos_entidad", "codigo_cada") as CodeEdit).text = ""
+	_comprobar(panel.guardar_entrada("tipos_entidad") and not editor.datos["tipos_entidad"]["entidad_1"].has("codigo"),
+		"vaciar todos los códigos quita el 'codigo' del tipo")
+	_comprobar(editor.deshacer() and editor.datos["tipos_entidad"]["entidad_1"].has("codigo"), "Ctrl+Z lo devuelve")
+	# Un evento puede escribir cambiar_entidad en código (lo que quedó pendiente de S17).
+	var bloques := [{"cambiar_entidad": "cofre", "componentes": {"etiqueta": {"texto": "Abierto"}, "colision": {"solida": false}}}]
+	var r: Dictionary = Codigo.desde_hacer(bloques)
+	_comprobar(r["ok"] and r["codigo"] == "cambiar_entidad(\"cofre\", \"etiqueta.texto\", \"Abierto\")\ncambiar_entidad(\"cofre\", \"colision.solida\", falso)",
+		"«Pasar a código» escribe cambiar_entidad campo por campo: " + str(r.get("codigo", r.get("motivo"))))
+	var error_guardar: String = editor.guardar(false)
+	var cargado := Mundo.cargar(id)
+	_comprobar(error_guardar == "" and Mundo.validar(cargado) == "" and cargado["tipos_entidad"]["entidad_1"].has("codigo"),
+		"guardar el mundo con código por entidad y volver a cargarlo")
+	editor.queue_free()
+	DirAccess.remove_absolute(Mundo.ruta_de(id))

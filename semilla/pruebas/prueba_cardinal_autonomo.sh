@@ -31,11 +31,11 @@ comprobar() {  # comprobar <archivo> <patrón> <descripción>
 
 echo "Prueba del Cardinal autónomo (Cardinal: $CARDINAL, registros en $TMP)"
 "$CARDINAL" --crear-certificado="$TMP/mundo" >"$TMP/certificado.log" 2>&1
-timeout 30 "$CARDINAL" --mundo=pruebas/arena_a.seed --puerto=$PUERTO --nexus="$TMP/nexus" --cardinal="$TMP/cardinal" \
+timeout 40 "$CARDINAL" --mundo=pruebas/arena_a.seed --puerto=$PUERTO --nexus="$TMP/nexus" --cardinal="$TMP/cardinal" \
 	--cert="$TMP/mundo.crt" --llave="$TMP/mundo.key" >"$TMP/cardinal.log" 2>&1 &
 servidor=$!
 sleep 2
-timeout 25 "$PYTHON" -I pruebas/prueba_cardinal_autonomo.py --puerto=$PUERTO --cert="$TMP/mundo.crt" >"$TMP/python.log" 2>&1
+timeout 32 "$PYTHON" -I pruebas/prueba_cardinal_autonomo.py --puerto=$PUERTO --cert="$TMP/mundo.crt" --cardinal="$TMP/cardinal" >"$TMP/python.log" 2>&1
 sleep 1
 kill -TERM $servidor 2>/dev/null
 wait $servidor 2>/dev/null
@@ -52,6 +52,7 @@ comprobar "$TMP/cardinal/registro.jsonl" '"tipo":"aviso".*"jugador":"Beto"' "el 
 comprobar "$TMP/cardinal/reportes.jsonl" '"de":"Ana".*"a":"Beto".*"ultimas_frases":\["eres una \*\*\*\*\*\*"' \
 	"el reporte guarda las últimas frases del reportado"
 comprobar "$TMP/nexus/personajes/ana.json" '"bloqueados"' "el bloqueo se guarda con el personaje (viaja entre mundos)"
+comprobar "$TMP/cardinal/registro.jsonl" '"tipo":"veto".*"jugador":"Beto"' "el veto del dueño queda en el registro"
 comprobar "$TMP/cardinal.log" "Apagando: se guardan todos" "se apaga en orden"
 
 echo "Encargos y equilibrio (un mundo con NPC y una IA falsa):"

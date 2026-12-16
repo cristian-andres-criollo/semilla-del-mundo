@@ -74,6 +74,18 @@ jobs:
           CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" \
           NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_cardinal_autonomo.sh
 
+      - name: Prueba de la moderación en el servidor de Godot (los mismos jugadores en Python)
+        working-directory: semilla
+        run: bash pruebas/prueba_moderacion_godot.sh
+
+      - name: Prueba de las entidades en red (servidor de Godot y Cardinal de Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_entidades_red.sh
+
+      - name: Prueba de la partida en red (equipos, rondas, HUD; Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_partida_red.sh
+
       - name: Prueba de «Publicar mi mundo» (el juego arranca el servidor de Rust)
         working-directory: semilla
         run: SERVIDORES="$GITHUB_WORKSPACE/servidor/target/release" bash pruebas/prueba_publicar.sh
@@ -148,6 +160,25 @@ jobs:
 
       - name: Prueba de los eventos de los mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_eventos.gd
+
+      - name: Prueba del código de los eventos (casos compartidos con Rust)
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_codigo.gd
+
+
+      - name: Prueba de la moderación automática (casos compartidos con Rust)
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_moderacion.gd
+
+      - name: Prueba de la partida (equipos, rondas y HUD; casos compartidos con Rust)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_partida.gd
+
+      - name: Prueba de las entidades por componentes (casos compartidos con Rust)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_entidades.gd
+
+      - name: Prueba de los encargos del Cardinal
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_encargos.gd
+
+      - name: Prueba del menú de realidad virtual (sin visor)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_vr_menu.gd
 
       - name: Prueba del contenido propio de los mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_recursos.gd

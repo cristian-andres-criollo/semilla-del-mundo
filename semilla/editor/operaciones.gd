@@ -19,11 +19,12 @@ const Mundo = preload("res://core/mundo.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
 const Aspecto = preload("res://core/aspecto.gd")
 
-const LISTAS := ["bloques", "enemigos", "portales", "modelos"]
+const LISTAS := ["bloques", "enemigos", "portales", "modelos", "entidades"]
 ## Secciones del juego que se cambian enteras con la operación "seccion" (el panel
 ## «Juego» del editor): NPC, misiones, objetos, enemigos, reglas, eventos...
 ## Las que son listas; las demás son objetos { }.
-const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables", "recursos", "terreno", "juego"]
+const SECCIONES := ["npcs", "misiones", "objetos", "tipos_enemigo", "reglas", "eventos", "zonas", "variables", "recursos", "terreno", "juego",
+	"tipos_entidad"]
 const MAX_ALTURAS := 3000  # puntos del terreno en una operación «alturas» (un trazo del pincel)
 const SECCIONES_LISTA := ["npcs", "eventos"]
 const MAX_SECCION := 60000  # caracteres de JSON (cabe en un mensaje de la red)
@@ -491,6 +492,31 @@ static func sanear_elemento(lista: String, e: Variant) -> Dictionary:
 				return {"error": "la escala debe estar entre 0,01 y 100"}
 			if bool(e.get("solido", false)):
 				limpio["solido"] = true
+		"entidades":
+			# Una entidad del creador (especificacion/entidades.md); el tipo y los componentes
+			# propios los revisa Mundo.validar al aplicar, como en el juego.
+			var tipo := str(e.get("tipo", ""))
+			if _regex_id.search(tipo) == null:
+				return {"error": "la entidad necesita un tipo (letras minúsculas, números o _)"}
+			limpio = {"tipo": tipo, "pos": pos}
+			var giro: Variant = e.get("giro", 0.0)
+			if not (giro is float or giro is int) or not is_finite(giro):
+				return {"error": "el giro debe ser un número"}
+			if fmod(float(giro), 360.0) != 0.0:
+				limpio["giro"] = snappedf(fposmod(float(giro), 360.0), 0.01)
+			var id_entidad := str(e.get("id", "")).strip_edges() if e.get("id") != null else ""
+			if id_entidad != "":
+				if _regex_id.search(id_entidad) == null:
+					return {"error": "el nombre de la entidad (para los eventos) debe usar minúsculas, números o _"}
+				limpio["id"] = id_entidad
+			var propios: Variant = e.get("componentes")
+			if propios != null:
+				if not propios is Dictionary:
+					return {"error": "los componentes propios deben ser un objeto { }"}
+				if not propios.is_empty():
+					if JSON.stringify(propios).length() > MAX_SECCION:
+						return {"error": "los componentes propios son demasiado grandes"}
+					limpio["componentes"] = JSON.parse_string(JSON.stringify(propios))  # copia limpia, solo JSON
 		_:
 			return {"error": "lista desconocida"}
 	return {"elemento": limpio}
@@ -523,8 +549,9 @@ static func texto_seed(d: Dictionary) -> String:
 		for e in copia.get(lista, []):
 			if e is Dictionary:
 				e.erase("_id")
-	if copia.get("modelos") is Array and copia["modelos"].is_empty():
-		copia.erase("modelos")  # los mundos sin modelos no llevan la lista vacía
+	for lista in ["modelos", "entidades"]:
+		if copia.get(lista) is Array and copia[lista].is_empty():
+			copia.erase(lista)  # los mundos sin modelos ni entidades no llevan la lista vacía
 	return JSON.stringify(_sin_decimales_inutiles(copia), "\t", false)
 
 

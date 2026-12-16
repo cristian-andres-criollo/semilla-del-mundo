@@ -14,6 +14,8 @@ const TipoJuego = preload("res://core/tipo_juego.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 
 signal murio(enemigo: Node, atacante: Node)
+## Servidor: este enemigo derrotó a un jugador (para el equilibrio automático del Cardinal).
+signal derroto_jugador(enemigo: Node)
 
 ## Las pone main.gd antes de configurar (las mismas en servidor y clientes).
 var reglas: RefCounted
@@ -167,7 +169,10 @@ func _intentar_atacar(objetivo: Node3D) -> void:
 		return
 	_ultimo_ataque_ms = ahora
 	mostrar_ataque.rpc()
+	var vivo: bool = objetivo.vida > 0
 	objetivo.recibir_danio(reglas.danio(variables_combate(), objetivo.variables_combate()), self)
+	if vivo and objetivo.vida <= 0:
+		derroto_jugador.emit(self)
 
 
 ## Variables para las fórmulas de combate (ver core/reglas.gd).
@@ -182,9 +187,14 @@ func variables_combate() -> Dictionary:
 
 
 ## Servidor: aplica daño ya calculado por las reglas de combate.
+var primer_golpe_ms := -1   # cuándo empezó el combate (para el equilibrio automático)
+
+
 func recibir_danio(cantidad: int, atacante: Node) -> void:
 	if vida <= 0:
 		return
+	if primer_golpe_ms < 0:
+		primer_golpe_ms = Time.get_ticks_msec()
 	vida = maxi(vida - cantidad, 0)
 	mostrar_golpe.rpc(cantidad)
 	if vida == 0:
@@ -286,4 +296,7 @@ func _construir_cuerpo() -> void:
 	_etiqueta.position.y = tamano + 0.5
 	_etiqueta.modulate = color.lightened(0.4)
 	_etiqueta.outline_size = 6
+	_etiqueta.visibility_range_end = 45.0   # de más lejos no se lee: no se dibuja
+	_etiqueta.visibility_range_end_margin = 5.0
+	_etiqueta.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(_etiqueta)

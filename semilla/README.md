@@ -29,6 +29,9 @@ Los mundos incluidos son ejemplos hechos con la plantilla de acción.
 - **Fase F (parte 5) ✅ Pasaporte universal**: el Nexus guarda en cada personaje los **mundos visitados** y sus **logros**, y un mundo puede **reconocer lo que hiciste en otros** (una puerta que se abre con la llave que conseguiste en el mundo vecino). El comando `/pasaporte` del chat lo muestra (ver [Pasaporte universal](#pasaporte-universal-lo-que-hiciste-en-otros-mundos)).
 - **Fase F (parte 4) ✅ Kit del creador**: **plantillas** de mundo (acción, magia y exploración), crear un mundo desde una plantilla (también desde el editor), **revisar** un mundo antes de publicarlo (errores y avisos), **empaquetar** un mundo con sus archivos en un solo `.semilla` e **instalar** los que te compartan, revisándolos antes. Paso a paso en la [Guía del creador](GUIA_DEL_CREADOR.md).
 - **Fase G ✅ Protocolo propio**: jugadores y mundos ya no usan la red interna de Godot, sino el **protocolo abierto de la Semilla** ([especificacion/protocolo.md](../especificacion/protocolo.md)): WebSocket cifrado con TLS y mensajes JSON. Cualquier programa, en cualquier lenguaje, puede ser cliente o servidor: las pruebas lo comprueban con un cliente escrito en Python sin Godot (`pruebas/cliente_protocolo.py`).
+- **S16 ✅ Entidades por componentes** (primer paso para que la Semilla sirva para **juegos de cualquier género**, ver la [hoja de ruta](../especificacion/hoja-de-ruta.md)): el creador inventa sus propias cosas (`tipos_entidad`) armadas con componentes —modelo, colisión, vida, recogible, movimiento, etiqueta— y las pone en el mundo (`entidades`). Funciona igual en el servidor de Godot y en el de Rust (ver [Entidades](#entidades-las-cosas-que-inventa-el-creador)).
+- **S18 ✅ Código por entidad**: cada tipo de entidad puede tener su propio **Código Semilla** que reacciona a lo que le pasa: cuando un jugador la **usa** (E), la **toca**, le **pega**, pulsa una **tecla de acción** cerca (Z, X, C, V) o **cada** tantos segundos. El código lee su entidad (`entidad.x`, `entidad.vida`), recuerda números (`memoria.N`) y **cambia, crea y borra entidades** (`cambiar`, `cambiar_entidad`, `crear_entidad`, `borrar`, `borrar_entidad`; ahora también desde el código de los eventos). Con los mismos límites de seguridad y un tope de 100 entidades creadas por código. El editor lo escribe con colores y lo revisa marcando la línea del error. Igual en los dos servidores (ver [Código por entidad](#código-por-entidad)).
+- **S17 ✅ Red general de las entidades**: cada entidad lleva sus **componentes** por la red (no una lista fija de campos): al aparecer, solo lo que difiere de su tipo, y en cada cambio, solo los campos que cambiaron. Una entidad puede tener un **nombre** (`id`) y **componentes propios** (su letrero, su color…); los eventos la cambian con `cambiar_entidad`; el componente `red` dice desde qué distancia se ve (0 = desde todo el mundo) y el interés por zonas usa una **rejilla** para no revisar las 2000 entidades por jugador. El **editor** las pone (herramienta **Entidad**, tecla 0) y las edita (tipos en «Juego del mundo → Entidades», cada una en el Inspector). Igual en los dos servidores (ver [Entidades](#entidades-las-cosas-que-inventa-el-creador)).
 - **Fase E ✅ Seguridad**: las conexiones van **cifradas**: TLS entre jugadores y mundos, y HTTPS entre los mundos y el Nexus, con certificados que se crean solos. Las contraseñas y la clave del Nexus ya no viajan a la vista, y nadie puede hacerse pasar por un servidor. Además, **un personaje solo puede jugar en un mundo a la vez** (ver [Seguridad](#seguridad-cifrado-y-un-personaje-en-un-solo-mundo)).
 
 ## Estructura
@@ -46,6 +49,7 @@ semilla/
 ├── red/sincronia.gd   # ayuda para replicar propiedades
 ├── cardinal/          # lógica que SOLO corre en el servidor
 │   ├── misiones.gd    #   aceptar, progreso y entrega de misiones
+│   ├── encargos.gd    #   misiones que crea el Cardinal solo para los NPC (como encargos.rs)
 │   ├── social.gd      #   chat (validación, canales, anti-spam) y grupos
 │   ├── ia.gd          #   conversación de los NPC con IA (Groq → OpenRouter → Gemini → Ollama), opcional
 │   ├── eventos.gd     #   la lógica programable de cada mundo (zonas, puertas, trampas...)
@@ -55,6 +59,8 @@ semilla/
 ├── core/efectos.gd    # números de daño, destellos y ondas (solo visual)
 ├── core/objetos.gd    # catálogo de objetos que entienden todos los mundos
 ├── core/botin.gd      # objeto tirado en el suelo
+├── core/entidades.gd # entidades por componentes: revisión del .seed (igual que entidades.rs)
+├── core/entidad.gd   # una entidad del creador: modelo, colisión, vida, recogible, movimiento, etiqueta
 ├── core/mundo.gd      # lee, valida y construye mundos .seed (incluye portales)
 ├── core/reglas.gd     # las reglas de juego de cada mundo (estadísticas, fórmulas, habilidades)
 ├── core/formula.gd    # calculadora segura para las fórmulas que escriben los creadores
@@ -62,6 +68,7 @@ semilla/
 ├── core/kit.gd        # kit del creador: plantillas, revisar, empaquetar e instalar mundos
 ├── plantillas/        # accion.seed, magia.seed, exploracion.seed (para empezar un mundo)
 ├── core/glb.gd        # revisión de archivos glTF (.glb y .vrm) que llegan de fuera
+├── core/mtoon.gd     # materiales MToon (estilo anime) de los VRM: sombra de color y contorno
 ├── core/avatar.gd     # lee y valida archivos VRM y construye el avatar
 ├── core/avatar_animador.gd # anima el avatar (caminar, atacar, golpe) sin archivos de animación
 ├── nexus/nexus.gd     # personajes, cuentas, sesiones (un mundo a la vez) y registro de mundos
@@ -75,6 +82,8 @@ semilla/
 ├── mundos/            # inicio.seed, desierto.seed, ...
 ├── cliente/chat.gd    # ventana de chat y panel de grupo (solo muestra y envía)
 ├── cliente/vr.gd      # realidad virtual: cámara del visor y mandos (OpenXR)
+├── cliente/vr_mano.gd # las manos del visor: palma y dedos que se cierran con el agarre
+├── cliente/vr_menu.gd # el menú de la muñeca en VR: datos, chat, inventario, frases y teclado
 └── cliente/main.gd    # menú, modos de arranque y envío del mundo
 ```
 
@@ -129,7 +138,8 @@ Controles: WASD o flechas para moverte (relativo a la cámara), Espacio para sal
 **J o clic izquierdo para atacar** (ataque en área a tu alrededor, una vez cada medio segundo),
 **clic derecho + arrastrar** para girar la cámara y **rueda** para acercarla o alejarla,
 **1** para beber una poción, **I** para abrir el inventario (usar, equipar o quitar objetos)
-y **E** para hablar con un NPC cercano.
+y **E** para hablar con un NPC cercano (o usar una entidad que tenga código, si no hay NPC cerca).
+**Z, X, C y V** son las teclas de acción 1 a 4 (para los mundos con código de entidad; se cambian en Ajustes).
 Los objetos del suelo se recogen solos al pasar cerca.
 Para detener: cierra la ventana o pulsa Ctrl + C en la terminal.
 
@@ -220,10 +230,11 @@ en la consola del juego («[Servidor] ...»), y al cerrar el juego se detiene en
 - Solo los **servidores** leen y escriben el Nexus. El cliente únicamente dice su nombre y su contraseña, así que no puede editar su nivel.
 - Los datos están en `%APPDATA%\Godot\app_userdata\Semilla del Mundo\nexus\` (un `.json` por personaje).
 
-**Limitaciones actuales**
-- Si un servidor se cierra de golpe, durante unos segundos el Nexus aún lo da por encendido. Quien viaje en ese momento verá «No se pudo conectar».
-- Si un servidor se cierra de golpe, sus jugadores tardan hasta 20 s en poder entrar en otro mundo (su sesión tiene que caducar).
-- Para viajar entre mundos de **PCs distintas**, todos deben usar el mismo certificado o el jugador debe tener los de todos (ver «Seguridad»).
+**Mundos que se caen y mundos en otras PCs**
+- Si un servidor se cierra de golpe, el Nexus lo nota en cuanto se salta un latido (unos 6 s): comprueba su puerto y,
+  si ya nadie escucha, lo quita de la lista y libera las sesiones de sus jugadores, que pueden entrar en otro mundo enseguida.
+- Para viajar entre mundos de **PCs distintas** no hace falta compartir certificados: cada mundo anuncia el suyo al
+  Nexus y el viaje se lo entrega al jugador.
 
 ## Nexus en red y cuentas
 Por defecto el Nexus es una carpeta de tu PC, así que todos los mundos deben correr en ella.
@@ -266,9 +277,20 @@ archivo **`.vrm`** (VRM 0.x o 1.0), por ejemplo uno creado gratis con [VRoid Stu
   espacio del modelo).
 - El avatar solo cambia **cómo te ves**: la colisión sigue siendo la misma para todos (nadie gana ventaja con un
   avatar más pequeño). El tamaño se ajusta entre 1,3 y 2 m.
-- **Limitaciones**: los materiales MToon (estilo anime) se ven como materiales normales con su textura; el pelo, la
-  ropa y los accesorios no se mueven con física (los «huesos elásticos» de VRM aún no se simulan); no hay
-  expresiones de la cara. Un servidor guarda hasta 512 MB de avatares y borra los más viejos que no estén en uso.
+- **Pelo y ropa con movimiento**: los «huesos elásticos» del VRM (VRMC_springBone en 1.0, secondaryAnimation en
+  0.x) se simulan con el motor y chocan con las esferas del avatar; en calidad baja quedan quietos (ahorra CPU).
+- **Cara con vida**: si el VRM trae expresiones (en 1.0 o 0.x), el avatar parpadea solo, mueve la boca cuando su
+  jugador escribe en el chat (siguiendo sus vocales a, e, i, o, u si el VRM trae esas formas; los avatares a menos
+  de 10 m giran la cabeza hacia quien habló, como mucho 65°, y si traen huesos de ojos estos completan hasta 25° más), sonríe al subir de nivel, pone cara de enojo al atacar, de sorpresa al recibir un golpe
+  y triste (con los ojos cerrados) al caer. Las que el VRM no traiga simplemente no se usan (en 0.x no hay sorpresa).
+- **Estilo anime (MToon)**: los materiales MToon del VRM (VRMC_materials_mtoon en 1.0, `VRM/MToon` en 0.x) se
+  dibujan como en su programa de origen (`core/mtoon.gd`): la sombra con **el color que eligió el autor** (no negra),
+  el paso luz → sombra con su dureza, la **textura de sombra** si la trae, el brillo **MatCap** (el reflejo de «esfera» del pelo y la ropa), el brillo del borde, la emisión y el **contorno** (en metros o en proporción
+  a la pantalla, con su color). El grosor del contorno tiene un máximo (5 cm o 5 % de la pantalla) y cada número se
+  recorta a un rango seguro. En calidad baja no se dibuja el contorno (es una pasada más por malla). Funciona igual
+  en el modo de dibujo normal y en el liviano.
+- **Limitaciones**: de MToon no se usan todavía las texturas de borde y de grosor del contorno ni las UV
+  animadas. Un servidor guarda hasta 512 MB de avatares y borra los más viejos que no estén en uso.
 
 ## Realidad virtual (OpenXR)
 Se puede jugar con un **visor** en PC: Quest (con Link o Air Link), Index, Vive, Pico, Windows MR… cualquiera que
@@ -285,15 +307,23 @@ godot --path . --xr-mode on -- --join=IP --nombre=TuNombre --contrasena=TuClave
 |---|---|
 | Stick izquierdo | caminar (hacia donde miras) |
 | Stick derecho | girar de 30 en 30 grados |
-| Gatillo derecho | atacar |
+| Gatillo derecho | atacar (en Inventario, Frases y Teclado: usar el objeto, decir la frase o pulsar la tecla) |
+| Stick derecho arriba/abajo | elegir en Inventario, Frases y Teclado (en el Teclado, también de lado a lado) |
 | Botón A | saltar |
-| Botón B | hablar con el NPC cercano |
+| Botón B | hablar con el NPC cercano (y cerrar lo que dice) |
+| Botón X | cambiar la pestaña del menú de la muñeca |
 | Gatillo izquierdo | beber una poción |
+| Agarre (grip) | cerrar la mano |
 
-- Ves en **primera persona**; tu nivel, vida, ataque y defensa van en tu **mano izquierda**. Los demás te ven
-  con tu avatar (o tu cápsula) como siempre: para el servidor eres un jugador normal.
-- **Limitaciones**: en el visor no hay chat, inventario ni ventanas del menú (úsalos desde la pantalla antes o
-  después); no se puede caminar físicamente por la habitación para mover al personaje (se camina con el stick);
+- Ves en **primera persona**. En tu **mano izquierda** llevas un menú con cinco pestañas
+  (`cliente/vr_menu.gd`): **Datos** (nivel, vida, ataque, defensa), **Chat** (los últimos 8 mensajes, con el canal),
+  **Inventario** (equipar, quitar o usar objetos), **Frases** rápidas y un **Teclado** para escribir cualquier
+  mensaje (letras, ñ, tildes, ¿¡, Mayús para la siguiente letra, Borrar y Enviar; hasta 140 letras). En el
+  Teclado el stick derecho no gira: se mueve por las teclas. También se puede **apuntar con el mando derecho**: sale
+  un rayo, lo apuntado (fila o tecla) queda elegido y el gatillo lo confirma.
+- Lo que dice un NPC, y la pista «Hablar con…», **flota delante de ti** y se lee aunque haya una pared.
+- Los demás te ven con tu avatar (o tu cápsula) como siempre: para el servidor eres un jugador normal.
+- **Limitaciones**: en el visor no se pueden abrir las ventanas del menú (úsalos desde la pantalla antes o después); no se puede caminar físicamente por la habitación para mover al personaje (se camina con el stick);
   no hay versión para Quest sin PC.
 - Probado con **Monado** (un visor simulado, en las pruebas automáticas): entra en modo VR, sigue la cabeza y
   juega en un servidor. **No se ha probado con un visor real ni con mandos reales.**
@@ -307,7 +337,9 @@ y en la consola muestra su ruta y su **huella** (SHA-256).
 
 - El **`.crt` es público**: dáselo a tus jugadores. La **`.key` es secreta**: no la compartas ni la subas al repositorio.
 - El jugador **solo se conecta a servidores cuyo certificado tiene**. Así nadie puede hacerse pasar por
-  tu servidor para robar contraseñas. Puede guardarlo de dos formas:
+  tu servidor para robar contraseñas. Puede guardarlo de tres formas:
+  - en el juego, **Ajustes → Certificados de servidores → «Agregar certificado (.crt)…»** (ahí también se ven, se
+    quitan y se olvidan los mundos en los que ya confió al entrar), o
   - copiarlo a su carpeta de la Semilla como `tls/confianza.crt` (puede pegar ahí varios certificados, uno tras otro), o
   - arrancar con `--cert-servidor=mundo.crt` (entonces solo confía en ese).
 - En la misma PC no hace falta nada: el cliente confía en el certificado de los servidores de esa PC.
@@ -367,7 +399,8 @@ versión en GitHub con los archivos adjuntos. Con los ejecutables no hace falta 
 
 Cada mundo elige qué clase de juego es (sección `"juego"` del `.seed`): **2D, 2.5D o 3D**; cámara en tercera o
 primera persona, isométrica, cenital o lateral; **mapa abierto o cerrado**; **un jugador, cooperativo, MMORPG o
-jugador contra jugador**; gravedad, doble salto, control en el aire y **día y noche**. Los bloques pueden tener una
+jugador contra jugador**; gravedad, doble salto, control en el aire y **día y noche**; y el **dibujo plano** para 2D
+(colores planos con contorno, cámara sin perspectiva y fondo con paralaje). Los bloques pueden tener una
 **mecánica**: agua, lava, hielo, trampolín, viento, gravedad, escalera o curación. Se eligen al **crear desde cero**
 (Crear → Desde cero), en la Biblioteca y el Inspector del editor, y en **Juego del mundo → Tipo de juego**. Ver la
 [guía del creador](GUIA_DEL_CREADOR.md) y `especificacion/mundo.md`. Pruebas: `pruebas/prueba_tipo_juego.gd` (los
@@ -406,6 +439,7 @@ cuyo archivo no tiene el otro mundo no se pega).
 | **6 Aparición** | Mueve el lugar donde aparecen los jugadores |
 | **7 Borrar** | Borra el enemigo, portal o personaje más cercano, o el bloque señalado |
 | **9 Terreno** | Crea un terreno (32, 64 o 128 m de lado) y lo esculpe: mantén el clic con el pincel **Subir**, **Bajar**, **Aplanar** o **Suavizar** (radio y fuerza a la derecha). Cada trazo es un paso de Ctrl+Z |
+| **0 Entidad** | Pone una entidad del tipo elegido a la derecha (los tipos se crean en «Juego del mundo → Entidades»). **R** gira 15°. En el Inspector se le da un nombre (`id`, para los eventos) y un letrero o color propio |
 | **8 Modelo** | Pone el modelo 3D elegido en la Biblioteca (escala y «sólido» a la derecha; **R** gira 15°) |
 
 **Modelos 3D.** Los de la Biblioteca no vienen de internet: `editor/modelos_biblioteca.gd` los arma con piezas
@@ -479,7 +513,7 @@ Cómo funciona:
 - En una sesión no se puede usar Nuevo ni Probar (sal de la sesión primero). El nombre visible del
   mundo se envía al dejar de escribir y los colores del cielo al cerrar el selector de color.
 - Si el anfitrión cierra la sesión, los invitados siguen con una copia local que pueden guardar como suya.
-- Los NPC y las misiones todavía no se editan con el ratón (ni a solas ni en red): se escriben en el `.seed`.
+- Los NPC se ponen con el ratón y se editan, igual que las misiones, en «Juego del mundo» (pestañas NPC y Misiones).
 
 ## Pruebas automáticas
 Se ejecutan solas en **GitHub Actions** en cada push y Pull Request (`.github/workflows/pruebas.yml`).
@@ -501,15 +535,24 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 
 | Prueba | Qué comprueba |
 |---|---|
-| `prueba_editor.gd` | 45 casos del editor: colocar, deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
+| `prueba_editor.gd` | Casos del editor: colocar (también entidades: poner, nombrar, cambiar tipo y componentes propios, tipos en el panel), deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
 | `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, que la sesión hable el protocolo propio (WebSocket + TLS) y que las cuatro copias y el archivo guardado sean idénticos (28 comprobaciones) |
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad), certificados y el pasaporte (mundos visitados, logros y marcas saneados) (41 casos) |
-| `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar) y elegir o quitar el avatar propio (25 casos) |
+| `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar), pelo elástico, expresiones, materiales MToon (1.0 y 0.x, contorno, calidad baja sin contorno, valores recortados) y elegir o quitar el avatar propio |
 | `prueba_reglas.gd` | Reglas por mundo: la calculadora de fórmulas (y que rechaza las peligrosas o mal escritas), la plantilla de acción igual que antes, un mundo con reglas propias (estadísticas, recursos, curva de EXP, daño, ranuras, habilidades), la conversión entre mundos, los errores claros para el creador y que los mundos incluidos sigan siendo válidos (51 casos) |
 | `prueba_eventos.gd` | Eventos: el mundo de ejemplo es válido, 26 errores del creador que se explican (disparadores, zonas, enemigos, objetos, NPC, variables, bloques, fórmulas, límites, logros y pasaporte) y lo que sí se permite (30 casos) |
+| `prueba_entidades.gd` | Entidades por componentes: los 74 casos de `especificacion/casos_entidades.json` (los mismos que prueba el Cardinal de Rust): mundos válidos y cada error del creador con su mensaje exacto (también nombres y componentes propios), cómo se combinan los componentes, qué cambió (lo que va por la red) y los errores de `cambiar_entidad` |
+| `prueba_entidades_red.sh` | Entidades con servidores reales (Godot y Rust): aparecen en el cliente, el cofre se rompe a golpes, da experiencia, suelta su poción y reaparece; la moneda se recoge; el muro sólido para a quien camina |
+| `prueba_red_entidades.sh` | Red general (S17) con servidores reales (Godot y Rust): un cliente de Python (`pruebas/cliente_entidades_red.py`) revisa que llegan solo los componentes propios y solo los campos que cambiaron (evento `cambiar_entidad`, golpes), y el interés por zonas caminando (el faro con `red` se ve de lejos; el poste lejano aparece y desaparece); un bot de Godot vuelve a armar la señal cuando cambia |
+| `prueba_codigo.gd` | Código de los eventos y de las entidades: los 86 casos de `especificacion/casos_codigo.json` (si/sino, bucles, locales, acciones, esperar, topes de pasos y acciones, código por entidad con `entidad.*`, `memoria`, `cambiar`, `crear_entidad`, `borrar`, y 50 errores que se explican con su línea), los mismos que prueba el Cardinal de Rust; también que «Pasar a código» da lo mismo que los bloques |
+| `prueba_codigo_entidades.sh` | Código por entidad (S18) con servidores reales (Godot y Rust): un cliente de Python (`pruebas/cliente_codigo_entidades.py`) usa un botón, pisa una placa que crea monedas, golpea una diana, pulsa una tecla de acción y espera los temporizadores; revisa los cambios, las entidades creadas y borradas y el tope de 100 entidades creadas por código |
+| `prueba_partida_red.sh` | La partida (S19, `especificacion/partida.md`) con servidores reales (Godot y Rust): dos clientes en dos equipos, rondas que se ganan por puntos y por tiempo (empate), los mensajes `partida` y `anuncio`, el HUD que arma el cliente (equipo, puntos, variable del mundo, marcador) y los eventos `ronda_empieza` y `ronda_termina` |
+| `prueba_partida.gd` | La revisión de `partida` en el `.seed`, el reparto de equipos, quién gana y los textos del HUD (casos compartidos con Rust en `especificacion/casos_partida.json`), y el estado de la partida en el servidor |
+| `prueba_encargos.gd` | Encargos del Cardinal: solo usan enemigos y objetos que hay en el mundo, pasan la revisión de las misiones, el texto de la IA se revisa, el NPC los ofrece tras sus misiones, nadie repite uno entregado, se guardan y se recuperan al reiniciar y los viejos que nadie hace se retiran (lo mismo que prueban `encargos.rs` y `juego.rs`) |
 | `prueba_recursos.gd` | Contenido propio con archivos creados por código (`pruebas/recursos_de_prueba.gd`): construir un modelo, una textura y un sonido; rechazar archivos dañados, cambiados de tipo, gigantes o demasiado pesados; los errores del creador (archivos fuera de la carpeta, extensiones, recursos que no existen o de otro tipo) y que el servidor diga qué archivo falta o está dañado (23 casos) |
 | `prueba_kit.gd` | Kit del creador: las plantillas son válidas, crear un mundo desde una plantilla (sin sobrescribir), revisar (errores y avisos), empaquetar e instalar con recursos idénticos, y rechazar paquetes peligrosos o dañados (rutas con `..`, subcarpetas, código, archivos sin declarar, ids raros, recursos falsos o cambiados) sin dejar nada instalado (34 casos) |
 | `prueba_motor.sh` | Lo propio del motor con servidores reales: avatares VRM (subir, validar, repartir, descargas idénticas y viajar con ellos), reglas por mundo (un mundo de magia con hechizos, maná, curva de EXP y ranuras propias; y la conversión al viajar a la arena de acción) y eventos (zonas, puerta que se abre y se mueve, temporizador, enemigos que aparecen, trampa, marcas guardadas en el Nexus y quien llega tarde ve el estado actual) y contenido propio (el servidor revisa y reparte un castillo con modelos, textura y sonido; el jugador los descarga idénticos, los ve y oye, un evento hace sonar un sonido, y al volver los usa desde su caché) y pasaporte universal (logros, otro mundo que reconoce una marca, las visitas y los logros, `/pasaporte`, y quien no estuvo allí no tiene la llave) (51 comprobaciones) |
+| `prueba_vr_menu.gd` | El menú de la muñeca en VR sin visor: pestañas, chat (últimos mensajes, canal, cortes), inventario (elegir, equipar, usar, objetos de otro mundo, listas largas), frases rápidas, teclado virtual (moverse, Mayús, Borrar, espacios, Enviar, límite de 140), apuntar con el rayo del mando (fila o tecla exacta, rayos que no tocan el panel), qué hacen el stick y el gatillo derecho en cada pestaña y el diálogo que flota delante |
 | `prueba_vr.sh` | Realidad virtual: sin visor avisa y juega en la pantalla; con un visor simulado (Monado) entra en modo VR, recibe la posición de la cabeza y entra en un servidor normal |
 | `prueba_red.sh` | Servidores reales y clientes bot: conexión, combate, subida de nivel, replicación, objetos (botín, equipar, pociones, objetos que viajan y se convierten), viaje de ida y vuelta entre dos mundos, guardar y reconectar, NPCs y misiones (aceptar, progreso, entregar, recolectar, recompensa), chat y grupos (canales, privados, anti-spam, invitar, EXP compartida), NPCs con IA usando un Ollama falso (`pruebas/ollama_falso.gd`: personalidad y misiones en el prompt, historial, límite, y diálogo fijo si la IA tarda, no existe o está apagada), Nexus en red por HTTPS (servicio, dos mundos que lo comparten, viaje, contraseñas, clave y certificado del Nexus), seguridad (TLS, un cliente con otro certificado no entra, un personaje no entra en dos mundos a la vez), un cliente escrito en Python sin Godot que entra, chatea, camina y ataca y que no haya errores de script (66 comprobaciones) |
 | `prueba_ia_cadena.sh` | La cadena de IA sin claves ni internet: dos proveedores falsos compatibles con OpenAI (uno sin cupo, otro que contesta), en el servidor de Godot y en el de Rust, y el diálogo fijo si ninguno contesta |
@@ -685,6 +728,57 @@ daño = ataque − defensa (de −1 a +2), mínimo 1; 20 × nivel de EXP para su
 En todos los mundos, subir de nivel llena la vida y los recursos, y al morir se reaparece con todo lleno y 2
 segundos de invulnerabilidad.
 
+## Entidades: las cosas que inventa el creador
+
+Además de jugadores, enemigos, NPC y objetos, cada mundo puede tener **sus propias cosas**: un cofre que se rompe y
+suelta oro, una moneda que se recoge, un muro, un cartel, un cristal que gira. Se definen una vez en `tipos_entidad`,
+armadas con **componentes**, y se ponen en el mundo en `entidades`:
+
+```json
+"tipos_entidad": {
+  "cofre": {"nombre": "Cofre viejo", "componentes": {
+    "modelo": {"forma": "caja", "tamano": [0.8, 0.6, 0.6], "color": "#8a5a2b"},
+    "vida": {"max": 12, "soltar": [{"objeto": "pocion", "probabilidad": 1}], "experiencia": 7, "reaparecer": 30},
+    "etiqueta": {"texto": "Cofre viejo"}}},
+  "moneda": {"componentes": {
+    "modelo": {"forma": "cilindro", "tamano": [0.5, 0.08, 0.5], "color": "#ffd23f", "brillo": true},
+    "movimiento": {"tipo": "girar", "velocidad": 2},
+    "recogible": {"objeto": "moneda_oro", "cantidad": 2}}}
+},
+"entidades": [{"tipo": "cofre", "pos": [0, 0.4, -1]}, {"tipo": "moneda", "pos": [0, 0.5, 0.7]}]
+```
+
+| Componente | Qué hace |
+|---|---|
+| `modelo` | Cómo se ve: `forma` (caja, esfera, cilindro), `tamano`, `color`, `brillo`; o un `recurso` (modelo del mundo) con `escala` |
+| `colision` | Los jugadores y enemigos chocan con ella (la caja del modelo) |
+| `vida` | Se rompe a golpes (ataque básico y habilidades): da `experiencia`, `soltar` sus objetos y puede `reaparecer` |
+| `recogible` | Al tocarla se recibe el objeto (`cantidad`); dispara el evento `recoger` |
+| `movimiento` | `girar` o `flotar` (solo visual) |
+| `etiqueta` | Un letrero encima |
+| `red` | Desde qué distancia la ve cada jugador (`distancia` en metros; 0 = desde todo el mundo, como un faro). Sin él, la del mundo (`juego.interes`) |
+
+Cada entidad puesta puede tener un **nombre** (`id`, único) y **componentes propios** que se suman, campo por campo,
+a los de su tipo (por ejemplo, un cofre con otro letrero y otro color):
+
+```json
+{"tipo": "cofre", "pos": [4, 0.4, 2], "id": "cofre_dorado",
+ "componentes": {"etiqueta": {"texto": "Cofre de oro"}, "modelo": {"color": "#ffd23f"}}}
+```
+
+Con el nombre, un evento la cambia mientras se juega (`cambiar_entidad`, ver [Eventos](#eventos-la-lógica-de-cada-mundo)):
+los jugadores reciben **solo lo que cambió** y la ven cambiar al momento; si se rompe y reaparece, vuelve ya cambiada.
+
+**En el editor**: «Juego del mundo → **Entidades**» crea y cambia los tipos (cómo se ven, si son sólidas, su vida, si
+se recogen, su movimiento, su letrero y desde dónde se ven); la herramienta **Entidad** (tecla **0**) las pone con un
+clic (**R** gira 15°); el **Inspector** cambia el tipo, el nombre, la posición, el giro y el letrero y color propios
+de cada una, y la **Jerarquía** las lista. Se mueven, duplican, copian, borran y deshacen como todo lo demás.
+
+Hasta 200 tipos y 2000 entidades. Si algo está mal escrito, el mundo no carga y el error dice qué arreglar (los
+mismos mensajes en los dos servidores). Detalle completo en [`especificacion/entidades.md`](../especificacion/entidades.md);
+mundos de prueba: `pruebas/arena_entidades.seed` y `pruebas/arena_red_entidades.seed`. Cada tipo puede tener su propio
+código: ver [Código por entidad](#código-por-entidad).
+
 ## Eventos: la lógica de cada mundo
 Con eventos el creador programa su mundo **sin escribir código**: «**cuando** pasa algo, **si** se cumple una
 condición, **haz** estas cosas». Cardinal los ejecuta en el servidor. Ejemplo completo: `pruebas/arena_eventos.seed`.
@@ -736,6 +830,9 @@ antes de que el mismo jugador pueda volver a dispararlo).
 | `{ "sonido": "campana", "a": "todos" }` | Hace sonar un sonido del mundo (ver «Contenido propio») |
 | `{ "logro": "heroe", "nombre": "Héroe del templo" }` | Da un logro (una sola vez; se guarda en el pasaporte del personaje) |
 | `{ "esperar": 3 }` | Pausa esta secuencia (hasta 300 s); el resto del mundo sigue |
+| `{ "cambiar_entidad": "faro", "componentes": {"etiqueta": {"texto": "¡Encendido!"}, "modelo": {"color": "#ffcc00"}} }` | Cambia componentes de la entidad con ese `id` (campo por campo; se revisa al cargar el mundo). En código: `cambiar_entidad("faro", "etiqueta.texto", "¡Encendido!")` |
+| `{ "crear_entidad": "moneda", "pos": [0, 1, "4 + mundo.ronda"] }` | Crea una entidad de ese tipo (las coordenadas pueden ser fórmulas; hasta 100 vivas creadas así, no reaparecen) |
+| `{ "borrar_entidad": "faro" }` | Quita la entidad con ese `id` (sin soltar nada; no vuelve) |
 
 - `inicio` y `cada` no tienen jugador: solo pueden avisar a todos, cambiar variables, bloques y enemigos.
 - Quien entra tarde ve los bloques como estén en ese momento.
@@ -743,6 +840,82 @@ antes de que el mismo jugador pueda volver a dispararlo).
   vez, 400 acciones por segundo, sin bucles ni acceso al motor. Las marcas y variables son solo números.
 - Si algo está mal, el mundo no carga y la consola dice qué: `eventos: el evento 'abrir', acción 1: no hay ningún
   bloque con "id": "puertaa"`.
+
+### Eventos con código
+Cuando la lista `hacer` se queda corta (repetir algo, decidir entre varios caminos, llevar cuentas), un evento puede
+llevar **`codigo`** en su lugar: un lenguaje pequeño en español, una instrucción por línea. Usa las mismas fórmulas y
+las mismas acciones (escritas como funciones). Lo ejecutan igual los dos servidores (Godot y Rust).
+Referencia completa: [especificacion/codigo.md](../especificacion/codigo.md).
+
+```
+# "codigo" de un evento "entrar_zona" en la zona de la puerta
+si objeto.llave >= 1 entonces
+  ocultar_bloque("reja")
+  quedan = 3
+  repetir 3 veces
+    mensaje("La reja se cierra en {quedan}...", "todos")
+    quedan = quedan - 1
+    esperar(1)
+  fin
+  mostrar_bloque("reja")
+sino si marca.intentos >= 3 entonces
+  mensaje("Ya te lo dije: busca la llave en la cueva.")
+sino
+  marca.intentos = marca.intentos + 1
+  mensaje("Está cerrada.")
+fin
+```
+
+| Escribes | Qué hace |
+|---|---|
+| `si CONDICIÓN entonces` … `sino si …` … `sino` … `fin` | Elige un camino |
+| `mientras CONDICIÓN hacer` … `fin` / `repetir N veces` … `fin` | Repite |
+| `nombre = fórmula` | Variable local (solo en esta ejecución); `{nombre}` se rellena en los mensajes |
+| `mundo.V = fórmula` / `marca.M = fórmula` | Cambia una variable del mundo o una marca del jugador |
+| `mensaje("…")`, `dar_objeto("id", 2)`, `ocultar_bloque("id")`, `teletransportar(x, y, z)`… | Las acciones de siempre |
+| `esperar(segundos)` / `parar` | Pausa solo este código / termina |
+| `# comentario` | Se ignora hasta el final de la línea |
+
+- En el `.seed` va como un texto JSON (los saltos de línea son `\n`); el editor de código lo escribe por ti.
+- **Seguro**: no puede tocar archivos ni la red, y se corta solo si da más de 10 000 pasos o 100 acciones.
+- Los errores dicen la línea: `eventos: el evento 'puerta', código, línea 3: falta 'entonces' al final`.
+- Ejemplos: `pruebas/templo_codigo.seed` (todo en código: saludos que cambian con las visitas, una llave, una reja con
+  cuenta regresiva, oleadas de guardianes con bucles anidados y un logro) y `pruebas/arena_eventos.seed` (mezcla
+  bloques y código). Para jugarlo: `godot --path . -- --host --mundo=pruebas/templo_codigo.seed` (o ábrelo en el editor).
+
+### Código por entidad
+Cada tipo de entidad puede llevar `codigo`: un texto de Código Semilla por cada cosa que le puede pasar.
+
+```json
+"palanca": {
+  "componentes": {"modelo": {"forma": "caja", "tamano": [0.3, 1, 0.3]}, "etiqueta": {"texto": "Palanca"}},
+  "codigo": {
+    "usar": "memoria.usos = memoria.usos + 1\ncambiar(\"etiqueta.texto\", \"Usada {memoria.usos} veces\")\ncambiar_entidad(\"puerta\", \"colision.solida\", falso)",
+    "cada": {"segundos": 10, "codigo": "cambiar_entidad(\"puerta\", \"colision.solida\", verdadero)"}
+  }
+}
+```
+
+| Suceso | Cuándo |
+|---|---|
+| `usar` | Un jugador pulsa **E** cerca (a menos de 4 m) |
+| `tocar` | Un jugador empieza a tocarla |
+| `danio` | Le pegan (necesita `vida`); `danio_recibido` dice cuánto |
+| `tecla` | Un jugador a menos de 10 m pulsa una tecla de acción; `tecla` dice cuál (1 a 4) |
+| `cada` | Cada `segundos` (1 a 3600), en todas las de ese tipo; sin jugador |
+
+| Escribes | Qué hace |
+|---|---|
+| `entidad.x`, `entidad.y`, `entidad.z`, `entidad.giro`, `entidad.vida`, `entidad.vida_max` | Lee su entidad |
+| `memoria.N = fórmula` | Guarda un número en esta entidad (empieza en 0, hasta 20) |
+| `cambiar("etiqueta.texto", "Hola {jugador}")` | Cambia un campo de esta entidad (texto, número, `verdadero`/`falso` o fórmula) |
+| `cambiar_entidad("puerta", "colision.solida", falso)` | Cambia un campo de otra entidad con `id` |
+| `crear_entidad("moneda", entidad.x, entidad.y + 1, entidad.z)` | Crea una entidad (hasta 100 creadas por código a la vez) |
+| `borrar()` / `borrar_entidad("id")` | Quita esta entidad / otra (no vuelve) |
+
+En el editor: «Juego del mundo → Entidades» tiene un recuadro de código por suceso; **Revisar el código** marca en
+rojo la línea del error. Ejemplo que prueba todo: `pruebas/arena_codigo_entidades.seed`. Referencia completa:
+[especificacion/codigo.md](../especificacion/codigo.md#código-por-entidad-s18).
 
 ## Pasaporte universal: lo que hiciste en otros mundos
 El personaje es el mismo en toda la Semilla, y el Nexus guarda su **pasaporte**: los mundos que visitó (cuántas
@@ -810,12 +983,15 @@ usan por su nombre. Ejemplo: `pruebas/recursos_de_prueba.gd` crea el castillo de
 - **Límites:** 16 MB por modelo, 8 MB por textura o sonido, 64 MB en total por mundo; texturas de hasta 2048 píxeles
   de lado; los modelos con las mismas reglas que los avatares (sin enlaces a archivos externos, límites de nodos,
   mallas, vértices e imágenes).
-- **Limitaciones:** los modelos no traen animaciones ni colisión exacta (solo la caja); el editor todavía no coloca
-  modelos ni texturas con el ratón (se escriben en el `.seed`) y muestra los bloques con sus colores.
+- **Animaciones y colisión:** si el `.glb` trae animaciones, se reproduce en bucle la primera (o la que diga
+  `"animacion"`), también en los modelos de NPC y enemigos. Un modelo `"solido"` choca con una caja que lo contiene
+  entero o, con `"colision": "piezas"`, con una caja por cada malla (un arco deja pasar por el hueco); el servidor de
+  Rust calcula las mismas cajas.
+- **Limitaciones:** la colisión por piezas son cajas, no la malla exacta. (El editor sí coloca modelos con el
+  ratón, propios o de la Biblioteca, y muestra las texturas de los bloques.)
 - **Ejecutables:** la exportación incluye las carpetas `mundos/*/` del proyecto. No se ha probado todavía con un
   ejecutable exportado.
 
 ## Después de los 5 hitos: ideas para seguir
-- **Avatares**: física del pelo y la ropa (huesos elásticos de VRM), expresiones de la cara y materiales MToon.
-- **Realidad virtual**: chat e inventario dentro del visor, manos que agarran, y versión para Quest sin PC.
-- **Elegir el certificado del servidor desde el menú** (ahora se copia a `tls/confianza.crt` o se pasa con `--cert-servidor`).
+- **Avatares**: ojos que miran con blend shapes (para VRM sin huesos de ojos) y UV animadas de MToon.
+- **Realidad virtual**: tomar objetos con las manos y versión para Quest sin PC.

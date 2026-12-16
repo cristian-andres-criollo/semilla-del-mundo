@@ -1,0 +1,1178 @@
+{
+  "_explicacion": "Casos compartidos del código de los eventos y del código por entidad (especificacion/codigo.md). Los prueban igual el servidor de Godot (semilla/pruebas/prueba_codigo.gd) y el de Rust (cargo test en servidor/cardinal). Un caso con 'cuando' es el código de un evento; uno con 'tipo_entidad' y 'suceso', el de un tipo de entidad (con 'codigo_entidad', ese valor va tal cual en su 'codigo').",
+  "mundo": {
+    "variables": {
+      "puntos": 0,
+      "ronda": 0
+    },
+    "bloques": [
+      "puerta",
+      "reja"
+    ],
+    "objetos": [
+      "pocion",
+      "llave"
+    ],
+    "estadisticas": [
+      "vida",
+      "mana"
+    ],
+    "tipos_enemigo": [
+      "limo"
+    ],
+    "jugador": "Ana",
+    "partida": {"equipos": [{"id": "rojo", "nombre": "Rojos"}, {"id": "azul", "nombre": "Azules"}], "rondas": {"duracion": 60}},
+    "tipos_entidad": {
+      "puerta": {
+        "componentes": {
+          "modelo": {
+            "forma": "caja",
+            "tamano": [
+              2,
+              3,
+              0.3
+            ],
+            "color": "#806040"
+          },
+          "colision": {
+            "solida": true
+          },
+          "etiqueta": {
+            "texto": "Puerta"
+          }
+        }
+      },
+      "cofre": {
+        "componentes": {
+          "modelo": {
+            "forma": "caja"
+          },
+          "vida": {
+            "max": 30
+          }
+        }
+      },
+      "moneda": {
+        "componentes": {
+          "modelo": {
+            "forma": "cilindro"
+          },
+          "recogible": {
+            "objeto": "pocion"
+          }
+        }
+      },
+      "prueba": {
+        "componentes": {
+          "modelo": {
+            "forma": "caja"
+          },
+          "vida": {
+            "max": 10
+          },
+          "etiqueta": {
+            "texto": "Hola"
+          }
+        }
+      }
+    },
+    "entidades": [
+      {
+        "tipo": "puerta",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "id": "puerta_1"
+      },
+      {
+        "tipo": "cofre",
+        "pos": [
+          3,
+          0,
+          0
+        ],
+        "id": "cofre_1"
+      }
+    ]
+  },
+  "casos": [
+    {
+      "nombre": "acciones en orden",
+      "codigo": "mensaje(\"Hola {jugador}\")\ndar_objeto(\"pocion\", 2)\nocultar_bloque(\"puerta\")",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "Hola Ana",
+          "a_todos": false
+        },
+        {
+          "tipo": "dar_objeto",
+          "objeto": "pocion",
+          "cantidad": 2
+        },
+        {
+          "tipo": "ocultar_bloque",
+          "bloque": "puerta"
+        }
+      ]
+    },
+    {
+      "nombre": "si: se cumple",
+      "codigo": "si objeto.llave >= 1 entonces\n  mostrar_bloque(\"puerta\")\nsino\n  mensaje(\"Cerrada\")\nfin",
+      "cuando": "entrar_mundo",
+      "variables": {
+        "objeto.llave": 1
+      },
+      "acciones": [
+        {
+          "tipo": "mostrar_bloque",
+          "bloque": "puerta"
+        }
+      ]
+    },
+    {
+      "nombre": "si: no se cumple (sino)",
+      "codigo": "si objeto.llave >= 1 entonces\n  mostrar_bloque(\"puerta\")\nsino\n  mensaje(\"Cerrada\")\nfin",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "Cerrada",
+          "a_todos": false
+        }
+      ]
+    },
+    {
+      "nombre": "sino si: el segundo",
+      "codigo": "si jugador.nivel < 3 entonces\n  mensaje(\"novato\")\nsino si jugador.nivel < 10 entonces\n  mensaje(\"medio\")\nsino\n  mensaje(\"experto\")\nfin",
+      "cuando": "entrar_mundo",
+      "variables": {
+        "jugador.nivel": 5
+      },
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "medio",
+          "a_todos": false
+        }
+      ]
+    },
+    {
+      "nombre": "sino si: el último",
+      "codigo": "si jugador.nivel < 3 entonces\n  mensaje(\"novato\")\nsino si jugador.nivel < 10 entonces\n  mensaje(\"medio\")\nsino\n  mensaje(\"experto\")\nfin",
+      "cuando": "entrar_mundo",
+      "variables": {
+        "jugador.nivel": 12
+      },
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "experto",
+          "a_todos": false
+        }
+      ]
+    },
+    {
+      "nombre": "sino si: el primero",
+      "codigo": "si jugador.nivel < 3 entonces\n  mensaje(\"novato\")\nsino si jugador.nivel < 10 entonces\n  mensaje(\"medio\")\nsino\n  mensaje(\"experto\")\nfin",
+      "cuando": "entrar_mundo",
+      "variables": {
+        "jugador.nivel": 1
+      },
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "novato",
+          "a_todos": false
+        }
+      ]
+    },
+    {
+      "nombre": "locales, repetir y esperar",
+      "codigo": "quedan = 3\nrepetir 3 veces\n  mensaje(\"Faltan {quedan}\", \"todos\")\n  quedan = quedan - 1\n  esperar(1)\nfin\nocultar_bloque(\"puerta\")",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "Faltan 3",
+          "a_todos": true
+        },
+        {
+          "tipo": "esperar",
+          "segundos": 1
+        },
+        {
+          "tipo": "mensaje",
+          "texto": "Faltan 2",
+          "a_todos": true
+        },
+        {
+          "tipo": "esperar",
+          "segundos": 1
+        },
+        {
+          "tipo": "mensaje",
+          "texto": "Faltan 1",
+          "a_todos": true
+        },
+        {
+          "tipo": "esperar",
+          "segundos": 1
+        },
+        {
+          "tipo": "ocultar_bloque",
+          "bloque": "puerta"
+        }
+      ]
+    },
+    {
+      "nombre": "mientras",
+      "codigo": "n = 0\nmientras n < 4 hacer\n  n = n + 1\nfin\ndar_experiencia(n * 10)",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "dar_experiencia",
+          "valor": 40
+        }
+      ]
+    },
+    {
+      "nombre": "la línea siguiente ve la variable del mundo nueva",
+      "codigo": "mundo.puntos = mundo.puntos + 5\nmensaje(\"Puntos: {mundo.puntos}\", \"todos\")",
+      "cuando": "entrar_mundo",
+      "variables": {
+        "mundo.puntos": 10
+      },
+      "acciones": [
+        {
+          "tipo": "variable",
+          "nombre": "puntos",
+          "valor": 15
+        },
+        {
+          "tipo": "mensaje",
+          "texto": "Puntos: 15",
+          "a_todos": true
+        }
+      ]
+    },
+    {
+      "nombre": "marca nueva",
+      "codigo": "marca.visitas = marca.visitas + 1\nsi marca.visitas == 1 entonces\n  dar_objeto(\"pocion\")\nfin",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "marca",
+          "nombre": "visitas",
+          "valor": 1
+        },
+        {
+          "tipo": "dar_objeto",
+          "objeto": "pocion",
+          "cantidad": 1
+        }
+      ]
+    },
+    {
+      "nombre": "parar",
+      "codigo": "mensaje(\"a\")\nparar\nmensaje(\"b\")",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "a",
+          "a_todos": false
+        }
+      ]
+    },
+    {
+      "nombre": "repetir cero veces",
+      "codigo": "repetir jugador.nivel - 5 veces\n  mensaje(\"x\")\nfin\nmensaje(\"listo\")",
+      "cuando": "entrar_mundo",
+      "variables": {
+        "jugador.nivel": 5
+      },
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "listo",
+          "a_todos": false
+        }
+      ]
+    },
+    {
+      "nombre": "repetir con decimales se redondea",
+      "codigo": "repetir 1.6 veces\n  mensaje(\"x\")\nfin",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "x",
+          "a_todos": false
+        },
+        {
+          "tipo": "mensaje",
+          "texto": "x",
+          "a_todos": false
+        }
+      ]
+    },
+    {
+      "nombre": "bucles anidados",
+      "codigo": "repetir 2 veces\n  repetir 2 veces\n    mundo.puntos = mundo.puntos + 1\n  fin\nfin",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "variable",
+          "nombre": "puntos",
+          "valor": 1
+        },
+        {
+          "tipo": "variable",
+          "nombre": "puntos",
+          "valor": 2
+        },
+        {
+          "tipo": "variable",
+          "nombre": "puntos",
+          "valor": 3
+        },
+        {
+          "tipo": "variable",
+          "nombre": "puntos",
+          "valor": 4
+        }
+      ]
+    },
+    {
+      "nombre": "restaurar con fórmula",
+      "codigo": "restaurar(\"vida\", 20 + jugador.nivel)",
+      "cuando": "entrar_mundo",
+      "variables": {
+        "jugador.nivel": 5
+      },
+      "acciones": [
+        {
+          "tipo": "restaurar",
+          "restaura": {
+            "vida": 25
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "posiciones, enemigos y logros",
+      "codigo": "teletransportar(1, -2.5, 3)\nmover_bloque(\"reja\", 0, 4, 0, 2)\nmover_bloque(\"reja\", 1, 1, 1)\naparecer_enemigo(\"limo\", 5, 0, 5)\nlogro(\"primero\", \"Primer paso\")",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "teletransportar",
+          "pos": [
+            1,
+            -2.5,
+            3
+          ]
+        },
+        {
+          "tipo": "mover_bloque",
+          "bloque": "reja",
+          "pos": [
+            0,
+            4,
+            0
+          ],
+          "duracion": 2
+        },
+        {
+          "tipo": "mover_bloque",
+          "bloque": "reja",
+          "pos": [
+            1,
+            1,
+            1
+          ],
+          "duracion": 1
+        },
+        {
+          "tipo": "aparecer_enemigo",
+          "enemigo": "limo",
+          "pos": [
+            5,
+            0,
+            5
+          ]
+        },
+        {
+          "tipo": "logro",
+          "logro": "primero",
+          "nombre": "Primer paso"
+        }
+      ]
+    },
+    {
+      "nombre": "comentarios y líneas vacías",
+      "codigo": "# un comentario\n\n   mensaje(\"ok\")   # al final de la línea\nmensaje(\"número #1, (a, b)\")\n",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "ok",
+          "a_todos": false
+        },
+        {
+          "tipo": "mensaje",
+          "texto": "número #1, (a, b)",
+          "a_todos": false
+        }
+      ]
+    },
+    {
+      "nombre": "cantidad con fórmula y sus límites",
+      "codigo": "dar_objeto(\"pocion\", 1 + 1)\nquitar_objeto(\"llave\", 500)\ndar_objeto(\"pocion\", 0)",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "dar_objeto",
+          "objeto": "pocion",
+          "cantidad": 2
+        },
+        {
+          "tipo": "quitar_objeto",
+          "objeto": "llave",
+          "cantidad": 99
+        },
+        {
+          "tipo": "dar_objeto",
+          "objeto": "pocion",
+          "cantidad": 1
+        }
+      ]
+    },
+    {
+      "nombre": "esperar con fórmula y su límite",
+      "codigo": "esperar(jugador.nivel * 2)\nesperar(1000)\nesperar(0 - 3)",
+      "cuando": "entrar_mundo",
+      "variables": {
+        "jugador.nivel": 5
+      },
+      "acciones": [
+        {
+          "tipo": "esperar",
+          "segundos": 10
+        },
+        {
+          "tipo": "esperar",
+          "segundos": 300
+        },
+        {
+          "tipo": "esperar",
+          "segundos": 0
+        }
+      ]
+    },
+    {
+      "nombre": "funciones de las fórmulas",
+      "codigo": "total = max(3, jugador.nivel) + min(2, 9) + si(objeto.llave, 100, 0)\ndanio(total)",
+      "cuando": "entrar_mundo",
+      "variables": {
+        "jugador.nivel": 7,
+        "objeto.llave": 1
+      },
+      "acciones": [
+        {
+          "tipo": "danio",
+          "valor": 109
+        }
+      ]
+    },
+    {
+      "nombre": "en un evento sin jugador, los mensajes van a todos",
+      "codigo": "mundo.ronda = mundo.ronda + 1\nmensaje(\"Ronda {mundo.ronda}\")",
+      "cuando": "inicio",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "variable",
+          "nombre": "ronda",
+          "valor": 1
+        },
+        {
+          "tipo": "mensaje",
+          "texto": "Ronda 1",
+          "a_todos": true
+        }
+      ]
+    },
+    {
+      "nombre": "tope de pasos",
+      "codigo": "mientras 1 hacer\n  n = 1\nfin",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "cuenta": 1,
+      "ultima": "cortado"
+    },
+    {
+      "nombre": "tope de acciones",
+      "codigo": "repetir 500 veces\n  mundo.puntos = mundo.puntos + 1\nfin",
+      "cuando": "entrar_mundo",
+      "variables": {},
+      "cuenta": 101,
+      "ultima": "cortado"
+    },
+    {
+      "nombre": "falta fin",
+      "codigo": "si 1 entonces\n  mensaje(\"a\")",
+      "cuando": "entrar_mundo",
+      "error": "línea 1: falta 'fin' para cerrar el 'si'"
+    },
+    {
+      "nombre": "fin de más",
+      "codigo": "mensaje(\"a\")\nfin",
+      "cuando": "entrar_mundo",
+      "error": "línea 2: 'fin' sin un bloque que cerrar"
+    },
+    {
+      "nombre": "falta entonces",
+      "codigo": "si jugador.nivel > 1\n  parar\nfin",
+      "cuando": "entrar_mundo",
+      "error": "línea 1: falta 'entonces' al final"
+    },
+    {
+      "nombre": "falta hacer",
+      "codigo": "mientras 1\nfin",
+      "cuando": "entrar_mundo",
+      "error": "falta 'hacer' al final"
+    },
+    {
+      "nombre": "falta veces",
+      "codigo": "repetir 3\nfin",
+      "cuando": "entrar_mundo",
+      "error": "falta 'veces' al final"
+    },
+    {
+      "nombre": "sino suelto",
+      "codigo": "sino\nmensaje(\"a\")",
+      "cuando": "entrar_mundo",
+      "error": "'sino' sin un 'si' antes"
+    },
+    {
+      "nombre": "dos sino",
+      "codigo": "si 1 entonces\nsino\nsino\nfin",
+      "cuando": "entrar_mundo",
+      "error": "línea 3: 'sino' sin un 'si' antes"
+    },
+    {
+      "nombre": "objeto que no existe",
+      "codigo": "dar_objeto(\"espada_magica\")",
+      "cuando": "entrar_mundo",
+      "error": "el objeto 'espada_magica' no existe"
+    },
+    {
+      "nombre": "acción que no existe",
+      "codigo": "volar(3)",
+      "cuando": "entrar_mundo",
+      "error": "línea 1: no se entiende 'volar': no es una acción ni una instrucción"
+    },
+    {
+      "nombre": "línea que no se entiende",
+      "codigo": "hola mundo",
+      "cuando": "entrar_mundo",
+      "error": "no se entiende 'hola'"
+    },
+    {
+      "nombre": "variable que no existe",
+      "codigo": "x = bonus + 1",
+      "cuando": "entrar_mundo",
+      "error": "no existe la variable 'bonus'"
+    },
+    {
+      "nombre": "local leída antes de crearla",
+      "codigo": "mensaje(\"a\")\ntotal = total + 1",
+      "cuando": "entrar_mundo",
+      "error": "no existe la variable 'total'"
+    },
+    {
+      "nombre": "palabra reservada",
+      "codigo": "si = 3",
+      "cuando": "entrar_mundo",
+      "error": "'si' es una palabra del lenguaje"
+    },
+    {
+      "nombre": "función de las fórmulas",
+      "codigo": "max = 3",
+      "cuando": "entrar_mundo",
+      "error": "'max' es una función de las fórmulas"
+    },
+    {
+      "nombre": "variable del mundo sin declarar",
+      "codigo": "mundo.inexistente = 1",
+      "cuando": "entrar_mundo",
+      "error": "no está declarada"
+    },
+    {
+      "nombre": "comillas sin cerrar",
+      "codigo": "mensaje(\"hola)",
+      "cuando": "entrar_mundo",
+      "error": "línea 1: falta cerrar las comillas"
+    },
+    {
+      "nombre": "acción de jugador sin jugador",
+      "codigo": "dar_objeto(\"pocion\")",
+      "cuando": "inicio",
+      "error": "necesita un jugador"
+    },
+    {
+      "nombre": "hacer y código a la vez",
+      "codigo": "mensaje(\"a\")",
+      "cuando": "entrar_mundo",
+      "error": "usa 'hacer' o 'codigo', no los dos",
+      "hacer_tambien": true
+    },
+    {
+      "nombre": "demasiados argumentos",
+      "codigo": "mensaje(\"a\", \"todos\", \"x\")",
+      "cuando": "entrar_mundo",
+      "error": "'mensaje' lleva 1 o 2 argumentos"
+    },
+    {
+      "nombre": "posición con fórmula",
+      "codigo": "teletransportar(jugador.nivel, 0, 0)",
+      "cuando": "entrar_mundo",
+      "error": "'teletransportar': el argumento 1 debe ser un número"
+    },
+    {
+      "nombre": "texto donde va un número",
+      "codigo": "dar_experiencia(\"mucha\")",
+      "cuando": "entrar_mundo",
+      "error": "'dar_experiencia': el argumento 1 debe ser una fórmula, no un texto"
+    },
+    {
+      "nombre": "número donde va un texto",
+      "codigo": "ocultar_bloque(puerta)",
+      "cuando": "entrar_mundo",
+      "error": "'ocultar_bloque': el argumento 1 debe ser un texto entre comillas"
+    },
+    {
+      "nombre": "bloque que no existe",
+      "codigo": "ocultar_bloque(\"muro\")",
+      "cuando": "entrar_mundo",
+      "error": "no hay ningún bloque con"
+    },
+    {
+      "nombre": "demasiados bloques anidados",
+      "codigo": "si 1 entonces\nsi 1 entonces\nsi 1 entonces\nsi 1 entonces\nsi 1 entonces\nsi 1 entonces\nsi 1 entonces\nsi 1 entonces\nsi 1 entonces\nsi 1 entonces\nsi 1 entonces\nfin\nfin\nfin\nfin\nfin\nfin\nfin\nfin\nfin\nfin\nfin",
+      "cuando": "entrar_mundo",
+      "error": "más de 10 bloques"
+    },
+    {
+      "nombre": "vacío",
+      "codigo": "  \n# nada\n",
+      "cuando": "entrar_mundo",
+      "error": "el código está vacío"
+    },
+    {
+      "nombre": "asignación sin valor",
+      "codigo": "x =",
+      "cuando": "entrar_mundo",
+      "error": "falta el valor después de '='"
+    },
+    {
+      "nombre": "esperar con texto",
+      "codigo": "esperar(\"mucho\")",
+      "cuando": "entrar_mundo",
+      "error": "'esperar' lleva un número de segundos"
+    },
+    {
+      "nombre": "nombre local no válido",
+      "codigo": "Total = 3",
+      "cuando": "entrar_mundo",
+      "error": "no se puede guardar en 'Total'"
+    },
+    {
+      "nombre": "entidad: usar cambia su letrero y su color",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "cambiar(\"etiqueta.texto\", \"Abierto por {jugador} ({memoria.usos})\")\ncambiar(\"etiqueta.color\", \"#00ff00\")",
+      "variables": {
+        "memoria.usos": 2
+      },
+      "acciones": [
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "",
+          "componentes": {
+            "etiqueta": {
+              "texto": "Abierto por Ana (2)"
+            }
+          }
+        },
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "",
+          "componentes": {
+            "etiqueta": {
+              "color": "#00ff00"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "entidad: tocar con memoria y su posición",
+      "tipo_entidad": "prueba",
+      "suceso": "tocar",
+      "codigo": "si memoria.veces < 1 entonces\n  memoria.veces = memoria.veces + 1\n  mensaje(\"{jugador} tocó la caja en x={entidad.x} ({memoria.veces})\")\nfin",
+      "variables": {
+        "entidad.x": 4
+      },
+      "acciones": [
+        {
+          "tipo": "memoria",
+          "nombre": "veces",
+          "valor": 1
+        },
+        {
+          "tipo": "mensaje",
+          "texto": "Ana tocó la caja en x=4 (1)",
+          "a_todos": false
+        }
+      ]
+    },
+    {
+      "nombre": "entidad: tocar: la memoria ya está puesta",
+      "tipo_entidad": "prueba",
+      "suceso": "tocar",
+      "codigo": "si memoria.veces < 1 entonces\n  memoria.veces = 1\nsino\n  mensaje(\"Ya la tocaste\")\nfin",
+      "variables": {
+        "memoria.veces": 1
+      },
+      "acciones": [
+        {
+          "tipo": "mensaje",
+          "texto": "Ya la tocaste",
+          "a_todos": false
+        }
+      ]
+    },
+    {
+      "nombre": "entidad: danio: reacciona al golpe y crea una moneda al romperse",
+      "tipo_entidad": "prueba",
+      "suceso": "danio",
+      "codigo": "si danio_recibido >= 5 entonces\n  cambiar(\"etiqueta.texto\", \"¡Ay!\")\nfin\nsi entidad.vida <= 0 entonces\n  crear_entidad(\"moneda\", entidad.x, entidad.y + 1, entidad.z)\nfin",
+      "variables": {
+        "danio_recibido": 6,
+        "entidad.vida": 0,
+        "entidad.x": 1,
+        "entidad.y": 0,
+        "entidad.z": 2
+      },
+      "acciones": [
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "",
+          "componentes": {
+            "etiqueta": {
+              "texto": "¡Ay!"
+            }
+          }
+        },
+        {
+          "tipo": "crear_entidad",
+          "entidad": "moneda",
+          "pos": [
+            1,
+            1,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "entidad: cada: parpadea con una fórmula de sí o no",
+      "tipo_entidad": "prueba",
+      "suceso": "cada",
+      "codigo": "cambiar(\"modelo.brillo\", memoria.encendida)\nmemoria.encendida = 1 - memoria.encendida\nmensaje(\"Luz {memoria.encendida}\")",
+      "variables": {
+        "memoria.encendida": 1
+      },
+      "acciones": [
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "",
+          "componentes": {
+            "modelo": {
+              "brillo": true
+            }
+          }
+        },
+        {
+          "tipo": "memoria",
+          "nombre": "encendida",
+          "valor": 0
+        },
+        {
+          "tipo": "mensaje",
+          "texto": "Luz 0",
+          "a_todos": true
+        }
+      ]
+    },
+    {
+      "nombre": "entidad: tecla: abre la puerta con la tecla 2",
+      "tipo_entidad": "prueba",
+      "suceso": "tecla",
+      "codigo": "si tecla == 2 entonces\n  cambiar_entidad(\"puerta_1\", \"colision.solida\", falso)\n  cambiar_entidad(\"puerta_1\", \"etiqueta.texto\", \"Abierta\")\nfin",
+      "variables": {
+        "tecla": 2
+      },
+      "acciones": [
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "puerta_1",
+          "componentes": {
+            "colision": {
+              "solida": false
+            }
+          }
+        },
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "puerta_1",
+          "componentes": {
+            "etiqueta": {
+              "texto": "Abierta"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "entidad: tecla: otra tecla no hace nada",
+      "tipo_entidad": "prueba",
+      "suceso": "tecla",
+      "codigo": "si tecla == 2 entonces\n  cambiar_entidad(\"puerta_1\", \"etiqueta.texto\", \"Abierta\")\nfin",
+      "variables": {
+        "tecla": 1
+      },
+      "acciones": []
+    },
+    {
+      "nombre": "entidad: usar: da un objeto y se borra",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "dar_objeto(\"pocion\")\nborrar()",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "dar_objeto",
+          "objeto": "pocion",
+          "cantidad": 1
+        },
+        {
+          "tipo": "borrar_entidad",
+          "entidad": ""
+        }
+      ]
+    },
+    {
+      "nombre": "entidad: usar: borra otra entidad con nombre",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "borrar_entidad(\"cofre_1\")",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "borrar_entidad",
+          "entidad": "cofre_1"
+        }
+      ]
+    },
+    {
+      "nombre": "entidad: un número con fórmula",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "cambiar(\"red.distancia\", entidad.x * 10)",
+      "variables": {
+        "entidad.x": 3
+      },
+      "acciones": [
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "",
+          "componentes": {
+            "red": {
+              "distancia": 30
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "entidad: un número escrito y verdadero",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "cambiar(\"movimiento.tipo\", \"girar\")\ncambiar(\"movimiento.velocidad\", 2.5)\ncambiar(\"colision.solida\", verdadero)",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "",
+          "componentes": {
+            "movimiento": {
+              "tipo": "girar"
+            }
+          }
+        },
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "",
+          "componentes": {
+            "movimiento": {
+              "velocidad": 2.5
+            }
+          }
+        },
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "",
+          "componentes": {
+            "colision": {
+              "solida": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "entidad: cada no tiene jugador",
+      "tipo_entidad": "prueba",
+      "suceso": "cada",
+      "codigo": "dar_objeto(\"pocion\")",
+      "error": "el tipo de entidad 'prueba', código 'cada', línea 1: 'dar_objeto' necesita un jugador, y este evento no lo tiene ('inicio', 'cada' o los de ronda)"
+    },
+    {
+      "nombre": "entidad: suceso que no existe",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "x",
+      "codigo_entidad": {
+        "pisar": "mensaje(\"x\")"
+      },
+      "error": "el tipo de entidad 'prueba' usa el suceso 'pisar', que no existe (hay: cada, danio, tecla, tocar, usar)"
+    },
+    {
+      "nombre": "entidad: codigo que no es un objeto",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "x",
+      "codigo_entidad": "mensaje(\"x\")",
+      "error": "el tipo de entidad 'prueba': 'codigo' debe ser un objeto { suceso: \"código\" }"
+    },
+    {
+      "nombre": "entidad: cada sin segundos",
+      "tipo_entidad": "prueba",
+      "suceso": "cada",
+      "codigo": "x",
+      "codigo_entidad": {
+        "cada": "mensaje(\"x\")"
+      },
+      "error": "el tipo de entidad 'prueba', código 'cada': necesita {\"segundos\": de 1 a 3600, \"codigo\": \"...\"}"
+    },
+    {
+      "nombre": "entidad: cada con demasiados segundos",
+      "tipo_entidad": "prueba",
+      "suceso": "cada",
+      "codigo": "x",
+      "codigo_entidad": {
+        "cada": {
+          "segundos": 5000,
+          "codigo": "mensaje(\"x\")"
+        }
+      },
+      "error": "el tipo de entidad 'prueba', código 'cada': necesita {\"segundos\": de 1 a 3600, \"codigo\": \"...\"}"
+    },
+    {
+      "nombre": "entidad: un campo que no existe",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "cambiar(\"modelo.colr\", \"#ff0000\")",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: 'modelo.colr' no es un campo que se pueda cambiar (por ejemplo: etiqueta.texto, modelo.color, colision.solida)"
+    },
+    {
+      "nombre": "entidad: un campo sin componente",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "cambiar(\"texto\", \"Hola\")",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: 'texto' no es un campo que se pueda cambiar (por ejemplo: etiqueta.texto, modelo.color, colision.solida)"
+    },
+    {
+      "nombre": "entidad: un valor que deja mal la entidad",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "cambiar(\"etiqueta.texto\", 5)",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: la 'etiqueta' de 'prueba' necesita 'texto' (hasta 60 letras)"
+    },
+    {
+      "nombre": "entidad: la forma debe existir",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "cambiar(\"modelo.forma\", \"dona\")",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: el modelo de 'prueba' necesita 'forma': caja, esfera o cilindro (o un 'recurso')"
+    },
+    {
+      "nombre": "entidad: crear un tipo que no existe",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "crear_entidad(\"dragon\", 0, 0, 0)",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: el tipo de entidad 'dragon' no está en 'tipos_entidad'"
+    },
+    {
+      "nombre": "entidad: cambiar una entidad sin ese nombre",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "cambiar_entidad(\"puerta_9\", \"etiqueta.texto\", \"x\")",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: no hay ninguna entidad con \"id\": \"puerta_9\""
+    },
+    {
+      "nombre": "entidad: borrar una entidad sin ese nombre",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "borrar_entidad(\"nadie\")",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: no hay ninguna entidad con \"id\": \"nadie\""
+    },
+    {
+      "nombre": "entidad: danio_recibido solo existe en danio",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "si danio_recibido > 1 entonces\n  parar\nfin",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: no existe la variable 'danio_recibido'"
+    },
+    {
+      "nombre": "entidad: tecla solo existe en tecla",
+      "tipo_entidad": "prueba",
+      "suceso": "tocar",
+      "codigo": "si tecla == 1 entonces\n  parar\nfin",
+      "error": "el tipo de entidad 'prueba', código 'tocar', línea 1: no existe la variable 'tecla'"
+    },
+    {
+      "nombre": "entidad: cambiar lleva dos argumentos",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "cambiar(\"etiqueta.texto\")",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: 'cambiar' lleva 2 argumentos"
+    },
+    {
+      "nombre": "entidad: borrar no lleva argumentos",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "borrar(\"x\")",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: 'borrar' lleva 0 argumentos"
+    },
+    {
+      "nombre": "entidad: el valor no puede faltar",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "cambiar(\"etiqueta.texto\", )",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: 'cambiar': falta el valor"
+    },
+    {
+      "nombre": "entidad: una memoria mal nombrada",
+      "tipo_entidad": "prueba",
+      "suceso": "usar",
+      "codigo": "memoria.Veces = 1",
+      "error": "el tipo de entidad 'prueba', código 'usar', línea 1: 'memoria' necesita un nombre en minúsculas"
+    },
+    {
+      "nombre": "evento: cambiar_entidad desde el código",
+      "cuando": "entrar_mundo",
+      "codigo": "cambiar_entidad(\"puerta_1\", \"etiqueta.texto\", \"Hola {jugador}\")\ncambiar_entidad(\"puerta_1\", \"modelo.color\", \"#ff0000\")",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "puerta_1",
+          "componentes": {
+            "etiqueta": {
+              "texto": "Hola Ana"
+            }
+          }
+        },
+        {
+          "tipo": "cambiar_entidad",
+          "entidad": "puerta_1",
+          "componentes": {
+            "modelo": {
+              "color": "#ff0000"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "evento: crear y borrar entidades",
+      "cuando": "inicio",
+      "codigo": "crear_entidad(\"moneda\", 1, 0, jugadores + 1)\nborrar_entidad(\"cofre_1\")",
+      "variables": {},
+      "acciones": [
+        {
+          "tipo": "crear_entidad",
+          "entidad": "moneda",
+          "pos": [
+            1,
+            0,
+            2
+          ]
+        },
+        {
+          "tipo": "borrar_entidad",
+          "entidad": "cofre_1"
+        }
+      ]
+    },
+    {
+      "nombre": "evento: cambiar solo vale en una entidad",
+      "cuando": "inicio",
+      "codigo": "cambiar(\"etiqueta.texto\", \"x\")",
+      "error": "el evento 1, código, línea 1: 'cambiar' solo vale en el código de una entidad (aquí usa 'cambiar_entidad' con un id)"
+    },
+    {
+      "nombre": "evento: borrar solo vale en una entidad",
+      "cuando": "inicio",
+      "codigo": "borrar()",
+      "error": "el evento 1, código, línea 1: 'borrar' solo vale en el código de una entidad (aquí usa 'borrar_entidad' con un id)"
+    },
+    {
+      "nombre": "evento: memoria solo vale en una entidad",
+      "cuando": "inicio",
+      "codigo": "memoria.x = 1",
+      "error": "el evento 1, código, línea 1: 'memoria' solo vale en el código de una entidad"
+    },
+    {
+      "nombre": "evento: no existe entidad.x",
+      "cuando": "inicio",
+      "codigo": "si entidad.x > 1 entonces\n  parar\nfin",
+      "error": "el evento 1, código, línea 1: no existe la variable 'entidad.x'"
+    },
+    {"nombre": "partida: sumar puntos, cambiar de equipo y anunciar", "codigo": "sumar_puntos(2 + 1)\nponer_equipo(\"azul\")\nanunciar(\"¡{jugador} anota!\", \"todos\")\nanunciar(\"Bien\")", "cuando": "entrar_mundo", "variables": {}, "acciones": [{"tipo": "sumar_puntos", "valor": 3}, {"tipo": "poner_equipo", "equipo": "azul"}, {"tipo": "anunciar", "texto": "¡Ana anota!", "a_todos": true}, {"tipo": "anunciar", "texto": "Bien", "a_todos": false}]},
+    {"nombre": "partida: terminar la ronda y anunciar en un evento de ronda", "codigo": "si ganador_equipo == 0 entonces\n  anunciar(\"Empate en la ronda {ronda}\")\nfin\nterminar_ronda()", "cuando": "ronda_termina", "variables": {"ganador_equipo": 0, "ronda": 2}, "acciones": [{"tipo": "anunciar", "texto": "Empate en la ronda 2", "a_todos": true}, {"tipo": "terminar_ronda"}]},
+    {"nombre": "partida: equipo que no existe", "codigo": "poner_equipo(\"verde\")", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: el equipo 'verde' no está en 'partida.equipos'"},
+    {"nombre": "partida: sumar puntos sin jugador", "codigo": "sumar_puntos(1)", "cuando": "ronda_empieza", "error": "el evento 1, código, línea 1: 'sumar_puntos' necesita un jugador, y este evento no lo tiene ('inicio', 'cada' o los de ronda)"},
+    {"nombre": "partida: ganador_equipo solo en ronda_termina", "codigo": "si ganador_equipo == 1 entonces\n  anunciar(\"a\")\nfin", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: no existe la variable 'ganador_equipo'"},
+    {"nombre": "partida: anunciar vacío", "codigo": "anunciar(\"\")", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'anunciar' debe ser un texto de 1 a 80 caracteres"},
+    {"nombre": "partida: puntos en una fórmula", "codigo": "si puntos + puntos_equipo >= 0 y tiempo_ronda > 5 entonces\n  sumar_puntos(puntos + 1)\nfin", "cuando": "entrar_mundo", "variables": {"puntos": 4, "puntos_equipo": 6, "tiempo_ronda": 30}, "acciones": [{"tipo": "sumar_puntos", "valor": 5}]}
+  ]
+}

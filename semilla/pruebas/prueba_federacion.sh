@@ -113,7 +113,7 @@ echo "El viaje de ida (visitante):"
 comprobar "$TMP/pradera.log" "Viajera viaja a 'federacion_b@montana'" "el portal lleva a un mundo de otra Semilla"
 comprobar "$TMP/nexus_pradera.log" "'Viajera' viaja de 'federacion_a' a 'federacion_b' en «montana»" "su Nexus la manda al de la Montaña"
 comprobar "$TMP/nexus_montana.log" "Llega 'Viajera', visitante de «pradera» \(confianza: pasaporte\)" "la Montaña la recibe como visitante"
-comprobar "$TMP/viajera.log" "con certificado de otra Semilla" "el cliente recibe el certificado del mundo de destino"
+comprobar "$TMP/viajera.log" "con su certificado" "el cliente recibe el certificado del mundo de destino"
 comprobar "$TMP/montana.log" "Viajera llegó desde 'federacion_a@pradera'" "entra con el pase de viaje (sin contraseña)"
 comprobar "$TMP/suplantar.txt" '"ok":false.*visitante de la Semilla «pradera»' "nadie se hace pasar por la visitante con una contraseña"
 

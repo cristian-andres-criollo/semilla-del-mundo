@@ -5,12 +5,16 @@ extends Node3D
 
 const Objetos = preload("res://core/objetos.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
+const Entidades = preload("res://core/entidades.gd")
+const Partida = preload("res://core/partida.gd")
 const Reglas = preload("res://core/reglas.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
 const Recursos = preload("res://core/recursos.gd")
 const Terreno = preload("res://core/terreno.gd")
 const Aspecto = preload("res://core/aspecto.gd")
 const Muneco = preload("res://core/muneco.gd")
+const AmbienteSonoro = preload("res://core/ambiente_sonoro.gd")
+const FondoPlano = preload("res://core/fondo_plano.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
 
 const FORMATO := "semilla-mundo"
@@ -44,6 +48,8 @@ var modo_editor := false
 var _materiales_bloques := []       # [{bloque, material}] de los bloques con "textura"
 var _npcs_base := {}                # id de NPC -> nodo base (para ponerle su modelo)
 var _musica: AudioStreamPlayer
+## 1 de día, 0 de noche (lo usa el sonido ambiente para elegir pájaros o grillos).
+var luz_dia := 1.0
 var _sonidos_pendientes := []       # [nombre, ms]: pedidos antes de que llegaran los recursos
 const MAX_MODELOS := 500
 
@@ -188,6 +194,12 @@ static func validar(d: Dictionary) -> String:
 	var error_misiones := Misiones.validar(d, catalogo)
 	if error_misiones != "":
 		return error_misiones
+	var error_entidades := Entidades.validar(d, catalogo)
+	if error_entidades != "":
+		return error_entidades
+	var error_partida := Partida.validar(d)
+	if error_partida != "":
+		return error_partida
 	var error_eventos := Eventos.validar(d, catalogo, reglas.estadisticas())
 	if error_eventos != "":
 		return "eventos: " + error_eventos
@@ -226,6 +238,10 @@ static func _validar_recursos(d: Dictionary) -> String:
 		error = Recursos.comprobar_uso(d, m.get("recurso", ""), "modelo", "el modelo %d" % i)
 		if error != "":
 			return error
+		if m.has("colision") and not str(m["colision"]) in ["caja", "piezas"]:
+			return "el modelo %d: 'colision' debe ser 'caja' o 'piezas'" % i
+		if m.has("animacion") and (not m["animacion"] is String or str(m["animacion"]).length() > 64):
+			return "el modelo %d: 'animacion' debe ser un nombre de hasta 64 letras" % i
 	var tipos: Variant = d.get("tipos_enemigo", {})
 	if tipos is Dictionary:
 		for t in tipos:
@@ -329,9 +345,12 @@ func aplicar_recursos(recursos: Node) -> void:
 					hijo.visible = false
 			var modelo := (plantilla as Node3D).duplicate() as Node3D
 			modelo.scale = Vector3.ONE * float(n.get("escala", 1.0))
+			animar_modelo(modelo)
 			base.add_child(modelo)
 	for enemigo in get_tree().get_nodes_in_group("enemigos"):
 		vestir_enemigo(enemigo)
+	for entidad in get_tree().get_nodes_in_group("entidades"):
+		vestir_entidad(entidad)
 	var musica: Variant = recursos.obtener(str(datos.get("musica", "")))
 	if musica is AudioStream and _musica == null:
 		if musica is AudioStreamOggVorbis or musica is AudioStreamMP3:
@@ -361,41 +380,54 @@ func reconstruir_terreno() -> void:
 			remove_child(hijo)
 			hijo.queue_free()
 	if datos.get("terreno") is Dictionary:
-		add_child(Terreno.construir(datos["terreno"]))
+		var terreno := Terreno.construir(datos["terreno"])
+		add_child(terreno)
+		if tipo.get("dibujo") == "plano":
+			Aspecto.aplanar(terreno)
 
 
 ## Pone su modelo a un enemigo (si su tipo tiene "modelo" y ya llegó).
+## Una entidad con «modelo.recurso» (core/entidad.gd): le pone el modelo del mundo si ya llegó.
+func vestir_entidad(entidad: Node) -> void:
+	var nombre := str(entidad.comps.get("modelo", {}).get("recurso", ""))
+	if _recursos == null or nombre == "":
+		return
+	var plantilla: Variant = _recursos.obtener(nombre)
+	if plantilla is Node3D:
+		var modelo := (plantilla as Node3D).duplicate() as Node3D
+		animar_modelo(modelo)
+		entidad.poner_modelo(modelo)
+
+
 func vestir_enemigo(enemigo: Node) -> void:
 	if _recursos == null or str(enemigo.modelo) == "":
 		return
 	var plantilla: Variant = _recursos.obtener(str(enemigo.modelo))
 	if plantilla is Node3D:
-		enemigo.poner_modelo((plantilla as Node3D).duplicate())
+		var modelo := (plantilla as Node3D).duplicate() as Node3D
+		animar_modelo(modelo)
+		enemigo.poner_modelo(modelo)
 
 
 func _colocar_modelo(plantilla: Node3D, m: Dictionary) -> void:
 	var modelo := plantilla.duplicate() as Node3D
 	var escala: Variant = m.get("escala", 1.0)
 	modelo.scale = _v3(escala, Vector3.ONE) if escala is Array else Vector3.ONE * float(escala)
+	animar_modelo(modelo, str(m.get("animacion", "")))
 	if not bool(m.get("solido", false)) and not modo_editor:
 		modelo.position = _v3(m["pos"], Vector3.ZERO)
 		modelo.rotation_degrees.y = float(m.get("giro", 0.0))
 		add_child(modelo)
 		return
-	# Sólido: una caja de choque del tamaño del modelo (también en el servidor).
+	# Sólido: cajas de choque (también en el servidor, con las mismas cuentas): una que lo
+	# contiene entero o, con "colision": "piezas", una por cada malla del modelo.
 	var cuerpo := StaticBody3D.new()
 	if m.has("_id"):
 		cuerpo.set_meta("id_modelo", str(m["_id"]))
 	cuerpo.position = _v3(m["pos"], Vector3.ZERO)
 	cuerpo.rotation_degrees.y = float(m.get("giro", 0.0))
 	cuerpo.add_child(modelo)
-	var caja := AABB()
-	var primera := true
-	for malla in modelo.find_children("*", "MeshInstance3D", true, false):
-		var aabb: AABB = modelo.transform * _relativa(modelo, malla) * (malla as MeshInstance3D).get_aabb()
-		caja = aabb if primera else caja.merge(aabb)
-		primera = false
-	if not primera and caja.size.length() > 0.01:
+	for caja in cajas_modelo(modelo, str(m.get("colision", "caja")) == "piezas"):
 		var forma := BoxShape3D.new()
 		forma.size = caja.size
 		var colision := CollisionShape3D.new()
@@ -403,6 +435,38 @@ func _colocar_modelo(plantilla: Node3D, m: Dictionary) -> void:
 		colision.position = caja.get_center()
 		cuerpo.add_child(colision)
 	add_child(cuerpo)
+
+
+## Las cajas de choque de un modelo, en el espacio de su padre: una sola (que lo contiene
+## entero) o una por malla (piezas, hasta 64; las sobrantes se juntan en la última).
+## Igual que servidor/cardinal/src/recursos.rs (cajas_glb).
+static func cajas_modelo(modelo: Node3D, piezas: bool) -> Array[AABB]:
+	var cajas: Array[AABB] = []
+	for malla in modelo.find_children("*", "MeshInstance3D", true, false):
+		var aabb: AABB = modelo.transform * _relativa(modelo, malla) * (malla as MeshInstance3D).get_aabb()
+		if cajas.is_empty() or (piezas and cajas.size() < 64):
+			cajas.append(aabb)
+		else:
+			cajas[-1] = cajas[-1].merge(aabb)
+	return cajas.filter(func(c: AABB) -> bool: return c.size.length() > 0.01)
+
+
+## Reproduce en bucle una animación que traiga el modelo (la pedida o, si no, la primera).
+## Solo visual: en un servidor sin pantalla no hace nada.
+static func animar_modelo(modelo: Node, nombre := "") -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for reproductor in modelo.find_children("*", "AnimationPlayer", true, false):
+		var r := reproductor as AnimationPlayer
+		var lista := r.get_animation_list()
+		if lista.is_empty():
+			continue
+		var elegida := nombre if r.has_animation(nombre) else str(lista[0])
+		var anim := r.get_animation(elegida)
+		if anim:
+			anim.loop_mode = Animation.LOOP_LINEAR
+		r.play(elegida)
+		return
 
 
 static func _relativa(raiz: Node3D, nodo: Node3D) -> Transform3D:
@@ -434,6 +498,15 @@ func reproducir_sonido(nombre_recurso: String) -> void:
 
 ## Eventos: muestra u oculta (con su colisión) y mueve un bloque con "id".
 func aplicar_estado_bloque(id: String, visible: bool, posicion: Vector3, duracion: float) -> void:
+	# La zona con mecánica del bloque (agua, viento...) se oculta y se mueve con él.
+	for z in zonas:
+		if z.get("id", "") == id:
+			z["activo"] = visible
+			if duracion <= 0.0 or not is_inside_tree():
+				z["centro"] = posicion
+			else:
+				create_tween().tween_method(func(p: Vector3) -> void: z["centro"] = p, z["centro"], posicion, duracion) \
+					.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	var cuerpo: StaticBody3D = _bloques_por_id.get(id)
 	if cuerpo == null or not is_instance_valid(cuerpo):
 		return
@@ -492,6 +565,15 @@ func npc(id: String) -> Dictionary:
 	return {}
 
 
+## Tipos de entidad del creador (id -> {nombre, componentes}) y dónde están (especificacion/entidades.md).
+func tipos_entidad() -> Dictionary:
+	return datos.get("tipos_entidad", {})
+
+
+func entidades() -> Array:
+	return datos.get("entidades", [])
+
+
 ## Definiciones de misiones de este mundo (id -> {nombre, tipo, objetivo, ...}).
 func misiones() -> Dictionary:
 	return datos.get("misiones", {})
@@ -536,6 +618,16 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	for n in d.get("npcs", []):
 		_construir_npc(n)
 	set_process(tipo["ciclo"] and DisplayServer.get_name() != "headless")
+	if not modo_editor and DisplayServer.get_name() != "headless" and tipo["dibujo"] != "plano":
+		_agrupar_bloques()
+	if anunciar and not modo_editor and DisplayServer.get_name() != "headless":
+		add_child(AmbienteSonoro.new())   # viento, pájaros o grillos y música de fondo
+		_poner_dibujo_plano(tipo["dibujo"] == "plano")
+	elif modo_editor and tipo["dibujo"] == "plano" and DisplayServer.get_name() != "headless":
+		# En el editor: los mismos colores planos y el fondo, para ver cómo quedará (la cámara
+		# sigue libre para poder construir).
+		add_child(FondoPlano.crear(float(tipo["plano_z"]), punto_aparicion().y - 1.5, _colores_cielo[1], _colores_cielo[2].lerp(Color("#4f7a45"), 0.5)))
+		Aspecto.aplanar(self)
 	if anunciar:
 		print("[Mundo] Construido '%s' con %d bloques." % [nombre(), bloques.size()])
 		print("[Mundo] Tipo de juego: %s, cámara %s, mapa %s, modo %s (hasta %d jugadores), gravedad %s, %d zonas con mecánica." % [
@@ -556,6 +648,37 @@ func _construir_sol(s: Dictionary) -> void:
 		"color": _color(s.get("color"), Color.WHITE), "energia": float(s.get("energia", 1.0))}
 	_sol = Aspecto.sol(_sol_base["rotacion"], _sol_base["color"], _sol_base["energia"])
 	add_child(_sol)
+
+
+## Dibujo plano: todo con colores planos y contorno (también lo que aparezca después:
+## jugadores, enemigos, objetos), sin sombras y con colinas de fondo que se mueven con paralaje.
+func _poner_dibujo_plano(activo: bool) -> void:
+	var arbol := get_tree()
+	if arbol == null:
+		return
+	if arbol.node_added.is_connected(_aplanar_nuevo):
+		arbol.node_added.disconnect(_aplanar_nuevo)
+	if not activo:
+		return
+	if _sol:
+		_sol.shadow_enabled = false
+	add_child(FondoPlano.crear(float(tipo["plano_z"]), punto_aparicion().y - 1.5, _colores_cielo[1], _colores_cielo[2].lerp(Color("#4f7a45"), 0.5)))
+	Aspecto.aplanar(self)
+	for grupo in ["jugadores", "enemigos"]:
+		for n in arbol.get_nodes_in_group(grupo):
+			Aspecto.aplanar(n)
+	arbol.node_added.connect(_aplanar_nuevo)
+
+
+func _aplanar_nuevo(nodo: Node) -> void:
+	if nodo is MeshInstance3D:
+		# Espera a que quien lo creó le ponga el material.
+		(func() -> void: if is_instance_valid(nodo): Aspecto.aplanar(nodo)).call_deferred()
+
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_aplanar_nuevo):
+		get_tree().node_added.disconnect(_aplanar_nuevo)
 
 
 ## Día y noche ("luz": {"ciclo": true}): el sol da la vuelta y el cielo se oscurece de noche.
@@ -580,6 +703,7 @@ func aplicar_hora(h: float) -> void:
 	var altura := sin((h - 6.0) / 24.0 * TAU)            # 1 al mediodía, -1 a medianoche
 	var dia := smoothstep(-0.15, 0.25, altura)            # 0 de noche, 1 de día
 	var ocaso := clampf(1.0 - absf(altura) * 3.0, 0.0, 1.0) * dia
+	luz_dia = dia
 	_sol.rotation_degrees = Vector3(-maxf(4.0, rad_to_deg(asin(clampf(altura, -1.0, 1.0)))) if altura > 0.0 else -25.0,
 		_sol_base["rotacion"].y + (h - 12.0) * 7.5, 0.0)
 	_sol.light_energy = lerpf(0.35, _sol_base["energia"], dia)   # de noche, luz de luna (se sigue viendo)
@@ -627,6 +751,7 @@ func _construir_portal(p: Dictionary) -> void:
 	etiqueta.modulate = color
 	etiqueta.font_size = 44
 	etiqueta.outline_size = 10
+	etiqueta.visibility_range_end = 45.0   # de más lejos no se lee: no se dibuja
 	base.add_child(etiqueta)
 
 
@@ -652,6 +777,7 @@ func _construir_npc(n: Dictionary) -> void:
 	etiqueta.font_size = 40
 	etiqueta.pixel_size = 0.007
 	etiqueta.outline_size = 10
+	etiqueta.visibility_range_end = 45.0   # de más lejos no se lee: no se dibuja
 	base.add_child(etiqueta)
 
 	var marcador := Label3D.new()
@@ -663,6 +789,58 @@ func _construir_npc(n: Dictionary) -> void:
 	marcador.outline_size = 18
 	base.add_child(marcador)
 	marcadores_npc[str(n.get("id"))] = marcador
+
+
+## Rendimiento: los bloques fijos del mismo color y acabado se dibujan juntos, en UNA llamada
+## (MultiMesh: una caja escalada por bloque). Su textura es triplanar en coordenadas del mundo,
+## así que se ven igual. Los choques no cambian (cada bloque conserva su cuerpo). No se agrupan
+## los bloques con "id" (los eventos los mueven), con "textura" propia, con mecánica (agua, lava…)
+## ni en el editor (allí cada bloque se elige y se edita).
+const MIN_GRUPO := 2
+
+
+func _agrupar_bloques() -> void:
+	var bloques: Array = datos.get("bloques", [])
+	var grupos := {}   # "color|acabado" -> [material, [[transformación, malla original]]]
+	for cuerpo in get_children():
+		if not cuerpo is StaticBody3D or not cuerpo.has_meta("indice_bloque"):
+			continue
+		var i := int(cuerpo.get_meta("indice_bloque"))
+		if i < 0 or i >= bloques.size() or not bloques[i] is Dictionary:
+			continue
+		var b: Dictionary = bloques[i]
+		if b.has("id") or b.has("textura") or str(b.get("mecanica", "")) != "":
+			continue
+		var malla: MeshInstance3D = null
+		for hijo in cuerpo.get_children():
+			if hijo is MeshInstance3D:
+				malla = hijo
+		if malla == null or not malla.mesh is BoxMesh or not malla.material_override is StandardMaterial3D:
+			continue
+		var material := malla.material_override as StandardMaterial3D
+		var clave := "%s|%s" % [material.albedo_color.to_html(), str(b.get("acabado", ""))]
+		if not grupos.has(clave):
+			grupos[clave] = [material, []]
+		var escala := Transform3D(Basis.from_scale((malla.mesh as BoxMesh).size), Vector3.ZERO)
+		grupos[clave][1].append([(cuerpo as Node3D).transform * escala, malla])
+	for clave in grupos:
+		var lista: Array = grupos[clave][1]
+		if lista.size() < MIN_GRUPO:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = BoxMesh.new()
+		mm.instance_count = lista.size()
+		for k in lista.size():
+			mm.set_instance_transform(k, lista[k][0])
+			var original: MeshInstance3D = lista[k][1]
+			original.get_parent().remove_child(original)
+			original.free()
+		var juntos := MultiMeshInstance3D.new()
+		juntos.name = "BloquesJuntos"
+		juntos.multimesh = mm
+		juntos.material_override = grupos[clave][0]
+		add_child(juntos)
 
 
 func _construir_bloque(b: Dictionary, indice: int) -> void:
@@ -693,11 +871,16 @@ func _construir_bloque(b: Dictionary, indice: int) -> void:
 	malla.mesh = caja
 	var color_defecto := Color(TipoJuego.MECANICAS[mecanica]["color"]) if TipoJuego.MECANICAS.has(mecanica) else Color(0.6, 0.6, 0.6)
 	var material := Aspecto.material_acabado(_color(b.get("color"), color_defecto), str(b.get("acabado", "")))
+	if mecanica == "agua" or mecanica == "lava":
+		# Superficie con olas: la caja se subdivide arriba (un cuadro por metro, hasta 64).
+		caja.subdivide_width = clampi(int(absf(tamano.x)), 1, 64)
+		caja.subdivide_depth = clampi(int(absf(tamano.z)), 1, 64)
 	if TipoJuego.MECANICAS.has(mecanica):
 		Aspecto.vestir_mecanica(material, mecanica)
 		if not TipoJuego.es_solido(b):
 			malla.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	malla.material_override = material
+	var fluido := (mecanica == "agua" or mecanica == "lava") and not b.has("textura") and str(b.get("acabado", "")) == ""
+	malla.material_override = Aspecto.material_fluido(material.albedo_color, mecanica == "lava") if fluido else material
 	if b.has("textura"):
 		_materiales_bloques.append({"bloque": b, "material": material})
 	cuerpo.add_child(malla)

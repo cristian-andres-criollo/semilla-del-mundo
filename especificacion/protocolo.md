@@ -59,7 +59,7 @@ Todo lo que se mueve o se ve en el mundo es una entidad con un `id` (entero) ún
 
 | Mensaje | Dirección | Campos |
 |---|---|---|
-| `aparecer` | S→C | `id`, `clase` (`jugador`, `enemigo`, `botin`), `pos`, `giro` y los campos de su clase (abajo) |
+| `aparecer` | S→C | `id`, `clase` (`jugador`, `enemigo`, `botin`, `entidad`), `pos`, `giro` y los campos de su clase (abajo) |
 | `desaparecer` | S→C | `id` |
 | `estado` | S→C | `tic` (reloj del servidor, ms), `e`: lista de `[id, x, y, z, giro]` de las entidades que se movieron. Hasta 30 por segundo |
 | `cambio` | S→C | `id` y los campos que cambiaron (solo esos) |
@@ -71,9 +71,15 @@ Campos de cada clase en `aparecer` (los marcados con * pueden llegar después en
   (objeto → cantidad), `equipo`* (ranura → objeto), `misiones`* (`"mundo/mision"` → `{estado, progreso}`).
 - **enemigo**: `tipo` (de `tipos_enemigo` del mundo), `vida`*, `vida_max`*.
 - **botin**: `objeto` (del catálogo del mundo).
+- **entidad**: `tipo` (de `tipos_entidad` del mundo, ver [entidades.md](entidades.md)), `comps`* (solo los
+  componentes que difieren de su tipo; la vida actual va en `comps.vida.actual`, ausente = llena). En `cambio`,
+  `comps` lleva solo los **campos** que cambiaron (`{"vida": {"actual": 22}}`) y `null` quita un campo. Su `giro` va
+  en **grados** (las demás clases, en radianes). No se mueve: no aparece en `estado`. Al romperse o recogerse,
+  `desaparecer`; si reaparece, llega otro `aparecer` con un `id` nuevo.
 
 **Interés por zonas.** Cada cliente conoce solo las entidades a menos de `juego.interes` metros de su jugador (en el
-plano; por defecto 80, `0` = todas): le llega `aparecer` cuando entran en ese radio y `desaparecer` cuando se alejan a
+plano; por defecto 80, `0` = todas; una `entidad` con componente `red` usa su propia `distancia`, y con `0` la
+conocen todos): le llega `aparecer` cuando entran en ese radio y `desaparecer` cuando se alejan a
 más de 1,15 veces el radio. `estado`, `cambio` y los `efecto` de una entidad solo van a quien la conoce. De **otro**
 jugador no llegan `experiencia`, `stats`, `recursos`, `inventario`, `equipo` ni `misiones`: solo los recibe su dueño.
 
@@ -90,6 +96,8 @@ posiciones, daño ni inventario: solo muestra lo que dice el servidor.
 | `habilidad` | `id` | Existe, nivel mínimo, espera, coste y objetivos (ver `mundo.md`) |
 | `usar` | `objeto` | Lo tiene; consumible útil, o lo equipa en la ranura de su tipo |
 | `hablar` | `npc` | Está cerca (3,5 m + 0,5) |
+| `usar_entidad` | `id` (id de red de la entidad) | Vivo; la entidad existe, su tipo tiene código `usar` y está a menos de 4 m de su borde (S18) |
+| `tecla` | `tecla` (1 a 4) | Vivo; una cada 100 ms; ejecuta el código `tecla` de las 20 entidades más cercanas a menos de 10 m (S18) |
 | `chat` | `texto` (hasta 200 caracteres) | Límite de mensajes; comandos `/p`, `/g`, `/invitar`, `/aceptar`, `/rechazar`, `/salir`, `/decir`, `/pasaporte`, `/ayuda` |
 
 ## 5. Lo que avisa el servidor
@@ -103,7 +111,10 @@ posiciones, daño ni inventario: solo muestra lo que dice el servidor.
 | `dialogo` | `npc` (su nombre), `lineas`, `texto` (estado de la misión) | Ventana de diálogo de un NPC |
 | `viajar` | `ip`, `puerto`, `nombre`, `pase`, `cert` | Conectarse a otro mundo (portal). El personaje ya está guardado y su sesión pasó al destino. `pase` (opcional): se manda en el `hola` del destino en lugar de la contraseña (una vez, 60 s). `cert` (opcional, PEM): el certificado del mundo de destino cuando es de otra Semilla ([federacion.md](federacion.md)); el cliente confía en él para ese viaje |
 | `bloque` | `id`, `visible`, `pos`, `duracion` | Un evento mostró, ocultó o movió un bloque |
+| `misiones` | `misiones` (todas las del mundo, como en `mundo.md`), `ofrece` (`{npc: [ids]}`) | Cambiaron las misiones del mundo: el Cardinal creó o retiró encargos, o la IA les cambió el texto ([cardinal.md](cardinal.md)). El cliente las cambia en su copia del mundo (seguimiento en pantalla y «!» sobre los NPC). Quien entra después las recibe en el `mundo` (Rust) o en este mensaje justo después (Godot) |
 | `sonido` | `recurso` | Un evento hace sonar un sonido del mundo |
+| `partida` | `estado` (`jugando`/`fin`), `ronda`, `queda` (s; `-1` sin tiempo), `jugadores`, `equipos` (`{id: puntos}`), `tabla` (`[[nombre, equipo, puntos]]`, hasta 20), `ganador`, `variables` | Cómo va la partida ([partida.md](partida.md)). Llega al entrar y cuando algo cambia; el cliente descuenta el reloj y arma el HUD con el `hud` del mundo |
+| `anuncio` | `texto` | Letrero grande en el centro de la pantalla (fin de ronda, acción `anunciar`) |
 
 ## 6. Archivos: avatares y recursos
 

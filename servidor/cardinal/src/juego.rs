@@ -22,6 +22,8 @@ use std::time::{Duration, Instant};
 
 const INVULNERABLE_AL_REVIVIR: Duration = Duration::from_millis(2000);
 const RADIO_RECOGER: f64 = 2.5;
+/// Distancia para recoger una entidad «recogible» (más la mitad de su tamaño).
+const RADIO_ENTIDAD: f64 = 1.5;
 const DURACION_BOTIN: Duration = Duration::from_secs(60);
 const GRACIA_PORTAL: Duration = Duration::from_millis(3000);
 const MAX_POR_OBJETO: i64 = 99;
@@ -132,12 +134,38 @@ struct Secuencia {
     paso: usize,
     peer: u32, // 0 = sin jugador
     reanudar: Instant,
+    /// Por dónde va el código del evento (si el evento tiene código en lugar de "hacer").
+    codigo: Option<crate::codigo::Estado>,
+    /// Código por entidad: (tipo, suceso) de su código, la entidad que lo ejecuta y las
+    /// variables del suceso (danio_recibido, tecla). None = el código o el `hacer` del evento.
+    de_entidad: Option<(String, String, u32, Vec<(String, f64)>)>,
 }
 
 enum Pendiente {
     Enemigo(String, V3),
     Botin(String, V3, f64),
+    /// Una entidad del mundo que vuelve (su índice en `entidades` del .seed).
+    Entidad(usize),
     Cerrar(u32),
+}
+
+/// Una entidad del creador (especificacion/entidades.md).
+struct Entidad {
+    tipo: String,
+    nombre_visible: String,
+    pos: V3,
+    /// Grados sobre y (como en el .seed).
+    giro: f64,
+    vida: i64,
+    vida_max: i64,
+    /// Su índice en `entidades` del .seed (para reaparecer y su caja de choque).
+    origen: Option<usize>,
+    /// Sus componentes de ahora: los del tipo, los propios y lo que cambiaron los eventos.
+    comps: Map<String, Value>,
+    /// Los números que guarda su código (memoria.N; especificacion/codigo.md).
+    memoria: Vec<(String, f64)>,
+    /// La creó el código (cuenta para el tope de entidades creadas por código).
+    de_codigo: bool,
 }
 
 /// Lo último enviado de una entidad (para mandar solo lo que cambia).
@@ -163,11 +191,38 @@ pub struct Juego {
     jugadores: BTreeMap<u32, Jugador>,
     enemigos: BTreeMap<u32, Enemigo>,
     botines: BTreeMap<u32, Botin>,
+    entidades: BTreeMap<u32, Entidad>,
+    /// Por cada entidad del .seed, su caja de choque en `mundo.bloques` (si es sólida).
+    bloques_entidad: Vec<Option<usize>>,
     enviado: HashMap<u32, Enviado>,
     /// Interés por zonas: por cada conexión, las entidades que ya conoce (le apareció y no le
     /// desapareció). Cada una recibe solo lo que tiene cerca (`mundo.tipo.interes`).
     vistas: HashMap<u32, HashSet<u32>>,
     siguiente_entidad: u32,
+    /// Lo que los eventos cambiaron de cada entidad del .seed (índice -> cambios), para que
+    /// reaparezca así (`cambiar_entidad`).
+    cambios_entidad: HashMap<usize, Map<String, Value>>,
+    /// Entidades del .seed que el código borró: no vuelven a aparecer.
+    borradas: HashSet<usize>,
+    /// Entidades creadas por código que siguen en el mundo (tope: eventos::MAX_CREADAS).
+    creadas_por_codigo: usize,
+    /// Cajas de choque de las entidades creadas por código (id -> bloque), y bloques libres.
+    cajas_creadas: HashMap<u32, usize>,
+    bloques_libres: Vec<usize>,
+    /// Código «tocar»: qué jugadores ya están tocando cada entidad.
+    tocando: HashMap<u32, HashSet<u32>>,
+    /// Códigos de entidad que arrancaron en este segundo (tope: eventos::MAX_EJECUCIONES_POR_SEGUNDO).
+    ejecuciones_segundo: (u64, u32),
+    /// Código «cada» de cada tipo de entidad: (tipo, segundos, próxima vez).
+    proximo_cada_tipo: Vec<(String, f64, Instant)>,
+    /// La última tecla de acción de cada jugador (como mucho 10 por segundo).
+    ultima_tecla: HashMap<u32, Instant>,
+    /// Rejilla del interés por zonas para las entidades del creador (no se mueven): celda ->
+    /// ids. Las que tienen un radio propio mayor que el del mundo van aparte (`lejanas`).
+    rejilla: HashMap<(i64, i64), Vec<u32>>,
+    rejilla_lado: f64,
+    rejilla_sucia: bool,
+    lejanas: Vec<u32>,
     // Grupos (como semilla/cardinal/social.gd): id -> miembros (el primero es el líder).
     grupos: BTreeMap<u32, Vec<u32>>,
     grupo_de: HashMap<u32, u32>,
@@ -180,14 +235,24 @@ pub struct Juego {
     por_jugador: HashSet<String>,
     espera_hasta: HashMap<String, Instant>,
     secuencias: Vec<Secuencia>,
+    /// El último segundo en que se leyeron las órdenes del dueño (panel de moderación).
+    ordenes_revisadas: u64,
     acciones_segundo: (u64, u32),
     enemigos_de_eventos: usize,
     proximo_cada: HashMap<usize, Instant>,
     inicio_pendiente: bool,
+    /// La partida: equipos, puntos y rondas (partida.rs, especificacion/partida.md).
+    partida: crate::partida::Estado,
+    /// Hay que mandar «partida» a todos.
+    partida_sucia: bool,
+    /// Las «mundo.V» que muestra el HUD.
+    variables_hud: Vec<String>,
     /// id de bloque -> (visible, posición): lo que cambiaron los eventos (para quien llega tarde).
     estado_bloques: Vec<(String, bool, V3)>,
     /// Bloques moviéndose: (índice, desde, hasta, inicio, duración).
     movimientos: Vec<(usize, V3, V3, Instant, f64)>,
+    /// Zonas con mecánica moviéndose: (índice en mundo.zonas, desde, hasta, inicio, duración).
+    movimientos_zonas: Vec<(usize, V3, V3, Instant, f64)>,
     /// Recursos enviándose: (conexión, huella) -> (trozos enviados, confirmados, último avance).
     envios: BTreeMap<(u32, String), (usize, usize, Instant)>,
     // Avatares (como semilla/red/avatares.gd).
@@ -244,6 +309,8 @@ fn color(r: f64, g: f64, b: f64) -> String {
 
 impl Juego {
     pub fn nuevo(mundo: Mundo, nexus: Box<dyn ServicioNexus>, ia: Ia, ip_publica: String, puerto: u16) -> Juego {
+        let partida = crate::partida::Estado::nuevo(&mundo.datos);
+        let variables_hud = crate::partida::variables_del_hud(&mundo.datos);
         let mut juego = Juego {
             supervisor: crate::supervisor::Supervisor::nuevo(true, ""),
             estado_supervisor: None,
@@ -257,9 +324,24 @@ impl Juego {
             jugadores: BTreeMap::new(),
             enemigos: BTreeMap::new(),
             botines: BTreeMap::new(),
+            entidades: BTreeMap::new(),
+            bloques_entidad: vec![],
             enviado: HashMap::new(),
             vistas: HashMap::new(),
             siguiente_entidad: 1000,
+            cambios_entidad: HashMap::new(),
+            borradas: HashSet::new(),
+            creadas_por_codigo: 0,
+            cajas_creadas: HashMap::new(),
+            bloques_libres: vec![],
+            tocando: HashMap::new(),
+            ejecuciones_segundo: (0, 0),
+            proximo_cada_tipo: vec![],
+            ultima_tecla: HashMap::new(),
+            rejilla: HashMap::new(),
+            rejilla_lado: 0.0,
+            rejilla_sucia: true,
+            lejanas: vec![],
             grupos: BTreeMap::new(),
             grupo_de: HashMap::new(),
             invitaciones: HashMap::new(),
@@ -270,12 +352,17 @@ impl Juego {
             por_jugador: HashSet::new(),
             espera_hasta: HashMap::new(),
             secuencias: vec![],
+            ordenes_revisadas: 0,
             acciones_segundo: (0, 0),
             enemigos_de_eventos: 0,
             proximo_cada: HashMap::new(),
             inicio_pendiente: true,
+            partida,
+            partida_sucia: false,
+            variables_hud,
             estado_bloques: vec![],
             movimientos: vec![],
+            movimientos_zonas: vec![],
             envios: BTreeMap::new(),
             carpeta_avatares: std::path::PathBuf::from("avatares"),
             avatares: BTreeMap::new(),
@@ -310,6 +397,7 @@ impl Juego {
             let objeto = o.get("objeto").and_then(Value::as_str).unwrap_or("").to_string();
             juego.crear_botin(&objeto, v3(o.get("pos"), V3::ZERO), num(o.get("reaparicion"), 30.0));
         }
+        juego.poner_entidades();
         juego.preparar_eventos();
         juego.latido();
         println!(
@@ -398,19 +486,55 @@ impl Juego {
     }
 
     fn pos_entidad(&self, id: u32) -> Option<V3> {
-        self.posicion(id).map(|(p, _)| p).or_else(|| self.botines.get(&id).map(|b| b.pos))
+        self.posicion(id).map(|(p, _)| p).or_else(|| self.botines.get(&id).map(|b| b.pos)).or_else(|| self.entidades.get(&id).map(|e| e.pos))
     }
 
     /// Si la conexión `c` debe conocer la entidad `e` (con `margen` para no parpadear en el borde).
     fn le_interesa(&self, c: u32, e: u32, margen: f64) -> bool {
-        let r = self.mundo.tipo.interes;
-        if r <= 0.0 || c == e {
+        if c == e {
+            return true;
+        }
+        // Una entidad del creador con componente «red» tiene su propio radio (0 = la ven todos).
+        let r = self.entidades.get(&e).and_then(|x| crate::entidades::distancia_red(&x.comps)).unwrap_or(self.mundo.tipo.interes);
+        if r <= 0.0 {
             return true;
         }
         match self.pos_entidad(e) {
             Some(p) => p.distancia_plana(&self.centro_de(c)) <= r * margen,
             None => false,
         }
+    }
+
+    /// Las entidades del creador que podrían interesarle a quien mira desde `centro`: las de las 9
+    /// celdas de la rejilla que lo rodean (del tamaño del radio con su margen) y las lejanas.
+    fn entidades_candidatas(&mut self, centro: V3) -> Vec<u32> {
+        let radio = self.mundo.tipo.interes;
+        if radio <= 0.0 {
+            return self.entidades.keys().copied().collect();
+        }
+        let lado = radio * 1.15;
+        if self.rejilla_sucia || lado != self.rejilla_lado {
+            self.rejilla_sucia = false;
+            self.rejilla_lado = lado;
+            self.rejilla.clear();
+            self.lejanas.clear();
+            for (id, e) in &self.entidades {
+                match crate::entidades::distancia_red(&e.comps) {
+                    Some(d) if d == 0.0 || d > radio => self.lejanas.push(*id),
+                    _ => self.rejilla.entry(((e.pos.x / lado).floor() as i64, (e.pos.z / lado).floor() as i64)).or_default().push(*id),
+                }
+            }
+        }
+        let (cx, cz) = ((centro.x / lado).floor() as i64, (centro.z / lado).floor() as i64);
+        let mut r = self.lejanas.clone();
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                if let Some(ids) = self.rejilla.get(&(cx + dx, cz + dz)) {
+                    r.extend(ids);
+                }
+            }
+        }
+        r
     }
 
     /// Las conexiones que conocen la entidad.
@@ -433,7 +557,8 @@ impl Juego {
 
     /// Le aparece a `c` lo que ahora tiene cerca y le desaparece lo que quedó lejos.
     fn mostrar_cercanos(&mut self, c: u32) {
-        let todas: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).copied().collect();
+        let mut todas: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).chain(self.botines.keys()).copied().collect();
+        todas.extend(self.entidades_candidatas(self.centro_de(c)));
         let conocidas = self.vistas.get(&c).cloned().unwrap_or_default();
         for e in &todas {
             if !conocidas.contains(e) && self.le_interesa(c, *e, 1.0) {
@@ -459,6 +584,7 @@ impl Juego {
 
     /// Una conexión se presentó (mensaje `hola`): recibe el mundo y lo que hay en él,
     /// y el Nexus decide si entra.
+    #[allow(dead_code)] // lo usan las pruebas
     pub fn hola(&mut self, id: u32, nombre: &str, contrasena: &str, pase: &str) {
         self.hola_cuenta(id, nombre, contrasena, pase, "");
     }
@@ -493,6 +619,9 @@ impl Juego {
         let contrasena: String = contrasena.chars().take(128).collect();
         if self.presentando.contains_key(&id) {
             return;
+        }
+        if self.moderacion.vetado(&nombre) {
+            return self.rechazar(id, "El dueño de este mundo te vetó: no puedes entrar.");
         }
         if let Some((quedan, motivo)) = self.moderacion.expulsado(&nombre, self.unix()) {
             let minutos = (quedan / 60.0).ceil() as u64;
@@ -567,6 +696,11 @@ impl Juego {
         if let Some(c) = r.get("recuperacion").and_then(Value::as_str) {
             self.aviso(id, &format!("Tu código de recuperación es {c}. Guárdalo: si olvidas la contraseña, ponlo en «Mi cuenta → Recuperar»."));
         }
+        if self.partida.activa {
+            let nombre = self.jugadores[&id].nombre.clone();
+            self.partida.entrar(&nombre);
+            self.partida_sucia = true;
+        }
         self.disparar("entrar_mundo", Some(id), "");
     }
 
@@ -590,8 +724,13 @@ impl Juego {
                 self.nexus.salir(&personaje, &mundo, "", None);
                 println!("[Cardinal] {} salió del mundo. Progreso guardado en el Nexus.", j.nombre);
             }
+            let nombre = j.nombre.clone();
             self.jugadores.remove(&id);
             self.quitar_entidad(id);
+            if self.partida.activa {
+                self.partida.salir(&nombre);
+                self.partida_sucia = true;
+            }
         }
         self.conexiones.remove(&id);
         self.vistas.remove(&id);
@@ -659,7 +798,7 @@ impl Juego {
             recursos: Map::new(),
             inventario: personaje.get("inventario").and_then(Value::as_object).cloned().unwrap_or_default(),
             equipo: personaje.get("equipo").and_then(Value::as_object).cloned().unwrap_or_default(),
-            misiones: personaje.get("misiones").cloned().filter(Value::is_object).unwrap_or(json!({})),
+            misiones: self.sin_encargos_viejos(personaje.get("misiones").cloned().filter(Value::is_object).unwrap_or(json!({}))),
             cuerpo: Cuerpo::nuevo(pos, 0.4, 1.8),
             entrada: (0.0, 0.0),
             saltar: false,
@@ -761,6 +900,420 @@ impl Juego {
         id
     }
 
+    // --- Entidades del creador (entidades.rs, especificacion/entidades.md) ----------------
+
+    /// Las entidades del .seed: las sólidas tienen su caja de choque (una sola vez, se apaga
+    /// mientras la entidad no está).
+    fn poner_entidades(&mut self) {
+        let lista = self.mundo.lista("entidades");
+        self.bloques_entidad = vec![None; lista.len()];
+        for i in 0..lista.len() {
+            self.crear_entidad_del_mundo(i);
+        }
+        if !lista.is_empty() {
+            let tipos = self.mundo.datos.get("tipos_entidad").and_then(Value::as_object).map_or(0, |t| t.len());
+            println!("[Cardinal] {} entidades de {tipos} tipos en el mundo.", lista.len());
+        }
+    }
+
+    /// La entidad `i` del .seed, con sus componentes propios y lo que le cambiaron los eventos.
+    fn crear_entidad_del_mundo(&mut self, i: usize) -> Option<u32> {
+        if self.borradas.contains(&i) {
+            return None;
+        }
+        let e = self.mundo.lista("entidades").get(i).cloned()?;
+        let tipo = e.get("tipo").and_then(Value::as_str).unwrap_or("").to_string();
+        let mut comps = crate::entidades::de_entidad(&self.mundo.datos, i);
+        if let Some(c) = self.cambios_entidad.get(&i) {
+            comps = crate::entidades::combinar(&comps, c);
+        }
+        self.crear_entidad(&tipo, v3(e.get("pos"), V3::ZERO), num(e.get("giro"), 0.0), Some(i), Some(comps))
+    }
+
+    /// Pone una entidad de ese tipo (None si el tipo no existe). `comps`: sus componentes (por
+    /// defecto, los del tipo).
+    fn crear_entidad(&mut self, tipo: &str, pos: V3, giro: f64, origen: Option<usize>, comps: Option<Map<String, Value>>) -> Option<u32> {
+        let tipos = self.mundo.datos.get("tipos_entidad").and_then(Value::as_object)?;
+        let def = tipos.get(tipo)?;
+        let comps = match comps {
+            Some(c) => c,
+            None => crate::entidades::componentes(tipos, tipo)?.clone(),
+        };
+        let vida_max = comps.get("vida").and_then(|v| v.get("max")).and_then(Value::as_f64).unwrap_or(0.0) as i64;
+        let nombre_visible = def.get("nombre").and_then(Value::as_str).unwrap_or(tipo).to_string();
+        let id = self.siguiente_entidad;
+        self.siguiente_entidad += 1;
+        if let Some(o) = origen {
+            self.caja_entidad(o, &comps, pos, giro);
+        }
+        self.entidades.insert(
+            id,
+            Entidad { tipo: tipo.to_string(), nombre_visible, pos, giro, vida: vida_max, vida_max, origen, comps, memoria: vec![], de_codigo: false },
+        );
+        self.rejilla_sucia = true;
+        self.anunciar(id);
+        Some(id)
+    }
+
+    /// La caja de choque de la entidad `o` del .seed, según sus componentes (una por entidad del
+    /// .seed: se crea la primera vez que es sólida y se apaga mientras no lo es o no está).
+    fn caja_entidad(&mut self, o: usize, comps: &Map<String, Value>, pos: V3, giro: f64) {
+        if o >= self.bloques_entidad.len() {
+            self.bloques_entidad.resize(o + 1, None);
+        }
+        let solida = crate::entidades::solida(comps);
+        match (self.bloques_entidad[o], solida) {
+            (Some(b), false) => self.mundo.bloques[b].activo = false,
+            (_, true) => {
+                let [x, y, z] = crate::entidades::tamano(comps);
+                let caja = crate::fisica::Bloque::nuevo(pos + V3::new(0.0, y / 2.0, 0.0), V3::new(x, y, z), giro.to_radians());
+                match self.bloques_entidad[o] {
+                    Some(b) => self.mundo.bloques[b] = caja,
+                    None => {
+                        self.mundo.bloques.push(caja);
+                        self.bloques_entidad[o] = Some(self.mundo.bloques.len() - 1);
+                    }
+                }
+            }
+            (None, false) => {}
+        }
+    }
+
+    /// Acción `cambiar_entidad` de los eventos: cambia componentes de la entidad con ese `id` (y lo
+    /// recuerda para cuando reaparezca). Los clientes reciben solo lo que cambió (`replicar`).
+    fn cambiar_entidad(&mut self, id: &str, cambios: &Map<String, Value>) {
+        let Some(i) = crate::eventos::indice_entidad(&self.mundo.datos, id) else { return };
+        let mut ahora = crate::entidades::de_entidad(&self.mundo.datos, i);
+        if let Some(c) = self.cambios_entidad.get(&i) {
+            ahora = crate::entidades::combinar(&ahora, c);
+        }
+        if let Err(e) = crate::entidades::validar_cambios(id, &ahora, cambios, &self.mundo.catalogo, &self.recursos_mundo()) {
+            eprintln!("WARNING: [Cardinal] No se cambió la entidad '{id}': {e}.");
+            return;
+        }
+        let previos = self.cambios_entidad.remove(&i).unwrap_or_default();
+        self.cambios_entidad.insert(i, crate::entidades::combinar(&previos, cambios));
+        let vivas: Vec<u32> = self.entidades.iter().filter(|(_, e)| e.origen == Some(i)).map(|(k, _)| *k).collect();
+        for eid in vivas {
+            self.aplicar_cambios(eid, cambios);
+        }
+        println!("[Cardinal] Un evento cambió la entidad '{id}': {}.", Value::Object(cambios.clone()));
+    }
+
+    fn recursos_mundo(&self) -> Map<String, Value> {
+        self.mundo.datos.get("recursos").and_then(Value::as_object).cloned().unwrap_or_default()
+    }
+
+    /// Cambia los componentes de una entidad viva y rehace su caja de choque.
+    fn aplicar_cambios(&mut self, eid: u32, cambios: &Map<String, Value>) {
+        let Some(e) = self.entidades.get_mut(&eid) else { return };
+        e.comps = crate::entidades::combinar(&e.comps, cambios);
+        let vida_max = e.comps.get("vida").and_then(|v| v.get("max")).and_then(Value::as_f64).unwrap_or(0.0) as i64;
+        e.vida = if e.vida >= e.vida_max { vida_max } else { e.vida.min(vida_max) };
+        e.vida_max = vida_max;
+        let (comps, pos, giro, origen) = (e.comps.clone(), e.pos, e.giro, e.origen);
+        match origen {
+            Some(i) => self.caja_entidad(i, &comps, pos, giro),
+            None => self.caja_creada(eid, &comps, pos, giro),
+        }
+        if cambios.contains_key("red") {
+            self.rejilla_sucia = true;
+        }
+    }
+
+    /// La caja de choque de una entidad creada por código (las del .seed usan `caja_entidad`).
+    fn caja_creada(&mut self, eid: u32, comps: &Map<String, Value>, pos: V3, giro: f64) {
+        if !crate::entidades::solida(comps) {
+            if let Some(b) = self.cajas_creadas.get(&eid) {
+                self.mundo.bloques[*b].activo = false;
+            }
+            return;
+        }
+        let [x, y, z] = crate::entidades::tamano(comps);
+        let caja = crate::fisica::Bloque::nuevo(pos + V3::new(0.0, y / 2.0, 0.0), V3::new(x, y, z), giro.to_radians());
+        let b = match self.cajas_creadas.get(&eid).copied().or_else(|| self.bloques_libres.pop()) {
+            Some(b) => {
+                self.mundo.bloques[b] = caja;
+                b
+            }
+            None => {
+                self.mundo.bloques.push(caja);
+                self.mundo.bloques.len() - 1
+            }
+        };
+        self.cajas_creadas.insert(eid, b);
+    }
+
+    /// `cambiar(...)` en el código de una entidad: se cambia a sí misma (si es del .seed, se
+    /// recuerda como con `cambiar_entidad`).
+    fn cambiar_esta_entidad(&mut self, eid: u32, cambios: &Map<String, Value>) {
+        let Some(e) = self.entidades.get(&eid) else { return };
+        let (tipo, origen) = (e.tipo.clone(), e.origen);
+        if let Err(error) = crate::entidades::validar_cambios(&tipo, &e.comps, cambios, &self.mundo.catalogo, &self.recursos_mundo()) {
+            eprintln!("WARNING: [Cardinal] No se cambió la entidad '{tipo}': {error}.");
+            return;
+        }
+        if let Some(i) = origen {
+            let previos = self.cambios_entidad.remove(&i).unwrap_or_default();
+            self.cambios_entidad.insert(i, crate::entidades::combinar(&previos, cambios));
+        }
+        self.aplicar_cambios(eid, cambios);
+        println!("[Cardinal] El código de '{tipo}' la cambió: {}.", Value::Object(cambios.clone()));
+    }
+
+    /// `crear_entidad(...)` del código: una entidad nueva (no reaparece), como mucho MAX_CREADAS a la vez.
+    fn crear_entidad_de_codigo(&mut self, tipo: &str, pos: V3) {
+        if self.creadas_por_codigo >= crate::eventos::MAX_CREADAS {
+            eprintln!("WARNING: [Cardinal] Ya hay {} entidades creadas por código: no se crea '{tipo}'.", crate::eventos::MAX_CREADAS);
+            return;
+        }
+        if let Some(id) = self.crear_entidad(tipo, pos, 0.0, None, None) {
+            let e = self.entidades.get_mut(&id).unwrap();
+            e.de_codigo = true;
+            let comps = e.comps.clone();
+            self.creadas_por_codigo += 1;
+            self.caja_creada(id, &comps, pos, 0.0);
+            println!("[Cardinal] El código creó '{tipo}' en ({:.1}, {:.1}, {:.1}).", pos.x, pos.y, pos.z);
+        }
+    }
+
+    /// `borrar()` del código: la entidad se quita sin soltar nada y no vuelve.
+    fn borrar_esta_entidad(&mut self, eid: u32) {
+        let Some(e) = self.entidades.get(&eid) else { return };
+        if let Some(i) = e.origen {
+            self.borradas.insert(i);
+        }
+        println!("[Cardinal] El código borró '{}'.", e.tipo);
+        self.retirar_entidad(eid, -1.0);
+    }
+
+    /// `borrar_entidad("id")`: la entidad del .seed con ese id se quita y no vuelve.
+    fn borrar_entidad(&mut self, id: &str) {
+        let Some(i) = crate::eventos::indice_entidad(&self.mundo.datos, id) else { return };
+        self.borradas.insert(i);
+        let vivas: Vec<u32> = self.entidades.iter().filter(|(_, e)| e.origen == Some(i)).map(|(k, _)| *k).collect();
+        for eid in vivas {
+            println!("[Cardinal] El código borró la entidad '{id}'.");
+            self.retirar_entidad(eid, -1.0);
+        }
+    }
+
+    /// ¿El jugador toca (o está a `margen` metros de) la entidad? Mide en el plano desde su borde.
+    fn cerca_de_entidad(&self, jugador: u32, eid: u32, margen: f64) -> bool {
+        let (Some(j), Some(e)) = (self.jugadores.get(&jugador), self.entidades.get(&eid)) else { return false };
+        let tam = if e.comps.contains_key("modelo") { crate::entidades::tamano(&e.comps) } else { [0.0; 3] };
+        j.cuerpo.pos.distancia_plana(&e.pos) <= margen + tam[0].max(tam[2]) / 2.0 && (j.cuerpo.pos.y - e.pos.y).abs() <= 2.0 + tam[1]
+    }
+
+    /// Algo le pasó a una entidad: ejecuta el código de su tipo para ese suceso (si lo tiene).
+    fn ejecutar_entidad(&mut self, eid: u32, suceso: &str, jugador: Option<u32>, extra: Vec<(String, f64)>) {
+        let Some(tipo) = self.entidades.get(&eid).map(|e| e.tipo.clone()) else { return };
+        if self.mundo.eventos.codigo(&tipo, suceso).is_none() {
+            return;
+        }
+        let segundo = self.reloj.as_secs();
+        if self.ejecuciones_segundo.0 != segundo {
+            self.ejecuciones_segundo = (segundo, 0);
+        }
+        self.ejecuciones_segundo.1 += 1;
+        let maximo = crate::eventos::MAX_EJECUCIONES_POR_SEGUNDO;
+        if self.ejecuciones_segundo.1 > maximo {
+            if self.ejecuciones_segundo.1 == maximo + 1 {
+                eprintln!("WARNING: [Eventos] Demasiados códigos de entidad por segundo (máximo {maximo}): se ignoran.");
+            }
+            return;
+        }
+        if self.secuencias.len() >= MAX_EN_CURSO {
+            eprintln!("WARNING: [Eventos] Demasiadas secuencias a la vez: se ignora el código '{suceso}' de '{tipo}'.");
+            return;
+        }
+        let ahora = self.ahora();
+        self.secuencias.push(Secuencia {
+            evento: 0,
+            paso: 0,
+            peer: jugador.unwrap_or(0),
+            reanudar: ahora,
+            codigo: None,
+            de_entidad: Some((tipo, suceso.to_string(), eid, extra)),
+        });
+        self.avanzar_secuencias();
+    }
+
+    /// Código «tocar»: se ejecuta cuando un jugador empieza a tocar la entidad.
+    fn revisar_toques(&mut self) {
+        let ids: Vec<u32> = self
+            .entidades
+            .iter()
+            .filter(|(_, e)| self.mundo.eventos.codigo(&e.tipo, "tocar").is_some())
+            .map(|(k, _)| *k)
+            .collect();
+        for eid in ids {
+            let jugadores: Vec<u32> = self.jugadores.iter().filter(|(_, j)| j.vida > 0).map(|(k, _)| *k).collect();
+            let antes = self.tocando.remove(&eid).unwrap_or_default();
+            let mut ahora = HashSet::new();
+            for jid in jugadores {
+                if !self.entidades.contains_key(&eid) {
+                    break;
+                }
+                if self.cerca_de_entidad(jid, eid, RADIO_ENTIDAD) {
+                    ahora.insert(jid);
+                    if !antes.contains(&jid) {
+                        self.ejecutar_entidad(eid, "tocar", Some(jid), vec![]);
+                    }
+                }
+            }
+            if self.entidades.contains_key(&eid) {
+                self.tocando.insert(eid, ahora);
+            }
+        }
+    }
+
+    /// Un jugador pulsó «usar» (tecla E) cerca de una entidad: su código «usar».
+    fn usar_entidad(&mut self, jugador: u32, eid: u32) {
+        if self.jugadores.get(&jugador).is_none_or(|j| j.vida <= 0) || !self.entidades.contains_key(&eid) {
+            return;
+        }
+        if self.cerca_de_entidad(jugador, eid, DISTANCIA_HABLAR) {
+            self.ejecutar_entidad(eid, "usar", Some(jugador), vec![]);
+        }
+    }
+
+    /// Una tecla de acción (1 a 4): el código «tecla» de las entidades cercanas (las MAX_TECLA más cercanas).
+    fn tecla(&mut self, jugador: u32, tecla: i64) {
+        let Some(j) = self.jugadores.get(&jugador) else { return };
+        if j.vida <= 0 || !(1..=4).contains(&tecla) {
+            return;
+        }
+        let ahora = self.ahora();
+        if self.ultima_tecla.get(&jugador).is_some_and(|t| ahora.duration_since(*t) < Duration::from_millis(100)) {
+            return;
+        }
+        self.ultima_tecla.insert(jugador, ahora);
+        let pos = j.cuerpo.pos;
+        let mut cerca: Vec<(f64, u32)> = self
+            .entidades
+            .iter()
+            .filter(|(_, e)| self.mundo.eventos.codigo(&e.tipo, "tecla").is_some())
+            .map(|(k, e)| (pos.distancia(&e.pos), *k))
+            .filter(|(d, _)| *d <= crate::eventos::DISTANCIA_TECLA)
+            .collect();
+        cerca.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, eid) in cerca.into_iter().take(crate::eventos::MAX_TECLA) {
+            self.ejecutar_entidad(eid, "tecla", Some(jugador), vec![("tecla".into(), tecla as f64)]);
+        }
+    }
+
+    /// Los componentes de una entidad como van por la red: con la vida que le queda en
+    /// `vida.actual` (si no está llena).
+    fn comps_red(e: &Entidad) -> Map<String, Value> {
+        let mut c = e.comps.clone();
+        if e.vida < e.vida_max {
+            if let Some(v) = c.get_mut("vida").and_then(Value::as_object_mut) {
+                v.insert("actual".into(), json!(e.vida));
+            }
+        }
+        c
+    }
+
+    /// Para las fórmulas de daño: las estadísticas del mundo en 0, salvo la vida.
+    fn variables_entidad(&self, e: &Entidad) -> Variables {
+        let mut v: Variables = self.mundo.reglas.estadisticas.iter().map(|s| (s.id.clone(), 0.0)).collect();
+        v.insert("vida".into(), e.vida_max as f64);
+        v.insert("vida_actual".into(), e.vida as f64);
+        v.insert("nivel".into(), 1.0);
+        v
+    }
+
+    fn danio_a_entidad(&mut self, id: u32, cantidad: i64, atacante: u32) {
+        let Some(e) = self.entidades.get_mut(&id) else { return };
+        if e.vida <= 0 {
+            return;
+        }
+        e.vida = (e.vida - cantidad.max(1)).max(0);
+        let rota = e.vida == 0;
+        self.efecto(Destino::Todos, "golpe", id, json!({"cantidad": cantidad}));
+        // Su código «danio» (antes de ver si se rompe; puede borrarla).
+        if self.jugadores.contains_key(&atacante) {
+            self.ejecutar_entidad(id, "danio", Some(atacante), vec![("danio_recibido".into(), cantidad.max(1) as f64)]);
+        }
+        if rota && self.entidades.contains_key(&id) {
+            self.entidad_rota(id, atacante);
+        }
+    }
+
+    /// Se rompió: da su experiencia, suelta lo suyo y, si toca, vuelve más tarde.
+    fn entidad_rota(&mut self, id: u32, atacante: u32) {
+        let Some(e) = self.entidades.get(&id) else { return };
+        let (pos, nombre_visible) = (e.pos, e.nombre_visible.clone());
+        let vida = e.comps.get("vida").and_then(Value::as_object).cloned().unwrap_or_default();
+        let quien = self.jugadores.get(&atacante).map_or("alguien".to_string(), |j| j.nombre.clone());
+        println!("[Cardinal] {quien} rompió {nombre_visible}.");
+        let experiencia = num(vida.get("experiencia"), 0.0) as i64;
+        if experiencia > 0 && self.jugadores.contains_key(&atacante) {
+            self.ganar_experiencia(atacante, experiencia);
+        }
+        let mut r = rand::thread_rng();
+        for b in vida.get("soltar").and_then(Value::as_array).cloned().unwrap_or_default() {
+            if r.r#gen::<f64>() < num(b.get("probabilidad"), 1.0) {
+                let desvio = V3::new(r.gen_range(-0.6..=0.6), 0.0, r.gen_range(-0.6..=0.6));
+                let objeto = b.get("objeto").and_then(Value::as_str).unwrap_or("").to_string();
+                self.crear_botin(&objeto, pos + desvio, -1.0);
+            }
+        }
+        self.enviar(Destino::Todos, json!({"t": "efecto", "tipo": "estallido", "pos": vec_json(pos), "color": color(0.85, 0.75, 0.55)}));
+        self.retirar_entidad(id, num(vida.get("reaparecer"), -1.0));
+    }
+
+    /// La quita del mundo y, si reaparecer >= 0 (y es del .seed), la vuelve a poner más tarde.
+    fn retirar_entidad(&mut self, id: u32, reaparecer: f64) {
+        let Some(e) = self.entidades.remove(&id) else { return };
+        self.rejilla_sucia = true;
+        self.tocando.remove(&id);
+        if e.de_codigo {
+            self.creadas_por_codigo = self.creadas_por_codigo.saturating_sub(1);
+        }
+        if let Some(b) = self.cajas_creadas.remove(&id) {
+            self.mundo.bloques[b].activo = false;
+            self.bloques_libres.push(b);
+        }
+        if let Some(b) = e.origen.and_then(|o| self.bloques_entidad.get(o).copied().flatten()) {
+            self.mundo.bloques[b].activo = false;
+        }
+        if let (Some(o), true) = (e.origen, reaparecer >= 0.0) {
+            self.pendientes.push((self.ahora() + Duration::from_secs_f64(reaparecer.max(0.05)), Pendiente::Entidad(o)));
+        }
+        self.quitar_entidad(id);
+    }
+
+    /// Los jugadores que tocan una entidad «recogible» se llevan su objeto.
+    fn revisar_recogibles(&mut self) {
+        let ids: Vec<u32> = self.entidades.keys().copied().collect();
+        for id in ids {
+            let Some(e) = self.entidades.get(&id) else { continue };
+            let comps = e.comps.clone();
+            let Some(r) = comps.get("recogible").and_then(Value::as_object) else { continue };
+            let tam = if comps.contains_key("modelo") { crate::entidades::tamano(&comps) } else { [0.0; 3] };
+            let alcance = RADIO_ENTIDAD + tam[0].max(tam[2]) / 2.0;
+            let (pos, nombre_visible) = (e.pos, e.nombre_visible.clone());
+            let objeto = r.get("objeto").and_then(Value::as_str).unwrap_or("").to_string();
+            let cantidad = num(r.get("cantidad"), 1.0) as i64;
+            let reaparecer = num(r.get("reaparecer"), -1.0);
+            let jugadores: Vec<u32> = self.jugadores.keys().copied().collect();
+            for jid in jugadores {
+                let j = &self.jugadores[&jid];
+                if j.vida <= 0 || j.cuerpo.pos.distancia_plana(&pos) > alcance || (j.cuerpo.pos.y - pos.y).abs() > 2.0 + tam[1] {
+                    continue;
+                }
+                if self.dar_objeto(jid, &objeto, cantidad) {
+                    println!("[Cardinal] {} recogió {nombre_visible}.", self.jugadores[&jid].nombre);
+                    self.disparar("recoger", Some(jid), &objeto);
+                    self.retirar_entidad(id, reaparecer);
+                    break;
+                }
+            }
+        }
+    }
+
     fn crear_botin(&mut self, objeto: &str, pos: V3, reaparicion: f64) {
         if !self.mundo.catalogo.contains_key(objeto) {
             return;
@@ -819,6 +1372,8 @@ impl Juego {
         } else if let Some(e) = self.enemigos.get(&id) {
             m.insert("vida".into(), json!(e.vida));
             m.insert("vida_max".into(), json!(e.vida_max));
+        } else if let Some(e) = self.entidades.get(&id) {
+            m.insert("comps".into(), Value::Object(Self::comps_red(e)));
         }
         m
     }
@@ -844,32 +1399,60 @@ impl Juego {
             m.insert("pos".into(), vec_json(b.pos));
             m.insert("giro".into(), json!(0.0));
             m.insert("objeto".into(), json!(b.objeto));
+        } else if let Some(e) = self.entidades.get(&id) {
+            m.insert("clase".into(), json!("entidad"));
+            m.insert("pos".into(), vec_json(e.pos));
+            m.insert("giro".into(), json!(redondeo(e.giro)));
+            m.insert("tipo".into(), json!(e.tipo));
         } else {
             return None;
         }
         m.extend(self.campos(id));
+        if let Some(e) = self.entidades.get(&id) {
+            // De una entidad del creador va solo lo que difiere de su tipo (el cliente tiene los tipos).
+            let tipos = self.mundo.datos.get("tipos_entidad").and_then(Value::as_object);
+            let base = tipos.and_then(|t| crate::entidades::componentes(t, &e.tipo)).cloned().unwrap_or_default();
+            let propios = crate::entidades::diferencia(&base, &Self::comps_red(e));
+            if propios.is_empty() {
+                m.remove("comps");
+            } else {
+                m.insert("comps".into(), Value::Object(propios));
+            }
+        }
         Some(Value::Object(m))
     }
 
     /// 30 veces por segundo: posiciones que cambiaron (estado) y otros campos (cambio).
     pub fn replicar(&mut self) {
-        let ids: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).copied().collect();
+        let ids: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).chain(self.entidades.keys()).copied().collect();
         let mut filas = vec![];
         let mut cambios = vec![];
         for id in ids {
-            let Some((pos, giro)) = self.posicion(id) else { continue };
+            // Las entidades no se mueven (solo cambian sus campos, como la vida).
+            let posicion = self.posicion(id);
             let campos = self.campos(id);
             let antes = self.enviado.entry(id).or_default();
-            let movio = match antes.pos {
-                None => true,
-                Some((p, g)) => p.distancia(&pos) > 0.001 || (g - giro).abs() > 0.001,
-            };
-            if movio {
-                antes.pos = Some((pos, giro));
-                filas.push(json!([id, redondeo(pos.x), redondeo(pos.y), redondeo(pos.z), redondeo(giro)]));
+            if let Some((pos, giro)) = posicion {
+                let movio = match antes.pos {
+                    None => true,
+                    Some((p, g)) => p.distancia(&pos) > 0.001 || (g - giro).abs() > 0.001,
+                };
+                if movio {
+                    antes.pos = Some((pos, giro));
+                    filas.push(json!([id, redondeo(pos.x), redondeo(pos.y), redondeo(pos.z), redondeo(giro)]));
+                }
             }
             let mut cambio = Map::new();
             for (k, v) in campos {
+                if let (true, Some(Value::Object(a)), Value::Object(b)) = (k == "comps", antes.campos.get(&k), &v) {
+                    // Componentes de una entidad: solo los campos que cambiaron (null = se quitó).
+                    let dif = crate::entidades::diferencia(a, b);
+                    if !dif.is_empty() {
+                        antes.campos.insert(k.clone(), v.clone());
+                        cambio.insert(k, Value::Object(dif));
+                    }
+                    continue;
+                }
                 if antes.campos.get(&k) != Some(&v) {
                     antes.campos.insert(k.clone(), v.clone());
                     cambio.insert(k, v);
@@ -948,6 +1531,11 @@ impl Juego {
         self.reloj += Duration::from_secs_f64(dt);
         self.atender_nexus();
         self.supervisado("ia", |j| j.atender_ia());
+        let segundo = self.reloj.as_secs();
+        if segundo >= self.ordenes_revisadas + 2 {
+            self.ordenes_revisadas = segundo;
+            self.atender_ordenes_del_dueno();
+        }
         let ahora = self.ahora();
         self.cumplir_pendientes(ahora);
         let ids: Vec<u32> = self.jugadores.keys().copied().collect();
@@ -969,6 +1557,8 @@ impl Juego {
             self.revisar_portales(id, ahora);
         }
         self.revisar_botines(ahora);
+        self.revisar_recogibles();
+        self.revisar_toques();
         self.supervisado("equilibrio", |j| {
             j.equilibrio.tiempo(dt, j.jugadores.len());
             if j.reloj >= j.proximo_equilibrio {
@@ -1131,7 +1721,21 @@ impl Juego {
         }
         if nuevos > 0 || !viejos.is_empty() {
             self.guardar_encargos();
+            self.anunciar_misiones();
         }
+    }
+
+    /// Avisa a todos que cambiaron las misiones del mundo (los que entran después ya las
+    /// reciben en el mundo): `{t: "misiones", misiones, ofrece: {npc: [misiones]}}`.
+    fn anunciar_misiones(&mut self) {
+        let mut ofrece = Map::new();
+        for n in self.mundo.lista("npcs") {
+            if let Some(id) = n.get("id").and_then(Value::as_str) {
+                ofrece.insert(id.to_string(), n.get("misiones").cloned().unwrap_or(json!([])));
+            }
+        }
+        let misiones = Value::Object(self.mundo.misiones());
+        self.enviar(Destino::Todos, json!({"t": "misiones", "misiones": misiones, "ofrece": ofrece}));
     }
 
     /// Añade un encargo a las misiones del mundo y del NPC, si pasa la revisión de las misiones.
@@ -1155,8 +1759,23 @@ impl Juego {
         true
     }
 
+    /// Las misiones de un personaje que llega, sin los encargos de este mundo que ya no existen.
+    fn sin_encargos_viejos(&self, mut misiones: Value) -> Value {
+        let prefijo = format!("{}/encargo_", self.mundo.id);
+        if let Some(m) = misiones.as_object_mut() {
+            m.retain(|k, _| !k.starts_with(&prefijo) || self.encargos.contains_key(&k[self.mundo.id.len() + 1..]));
+        }
+        misiones
+    }
+
     fn quitar_encargo(&mut self, mid: &str) {
         self.encargos.remove(mid);
+        let clave = format!("{}/{mid}", self.mundo.id);
+        for j in self.jugadores.values_mut() {
+            if let Some(m) = j.misiones.as_object_mut() {
+                m.remove(&clave);
+            }
+        }
         self.encargos_hechos.retain(|(_, m)| m != mid);
         if let Some(m) = self.mundo.datos.get_mut("misiones").and_then(Value::as_object_mut) {
             m.remove(mid);
@@ -1189,6 +1808,7 @@ impl Juego {
             let nombre_npc = self.mundo.npc(&npc).and_then(|x| x.get("nombre").and_then(Value::as_str).map(String::from)).unwrap_or(npc);
             println!("[IA] {nombre_npc} escribió su encargo: '{n}' — {d}");
             self.guardar_encargos();
+            self.anunciar_misiones();
         }
     }
 
@@ -1267,6 +1887,9 @@ impl Juego {
                     self.crear_enemigo(&tipo, casa);
                 }
                 Pendiente::Botin(objeto, pos, reaparicion) => self.crear_botin(&objeto, pos, reaparicion),
+                Pendiente::Entidad(o) => {
+                    self.crear_entidad_del_mundo(o);
+                }
                 Pendiente::Cerrar(id) => self.salida.push(Salida::Cerrar(id)),
             }
         }
@@ -1601,7 +2224,10 @@ impl Juego {
         let (ip, puerto) = (servidor.get("ip").and_then(Value::as_str).unwrap_or("").to_string(), i(&servidor, "puerto"));
         let nombre = servidor.get("nombre").and_then(Value::as_str).unwrap_or(destino).to_string();
         let pase = viaje.get("pase").and_then(Value::as_str).unwrap_or("");
-        let cert = viaje.get("cert").and_then(Value::as_str).unwrap_or("");
+        // El certificado del destino (lo anunció en su latido): el cliente lo fija y entra sin
+        // preguntar, aunque el mundo esté en otra PC con su propio certificado.
+        let cert = viaje.get("cert").and_then(Value::as_str).filter(|c| !c.is_empty())
+            .or_else(|| servidor.get("cert").and_then(Value::as_str)).unwrap_or("");
         println!("[Cardinal] {} viaja a '{destino}' ({ip}:{puerto}).", j.nombre);
         self.enviar(Destino::Uno(id), json!({"t": "viajar", "ip": ip, "puerto": puerto, "nombre": nombre, "pase": pase, "cert": cert}));
     }
@@ -1659,6 +2285,8 @@ impl Juego {
             "usar" => self.usar_objeto(id, &texto("objeto")),
             "chat" => self.recibir_chat(id, &texto("texto")),
             "hablar" => self.hablar(id, &texto("npc")),
+            "usar_entidad" => self.usar_entidad(id, m.get("id").and_then(Value::as_u64).unwrap_or(0) as u32),
+            "tecla" => self.tecla(id, m.get("tecla").and_then(Value::as_i64).unwrap_or(0)),
             "recurso_pedir" => self.recurso_pedir(id, &texto("huella")),
             "recurso_recibido" => {
                 let i = m.get("i").and_then(Value::as_u64).unwrap_or(0) as usize;
@@ -1686,12 +2314,19 @@ impl Juego {
             let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_enemigo(e, &self.mundo), None);
             self.danio_a_enemigo(eid, danio, id);
         }
+        // Las entidades con «vida» (especificacion/entidades.md).
+        let golpeables: Vec<u32> =
+            self.entidades.iter().filter(|(_, e)| e.vida > 0 && e.pos.distancia(&pos) <= alcance).map(|(k, _)| *k).collect();
+        for eid in golpeables {
+            let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &self.variables_entidad(&self.entidades[&eid]), None);
+            self.danio_a_entidad(eid, danio, id);
+        }
         // Jugador contra jugador ("juego.modo": "jcj"): también se golpea a los demás jugadores.
         if self.mundo.tipo.jcj {
             let otros: Vec<u32> = self
                 .jugadores
                 .iter()
-                .filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando && o.cuerpo.pos.distancia(&pos) <= alcance)
+                .filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando && !self.mismo_equipo(id, **k) && o.cuerpo.pos.distancia(&pos) <= alcance)
                 .map(|(k, _)| *k)
                 .collect();
             for oid in otros {
@@ -1721,16 +2356,23 @@ impl Juego {
         let mut objetivos = vec![];
         if h.objetivo != "propio" {
             let mut mas_cerca = h.alcance;
-            for (eid, e) in &self.enemigos {
-                let d = e.cuerpo.pos.distancia(&j.cuerpo.pos);
-                if e.vida <= 0 || d > h.alcance {
+            let mut candidatos: Vec<(u32, f64)> = self.enemigos.iter().filter(|(_, e)| e.vida > 0)
+                .map(|(k, e)| (*k, e.cuerpo.pos.distancia(&j.cuerpo.pos))).collect();
+            candidatos.extend(self.entidades.iter().filter(|(_, e)| e.vida > 0).map(|(k, e)| (*k, e.pos.distancia(&j.cuerpo.pos))));
+            // Jugador contra jugador: las habilidades también alcanzan a los otros jugadores.
+            if self.mundo.tipo.jcj {
+                candidatos.extend(self.jugadores.iter().filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando && !self.mismo_equipo(id, **k))
+                    .map(|(k, o)| (*k, o.cuerpo.pos.distancia(&j.cuerpo.pos))));
+            }
+            for (eid, d) in candidatos {
+                if d > h.alcance {
                     continue;
                 }
                 if h.objetivo == "area" {
-                    objetivos.push(*eid);
+                    objetivos.push(eid);
                 } else if d <= mas_cerca {
                     mas_cerca = d;
-                    objetivos = vec![*eid];
+                    objetivos = vec![eid];
                 }
             }
             if objetivos.is_empty() {
@@ -1772,9 +2414,16 @@ impl Juego {
         }
         println!("[Cardinal] {nombre} usó {nombre_h} sobre {} enemigo(s).", objetivos.len());
         for eid in objetivos {
-            let Some(e) = self.enemigos.get(&eid) else { continue };
-            let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_enemigo(e, &self.mundo), danio_h.as_ref());
-            self.danio_a_enemigo(eid, danio, id);
+            if let Some(e) = self.enemigos.get(&eid) {
+                let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_enemigo(e, &self.mundo), danio_h.as_ref());
+                self.danio_a_enemigo(eid, danio, id);
+            } else if let Some(o) = self.jugadores.get(&eid) {
+                let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_jugador(o), danio_h.as_ref());
+                self.danio_a_jugador(eid, danio);
+            } else if let Some(e) = self.entidades.get(&eid) {
+                let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &self.variables_entidad(e), danio_h.as_ref());
+                self.danio_a_entidad(eid, danio, id);
+            }
         }
     }
 
@@ -2023,6 +2672,20 @@ impl Juego {
     }
 
     /// Lo que decidió la moderación, aplicado al jugador conectado.
+    /// Las órdenes del dueño desde el panel de moderación (vetar, perdonar, quitar un veto):
+    /// quien queda vetado sale del mundo enseguida.
+    fn atender_ordenes_del_dueno(&mut self) {
+        let unix = self.unix();
+        for nombre in self.moderacion.atender_ordenes(unix) {
+            let ids: Vec<u32> = self.jugadores.iter().filter(|(_, j)| j.nombre.eq_ignore_ascii_case(&nombre)).map(|(id, _)| *id).collect();
+            for id in ids {
+                println!("[Cardinal] {nombre} sale del mundo: el dueño lo vetó.");
+                self.aviso(id, "El dueño de este mundo te vetó.");
+                self.pendientes.push((self.ahora() + Duration::from_millis(500), Pendiente::Cerrar(id)));
+            }
+        }
+    }
+
     fn aplicar_medida(&mut self, id: u32, medida: Medida) {
         match medida {
             Medida::Aviso(t) => self.sistema(id, &t),
@@ -2485,7 +3148,10 @@ impl Juego {
             self.ganar_experiencia(id, experiencia);
             partes.push(format!("{experiencia} EXP"));
         }
-        if def.get("repetible").and_then(Value::as_bool).unwrap_or(false) {
+        let es_encargo = clave.split_once('/').is_some_and(|(_, m)| self.encargos.contains_key(m));
+        // Un encargo queda «completado» en el personaje (el cliente no vuelve a poner «!» sobre el
+        // NPC); se borra cuando el Cardinal lo retira. Las repetibles del creador se borran ya.
+        if def.get("repetible").and_then(Value::as_bool).unwrap_or(false) && !es_encargo {
             if let Some(m) = self.jugadores.get_mut(&id).unwrap().misiones.as_object_mut() {
                 m.remove(clave);
             }
@@ -2748,8 +3414,22 @@ impl Juego {
                 self.proximo_cada.insert(ev.indice, ahora + Duration::from_secs_f64(ev.segundos));
             }
         }
+        for (tipo, codigos) in &self.mundo.eventos.codigos {
+            if let Some(c) = codigos.iter().find(|c| c.suceso == "cada") {
+                self.proximo_cada_tipo.push((tipo.clone(), c.segundos, ahora + Duration::from_secs_f64(c.segundos)));
+            }
+        }
+        if !self.mundo.eventos.codigos.is_empty() {
+            println!("[Eventos] {} tipos de entidad con código.", self.mundo.eventos.codigos.len());
+        }
         for (id, i) in &self.mundo.ids_bloques {
             self.estado_bloques.push((id.clone(), true, self.mundo.bloques[*i].centro));
+        }
+        // Las zonas con mecánica que tienen "id" (agua, viento...): también las cambian los eventos.
+        for z in &self.mundo.zonas {
+            if !z.id.is_empty() && !self.estado_bloques.iter().any(|(n, _, _)| *n == z.id) {
+                self.estado_bloques.push((z.id.clone(), true, z.centro));
+            }
         }
         let e = &self.mundo.eventos;
         if !e.eventos.is_empty() {
@@ -2814,7 +3494,7 @@ impl Juego {
             Some(j) => println!("[Eventos] '{id_evento}' por {}.", self.jugadores[&j].nombre),
             None => println!("[Eventos] '{id_evento}'."),
         }
-        self.secuencias.push(Secuencia { evento: i, paso: 0, peer: jugador.unwrap_or(0), reanudar: ahora });
+        self.secuencias.push(Secuencia { evento: i, paso: 0, peer: jugador.unwrap_or(0), reanudar: ahora, codigo: None, de_entidad: None });
         self.avanzar_secuencias();
     }
 
@@ -2822,12 +3502,41 @@ impl Juego {
         if self.inicio_pendiente {
             self.inicio_pendiente = false;
             self.disparar("inicio", None, "");
+            if self.partida.activa {
+                let t = self.reloj.as_secs_f64();
+                self.partida.empezar(t);
+                println!("[Cardinal] Partida: {} equipos{}.", self.partida.equipos.len(), if self.partida.con_rondas { ", por rondas" } else { "" });
+                self.disparar("ronda_empieza", None, "");
+            }
+        }
+        if self.partida.activa {
+            match self.partida.tic(self.reloj.as_secs_f64()) {
+                "terminar" => self.terminar_ronda(),
+                "empezar" => self.empezar_ronda(),
+                _ => {}
+            }
+            if self.partida_sucia {
+                self.partida_sucia = false;
+                self.enviar_partida(None);
+            }
         }
         let vencidos: Vec<usize> = self.proximo_cada.iter().filter(|(_, t)| **t <= ahora).map(|(i, _)| *i).collect();
         for i in vencidos {
             let segundos = self.mundo.eventos.eventos[i].segundos;
             self.proximo_cada.insert(i, ahora + Duration::from_secs_f64(segundos));
             self.disparar_uno(i, None);
+        }
+        // Código «cada» de los tipos de entidad: lo ejecutan todas sus entidades, en el orden en que nacieron.
+        for k in 0..self.proximo_cada_tipo.len() {
+            let (tipo, segundos, cuando) = self.proximo_cada_tipo[k].clone();
+            if cuando > ahora {
+                continue;
+            }
+            self.proximo_cada_tipo[k].2 = ahora + Duration::from_secs_f64(segundos);
+            let ids: Vec<u32> = self.entidades.iter().filter(|(_, e)| e.tipo == tipo).map(|(k, _)| *k).collect();
+            for eid in ids {
+                self.ejecutar_entidad(eid, "cada", None, vec![]);
+            }
         }
         // Zonas: quién entra o sale de cada una.
         if !self.mundo.eventos.zonas.is_empty() {
@@ -2856,6 +3565,12 @@ impl Juego {
             self.mundo.bloques[*i].centro = *desde + (*hasta - *desde) * suave;
             t < 1.0
         });
+        self.movimientos_zonas.retain(|(i, desde, hasta, inicio, duracion)| {
+            let t = (ahora.duration_since(*inicio).as_secs_f64() / duracion.max(1e-6)).min(1.0);
+            let suave = 0.5 - 0.5 * (std::f64::consts::PI * t).cos();
+            self.mundo.zonas[*i].centro = *desde + (*hasta - *desde) * suave;
+            t < 1.0
+        });
         self.avanzar_secuencias();
     }
 
@@ -2868,7 +3583,20 @@ impl Juego {
                 k += 1;
                 continue;
             }
-            let Secuencia { evento, paso, peer, .. } = self.secuencias[k];
+            let (evento, paso, peer) = (self.secuencias[k].evento, self.secuencias[k].paso, self.secuencias[k].peer);
+            if let Some((tipo, suceso, _, _)) = &self.secuencias[k].de_entidad {
+                match self.mundo.eventos.codigo(tipo, suceso).map(|c| c.programa.clone()) {
+                    Some(programa) => self.avanzar_codigo(k, &programa, peer, ahora),
+                    None => {
+                        self.secuencias.remove(k);
+                    }
+                }
+                continue;
+            }
+            if let Some(programa) = self.mundo.eventos.eventos[evento].codigo.clone() {
+                self.avanzar_codigo(k, &programa, peer, ahora);
+                continue;
+            }
             let acciones = &self.mundo.eventos.eventos[evento].hacer;
             if paso >= acciones.len() {
                 self.secuencias.remove(k);
@@ -2894,12 +3622,84 @@ impl Juego {
             if accion.del_jugador() && jugador.is_none() {
                 continue; // se fue mientras tanto
             }
-            self.accion(&accion, jugador);
+            self.accion(&accion, jugador, &[], None, &[]);
         }
     }
 
-    fn accion(&mut self, a: &Accion, jugador: Option<u32>) {
-        let v = self.variables_evento(jugador);
+    /// Un paso del código de la secuencia k: una acción, una espera o el final.
+    fn avanzar_codigo(&mut self, k: usize, programa: &[crate::codigo::Instr], peer: u32, ahora: Instant) {
+        use crate::codigo::Paso;
+        let (entidad, extra, nombre) = match &self.secuencias[k].de_entidad {
+            Some((tipo, suceso, eid, extra)) => (Some(*eid), extra.clone(), format!("{tipo} ({suceso})")),
+            None => (None, vec![], self.mundo.eventos.eventos[self.secuencias[k].evento].id.clone()),
+        };
+        if entidad.is_some_and(|e| !self.entidades.contains_key(&e)) {
+            self.secuencias.remove(k); // la entidad ya no está
+            return;
+        }
+        let mut estado = self.secuencias[k].codigo.take().unwrap_or_default();
+        let jugador = (peer != 0 && self.jugadores.contains_key(&peer)).then_some(peer);
+        let paso = crate::codigo::avanzar(programa, &mut estado, &mut || self.variables_codigo(jugador, entidad, &extra));
+        match paso {
+            Paso::Fin => {
+                self.secuencias.remove(k);
+            }
+            Paso::Cortado(motivo) => {
+                let motivo = if motivo == "pasos" { "demasiados pasos" } else { "demasiadas acciones" };
+                eprintln!("WARNING: [Eventos] El código de '{nombre}' se cortó: {motivo}.");
+                self.secuencias.remove(k);
+            }
+            Paso::Esperar(s) => {
+                self.secuencias[k].reanudar = ahora + Duration::from_secs_f64(s);
+                self.secuencias[k].codigo = Some(estado);
+            }
+            Paso::Accion(accion) => {
+                let segundo = self.reloj.as_secs();
+                if self.acciones_segundo.0 != segundo {
+                    self.acciones_segundo = (segundo, 0);
+                }
+                self.acciones_segundo.1 += 1;
+                if self.acciones_segundo.1 > MAX_ACCIONES_POR_SEGUNDO {
+                    eprintln!("WARNING: [Eventos] El código de '{nombre}' se cortó: demasiadas acciones por segundo en el mundo.");
+                    self.secuencias.remove(k);
+                    return;
+                }
+                let locales = estado.locales.clone();
+                self.secuencias[k].codigo = Some(estado);
+                if accion.del_jugador() && jugador.is_none() {
+                    return; // se fue mientras tanto
+                }
+                self.accion(&accion, jugador, &locales, entidad, &extra);
+            }
+        }
+    }
+
+    /// Las variables del código: las del evento y, en el código de una entidad, las suyas
+    /// (entidad.x..., memoria.N) y las del suceso.
+    fn variables_codigo(&self, jugador: Option<u32>, entidad: Option<u32>, extra: &[(String, f64)]) -> Variables {
+        let mut v = self.variables_evento(jugador);
+        if let Some(e) = entidad.and_then(|id| self.entidades.get(&id)) {
+            v.insert("entidad.x".into(), e.pos.x);
+            v.insert("entidad.y".into(), e.pos.y);
+            v.insert("entidad.z".into(), e.pos.z);
+            v.insert("entidad.giro".into(), e.giro);
+            v.insert("entidad.vida".into(), e.vida as f64);
+            v.insert("entidad.vida_max".into(), e.vida_max as f64);
+            for (n, x) in &e.memoria {
+                v.insert(format!("memoria.{n}"), *x);
+            }
+        }
+        for (k, x) in extra {
+            v.insert(k.clone(), *x);
+        }
+        v
+    }
+
+    fn accion(&mut self, a: &Accion, jugador: Option<u32>, locales: &[(String, f64)], entidad: Option<u32>, extra: &[(String, f64)]) {
+        let mut v = self.variables_codigo(jugador, entidad, extra);
+        for (k, x) in locales {
+            v.insert(k.clone(), *x);
+        }
         let calcular = |n: &crate::formula::Nodo| crate::formula::evaluar(n, &v);
         match a {
             Accion::Mensaje { texto, a_todos } => {
@@ -2952,6 +3752,9 @@ impl Juego {
                 if let Some(var) = self.variables.iter_mut().find(|(n, _)| n == nombre) {
                     var.1 = x;
                 }
+                if self.partida.activa && self.variables_hud.contains(nombre) {
+                    self.partida_sucia = true;
+                }
             }
             Accion::Marca { nombre, valor } => {
                 let x = calcular(valor);
@@ -2990,6 +3793,25 @@ impl Juego {
                 println!("[Eventos] {} consiguió el logro '{nombre}'.", jug.nombre);
                 self.aviso(j, &format!("¡Logro conseguido: {nombre}!"));
             }
+            Accion::SumarPuntos(n) => {
+                let c = crate::formula::redondear(calcular(n)) as i64;
+                self.sumar_puntos(jugador.unwrap(), c);
+            }
+            Accion::PonerEquipo(eq) => {
+                let nombre = self.jugadores[&jugador.unwrap()].nombre.clone();
+                if self.partida.activa && self.partida.equipo(&nombre) != eq {
+                    self.partida.poner_equipo(&nombre, eq);
+                    self.partida_sucia = true;
+                }
+            }
+            Accion::TerminarRonda => self.terminar_ronda(),
+            Accion::Anunciar { texto, a_todos } => {
+                let texto = self.rellenar(texto, &v, jugador);
+                match jugador {
+                    Some(j) if !a_todos => self.enviar(Destino::Uno(j), json!({"t": "anuncio", "texto": texto})),
+                    _ => self.anuncio_a_todos(&texto),
+                }
+            }
             Accion::AparecerEnemigo { tipo, pos } => {
                 if self.enemigos_de_eventos < MAX_ENEMIGOS_DE_EVENTOS {
                     self.enemigos_de_eventos += 1;
@@ -2999,31 +3821,174 @@ impl Juego {
                     println!("[Cardinal] Un evento hizo aparecer a {}.", e.nombre_visible);
                 }
             }
+            Accion::CambiarEntidad { entidad: id, cambios, formulas } => {
+                let mut cambios = cambios.clone();
+                // Los textos rellenan {jugador} y {variables}, como en «mensaje».
+                for comp in cambios.values_mut().filter_map(Value::as_object_mut) {
+                    for valor in comp.values_mut() {
+                        if let Some(t) = valor.as_str().filter(|t| t.contains('{')) {
+                            *valor = json!(self.rellenar(t, &v, jugador));
+                        }
+                    }
+                }
+                for (c, campo, f) in formulas {
+                    let x = calcular(f);
+                    let valor = if crate::eventos::BOOLEANOS.contains(&format!("{c}.{campo}").as_str()) { json!(x != 0.0) } else { json!(x) };
+                    let comp = cambios.entry(c.clone()).or_insert_with(|| json!({}));
+                    if let Some(m) = comp.as_object_mut() {
+                        m.insert(campo.clone(), valor);
+                    }
+                }
+                if id.is_empty() {
+                    if let Some(e) = entidad {
+                        self.cambiar_esta_entidad(e, &cambios);
+                    }
+                } else {
+                    self.cambiar_entidad(id, &cambios);
+                }
+            }
+            Accion::CrearEntidad { tipo, pos } => {
+                let p = V3::new(calcular(&pos[0]), calcular(&pos[1]), calcular(&pos[2]));
+                self.crear_entidad_de_codigo(tipo, p);
+            }
+            Accion::BorrarEntidad(id) => {
+                if id.is_empty() {
+                    if let Some(e) = entidad {
+                        self.borrar_esta_entidad(e);
+                    }
+                } else {
+                    self.borrar_entidad(id);
+                }
+            }
+            Accion::Memoria { nombre, valor } => {
+                let x = calcular(valor);
+                if let Some(e) = entidad.and_then(|id| self.entidades.get_mut(&id)) {
+                    if let Some(m) = e.memoria.iter_mut().find(|(n, _)| n == nombre) {
+                        m.1 = x;
+                    } else if e.memoria.len() < crate::eventos::MAX_MEMORIA {
+                        e.memoria.push((nombre.clone(), x));
+                    }
+                }
+            }
             Accion::Esperar(_) => {}
         }
     }
 
     /// Muestra, oculta o mueve un bloque con "id" (en el servidor y en todos los clientes).
     fn cambiar_bloque(&mut self, id: &str, visible: Option<bool>, pos: Option<V3>, duracion: f64) {
-        let Some(indice) = self.mundo.indice_bloque(id) else { return };
+        let indice = self.mundo.indice_bloque(id);
+        let zona = self.mundo.zonas.iter().position(|z| z.id == id);
         let Some(estado) = self.estado_bloques.iter_mut().find(|(n, _, _)| n == id) else { return };
         if let Some(v) = visible {
             estado.1 = v;
-            self.mundo.bloques[indice].activo = v;
+            if let Some(i) = indice {
+                self.mundo.bloques[i].activo = v;
+            }
+            if let Some(z) = zona {
+                self.mundo.zonas[z].activo = v;
+            }
         }
         if let Some(p) = pos {
             estado.2 = p;
-            self.movimientos.retain(|(i, ..)| *i != indice);
-            if duracion <= 0.0 {
-                self.mundo.bloques[indice].centro = p;
-            } else {
-                let desde = self.mundo.bloques[indice].centro;
-                let ahora = self.inicio + self.reloj;
-                self.movimientos.push((indice, desde, p, ahora, duracion));
+            let ahora = self.inicio + self.reloj;
+            if let Some(i) = indice {
+                self.movimientos.retain(|(k, ..)| *k != i);
+                if duracion <= 0.0 {
+                    self.mundo.bloques[i].centro = p;
+                } else {
+                    self.movimientos.push((i, self.mundo.bloques[i].centro, p, ahora, duracion));
+                }
+            }
+            if let Some(z) = zona {
+                self.movimientos_zonas.retain(|(k, ..)| *k != z);
+                if duracion <= 0.0 {
+                    self.mundo.zonas[z].centro = p;
+                } else {
+                    self.movimientos_zonas.push((z, self.mundo.zonas[z].centro, p, ahora, duracion));
+                }
             }
         }
         let (visible, pos) = (estado.1, estado.2);
         self.enviar(Destino::Todos, json!({"t": "bloque", "id": id, "visible": visible, "pos": vec_json(pos), "duracion": duracion}));
+    }
+
+    // --- La partida (especificacion/partida.md; como semilla/cardinal/cardinal.gd) ---
+
+    /// En una partida con equipos, los de un mismo equipo no se hacen daño.
+    fn mismo_equipo(&self, a: u32, b: u32) -> bool {
+        let (Some(ja), Some(jb)) = (self.jugadores.get(&a), self.jugadores.get(&b)) else { return false };
+        let ea = self.partida.equipo(&ja.nombre);
+        !ea.is_empty() && ea == self.partida.equipo(&jb.nombre)
+    }
+
+    fn sumar_puntos(&mut self, id: u32, cantidad: i64) {
+        if !self.partida.activa || cantidad == 0 {
+            return;
+        }
+        let nombre = self.jugadores[&id].nombre.clone();
+        let llego = self.partida.sumar(&nombre, cantidad);
+        self.partida_sucia = true;
+        if llego {
+            self.terminar_ronda();
+        }
+    }
+
+    /// Termina la ronda en juego: anuncia quién ganó y dispara «ronda_termina».
+    fn terminar_ronda(&mut self) {
+        if !self.partida.terminar(self.reloj.as_secs_f64()) {
+            return;
+        }
+        let g = self.partida.ganador.clone();
+        let texto = match self.partida.equipos.iter().position(|e| *e == g) {
+            Some(i) => format!("¡Gana el equipo {}!", self.partida.nombres_equipo[i]),
+            None if g == "empate" => "¡Empate!".to_string(),
+            None => format!("¡Gana {g}!"),
+        };
+        println!("[Cardinal] Fin de la ronda {}: {texto}", self.partida.ronda);
+        self.anuncio_a_todos(&texto);
+        self.partida_sucia = true;
+        self.disparar("ronda_termina", None, "");
+    }
+
+    fn empezar_ronda(&mut self) {
+        self.partida.siguiente(self.reloj.as_secs_f64());
+        if self.partida.reiniciar {
+            let ids: Vec<u32> = self.jugadores.iter().filter(|(_, j)| !j.viajando).map(|(k, _)| *k).collect();
+            for id in ids {
+                self.revivir(id);
+            }
+        }
+        println!("[Cardinal] Empieza la ronda {}.", self.partida.ronda);
+        self.anuncio_a_todos(&format!("Ronda {}", self.partida.ronda));
+        self.partida_sucia = true;
+        self.disparar("ronda_empieza", None, "");
+    }
+
+    fn anuncio_a_todos(&mut self, texto: &str) {
+        let ids: Vec<u32> = self.jugadores.keys().copied().collect();
+        for j in ids {
+            self.enviar(Destino::Uno(j), json!({"t": "anuncio", "texto": texto}));
+        }
+    }
+
+    /// El mensaje «partida» a todos los jugadores (o a uno).
+    fn enviar_partida(&mut self, a: Option<u32>) {
+        if !self.partida.activa {
+            return;
+        }
+        let mut variables = Map::new();
+        for n in &self.variables_hud {
+            let x = self.variables.iter().find(|(k, _)| k == n).map(|(_, x)| *x).unwrap_or(0.0);
+            variables.insert(n.clone(), json!(x));
+        }
+        let m = self.partida.mensaje(self.reloj.as_secs_f64(), self.jugadores.len(), variables);
+        let ids: Vec<u32> = match a {
+            Some(j) => vec![j],
+            None => self.jugadores.keys().copied().collect(),
+        };
+        for j in ids {
+            self.enviar(Destino::Uno(j), m.clone());
+        }
     }
 
     /// Variables de las fórmulas de los eventos (como _variables_para de Godot).
@@ -3033,7 +3998,14 @@ impl Juego {
         for (n, x) in &self.variables {
             v.insert(format!("mundo.{n}"), *x);
         }
+        let t = self.reloj.as_secs_f64();
+        let queda = if self.partida.estado == "jugando" { self.partida.queda(t) } else { 0.0 };
+        v.insert("ronda".into(), self.partida.ronda as f64);
+        v.insert("tiempo_ronda".into(), queda);
+        v.insert("ganador_equipo".into(), self.partida.ganador_equipo as f64);
         let Some(j) = jugador.and_then(|id| self.jugadores.get(&id)) else { return v };
+        v.insert("puntos".into(), self.partida.puntos.get(&j.nombre).copied().unwrap_or(0) as f64);
+        v.insert("puntos_equipo".into(), self.partida.puntos_de_equipo(self.partida.equipo(&j.nombre)) as f64);
         v.insert("jugador.nivel".into(), j.nivel as f64);
         for (k, x) in &j.stats {
             v.insert(format!("jugador.{k}"), x.as_f64().unwrap_or(0.0));
@@ -3319,6 +4291,114 @@ mod pruebas {
     }
 
     #[test]
+    fn red_general_de_entidades() {
+        // 2000 entidades repartidas en 1 km²; algunas con radio propio (componente «red»).
+        let mut entidades = vec![json!({"tipo": "puerta", "id": "puerta", "pos": [3, 0, 0]})];
+        let mut r = rand::thread_rng();
+        for k in 0..1999 {
+            let tipo = match k % 50 { 0 => "faro", 1 => "chico", _ => "poste" };
+            entidades.push(json!({"tipo": tipo, "pos": [r.gen_range(-500.0..500.0), 0, r.gen_range(-500.0..500.0)]}));
+        }
+        let datos = json!({
+            "formato": "semilla-mundo", "version": 1, "nombre": "Muchas entidades", "juego": {"interes": 40},
+            "tipos_entidad": {
+                "puerta": {"componentes": {"modelo": {"forma": "caja", "tamano": [1, 2, 0.2]}, "colision": {}}},
+                "poste": {"componentes": {"modelo": {"forma": "cilindro"}}},
+                "faro": {"componentes": {"modelo": {"forma": "cilindro"}, "red": {"distancia": 0}}},
+                "chico": {"componentes": {"modelo": {"forma": "esfera"}, "red": {"distancia": 10}}}
+            },
+            "entidades": entidades,
+            "bloques": [{"pos": [0, -0.5, 0], "tam": [1000, 1, 1000], "color": "#808890"}]
+        });
+        let mundo = Mundo::desde_datos("muchas".into(), datos.as_object().unwrap().clone()).unwrap();
+        let carpeta = std::env::temp_dir().join(format!("cardinal_prueba_{}_{}", std::process::id(), rand::random::<u32>()));
+        let ia = crate::ia::Ia::nueva(false, "", crate::ia::MODELO_POR_DEFECTO, 8.0);
+        let mut juego = Juego::nuevo(mundo, Box::new(NexusLocal::nuevo(&carpeta)), ia, "127.0.0.1".into(), 7777);
+        assert_eq!(juego.entidades.len(), 2000);
+        // La rejilla da lo mismo que revisar todas, y revisa muchas menos.
+        juego.hola(2, "Ana", "secreto1", "");
+        juego.tic(1.0 / 60.0);
+        let mut revisadas = 0;
+        for _ in 0..200 {
+            let p = V3::new(r.gen_range(-520.0..520.0), 1.0, r.gen_range(-520.0..520.0));
+            juego.jugadores.get_mut(&2).unwrap().cuerpo.pos = p;
+            let todas: Vec<u32> = juego.entidades.keys().copied().collect();
+            let mut esperadas: Vec<u32> = todas.into_iter().filter(|e| juego.le_interesa(2, *e, 1.0)).collect();
+            let candidatas = juego.entidades_candidatas(p);
+            revisadas += candidatas.len();
+            let mut dio: Vec<u32> = candidatas.into_iter().filter(|e| juego.le_interesa(2, *e, 1.0)).collect();
+            esperadas.sort();
+            dio.sort();
+            assert_eq!(dio, esperadas, "la rejilla no pierde ninguna en {p:?}");
+            assert!(esperadas.iter().filter(|e| juego.entidades[e].tipo == "faro").count() == 40, "los 40 faros se ven siempre");
+        }
+        let media = revisadas / 200;
+        println!("[Prueba] la rejilla revisa {media} de 2000 entidades por jugador y envío");
+        assert!(media < 300, "revisa {media} de 2000");
+        // Un evento cambia componentes: la caja de choque sigue al modelo y a la colisión.
+        let caja = juego.bloques_entidad[0].expect("la puerta es sólida");
+        assert!(juego.mundo.bloques[caja].activo);
+        juego.cambiar_entidad("puerta", json!({"colision": {"solida": false}}).as_object().unwrap());
+        assert!(!juego.mundo.bloques[caja].activo, "ya no choca");
+        juego.cambiar_entidad("puerta", json!({"colision": {"solida": true}, "modelo": {"tamano": [4, 3, 0.2]}}).as_object().unwrap());
+        assert!(juego.mundo.bloques[caja].activo && (juego.mundo.bloques[caja].medio.x - 2.0).abs() < 1e-9, "choca con el tamaño nuevo");
+        // A quien la conoce le llega solo lo que cambió.
+        juego.jugadores.get_mut(&2).unwrap().cuerpo.pos = V3::new(0.0, 1.0, 0.0);
+        juego.replicar();
+        textos(&mut juego);
+        juego.cambiar_entidad("puerta", json!({"etiqueta": {"texto": "Abierta"}}).as_object().unwrap());
+        juego.replicar();
+        let t = textos(&mut juego);
+        assert!(t.contains(r#""comps":{"etiqueta":{"texto":"Abierta"}}"#), "{t}");
+    }
+
+    #[test]
+    fn entidades_del_creador() {
+        let datos: Value = serde_json::from_str(include_str!("../../../semilla/pruebas/arena_entidades.seed")).unwrap();
+        let mundo = Mundo::desde_datos("arena_entidades".into(), datos.as_object().unwrap().clone()).unwrap();
+        let carpeta = std::env::temp_dir().join(format!("cardinal_prueba_{}_{}", std::process::id(), rand::random::<u32>()));
+        let ia = crate::ia::Ia::nueva(false, "", crate::ia::MODELO_POR_DEFECTO, 8.0);
+        let mut juego = Juego::nuevo(mundo, Box::new(NexusLocal::nuevo(&carpeta)), ia, "127.0.0.1".into(), 7777);
+        assert_eq!(juego.entidades.len(), 3, "cofre, moneda y muro");
+        let muro = juego.bloques_entidad[2].expect("el muro es sólido");
+        assert!(juego.mundo.bloques[muro].activo && juego.bloques_entidad[0].is_none(), "solo el muro choca");
+        juego.hola(2, "Ana", "secreto1", "");
+        juego.tic(1.0 / 60.0);
+        // Le aparecen las entidades con su clase y tipo; la moneda (a su lado) se recoge sola.
+        let t = textos(&mut juego);
+        assert!(t.contains("\"clase\":\"entidad\"") && t.contains("\"tipo\":\"cofre\""), "{t}");
+        for _ in 0..10 {
+            juego.tic(1.0 / 60.0);
+        }
+        assert_eq!(i(&juego.jugadores[&2].inventario, "moneda_oro"), 2, "la moneda da 2 monedas de oro");
+        assert_eq!(juego.entidades.len(), 2, "y desaparece (no reaparece)");
+        // A golpes se rompe el cofre: experiencia, una poción en el suelo y vuelve a los 2 s.
+        let exp_antes = juego.jugadores[&2].experiencia + juego.jugadores[&2].nivel * 1_000_000;
+        for _ in 0..20 {
+            juego.reloj += Duration::from_secs(2);
+            juego.mensaje(2, json!({"t": "atacar"}).as_object().unwrap());
+            if !juego.entidades.values().any(|e| e.tipo == "cofre") {
+                break;
+            }
+        }
+        assert!(!juego.entidades.values().any(|e| e.tipo == "cofre"), "el cofre se rompió");
+        assert!(juego.jugadores[&2].experiencia + juego.jugadores[&2].nivel * 1_000_000 > exp_antes, "da experiencia");
+        assert!(juego.botines.values().any(|b| b.objeto == "pocion"), "suelta la poción");
+        for _ in 0..(3 * 60) {
+            juego.tic(1.0 / 60.0);
+        }
+        assert!(juego.entidades.values().any(|e| e.tipo == "cofre" && e.vida == 12), "reaparece con la vida llena");
+        // El muro para a quien camina hacia él.
+        juego.jugadores.get_mut(&2).unwrap().cuerpo.pos = V3::new(1.0, 0.0, 3.0);
+        for _ in 0..(4 * 60) {
+            juego.mensaje(2, json!({"t": "entrada", "dir": [1, 0], "salto": false}).as_object().unwrap());
+            juego.tic(1.0 / 60.0);
+        }
+        let x = juego.jugadores[&2].cuerpo.pos.x;
+        assert!(x > 2.0 && x < 3.6, "el muro lo para (x = {x})");
+    }
+
+    #[test]
     fn el_cardinal_da_encargos_a_los_npc() {
         let mut juego = con_npc();
         juego.hola(2, "Ana", "secreto1", "");
@@ -3328,7 +4408,8 @@ mod pruebas {
         assert_eq!(juego.encargos.len(), crate::encargos::MAX_POR_NPC);
         let ofrece = juego.mundo.npc("kaede").unwrap()["misiones"].as_array().unwrap().len();
         assert_eq!(ofrece, crate::encargos::MAX_POR_NPC);
-        juego.tomar_salida();
+        let t = textos(&mut juego);
+        assert!(t.contains("\"t\":\"misiones\"") && t.contains("\"kaede\":[\"encargo_kaede_"), "avisa a todos de los encargos nuevos: {t}");
         // Kaede no tiene misiones propias: se despide y ofrece un encargo.
         juego.mensaje(2, json!({"t": "hablar", "npc": "kaede"}).as_object().unwrap());
         let t = textos(&mut juego);
@@ -3354,15 +4435,23 @@ mod pruebas {
         assert!(textos(&mut juego).contains("Misión completada"));
         assert!(juego.jugadores[&2].experiencia + juego.jugadores[&2].nivel * 100_000 > antes, "recibe la experiencia");
         assert!(juego.encargos_hechos.contains(&("ana".to_string(), mid.clone())));
+        let clave = format!("{}/{mid}", juego.mundo.id);
+        assert_eq!(juego.jugadores[&2].misiones[&clave], json!({"estado": "completada"}), "queda completado: sin «!» sobre el NPC");
         juego.reloj += Duration::from_secs(3);
         juego.mensaje(2, json!({"t": "hablar", "npc": "kaede"}).as_object().unwrap());
         let t = textos(&mut juego);
         assert!(!t.contains(&def["nombre"].as_str().unwrap().to_string()) || t.contains("Nuevo encargo"), "{t}");
         // Los encargos viejos que nadie hace se retiran y llegan otros.
         juego.unix_inicio += 3.0 * 3600.0; // pasan 3 horas
-        juego.jugadores.get_mut(&2).unwrap().misiones = json!({});
+        let otros: Vec<String> = juego.jugadores[&2].misiones.as_object().unwrap().keys().filter(|k| **k != clave).cloned().collect();
+        for k in otros {
+            juego.jugadores.get_mut(&2).unwrap().misiones.as_object_mut().unwrap().remove(&k);
+        }
         juego.revisar_encargos();
         assert!(!juego.encargos.contains_key(&mid));
+        assert!(juego.jugadores[&2].misiones.get(&clave).is_none(), "al retirarlo se borra del personaje");
+        let llega = juego.sin_encargos_viejos(json!({clave.clone(): {"estado": "completada"}, "otro/encargo_x_1": {"estado": "activa"}}));
+        assert_eq!(llega, json!({"otro/encargo_x_1": {"estado": "activa"}}), "quien vuelve tampoco lo trae (los de otros mundos, sí)");
         assert_eq!(juego.encargos.len(), crate::encargos::MAX_POR_NPC);
     }
 

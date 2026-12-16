@@ -1,0 +1,267 @@
+{
+ "formato": "semilla-mundo",
+ "version": 1,
+ "nombre": "Arena del código por entidad",
+ "descripcion": "Pruebas de S18 (especificacion/codigo.md, «Código por entidad»): sucesos usar, tocar, danio, tecla y cada; cambiar, crear y borrar entidades; memoria y el tope de entidades creadas por código.",
+ "aparicion": {
+  "centro": [
+   0,
+   1,
+   0
+  ],
+  "radio": 0
+ },
+ "limite_caida": -20,
+ "tipos_entidad": {
+  "boton": {
+   "nombre": "Botón",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      0.5,
+      0.5,
+      0.5
+     ],
+     "color": "#3366cc"
+    },
+    "etiqueta": {
+     "texto": "Sin usar"
+    }
+   },
+   "codigo": {
+    "usar": "memoria.veces = memoria.veces + 1\ncambiar(\"etiqueta.texto\", \"Usado {memoria.veces} veces por {jugador}\")\nmensaje(\"Botón usado\")"
+   }
+  },
+  "placa": {
+   "nombre": "Placa",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      1,
+      0.1,
+      1
+     ],
+     "color": "#777777"
+    }
+   },
+   "codigo": {
+    "tocar": "cambiar(\"modelo.color\", \"#00ff00\")\ncrear_entidad(\"moneda\", entidad.x, 0.5, entidad.z + 3)"
+   }
+  },
+  "moneda": {
+   "nombre": "Moneda",
+   "componentes": {
+    "modelo": {
+     "forma": "cilindro",
+     "tamano": [
+      0.4,
+      0.08,
+      0.4
+     ],
+     "color": "#ffd23f",
+     "brillo": true
+    },
+    "movimiento": {
+     "tipo": "girar",
+     "velocidad": 2
+    }
+   }
+  },
+  "diana": {
+   "nombre": "Diana",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      0.8,
+      0.8,
+      0.8
+     ],
+     "color": "#cc3333"
+    },
+    "vida": {
+     "max": 1000
+    },
+    "etiqueta": {
+     "texto": "Diana"
+    }
+   },
+   "codigo": {
+    "danio": "si danio_recibido > 0 entonces\n  cambiar(\"etiqueta.texto\", \"Vida {entidad.vida}\")\nfin"
+   }
+  },
+  "luz": {
+   "nombre": "Luz",
+   "componentes": {
+    "modelo": {
+     "forma": "esfera",
+     "tamano": [
+      0.6,
+      0.6,
+      0.6
+     ],
+     "color": "#ffffaa"
+    }
+   },
+   "codigo": {
+    "cada": {
+     "segundos": 2,
+     "codigo": "memoria.on = 1 - memoria.on\ncambiar(\"modelo.brillo\", memoria.on)"
+    }
+   }
+  },
+  "caja_tecla": {
+   "nombre": "Caja de la tecla",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      0.6,
+      0.6,
+      0.6
+     ],
+     "color": "#aa55ff"
+    },
+    "etiqueta": {
+     "texto": "Pulsa 1"
+    }
+   },
+   "codigo": {
+    "tecla": "si tecla == 1 entonces\n  borrar()\nsino\n  cambiar(\"etiqueta.texto\", \"Esa no: {tecla}\")\nfin"
+   }
+  },
+  "fabrica": {
+   "nombre": "Fábrica",
+   "componentes": {
+    "modelo": {
+     "forma": "cilindro",
+     "tamano": [
+      1,
+      2,
+      1
+     ],
+     "color": "#444444"
+    }
+   },
+   "codigo": {
+    "cada": {
+     "segundos": 1,
+     "codigo": "repetir 30 veces\n  crear_entidad(\"chispa\", entidad.x, 0, entidad.z)\nfin"
+    }
+   }
+  },
+  "chispa": {
+   "nombre": "Chispa",
+   "componentes": {
+    "modelo": {
+     "forma": "esfera",
+     "tamano": [
+      0.2,
+      0.2,
+      0.2
+     ],
+     "color": "#ff8800"
+    }
+   }
+  },
+  "senal": {
+   "nombre": "Señal",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      0.2,
+      1.5,
+      0.2
+     ],
+     "color": "#888888"
+    },
+    "etiqueta": {
+     "texto": "Señal"
+    }
+   }
+  }
+ },
+ "entidades": [
+  {
+   "tipo": "boton",
+   "pos": [
+    0,
+    0,
+    -2.5
+   ]
+  },
+  {
+   "tipo": "placa",
+   "pos": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "tipo": "diana",
+   "pos": [
+    1.2,
+    0,
+    0
+   ]
+  },
+  {
+   "tipo": "luz",
+   "pos": [
+    -3,
+    0,
+    0
+   ]
+  },
+  {
+   "tipo": "caja_tecla",
+   "pos": [
+    3,
+    0,
+    -3
+   ]
+  },
+  {
+   "tipo": "fabrica",
+   "pos": [
+    -10,
+    0,
+    8
+   ]
+  },
+  {
+   "tipo": "senal",
+   "id": "letrero",
+   "pos": [
+    3,
+    0,
+    3
+   ]
+  }
+ ],
+ "eventos": [
+  {
+   "cuando": "inicio",
+   "codigo": "cambiar_entidad(\"letrero\", \"etiqueta.texto\", \"Desde código\")"
+  }
+ ],
+ "bloques": [
+  {
+   "pos": [
+    0,
+    -0.5,
+    0
+   ],
+   "tam": [
+    60,
+    1,
+    40
+   ],
+   "color": "#808890"
+  }
+ ]
+}
