@@ -113,6 +113,8 @@ posiciones, daño ni inventario: solo muestra lo que dice el servidor.
 | `bloque` | `id`, `visible`, `pos`, `duracion` | Un evento mostró, ocultó o movió un bloque |
 | `misiones` | `misiones` (todas las del mundo, como en `mundo.md`), `ofrece` (`{npc: [ids]}`) | Cambiaron las misiones del mundo: el Cardinal creó o retiró encargos, o la IA les cambió el texto ([cardinal.md](cardinal.md)). El cliente las cambia en su copia del mundo (seguimiento en pantalla y «!» sobre los NPC). Quien entra después las recibe en el `mundo` (Rust) o en este mensaje justo después (Godot) |
 | `sonido` | `recurso` | Un evento hace sonar un sonido del mundo |
+| `partida` | `estado` (`jugando`/`fin`), `ronda`, `queda` (s; `-1` sin tiempo), `jugadores`, `equipos` (`{id: puntos}`), `tabla` (`[[nombre, equipo, puntos]]`, hasta 20), `ganador`, `variables` | Cómo va la partida ([partida.md](partida.md)). Llega al entrar y cuando algo cambia; el cliente descuenta el reloj y arma el HUD con el `hud` del mundo |
+| `anuncio` | `texto` | Letrero grande en el centro de la pantalla (fin de ronda, acción `anunciar`) |
 
 ## 6. Archivos: avatares y recursos
 

@@ -35,14 +35,16 @@ const MAX_ENEMIGOS_DE_EVENTOS := 50
 const MIN_CADA_S := 1.0
 
 const DISPARADORES := ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona",
-	"derrotar", "recoger", "hablar", "morir"]
+	"derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina"]
 const ACCIONES := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "variable", "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque",
 	"aparecer_enemigo", "esperar", "sonido", "logro", "cambiar_entidad", "crear_entidad", "borrar_entidad",
-	"memoria"]
-## Acciones que necesitan a un jugador (no valen en "inicio" ni "cada").
+	"memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar"]
+## Disparadores sin jugador.
+const SIN_JUGADOR := ["inicio", "cada", "ronda_empieza", "ronda_termina"]
+## Acciones que necesitan a un jugador (no valen en "inicio", "cada" ni los de ronda).
 const DEL_JUGADOR := ["dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
-	"teletransportar", "marca", "logro"]
+	"teletransportar", "marca", "logro", "sumar_puntos", "poner_equipo"]
 const MAX_LOGROS := 100  # por mundo
 
 # --- Código por entidad (especificacion/codigo.md, «Código por entidad») ---
@@ -143,7 +145,7 @@ static func _compilar(d: Dictionary, catalogo: Dictionary, estadisticas: Array) 
 		var cuando := str(e.get("cuando", ""))
 		if not cuando in DISPARADORES:
 			return "%s necesita 'cuando': uno de %s" % [nombre_evento, ", ".join(DISPARADORES)]
-		var con_jugador := not cuando in ["inicio", "cada"]
+		var con_jugador := not cuando in SIN_JUGADOR
 		var ev := {"id": str(e.get("id", "evento_%d" % (i + 1))), "cuando": cuando, "indice": i,
 			"una_vez": bool(e.get("una_vez", false)), "una_vez_por_jugador": bool(e.get("una_vez_por_jugador", false)),
 			"espera": clampf(float(e.get("espera", 0.0)), 0.0, 3600.0)}
@@ -170,6 +172,8 @@ static func _compilar(d: Dictionary, catalogo: Dictionary, estadisticas: Array) 
 					return "%s necesita 'segundos' (al menos %d)" % [nombre_evento, MIN_CADA_S]
 				ev["segundos"] = float(s)
 		var permitidas := _variables_permitidas(variables, estadisticas, catalogo, con_jugador)
+		if cuando == "ronda_termina":
+			permitidas.append("ganador_equipo")
 		if e.has("si"):
 			var c: Variant = _formula(e["si"], permitidas, "%s ('si')" % nombre_evento)
 			if c is String:
@@ -275,7 +279,7 @@ static func _compilar_accion(a: Variant, donde: String, con_jugador: bool, permi
 	if tipo == "":
 		return "%s no dice qué hacer (una de: %s)" % [donde, ", ".join(ACCIONES)]
 	if tipo in DEL_JUGADOR and not con_jugador:
-		return "%s: '%s' necesita un jugador, y este evento no lo tiene ('inicio' o 'cada')" % [donde, tipo]
+		return "%s: '%s' necesita un jugador, y este evento no lo tiene ('inicio', 'cada' o los de ronda)" % [donde, tipo]
 	var v: Variant = a[tipo]
 	var r := {"tipo": tipo}
 	match tipo:
@@ -346,6 +350,32 @@ static func _compilar_accion(a: Variant, donde: String, con_jugador: bool, permi
 				return "%s: el logro necesita \"nombre\" (hasta 60 caracteres), el que verá el jugador" % donde
 			r["logro"] = str(v)
 			r["nombre"] = nombre_logro
+		"sumar_puntos":
+			if not _datos_validando.get("partida") is Dictionary:
+				return "%s: 'sumar_puntos' necesita la sección 'partida' del mundo" % donde
+			var c: Variant = _formula(v, permitidas, "%s ('sumar_puntos')" % donde)
+			if c is String:
+				return c
+			r["valor"] = c
+		"poner_equipo":
+			var equipos_ok := []
+			var partida: Variant = _datos_validando.get("partida")
+			if partida is Dictionary and partida.get("equipos") is Array:
+				for eq in partida["equipos"]:
+					if eq is Dictionary:
+						equipos_ok.append(str(eq.get("id", "")))
+			if not str(v) in equipos_ok:
+				return "%s: el equipo '%s' no está en 'partida.equipos'" % [donde, v]
+			r["equipo"] = str(v)
+		"terminar_ronda":
+			var partida: Variant = _datos_validando.get("partida")
+			if not (partida is Dictionary and partida.get("rondas") is Dictionary):
+				return "%s: 'terminar_ronda' necesita 'partida.rondas'" % donde
+		"anunciar":
+			if not v is String or v.strip_edges() == "" or v.length() > 80:
+				return "%s: 'anunciar' debe ser un texto de 1 a 80 caracteres" % donde
+			r["texto"] = v
+			r["a_todos"] = str(a.get("a", "jugador" if con_jugador else "todos")) == "todos" or not con_jugador
 		"sonido":
 			var error_sonido := Recursos.comprobar_uso(_datos_validando, v, "sonido", donde)
 			if error_sonido != "":
@@ -450,12 +480,13 @@ static func _indice_entidad(d: Dictionary, id: String) -> int:
 
 static func _variables_permitidas(variables: Dictionary, estadisticas: Array, catalogo: Dictionary,
 		con_jugador: bool) -> Array:
-	var p := ["jugadores"]
+	var p := ["jugadores", "ronda", "tiempo_ronda"]
 	for nombre in variables:
 		p.append("mundo." + str(nombre))
 	if con_jugador:
 		p.append("jugador.nivel")
 		p.append("jugador.logros")
+		p.append_array(["puntos", "puntos_equipo"])
 		# Pasaporte: lo que el jugador hizo en OTROS mundos (solo leer).
 		p.append_array(["pasaporte.*", "visitado.*", "logro.*"])
 		for id in estadisticas:
@@ -670,6 +701,7 @@ func _accion(a: Dictionary, jugador: Node, locales := {}, entidad: Node = null, 
 			jugador.teletransportar(a["pos"])
 		"variable":
 			_variables[a["nombre"]] = Formula.evaluar(a["valor"], v)
+			_cardinal.variable_cambiada(a["nombre"])
 		"marca":
 			var nuevas: Dictionary = jugador.marcas.duplicate()
 			if nuevas.size() < MAX_MARCAS or nuevas.has(_clave_marca(a["nombre"])):
@@ -724,10 +756,27 @@ func _accion(a: Dictionary, jugador: Node, locales := {}, entidad: Node = null, 
 		"memoria":
 			if entidad.memoria.size() < MAX_MEMORIA or entidad.memoria.has(a["nombre"]):
 				entidad.memoria[a["nombre"]] = Formula.evaluar(a["valor"], v)
+		"sumar_puntos":
+			_cardinal.sumar_puntos(jugador, roundi(Formula.evaluar(a["valor"], v)))
+		"poner_equipo":
+			_cardinal.poner_equipo(jugador, a["equipo"])
+		"terminar_ronda":
+			_cardinal.terminar_ronda()
+		"anunciar":
+			var texto := _rellenar(a["texto"], v, jugador)
+			if a["a_todos"] or jugador == null:
+				_cardinal.anuncio_a_todos(texto)
+			else:
+				_cardinal.anuncio_a(jugador, texto)
 		"aparecer_enemigo":
 			if _enemigos_de_eventos < MAX_ENEMIGOS_DE_EVENTOS:
 				_enemigos_de_eventos += 1
 				_cardinal.aparecer_enemigo_de_evento(a["enemigo"], a["pos"])
+
+
+## El valor de una variable del mundo (0 si no existe).
+func valor_variable(nombre: String) -> float:
+	return float(_variables.get(nombre, 0.0))
 
 
 # --- Código por entidad ----------------------------------------------------------
@@ -811,6 +860,7 @@ static func _contiene(z: Dictionary, p: Vector3) -> bool:
 
 func _variables_para(jugador: Node, entidad: Node = null, extra := {}) -> Dictionary:
 	var v := {"jugadores": _cardinal.cantidad_jugadores()}
+	v.merge(_cardinal.variables_partida(jugador))
 	if entidad != null and is_instance_valid(entidad):
 		v["entidad.x"] = entidad.position.x
 		v["entidad.y"] = entidad.position.y

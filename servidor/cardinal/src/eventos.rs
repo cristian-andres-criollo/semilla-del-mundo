@@ -14,11 +14,13 @@ const MAX_VARIABLES: usize = 100;
 const MAX_ESPERA_S: f64 = 300.0;
 const MIN_CADA_S: f64 = 1.0;
 
-const DISPARADORES: &[&str] = &["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir"];
+const DISPARADORES: &[&str] = &["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina"];
+/// Disparadores sin jugador.
+const SIN_JUGADOR: &[&str] = &["inicio", "cada", "ronda_empieza", "ronda_termina"];
 const ACCIONES: &[&str] = &[
     "mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "variable",
     "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque", "aparecer_enemigo", "esperar", "sonido", "logro",
-    "cambiar_entidad", "crear_entidad", "borrar_entidad", "memoria",
+    "cambiar_entidad", "crear_entidad", "borrar_entidad", "memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar",
 ];
 // --- Código por entidad (especificacion/codigo.md, «Código por entidad») ---
 /// Sucesos a los que reacciona el código de un tipo de entidad.
@@ -40,8 +42,11 @@ const MAX_CADA_ENTIDAD_S: f64 = 3600.0;
 pub const DISTANCIA_TECLA: f64 = 10.0;
 pub const MAX_TECLA: usize = 20;
 
-/// Acciones que necesitan a un jugador (no valen en "inicio" ni "cada").
-const DEL_JUGADOR: &[&str] = &["dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "marca", "logro"];
+/// Acciones que necesitan a un jugador (no valen en "inicio", "cada" ni los de ronda).
+const DEL_JUGADOR: &[&str] = &[
+    "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "marca", "logro", "sumar_puntos",
+    "poner_equipo",
+];
 
 #[derive(Debug, Clone)]
 pub enum Zona {
@@ -86,6 +91,11 @@ pub enum Accion {
     Esperar(f64),
     Sonido { nombre: String, a_todos: bool },
     Logro { id: String, nombre: String },
+    // La partida (especificacion/partida.md).
+    SumarPuntos(Nodo),
+    PonerEquipo(String),
+    TerminarRonda,
+    Anunciar { texto: String, a_todos: bool },
 }
 
 impl Accion {
@@ -94,6 +104,7 @@ impl Accion {
             self,
             Accion::DarObjeto { .. } | Accion::QuitarObjeto { .. } | Accion::DarExperiencia(_) | Accion::Restaurar(_)
                 | Accion::Danio(_) | Accion::Teletransportar(_) | Accion::Marca { .. } | Accion::Logro { .. }
+                | Accion::SumarPuntos(_) | Accion::PonerEquipo(_)
         )
     }
 }
@@ -227,7 +238,7 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
         if !DISPARADORES.contains(&cuando.as_str()) {
             return Err(format!("{nombre_evento} necesita 'cuando': uno de {}", DISPARADORES.join(", ")));
         }
-        let con_jugador = cuando != "inicio" && cuando != "cada";
+        let con_jugador = !SIN_JUGADOR.contains(&cuando.as_str());
         let mut ev = Evento {
             id: e.get("id").map(texto).unwrap_or_else(|| format!("evento_{}", i + 1)),
             cuando: cuando.clone(),
@@ -276,7 +287,10 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
             },
             _ => {}
         }
-        let permitidas = permitidas(&lista_variables, estadisticas, catalogo, con_jugador);
+        let mut permitidas = permitidas(&lista_variables, estadisticas, catalogo, con_jugador);
+        if cuando == "ronda_termina" {
+            permitidas.push("ganador_equipo".into());
+        }
         if let Some(si) = e.get("si") {
             ev.si = Some(formula_con(si, &permitidas, &format!("{nombre_evento} ('si')"))?);
         }
@@ -386,7 +400,7 @@ fn accion(
         return Err(format!("{donde} no dice qué hacer (una de: {})", ACCIONES.join(", ")));
     }
     if DEL_JUGADOR.contains(&tipo) && !con_jugador {
-        return Err(format!("{donde}: '{tipo}' necesita un jugador, y este evento no lo tiene ('inicio' o 'cada')"));
+        return Err(format!("{donde}: '{tipo}' necesita un jugador, y este evento no lo tiene ('inicio', 'cada' o los de ronda)"));
     }
     let v = &a[tipo];
     let destino_todos = |a: &Map<String, Value>| {
@@ -567,6 +581,31 @@ fn accion(
             }
             Accion::Logro { id, nombre }
         }
+        "sumar_puntos" => {
+            if !datos.get("partida").is_some_and(Value::is_object) {
+                return Err(format!("{donde}: 'sumar_puntos' necesita la sección 'partida' del mundo"));
+            }
+            Accion::SumarPuntos(formula_con(v, permitidas, &format!("{donde} ('sumar_puntos')"))?)
+        }
+        "poner_equipo" => {
+            let id = texto(v);
+            let existe = datos.get("partida").and_then(|p| p.get("equipos")).and_then(Value::as_array).into_iter().flatten()
+                .any(|e| e.get("id").map(texto).as_deref() == Some(id.as_str()));
+            if !existe {
+                return Err(format!("{donde}: el equipo '{id}' no está en 'partida.equipos'"));
+            }
+            Accion::PonerEquipo(id)
+        }
+        "terminar_ronda" => {
+            if !datos.get("partida").and_then(|p| p.get("rondas")).is_some_and(Value::is_object) {
+                return Err(format!("{donde}: 'terminar_ronda' necesita 'partida.rondas'"));
+            }
+            Accion::TerminarRonda
+        }
+        "anunciar" => match v.as_str() {
+            Some(t) if !t.trim().is_empty() && t.chars().count() <= 80 => Accion::Anunciar { texto: t.to_string(), a_todos: destino_todos(a) },
+            _ => return Err(format!("{donde}: 'anunciar' debe ser un texto de 1 a 80 caracteres")),
+        },
         "sonido" => {
             let nombre = texto(v);
             let recurso = datos.get("recursos").and_then(|r| r.get(&nombre));
@@ -583,11 +622,13 @@ fn accion(
 }
 
 fn permitidas(variables: &[(String, f64)], estadisticas: &[String], catalogo: &Map<String, Value>, con_jugador: bool) -> Vec<String> {
-    let mut p = vec!["jugadores".to_string()];
+    let mut p = vec!["jugadores".to_string(), "ronda".into(), "tiempo_ronda".into()];
     p.extend(variables.iter().map(|(n, _)| format!("mundo.{n}")));
     if con_jugador {
         p.push("jugador.nivel".into());
         p.push("jugador.logros".into());
+        p.push("puntos".into());
+        p.push("puntos_equipo".into());
         p.extend(["pasaporte.*", "visitado.*", "logro.*"].map(String::from));
         for id in estadisticas {
             p.push(format!("jugador.{id}"));

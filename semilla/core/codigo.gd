@@ -45,6 +45,9 @@ const ACCIONES := {
 	# Entidades (especificacion/codigo.md, «Código por entidad»).
 	"cambiar": [2, 2, "tv"], "cambiar_entidad": [3, 3, "ttv"], "crear_entidad": [4, 4, "tfff"],
 	"borrar": [0, 0, ""], "borrar_entidad": [1, 1, "t"],
+	# La partida (especificacion/partida.md).
+	"sumar_puntos": [1, 1, "f"], "poner_equipo": [1, 1, "t"], "terminar_ronda": [0, 0, ""],
+	"anunciar": [1, 2, "tt"],
 }
 
 static var _re_local := RegEx.create_from_string("^[a-z][a-z0-9_]{0,29}$")
@@ -290,6 +293,15 @@ static func _accion(nombre: String, args: Array, prefijo: String, num: int) -> V
 			return {"borrar_entidad": ""}
 		"borrar_entidad":
 			return {"borrar_entidad": valores[0]}
+		"sumar_puntos", "poner_equipo":
+			return {nombre: valores[0]}
+		"terminar_ronda":
+			return {"terminar_ronda": true}
+		"anunciar":
+			var r := {"anunciar": valores[0]}
+			if valores.size() > 1:
+				r["a"] = valores[1]
+			return r
 	return "acción desconocida"
 
 
@@ -390,7 +402,7 @@ static func desde_hacer(hacer: Array) -> Dictionary:
 		var v: Variant = a.get(tipo)
 		var t := func(x: Variant) -> String: return "\"%s\"" % str(x)
 		match tipo:
-			"mensaje", "sonido":
+			"mensaje", "sonido", "anunciar":
 				var linea := "%s(%s" % [tipo, t.call(v)]
 				if str(a.get("a", "")) == "todos":
 					linea += ", \"todos\""
@@ -422,6 +434,12 @@ static func desde_hacer(hacer: Array) -> Dictionary:
 				lineas.append("logro(%s, %s)" % [t.call(v), t.call(a.get("nombre", ""))])
 			"esperar":
 				lineas.append("esperar(%s)" % _numero(v))
+			"sumar_puntos":
+				lineas.append("sumar_puntos(%s)" % _formula_texto(v))
+			"poner_equipo":
+				lineas.append("poner_equipo(%s)" % t.call(v))
+			"terminar_ronda":
+				lineas.append("terminar_ronda()")
 			_:
 				return {"ok": false, "motivo": "una acción que no se conoce"}
 	var codigo := "\n".join(lineas)
@@ -429,7 +447,7 @@ static func desde_hacer(hacer: Array) -> Dictionary:
 		if (l as String).count("\"") % 2 == 1 or (l as String).contains("\n"):
 			return {"ok": false, "motivo": "un texto tiene comillas dobles o saltos de línea; cámbialos y vuelve a intentar"}
 	for a in hacer:
-		for k in ["mensaje", "logro"]:
+		for k in ["mensaje", "logro", "anunciar"]:
 			if a.has(k) and (str(a[k]).contains("\"") or str(a.get("nombre", "")).contains("\"")):
 				return {"ok": false, "motivo": "un texto tiene comillas dobles («\"»); cámbialas por « » y vuelve a intentar"}
 	return {"ok": true, "codigo": codigo}

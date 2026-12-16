@@ -240,7 +240,7 @@
 			"properties": {
 				"codigo": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Código Semilla en lugar de 'hacer' (ver especificacion/codigo.md)" },
 				"id": { "type": "string" },
-				"cuando": { "enum": ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir"] },
+				"cuando": { "enum": ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina"] },
 				"zona": { "type": "string" }, "enemigo": { "type": "string" }, "objeto": { "type": "string" }, "npc": { "type": "string" },
 				"segundos": { "type": "number", "minimum": 1 },
 				"si": { "$ref": "#/$defs/formula" },
@@ -272,7 +272,11 @@
 				{ "required": ["esperar"], "properties": { "esperar": { "type": "number", "minimum": 0, "maximum": 300 } } },
 				{ "required": ["cambiar_entidad", "componentes"], "properties": { "cambiar_entidad": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" }, "componentes": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "object" } } } },
 				{ "required": ["crear_entidad", "pos"], "properties": { "crear_entidad": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" }, "pos": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } } } },
-				{ "required": ["borrar_entidad"], "properties": { "borrar_entidad": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" } } }
+				{ "required": ["borrar_entidad"], "properties": { "borrar_entidad": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" } } },
+				{ "required": ["sumar_puntos"], "properties": { "sumar_puntos": { "$ref": "#/$defs/formula" } } },
+				{ "required": ["poner_equipo"], "properties": { "poner_equipo": { "type": "string", "pattern": "^[a-z0-9_]{1,24}$" } } },
+				{ "required": ["terminar_ronda"], "properties": { "terminar_ronda": { "const": true } } },
+				{ "required": ["anunciar"], "properties": { "anunciar": { "type": "string", "minLength": 1, "maxLength": 80 }, "a": { "enum": ["jugador", "todos"] } } }
 			]
 		},
 		"recurso": {

@@ -18,6 +18,8 @@ const IA = preload("res://cardinal/ia.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
 const Encargos = preload("res://cardinal/encargos.gd")
 const Entidades = preload("res://core/entidades.gd")
+const PartidaServidor = preload("res://cardinal/partida.gd")
+const Partida = preload("res://core/partida.gd")
 
 const RADIO_RECOGER := 2.5             # distancia para recoger un objeto del suelo
 const DURACION_BOTIN_MS := 60000       # el botín de enemigos desaparece tras 1 minuto
@@ -60,6 +62,9 @@ var _nexus: ConexionNexus
 var _presentando := {}     # peer_id -> nombre, mientras el Nexus responde
 var _ia: IA
 var _eventos: Eventos   # lógica programable del mundo (cardinal/eventos.gd)
+var partida: PartidaServidor   # equipos, puntos y rondas (cardinal/partida.gd)
+var _partida_sucia := false    # hay que mandar «partida» a todos
+var _variables_hud := PackedStringArray()  # las «mundo.V» que muestra el HUD
 var encargos: Encargos  # misiones que crea el Cardinal (cardinal/encargos.gd)
 var _encargos_activos := true
 var _encargos_cada_s := 600.0
@@ -127,7 +132,14 @@ func _ready() -> void:
 	add_child(_ia)
 	_eventos = Eventos.new()
 	add_child(_eventos)
+	partida = PartidaServidor.new(_mundo.datos)
+	_variables_hud = Partida.variables_del_hud(_mundo.datos)
 	_eventos.preparar(self, _mundo.datos, _mundo.catalogo_objetos(), _mundo.reglas().estadisticas())
+	if partida.activa:
+		partida.empezar(Time.get_ticks_msec())
+		_eventos.disparar.call_deferred("ronda_empieza", null, {})
+		print("[Cardinal] Partida: %d equipos%s." % [partida.equipos.size(),
+			", por rondas" if partida.con_rondas else ""])
 	multiplayer.peer_connected.connect(_on_jugador_conectado)
 	multiplayer.peer_disconnected.connect(_on_jugador_desconectado)
 	for e in _mundo.enemigos():
@@ -205,6 +217,15 @@ func _physics_process(delta: float) -> void:
 	_revisar_recogibles()
 	_revisar_toques()
 	_eventos.revisar_zonas(_jugadores.get_children())
+	if partida.activa:
+		match partida.tic(ahora):
+			"terminar":
+				terminar_ronda()
+			"empezar":
+				_empezar_ronda()
+		if _partida_sucia:
+			_partida_sucia = false
+			enviar_partida()
 
 
 # --- Identidad ---------------------------------------------------------------
@@ -272,6 +293,10 @@ func presentar_jugador(id: int, nombre: String, contrasena: String, cuenta := ""
 	_llegada_ms[id] = Time.get_ticks_msec()
 	_nexus.guardar(personaje.duplicate(true))
 	_crear_jugador(id, personaje)
+	if partida.activa:
+		partida.entrar(str(personaje["nombre"]))
+		_poner_equipo_al_nodo(id)
+		_partida_sucia = true
 	_eventos.disparar.call_deferred("entrar_mundo", _jugadores.get_node_or_null(str(id)), {})
 
 	var nivel := int(personaje["nivel"])
@@ -505,6 +530,9 @@ func _on_jugador_desconectado(id: int) -> void:
 	_presentando.erase(id)
 	_ia.olvidar(id)
 	_eventos.olvidar(id)
+	if partida.activa and _personajes.has(id):
+		partida.salir(str(_personajes[id]["nombre"]))
+		_partida_sucia = true
 	_personajes.erase(id)
 	_llegada_ms.erase(id)
 	_viajando.erase(id)
@@ -1116,6 +1144,96 @@ func sonido_a(jugador: Node, nombre_recurso: String) -> void:
 func sonido_a_todos(nombre_recurso: String) -> void:
 	for id in _personajes:
 		_main.reproducir_sonido.rpc_id(id, nombre_recurso)
+
+
+# --- La partida (especificacion/partida.md) ----------------------------------------
+
+func _poner_equipo_al_nodo(id: int) -> void:
+	var jugador := _jugadores.get_node_or_null(str(id))
+	if jugador and _personajes.has(id):
+		jugador.equipo_partida = partida.equipo(str(_personajes[id]["nombre"]))
+
+
+## Los valores de la partida para las fórmulas de los eventos.
+func variables_partida(jugador: Node) -> Dictionary:
+	var ahora := Time.get_ticks_msec()
+	var queda := partida.queda(ahora) if partida.estado == "jugando" else 0.0
+	var v := {"ronda": partida.ronda, "tiempo_ronda": queda, "ganador_equipo": partida.ganador_equipo}
+	if jugador:
+		v["puntos"] = int(partida.puntos.get(jugador.nombre, 0))
+		v["puntos_equipo"] = int(partida.puntos_equipo.get(partida.equipo(jugador.nombre), 0))
+	return v
+
+
+func sumar_puntos(jugador: Node, cantidad: int) -> void:
+	if not partida.activa or cantidad == 0:
+		return
+	var llego := partida.sumar(jugador.nombre, cantidad)
+	_partida_sucia = true
+	if llego:
+		terminar_ronda()
+
+
+func poner_equipo(jugador: Node, id_equipo: String) -> void:
+	if not partida.activa or partida.equipo(jugador.nombre) == id_equipo:
+		return
+	partida.poner_equipo(jugador.nombre, id_equipo)
+	_poner_equipo_al_nodo(jugador.peer_id)
+	_partida_sucia = true
+
+
+## Termina la ronda en juego: anuncia quién ganó y dispara «ronda_termina».
+func terminar_ronda() -> void:
+	if not partida.terminar(Time.get_ticks_msec()):
+		return
+	var texto := "¡Empate!"
+	if partida.ganador in partida.nombres_equipo:
+		texto = "¡Gana el equipo %s!" % partida.nombres_equipo[partida.ganador]
+	elif partida.ganador != "empate":
+		texto = "¡Gana %s!" % partida.ganador
+	print("[Cardinal] Fin de la ronda %d: %s" % [partida.ronda, texto])
+	anuncio_a_todos(texto)
+	_partida_sucia = true
+	_eventos.disparar("ronda_termina", null, {})
+
+
+func _empezar_ronda() -> void:
+	partida.siguiente(Time.get_ticks_msec())
+	if partida.reiniciar:
+		for j in _jugadores.get_children():
+			j.revivir(_punto_libre(j))
+	print("[Cardinal] Empieza la ronda %d." % partida.ronda)
+	anuncio_a_todos("Ronda %d" % partida.ronda)
+	_partida_sucia = true
+	_eventos.disparar("ronda_empieza", null, {})
+
+
+## Una variable del mundo cambió: si el HUD la muestra, se manda la partida.
+func variable_cambiada(nombre: String) -> void:
+	if partida.activa and nombre in _variables_hud:
+		_partida_sucia = true
+
+
+func enviar_partida(peer := 0) -> void:
+	if not partida.activa:
+		return
+	var variables := {}
+	for n in _variables_hud:
+		variables[n] = _eventos.valor_variable(n)
+	var m := partida.mensaje(variables)
+	var queda := partida.queda(Time.get_ticks_msec())
+	for id in ([peer] if peer != 0 else _personajes.keys()):
+		_main.actualizar_partida.rpc_id(id, m["estado"], m["ronda"], queda, _personajes.size(), m["equipos"],
+			m["tabla"], m["ganador"], m["variables"])
+
+
+func anuncio_a(jugador: Node, texto: String) -> void:
+	_main.mostrar_anuncio.rpc_id(jugador.peer_id, texto)
+
+
+func anuncio_a_todos(texto: String) -> void:
+	for id in _personajes:
+		_main.mostrar_anuncio.rpc_id(id, texto)
 
 
 func aparecer_enemigo_de_evento(tipo: String, posicion: Vector3) -> void:

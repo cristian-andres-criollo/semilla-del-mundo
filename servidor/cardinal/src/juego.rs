@@ -241,6 +241,12 @@ pub struct Juego {
     enemigos_de_eventos: usize,
     proximo_cada: HashMap<usize, Instant>,
     inicio_pendiente: bool,
+    /// La partida: equipos, puntos y rondas (partida.rs, especificacion/partida.md).
+    partida: crate::partida::Estado,
+    /// Hay que mandar «partida» a todos.
+    partida_sucia: bool,
+    /// Las «mundo.V» que muestra el HUD.
+    variables_hud: Vec<String>,
     /// id de bloque -> (visible, posición): lo que cambiaron los eventos (para quien llega tarde).
     estado_bloques: Vec<(String, bool, V3)>,
     /// Bloques moviéndose: (índice, desde, hasta, inicio, duración).
@@ -303,6 +309,8 @@ fn color(r: f64, g: f64, b: f64) -> String {
 
 impl Juego {
     pub fn nuevo(mundo: Mundo, nexus: Box<dyn ServicioNexus>, ia: Ia, ip_publica: String, puerto: u16) -> Juego {
+        let partida = crate::partida::Estado::nuevo(&mundo.datos);
+        let variables_hud = crate::partida::variables_del_hud(&mundo.datos);
         let mut juego = Juego {
             supervisor: crate::supervisor::Supervisor::nuevo(true, ""),
             estado_supervisor: None,
@@ -349,6 +357,9 @@ impl Juego {
             enemigos_de_eventos: 0,
             proximo_cada: HashMap::new(),
             inicio_pendiente: true,
+            partida,
+            partida_sucia: false,
+            variables_hud,
             estado_bloques: vec![],
             movimientos: vec![],
             movimientos_zonas: vec![],
@@ -685,6 +696,11 @@ impl Juego {
         if let Some(c) = r.get("recuperacion").and_then(Value::as_str) {
             self.aviso(id, &format!("Tu código de recuperación es {c}. Guárdalo: si olvidas la contraseña, ponlo en «Mi cuenta → Recuperar»."));
         }
+        if self.partida.activa {
+            let nombre = self.jugadores[&id].nombre.clone();
+            self.partida.entrar(&nombre);
+            self.partida_sucia = true;
+        }
         self.disparar("entrar_mundo", Some(id), "");
     }
 
@@ -708,8 +724,13 @@ impl Juego {
                 self.nexus.salir(&personaje, &mundo, "", None);
                 println!("[Cardinal] {} salió del mundo. Progreso guardado en el Nexus.", j.nombre);
             }
+            let nombre = j.nombre.clone();
             self.jugadores.remove(&id);
             self.quitar_entidad(id);
+            if self.partida.activa {
+                self.partida.salir(&nombre);
+                self.partida_sucia = true;
+            }
         }
         self.conexiones.remove(&id);
         self.vistas.remove(&id);
@@ -2305,7 +2326,7 @@ impl Juego {
             let otros: Vec<u32> = self
                 .jugadores
                 .iter()
-                .filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando && o.cuerpo.pos.distancia(&pos) <= alcance)
+                .filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando && !self.mismo_equipo(id, **k) && o.cuerpo.pos.distancia(&pos) <= alcance)
                 .map(|(k, _)| *k)
                 .collect();
             for oid in otros {
@@ -2340,7 +2361,7 @@ impl Juego {
             candidatos.extend(self.entidades.iter().filter(|(_, e)| e.vida > 0).map(|(k, e)| (*k, e.pos.distancia(&j.cuerpo.pos))));
             // Jugador contra jugador: las habilidades también alcanzan a los otros jugadores.
             if self.mundo.tipo.jcj {
-                candidatos.extend(self.jugadores.iter().filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando)
+                candidatos.extend(self.jugadores.iter().filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando && !self.mismo_equipo(id, **k))
                     .map(|(k, o)| (*k, o.cuerpo.pos.distancia(&j.cuerpo.pos))));
             }
             for (eid, d) in candidatos {
@@ -3481,6 +3502,23 @@ impl Juego {
         if self.inicio_pendiente {
             self.inicio_pendiente = false;
             self.disparar("inicio", None, "");
+            if self.partida.activa {
+                let t = self.reloj.as_secs_f64();
+                self.partida.empezar(t);
+                println!("[Cardinal] Partida: {} equipos{}.", self.partida.equipos.len(), if self.partida.con_rondas { ", por rondas" } else { "" });
+                self.disparar("ronda_empieza", None, "");
+            }
+        }
+        if self.partida.activa {
+            match self.partida.tic(self.reloj.as_secs_f64()) {
+                "terminar" => self.terminar_ronda(),
+                "empezar" => self.empezar_ronda(),
+                _ => {}
+            }
+            if self.partida_sucia {
+                self.partida_sucia = false;
+                self.enviar_partida(None);
+            }
         }
         let vencidos: Vec<usize> = self.proximo_cada.iter().filter(|(_, t)| **t <= ahora).map(|(i, _)| *i).collect();
         for i in vencidos {
@@ -3714,6 +3752,9 @@ impl Juego {
                 if let Some(var) = self.variables.iter_mut().find(|(n, _)| n == nombre) {
                     var.1 = x;
                 }
+                if self.partida.activa && self.variables_hud.contains(nombre) {
+                    self.partida_sucia = true;
+                }
             }
             Accion::Marca { nombre, valor } => {
                 let x = calcular(valor);
@@ -3751,6 +3792,25 @@ impl Juego {
                 m.insert(clave, json!({"nombre": nombre, "fecha": fecha}));
                 println!("[Eventos] {} consiguió el logro '{nombre}'.", jug.nombre);
                 self.aviso(j, &format!("¡Logro conseguido: {nombre}!"));
+            }
+            Accion::SumarPuntos(n) => {
+                let c = crate::formula::redondear(calcular(n)) as i64;
+                self.sumar_puntos(jugador.unwrap(), c);
+            }
+            Accion::PonerEquipo(eq) => {
+                let nombre = self.jugadores[&jugador.unwrap()].nombre.clone();
+                if self.partida.activa && self.partida.equipo(&nombre) != eq {
+                    self.partida.poner_equipo(&nombre, eq);
+                    self.partida_sucia = true;
+                }
+            }
+            Accion::TerminarRonda => self.terminar_ronda(),
+            Accion::Anunciar { texto, a_todos } => {
+                let texto = self.rellenar(texto, &v, jugador);
+                match jugador {
+                    Some(j) if !a_todos => self.enviar(Destino::Uno(j), json!({"t": "anuncio", "texto": texto})),
+                    _ => self.anuncio_a_todos(&texto),
+                }
             }
             Accion::AparecerEnemigo { tipo, pos } => {
                 if self.enemigos_de_eventos < MAX_ENEMIGOS_DE_EVENTOS {
@@ -3852,6 +3912,85 @@ impl Juego {
         self.enviar(Destino::Todos, json!({"t": "bloque", "id": id, "visible": visible, "pos": vec_json(pos), "duracion": duracion}));
     }
 
+    // --- La partida (especificacion/partida.md; como semilla/cardinal/cardinal.gd) ---
+
+    /// En una partida con equipos, los de un mismo equipo no se hacen daño.
+    fn mismo_equipo(&self, a: u32, b: u32) -> bool {
+        let (Some(ja), Some(jb)) = (self.jugadores.get(&a), self.jugadores.get(&b)) else { return false };
+        let ea = self.partida.equipo(&ja.nombre);
+        !ea.is_empty() && ea == self.partida.equipo(&jb.nombre)
+    }
+
+    fn sumar_puntos(&mut self, id: u32, cantidad: i64) {
+        if !self.partida.activa || cantidad == 0 {
+            return;
+        }
+        let nombre = self.jugadores[&id].nombre.clone();
+        let llego = self.partida.sumar(&nombre, cantidad);
+        self.partida_sucia = true;
+        if llego {
+            self.terminar_ronda();
+        }
+    }
+
+    /// Termina la ronda en juego: anuncia quién ganó y dispara «ronda_termina».
+    fn terminar_ronda(&mut self) {
+        if !self.partida.terminar(self.reloj.as_secs_f64()) {
+            return;
+        }
+        let g = self.partida.ganador.clone();
+        let texto = match self.partida.equipos.iter().position(|e| *e == g) {
+            Some(i) => format!("¡Gana el equipo {}!", self.partida.nombres_equipo[i]),
+            None if g == "empate" => "¡Empate!".to_string(),
+            None => format!("¡Gana {g}!"),
+        };
+        println!("[Cardinal] Fin de la ronda {}: {texto}", self.partida.ronda);
+        self.anuncio_a_todos(&texto);
+        self.partida_sucia = true;
+        self.disparar("ronda_termina", None, "");
+    }
+
+    fn empezar_ronda(&mut self) {
+        self.partida.siguiente(self.reloj.as_secs_f64());
+        if self.partida.reiniciar {
+            let ids: Vec<u32> = self.jugadores.iter().filter(|(_, j)| !j.viajando).map(|(k, _)| *k).collect();
+            for id in ids {
+                self.revivir(id);
+            }
+        }
+        println!("[Cardinal] Empieza la ronda {}.", self.partida.ronda);
+        self.anuncio_a_todos(&format!("Ronda {}", self.partida.ronda));
+        self.partida_sucia = true;
+        self.disparar("ronda_empieza", None, "");
+    }
+
+    fn anuncio_a_todos(&mut self, texto: &str) {
+        let ids: Vec<u32> = self.jugadores.keys().copied().collect();
+        for j in ids {
+            self.enviar(Destino::Uno(j), json!({"t": "anuncio", "texto": texto}));
+        }
+    }
+
+    /// El mensaje «partida» a todos los jugadores (o a uno).
+    fn enviar_partida(&mut self, a: Option<u32>) {
+        if !self.partida.activa {
+            return;
+        }
+        let mut variables = Map::new();
+        for n in &self.variables_hud {
+            let x = self.variables.iter().find(|(k, _)| k == n).map(|(_, x)| *x).unwrap_or(0.0);
+            variables.insert(n.clone(), json!(x));
+        }
+        let m = self.partida.mensaje(self.reloj.as_secs_f64(), self.jugadores.len(), variables);
+        let ids: Vec<u32> = match a {
+            Some(j) => vec![j],
+            None => self.jugadores.keys().copied().collect(),
+        };
+        for j in ids {
+            self.enviar(Destino::Uno(j), m.clone());
+        }
+    }
+
     /// Variables de las fórmulas de los eventos (como _variables_para de Godot).
     fn variables_evento(&self, jugador: Option<u32>) -> Variables {
         let mut v = Variables::new();
@@ -3859,7 +3998,14 @@ impl Juego {
         for (n, x) in &self.variables {
             v.insert(format!("mundo.{n}"), *x);
         }
+        let t = self.reloj.as_secs_f64();
+        let queda = if self.partida.estado == "jugando" { self.partida.queda(t) } else { 0.0 };
+        v.insert("ronda".into(), self.partida.ronda as f64);
+        v.insert("tiempo_ronda".into(), queda);
+        v.insert("ganador_equipo".into(), self.partida.ganador_equipo as f64);
         let Some(j) = jugador.and_then(|id| self.jugadores.get(&id)) else { return v };
+        v.insert("puntos".into(), self.partida.puntos.get(&j.nombre).copied().unwrap_or(0) as f64);
+        v.insert("puntos_equipo".into(), self.partida.puntos_de_equipo(self.partida.equipo(&j.nombre)) as f64);
         v.insert("jugador.nivel".into(), j.nivel as f64);
         for (k, x) in &j.stats {
             v.insert(format!("jugador.{k}"), x.as_f64().unwrap_or(0.0));

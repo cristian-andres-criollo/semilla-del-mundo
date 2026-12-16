@@ -54,6 +54,7 @@ const Aparecedor = preload("res://red/aparecedor.gd")
 const Directorio = preload("res://cliente/directorio.gd")
 const Inicio = preload("res://cliente/inicio.gd")
 const Ayuda = preload("res://cliente/ayuda.gd")
+const HudPartida = preload("res://cliente/hud_partida.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -72,6 +73,8 @@ var _inicio: Inicio
 var _comprobando_cambio := false
 var _estado: Label
 var _aviso: Label
+var _hud_partida: HudPartida
+var _partida_pendiente := {}   # el último «partida», si llegó antes que el mundo
 var _puerto := Red.PUERTO_POR_DEFECTO
 var _directorio: Node
 
@@ -478,6 +481,41 @@ func cambiar_bloque(id: String, visible: bool, posicion: Vector3, duracion: floa
 	_mundo.aplicar_estado_bloque(id, visible, posicion, duracion)
 
 
+## Servidor → jugador: cómo va la partida (especificacion/partida.md). El HUD se arma con el «hud» del
+## mundo; el reloj lo descuenta el cliente.
+@rpc("authority", "call_local", "reliable")
+func actualizar_partida(estado: String, ronda: int, queda: float, jugadores: int, equipos: Dictionary,
+		tabla: Array, ganador: String, variables: Dictionary) -> void:
+	var m := {"estado": estado, "ronda": ronda, "queda": queda, "jugadores": jugadores, "equipos": equipos,
+		"tabla": tabla.slice(0, 20), "ganador": ganador, "variables": variables}
+	_partida_pendiente = m
+	var hud := _hud()
+	if hud:
+		hud.actualizar(m)
+	print("[Partida] %s | %s ronda %d | equipos %s | tabla %s | hud %s" % [Red.nombre_jugador, estado, ronda,
+		JSON.stringify(equipos), JSON.stringify(m["tabla"]), JSON.stringify(hud.textos() if hud else [])])
+
+
+## Servidor → jugador: el letrero grande en el centro de la pantalla.
+@rpc("authority", "call_local", "reliable")
+func mostrar_anuncio(texto: String) -> void:
+	print("[Anuncio] %s | %s" % [Red.nombre_jugador, texto])
+	var hud := _hud()
+	if hud:
+		hud.anunciar(texto)
+	else:
+		mostrar_mensaje(texto)
+
+
+## El HUD de la partida (se arma la primera vez que hace falta, con el mundo ya recibido).
+func _hud() -> HudPartida:
+	if _hud_partida == null and _mundo and _mundo.datos.get("partida") is Dictionary:
+		_hud_partida = HudPartida.new()
+		add_child(_hud_partida)
+		_hud_partida.preparar(_mundo.datos["partida"], Red.nombre_jugador)
+	return _hud_partida
+
+
 ## Servidor → todos: cambiaron las misiones del mundo (el Cardinal creó o retiró encargos).
 ## `misiones` son todas las del mundo; `ofrece`, qué misiones ofrece cada NPC.
 @rpc("authority", "call_local", "reliable")
@@ -507,6 +545,8 @@ func recibir_mundo(texto: String) -> void:
 		return
 	_mundo.construir(datos)
 	$RecursosMundo.preparar_cliente(_mundo, datos.get("_recursos", {}))
+	if not _partida_pendiente.is_empty() and _hud() != null:
+		_hud_partida.actualizar(_partida_pendiente)
 	get_window().title = "Semilla — %s — %s" % [_mundo.nombre(), Red.nombre_jugador]
 
 

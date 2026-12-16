@@ -69,8 +69,10 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
   de cada tipo ([codigo.md](codigo.md#código-por-entidad-s18)).
 
 ### Fase B — Juego programable (S19–S20)
-- **S19. Pantalla y reglas del juego**: HUD propio (marcadores, temporizador, textos), puntuaciones, equipos,
-  rondas, ganar/perder, datos guardados del creador.
+- **S19. Pantalla y reglas del juego** ✅ (2026-12-16): sección `partida` del `.seed` ([partida.md](partida.md)):
+  equipos, rondas con tiempo y objetivo de puntos, quién gana, HUD propio (textos con marcas, marcador, anuncios),
+  acciones `sumar_puntos`, `poner_equipo`, `terminar_ronda`, `anunciar` y eventos `ronda_empieza`/`ronda_termina`,
+  en los dos servidores. Los datos guardados del creador pasan a S20.
 - **S20. Código avanzado en WebAssembly**: módulos WASM aislados (límite de memoria y de pasos) que corren igual
   en los dos servidores, para lo que no quepa en Código Semilla. Dos capas: Código Semilla para lo común, WASM
   para lo avanzado.

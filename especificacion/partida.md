@@ -104,9 +104,20 @@ de jugador en un evento sin jugador, dan su error.
 
 | Mensaje | Dirección | Campos |
 |---|---|---|
-| `partida` | S→C | `estado` (`jugando` o `fin`), `ronda`, `queda` (segundos que quedan al enviarlo; `-1` sin tiempo), `equipos` (`{id: puntos}`), `tabla` (`[[nombre, equipo, puntos], …]`, de más a menos puntos, hasta 20), `ganador` (`""`, un id de equipo, un nombre de jugador o `"empate"`, solo en `fin`), `variables` (solo las `mundo.V` que usa el HUD) |
+| `partida` | S→C | `estado` (`jugando` o `fin`), `ronda`, `queda` (segundos que quedan al enviarlo; `-1` sin tiempo; en `fin`, los que faltan para la ronda siguiente), `jugadores` (cuántos hay en el mundo), `equipos` (`{id: puntos}`), `tabla` (`[[nombre, equipo, puntos], …]`, de más a menos puntos, hasta 20), `ganador` (`""`, un id de equipo, un nombre de jugador o `"empate"`, solo en `fin`), `variables` (solo las `mundo.V` que usa el HUD) |
 | `anuncio` | S→C | `texto`: el letrero grande |
 
 El servidor manda `partida` a todos cuando algo cambia (puntos, equipos, quién entra o sale, estado de la ronda,
 una variable que muestra el HUD) y a cada jugador al entrar; el reloj lo descuenta el cliente. El cliente arma el
 HUD con el `hud` del mundo que ya tiene.
+
+## Lo que pasa en cada servidor
+
+- Al terminar una ronda el servidor anuncia a todos «¡Gana el equipo N!», «¡Gana NOMBRE!» o «¡Empate!», y al
+  empezar la siguiente, «Ronda N»; con `reiniciar`, todos vuelven al punto de aparición.
+- La primera ronda empieza al arrancar el mundo (`ronda_empieza` se dispara justo después de `inicio`).
+- En el fin de ronda no se suman puntos.
+- Godot: `cardinal/partida.gd` (estado) y `cardinal/cardinal.gd`; cliente: `cliente/hud_partida.gd`.
+  Rust: `partida.rs` (`Estado`) y `juego.rs`.
+- Pruebas: `semilla/pruebas/prueba_partida.gd`, `cargo test partida` y la prueba de red
+  `semilla/pruebas/prueba_partida_red.sh` (mundo `pruebas/arena_partida.seed`), que corre contra los dos servidores.

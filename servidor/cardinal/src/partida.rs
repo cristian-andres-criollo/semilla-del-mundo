@@ -2,7 +2,8 @@
 //! La revisión del .seed, el reparto de equipos y quién gana: lo mismo que semilla/core/partida.gd
 //! (casos compartidos en especificacion/casos_partida.json).
 
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 
 const CLAVES: [&str; 3] = ["equipos", "hud", "rondas"];
 const LUGARES: [&str; 6] = ["arriba_izquierda", "arriba", "arriba_derecha", "abajo_izquierda", "abajo", "abajo_derecha"];
@@ -175,9 +176,203 @@ pub fn ganador<'a>(puntos: impl IntoIterator<Item = (&'a str, f64)>) -> String {
     if empate || mejor.is_empty() { "empate".into() } else { mejor }
 }
 
+/// La partida en el servidor: equipos, puntos y rondas (lo mismo que semilla/cardinal/partida.gd).
+/// Los tiempos son segundos del reloj de la simulación.
+#[derive(Debug, Default)]
+pub struct Estado {
+    pub activa: bool,
+    pub equipos: Vec<String>,
+    pub nombres_equipo: Vec<String>,
+    duracion: f64,
+    objetivo: i64,
+    espera: f64,
+    pub reiniciar: bool,
+    pub con_rondas: bool,
+    pub ronda: i64,
+    /// "jugando" o "fin"
+    pub estado: &'static str,
+    pub ganador: String,
+    /// 1..8 (posición en equipos) o 0
+    pub ganador_equipo: i64,
+    fin: Option<f64>,
+    proxima: f64,
+    /// nombre del jugador -> id de equipo
+    equipo_de: BTreeMap<String, String>,
+    /// nombre -> puntos
+    pub puntos: BTreeMap<String, i64>,
+    /// en el orden de `equipos`
+    pub puntos_equipo: Vec<i64>,
+}
+
+impl Estado {
+    pub fn nuevo(d: &Map<String, Value>) -> Estado {
+        let mut e = Estado { ronda: 1, estado: "jugando", espera: 8.0, reiniciar: true, ..Default::default() };
+        let Some(p) = d.get("partida").and_then(Value::as_object) else { return e };
+        e.activa = true;
+        for eq in p.get("equipos").and_then(Value::as_array).into_iter().flatten() {
+            e.equipos.push(eq["id"].as_str().unwrap_or("").to_string());
+            e.nombres_equipo.push(eq["nombre"].as_str().unwrap_or("").to_string());
+            e.puntos_equipo.push(0);
+        }
+        if let Some(r) = p.get("rondas").and_then(Value::as_object) {
+            e.con_rondas = true;
+            e.duracion = r.get("duracion").and_then(Value::as_f64).unwrap_or(0.0);
+            e.objetivo = r.get("puntos_para_ganar").and_then(Value::as_f64).unwrap_or(0.0) as i64;
+            e.espera = r.get("espera").and_then(Value::as_f64).unwrap_or(8.0);
+            e.reiniciar = r.get("reiniciar").and_then(Value::as_bool).unwrap_or(true);
+        }
+        e
+    }
+
+    /// Arranca la ronda (el reloj empieza ahora).
+    pub fn empezar(&mut self, ahora: f64) {
+        self.estado = "jugando";
+        self.ganador.clear();
+        self.ganador_equipo = 0;
+        self.fin = (self.con_rondas && self.duracion > 0.0).then_some(ahora + self.duracion);
+    }
+
+    /// Un jugador entra: si hay equipos, va al que tiene menos jugadores.
+    pub fn entrar(&mut self, nombre: &str) {
+        self.puntos.entry(nombre.to_string()).or_insert(0);
+        if !self.equipos.is_empty() && !self.equipo_de.contains_key(nombre) {
+            let conteo = |e: &str| self.equipo_de.values().filter(|x| *x == e).count();
+            let eq = reparto(&self.equipos, &conteo);
+            self.equipo_de.insert(nombre.to_string(), eq);
+        }
+    }
+
+    pub fn salir(&mut self, nombre: &str) {
+        self.puntos.remove(nombre);
+        self.equipo_de.remove(nombre);
+    }
+
+    pub fn equipo(&self, nombre: &str) -> &str {
+        self.equipo_de.get(nombre).map(String::as_str).unwrap_or("")
+    }
+
+    fn indice(&self, id: &str) -> Option<usize> {
+        self.equipos.iter().position(|e| e == id)
+    }
+
+    pub fn poner_equipo(&mut self, nombre: &str, id: &str) {
+        if self.indice(id).is_some() {
+            self.equipo_de.insert(nombre.to_string(), id.to_string());
+        }
+    }
+
+    pub fn puntos_de_equipo(&self, id: &str) -> i64 {
+        self.indice(id).map(|i| self.puntos_equipo[i]).unwrap_or(0)
+    }
+
+    /// Suma puntos al jugador y a su equipo. Devuelve true si con eso se llegó al objetivo.
+    pub fn sumar(&mut self, nombre: &str, cantidad: i64) -> bool {
+        if self.estado != "jugando" {
+            return false;
+        }
+        let p = self.puntos.entry(nombre.to_string()).or_insert(0);
+        *p += cantidad;
+        let propios = *p;
+        let equipo = self.equipo(nombre).to_string();
+        let mut total = propios;
+        if let Some(i) = self.indice(&equipo) {
+            self.puntos_equipo[i] += cantidad;
+            total = self.puntos_equipo[i];
+        }
+        self.objetivo > 0 && self.con_rondas && total >= self.objetivo
+    }
+
+    /// Termina la ronda: decide quién gana. false si no había ronda en juego.
+    pub fn terminar(&mut self, ahora: f64) -> bool {
+        if self.estado != "jugando" || !self.con_rondas {
+            return false;
+        }
+        self.estado = "fin";
+        self.ganador = if self.equipos.is_empty() {
+            ganador(self.puntos.iter().map(|(k, v)| (k.as_str(), *v as f64)))
+        } else {
+            ganador(self.equipos.iter().zip(&self.puntos_equipo).map(|(k, v)| (k.as_str(), *v as f64)))
+        };
+        self.ganador_equipo = self.indice(&self.ganador).map(|i| i as i64 + 1).unwrap_or(0);
+        self.proxima = ahora + self.espera;
+        true
+    }
+
+    /// El paso del tiempo: "terminar" si se acabó el tiempo, "empezar" si toca la siguiente ronda, o "".
+    pub fn tic(&self, ahora: f64) -> &'static str {
+        if !self.con_rondas {
+            return "";
+        }
+        if self.estado == "jugando" && self.fin.is_some_and(|f| ahora >= f) {
+            return "terminar";
+        }
+        if self.estado == "fin" && ahora >= self.proxima {
+            return "empezar";
+        }
+        ""
+    }
+
+    /// La ronda siguiente: si «reiniciar», los puntos vuelven a 0.
+    pub fn siguiente(&mut self, ahora: f64) {
+        self.ronda += 1;
+        if self.reiniciar {
+            self.puntos.values_mut().for_each(|p| *p = 0);
+            self.puntos_equipo.iter_mut().for_each(|p| *p = 0);
+        }
+        self.empezar(ahora);
+    }
+
+    /// Segundos que quedan de la ronda (-1 = sin tiempo); en «fin», los que faltan para la siguiente.
+    pub fn queda(&self, ahora: f64) -> f64 {
+        if self.estado == "fin" {
+            return (self.proxima - ahora).max(0.0);
+        }
+        self.fin.map(|f| (f - ahora).max(0.0)).unwrap_or(-1.0)
+    }
+
+    /// El mensaje «partida» (protocolo.md).
+    pub fn mensaje(&self, ahora: f64, jugadores: usize, variables: Map<String, Value>) -> Value {
+        let mut tabla: Vec<(&String, i64)> = self.puntos.iter().map(|(k, v)| (k, *v)).collect();
+        tabla.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        let tabla: Vec<Value> = tabla.iter().take(MAX_TABLA).map(|(n, p)| json!([n, self.equipo(n), p])).collect();
+        let equipos: Map<String, Value> = self.equipos.iter().zip(&self.puntos_equipo).map(|(k, v)| (k.clone(), json!(v))).collect();
+        json!({"t": "partida", "estado": self.estado, "ronda": self.ronda, "queda": (self.queda(ahora) * 1000.0).round() / 1000.0,
+            "jugadores": jugadores, "equipos": equipos, "tabla": tabla,
+            "ganador": if self.estado == "fin" { self.ganador.as_str() } else { "" }, "variables": variables})
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// Lo mismo que _estado_del_servidor en semilla/pruebas/prueba_partida.gd.
+    #[test]
+    fn estado_del_servidor() {
+        let d = serde_json::json!({"partida": {"equipos": [{"id": "rojo", "nombre": "Rojos"}, {"id": "azul", "nombre": "Azules"}],
+            "rondas": {"duracion": 10, "puntos_para_ganar": 5, "espera": 2}}});
+        let mut p = Estado::nuevo(d.as_object().unwrap());
+        p.empezar(0.0);
+        for n in ["Ana", "Beto", "Caro"] {
+            p.entrar(n);
+        }
+        assert_eq!([p.equipo("Ana"), p.equipo("Beto"), p.equipo("Caro")], ["rojo", "azul", "rojo"]);
+        assert!(!p.sumar("Ana", 3) && p.sumar("Caro", 2));
+        assert!(p.terminar(1.0) && p.ganador == "rojo" && p.ganador_equipo == 1);
+        assert!(!p.sumar("Beto", 9) && p.puntos["Beto"] == 0);
+        assert!(p.tic(2.5).is_empty() && p.tic(3.0) == "empezar");
+        p.siguiente(3.0);
+        assert!(p.ronda == 2 && p.puntos_de_equipo("rojo") == 0 && p.queda(3.0) == 10.0);
+        assert!(p.tic(12.999).is_empty() && p.tic(13.0) == "terminar");
+        p.terminar(13.0);
+        assert!(p.ganador == "empate" && p.ganador_equipo == 0);
+        let m = p.mensaje(13.0, 3, Map::new());
+        assert_eq!(m["tabla"], serde_json::json!([["Ana", "rojo", 0], ["Beto", "azul", 0], ["Caro", "rojo", 0]]));
+        assert_eq!(m["ganador"], "empate");
+        p.salir("Ana");
+        p.entrar("Dani");
+        assert_eq!(p.equipo("Dani"), "rojo");
+    }
 
     #[test]
     fn casos_compartidos_con_godot() {

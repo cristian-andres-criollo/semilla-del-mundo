@@ -55,6 +55,7 @@ const BYTES := "bytes"
 const D := "d"
 const DI := "di"
 const J := "j"  # objeto JSON tal cual (los números quedan como decimales)
+const L := "l"  # lista JSON (los números enteros vuelven a ser int)
 
 ## Servidor → cliente. método → {t, tipo?, destino, campos [[nombre, tipo]...]}
 ## destino: "main" (escena principal), "entidad" (lleva "id"), "propio" (el
@@ -66,6 +67,9 @@ const S_C := {
 	"reproducir_sonido": {"t": "sonido", "destino": "main", "campos": [["recurso", T]]},
 	"cambiar_bloque": {"t": "bloque", "destino": "main", "campos": [["id", T], ["visible", B], ["pos", V3], ["duracion", F]]},
 	"actualizar_misiones": {"t": "misiones", "destino": "main", "campos": [["misiones", D], ["ofrece", D]]},
+	"actualizar_partida": {"t": "partida", "destino": "main", "campos": [["estado", T], ["ronda", I], ["queda", F],
+		["jugadores", I], ["equipos", D], ["tabla", L], ["ganador", T], ["variables", D]]},
+	"mostrar_anuncio": {"t": "anuncio", "destino": "main", "campos": [["texto", T]]},
 	"mostrar_texto": {"t": "efecto", "tipo": "texto", "destino": "entidad", "campos": [["texto", T], ["color", C]]},
 	"mostrar_golpe": {"t": "efecto", "tipo": "golpe", "destino": "entidad", "campos": [["cantidad", I]]},
 	"mostrar_habilidad": {"t": "efecto", "tipo": "habilidad", "destino": "entidad", "campos": [["texto", T], ["color", C], ["radio", F]]},
@@ -484,6 +488,8 @@ static func desde_json(v: Variant, tipo: String) -> Variant:
 			return normalizar(v) if v is Dictionary else {}
 		J:
 			return v if v is Dictionary else {}
+		L:
+			return normalizar(v) if v is Array else []
 		DI:
 			var d := {}
 			if v is Dictionary:

@@ -88,6 +88,10 @@ Son las mismas que en `hacer`, con argumentos en orden. Las que necesitan un jug
 | `cambiar_entidad("id", "componente.campo", VALOR)` | `{"cambiar_entidad": "id", "componentes": {"componente": {"campo": VALOR}}}` (un campo por línea; ver abajo) |
 | `crear_entidad("tipo", x, y, z)` | `{"crear_entidad": "tipo", "pos": [x, y, z]}` (x, y, z pueden ser fórmulas) |
 | `borrar_entidad("id")` | `{"borrar_entidad": "id"}`: la entidad con ese `id` se quita y no vuelve |
+| `sumar_puntos(FÓRMULA)` | `{"sumar_puntos": "fórmula"}`: puntos de la partida al jugador y a su equipo ([partida.md](partida.md)) |
+| `poner_equipo("id")` | `{"poner_equipo": "id"}`: cambia al jugador de equipo |
+| `terminar_ronda()` | `{"terminar_ronda": true}`: termina la ronda ya (necesita `partida.rondas`) |
+| `anunciar("texto")`, `anunciar("texto", "todos")` | `{"anunciar": "texto", "a": "todos"}`: letrero grande en el centro (hasta 80 letras) |
 
 Las reglas de cada acción (objetos que existen, bloques con ese `id`, variables declaradas…) son las mismas que en
 `hacer` y se revisan al cargar el mundo.

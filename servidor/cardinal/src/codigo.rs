@@ -34,6 +34,9 @@ const ACCIONES: &[(&str, usize, usize, &str)] = &[
     // Entidades (especificacion/codigo.md, «Código por entidad»).
     ("cambiar", 2, 2, "tv"), ("cambiar_entidad", 3, 3, "ttv"), ("crear_entidad", 4, 4, "tfff"),
     ("borrar", 0, 0, ""), ("borrar_entidad", 1, 1, "t"),
+    // La partida (especificacion/partida.md).
+    ("sumar_puntos", 1, 1, "f"), ("poner_equipo", 1, 1, "t"), ("terminar_ronda", 0, 0, ""),
+    ("anunciar", 1, 2, "tt"),
 ];
 
 const SIN_DESTINO: usize = usize::MAX;
@@ -328,6 +331,10 @@ fn accion(spec: &(&str, usize, usize, &str), args: &[String], prefijo: &str, num
         "crear_entidad" => (json!({"crear_entidad": textos[0], "pos": [formulas[0], formulas[1], formulas[2]]}), None),
         "borrar" => (json!({"borrar_entidad": ""}), None),
         "borrar_entidad" => (json!({"borrar_entidad": textos[0]}), None),
+        "sumar_puntos" => (json!({"sumar_puntos": formulas[0]}), None),
+        "poner_equipo" => (json!({"poner_equipo": textos[0]}), None),
+        "terminar_ronda" => (json!({"terminar_ronda": true}), None),
+        "anunciar" => (con_a(json!({"anunciar": textos[0]})), None),
         _ => (json!({"logro": textos[0], "nombre": textos[1]}), None),
     })
 }
@@ -594,6 +601,17 @@ mod pruebas {
             Accion::CrearEntidad { tipo, pos: p } => json!({"tipo": "crear_entidad", "entidad": tipo, "pos": [calc(&p[0]), calc(&p[1]), calc(&p[2])]}),
             Accion::BorrarEntidad(id) => json!({"tipo": "borrar_entidad", "entidad": id}),
             Accion::Memoria { nombre, valor } => json!({"tipo": "memoria", "nombre": nombre, "valor": calc(valor)}),
+            Accion::SumarPuntos(n) => json!({"tipo": "sumar_puntos", "valor": formula::redondear(calc(n)) as i64}),
+            Accion::PonerEquipo(e) => json!({"tipo": "poner_equipo", "equipo": e}),
+            Accion::TerminarRonda => json!({"tipo": "terminar_ronda"}),
+            Accion::Anunciar { texto, a_todos } => {
+                let mut t = texto.replace("{jugador}", jugador);
+                for (k, x) in v {
+                    let bonito = if (x - x.round()).abs() < 1e-9 { format!("{}", *x as i64) } else { format!("{x:.1}") };
+                    t = t.replace(&format!("{{{k}}}"), &bonito);
+                }
+                json!({"tipo": "anunciar", "texto": t, "a_todos": a_todos})
+            }
         }
     }
 
@@ -636,7 +654,8 @@ mod pruebas {
             }
             let eventos_mundo = if suceso.is_some() { json!([]) } else { json!([ev]) };
             let d = json!({"variables": mundo["variables"], "bloques": bloques, "tipos_enemigo": tipos, "eventos": eventos_mundo,
-                "tipos_entidad": tipos_entidad, "entidades": mundo["entidades"]});
+                "tipos_entidad": tipos_entidad, "entidades": mundo["entidades"],
+                "partida": mundo["partida"]});
             let r = crate::eventos::compilar(d.as_object().unwrap(), &catalogo, &estadisticas);
             if let Some(error) = caso.get("error").and_then(Value::as_str) {
                 match r {

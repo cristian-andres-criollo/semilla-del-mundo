@@ -57,6 +57,7 @@ var reglas: RefCounted
 # diccionario nuevo al cambiar, para que la red detecte el cambio.
 var inventario: Dictionary = {}  # id -> cantidad
 var equipo: Dictionary = {}      # "arma" / "armadura" -> id
+var equipo_partida := ""         # solo en el servidor: el equipo de la partida (especificacion/partida.md)
 # Misiones: "mundo/mision" -> {estado, progreso}. Las decide Cardinal.
 var misiones: Dictionary = {}
 ## Marcas de los eventos ("mundo/nombre" -> número): las guarda el Nexus. Solo servidor.
@@ -537,7 +538,8 @@ func pedir_ataque() -> void:
 	var mundo := _mundo()
 	if mundo and bool(mundo.tipo.get("jcj", false)):
 		for otro in get_tree().get_nodes_in_group("jugadores"):
-			if otro != self and otro.vida > 0 and otro.position.distance_to(position) <= reglas.alcance_ataque():
+			if otro != self and otro.vida > 0 and not _mismo_equipo(otro) \
+					and otro.position.distance_to(position) <= reglas.alcance_ataque():
 				otro.recibir_danio(reglas.danio(variables_combate(), otro.variables_combate()), self)
 
 
@@ -569,7 +571,7 @@ func usar_habilidad(id: String) -> void:
 		# Jugador contra jugador: las habilidades también alcanzan a los otros jugadores.
 		var mundo := _mundo()
 		if mundo and bool(mundo.tipo.get("jcj", false)):
-			candidatos += get_tree().get_nodes_in_group("jugadores").filter(func(j: Node) -> bool: return j != self and j.vida > 0)
+			candidatos += get_tree().get_nodes_in_group("jugadores").filter(func(j: Node) -> bool: return j != self and j.vida > 0 and not _mismo_equipo(j))
 		for enemigo in candidatos:
 			var distancia: float = enemigo.position.distance_to(position)
 			if distancia > float(h["alcance"]):
@@ -1457,3 +1459,8 @@ func _crear_panel_dialogo() -> void:
 	_pista.add_theme_color_override("font_outline_color", Color.BLACK)
 	_pista.add_theme_constant_override("outline_size", 8)
 	capa.add_child(_pista)
+
+
+## En una partida con equipos, los de un mismo equipo no se hacen daño (especificacion/partida.md).
+func _mismo_equipo(otro: Node) -> bool:
+	return equipo_partida != "" and equipo_partida == str(otro.get("equipo_partida"))

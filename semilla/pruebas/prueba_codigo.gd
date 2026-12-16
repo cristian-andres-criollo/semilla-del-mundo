@@ -61,7 +61,7 @@ func _probar(caso: Dictionary, mundo: Dictionary) -> void:
 		tipos[t] = {"vida": 10}
 	var d := {"variables": mundo["variables"].duplicate(), "bloques": bloques, "tipos_enemigo": tipos,
 		"eventos": [] if de_entidad else [ev], "tipos_entidad": tipos_entidad,
-		"entidades": mundo.get("entidades", []).duplicate(true)}
+		"entidades": mundo.get("entidades", []).duplicate(true), "partida": mundo.get("partida", {}).duplicate(true)}
 	var catalogo := {}
 	for o in mundo["objetos"]:
 		catalogo[o] = {}
@@ -171,6 +171,13 @@ func _normalizar(a: Dictionary, v: Dictionary, jugador: String) -> Dictionary:
 		"memoria":
 			r["nombre"] = a["nombre"]
 			r["valor"] = Formula.evaluar(a["valor"], v)
+		"sumar_puntos":
+			r["valor"] = roundi(Formula.evaluar(a["valor"], v))
+		"poner_equipo":
+			r["equipo"] = a["equipo"]
+		"anunciar":
+			r["texto"] = _rellenar(a["texto"], v, jugador)
+			r["a_todos"] = a["a_todos"]
 	return r
 
 
