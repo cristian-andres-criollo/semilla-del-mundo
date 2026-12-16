@@ -164,6 +164,9 @@ jobs:
       - name: Prueba de la moderación automática (casos compartidos con Rust)
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_moderacion.gd
 
+      - name: Prueba de la partida (equipos, rondas y HUD; casos compartidos con Rust)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_partida.gd
+
       - name: Prueba de las entidades por componentes (casos compartidos con Rust)
         run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_entidades.gd
 

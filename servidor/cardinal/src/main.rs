@@ -20,6 +20,7 @@ mod ia;
 mod juego;
 mod moderacion;
 mod mundo;
+mod partida;
 mod nexus;
 mod recursos;
 mod red;
