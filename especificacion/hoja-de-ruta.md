@@ -60,7 +60,7 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
   `red` (distancia de interés propia), acción `cambiar_entidad`, `aparecer` solo con lo que difiere del tipo y
   `cambio` campo por campo, rejilla de interés en los dos servidores, herramienta Entidad y panel de tipos en el
   editor ([entidades.md](entidades.md)).
-- **S18. Código por entidad** ✅ (2026-12-16): cada tipo de entidad puede tener código (Código Semilla) que reacciona a sucesos
+- **S18. Código por entidad** ✅ (2026-12-15): cada tipo de entidad puede tener código (Código Semilla) que reacciona a sucesos
   (tocar, usar, recibir daño, temporizador, tecla) y crea, cambia o borra entidades. Hecho: `tipos_entidad.X.codigo`
   con los sucesos `usar`, `tocar`, `danio`, `tecla` y `cada`; variables `entidad.*` y `memoria.N`; acciones
   `cambiar`, `cambiar_entidad` (ahora también en el código de los eventos), `crear_entidad`, `borrar` y

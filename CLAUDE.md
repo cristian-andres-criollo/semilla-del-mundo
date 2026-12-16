@@ -77,7 +77,7 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   llega con S18); rejilla de interés en Godot (`red/protocolo.gd`) y Rust (`juego.rs`). Editor: herramienta Entidad
   (tecla 0), «Juego del mundo → Entidades», Inspector y Jerarquía. Casos compartidos en `casos_entidades.json`
   (validar, combinar, diferencia, eventos); prueba de red `pruebas/prueba_red_entidades.sh`.
-- **S18 ✅ (2026-12-16)**: código por entidad. `tipos_entidad.X.codigo` con sucesos `usar` (E), `tocar`, `danio`,
+- **S18 ✅ (2026-12-15)**: código por entidad. `tipos_entidad.X.codigo` con sucesos `usar` (E), `tocar`, `danio`,
   `tecla` (teclas de acción Z, X, C, V; mensajes `usar_entidad` y `tecla` del protocolo) y `cada`
   `{segundos, codigo}`; variables `entidad.*` y `memoria.N`; acciones `cambiar`, `cambiar_entidad` (también en el
   código de los eventos), `crear_entidad`, `borrar`, `borrar_entidad`; topes: 100 entidades creadas por código,
@@ -85,7 +85,7 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   `juego.rs`. Casos en `casos_codigo.json`; prueba de red `pruebas/prueba_codigo_entidades.sh`; editor:
   «Juego del mundo → Entidades» con código por suceso y «Revisar el código». **Siguiente: S19.**
 
-## Estado del plan (actualizado el 2026-12-16)
+## Estado del plan (actualizado el 2026-12-15)
 
 Hoja de ruta: 5 años de desarrollo con betas cerradas y publicación al público al final del año 5; luego 15 años de
 mejora continua.

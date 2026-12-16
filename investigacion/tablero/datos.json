@@ -1,188 +1,184 @@
 {
-  "actualizado": "2026-12-15T08:10:00-05:00",
+  "actualizado": "2026-12-15T20:30:00-05:00",
   "zona": "America/Bogota",
   "jornada": {
-    "titulo": "S17: red general de las entidades",
+    "titulo": "S18: código por entidad",
     "fecha": "2026-12-15",
-    "inicio": "07:30",
-    "fin": "08:15",
-    "estado": "S17 terminado: componentes por la red, interés por zonas y entidades en el editor (Godot y Rust)",
+    "inicio": "19:59",
+    "fin": "20:30",
+    "estado": "S18 terminado: cada tipo de entidad tiene su código (usar, tocar, daño, tecla, cada) y crea, cambia y borra entidades (Godot y Rust)",
     "ahora": "",
     "bloques": [
       {
-        "desde": "07:30",
-        "hasta": "08:15",
+        "desde": "19:59",
+        "hasta": "20:30",
         "tipo": "trabajo"
       }
     ],
     "nota_bloques": "Un solo bloque de trabajo.",
     "tareas": [
       {
-        "id": "SEM-97",
-        "titulo": "Nombres y componentes propios, componente red, combinar y diferencia",
+        "id": "SEM-107",
+        "titulo": "Código por tipo de entidad con sucesos",
+        "area": "general",
+        "puntos": 5,
+        "estado": "hecho",
+        "plan": [
+          "19:59",
+          "20:08"
+        ],
+        "real": [
+          "19:59",
+          "20:11"
+        ],
+        "avance": 100,
+        "detalle": "usar, tocar, danio, tecla y cada; entidad.* y memoria.N; casos compartidos en casos_codigo.json."
+      },
+      {
+        "id": "SEM-108",
+        "titulo": "Crear, cambiar y borrar entidades desde el código",
         "area": "general",
         "puntos": 3,
         "estado": "hecho",
         "plan": [
-          "07:30",
-          "07:45"
+          "20:00",
+          "20:11"
         ],
         "real": [
-          "07:30",
-          "07:47"
+          "20:00",
+          "20:11"
         ],
         "avance": 100,
-        "detalle": "Validación con casos compartidos Godot/Rust (casos_entidades.json)."
+        "detalle": "cambiar, cambiar_entidad (también en eventos), crear_entidad, borrar, borrar_entidad; tope de 100 creadas."
       },
       {
-        "id": "SEM-95",
-        "titulo": "Replicar cualquier componente por la red e interés por zonas",
-        "area": "red",
-        "puntos": 5,
-        "estado": "hecho",
-        "plan": [
-          "07:45",
-          "07:55"
-        ],
-        "real": [
-          "07:47",
-          "07:56"
-        ],
-        "avance": 100,
-        "detalle": "aparecer con lo que difiere del tipo, cambio campo por campo, rejilla de interés, cambiar_entidad."
-      },
-      {
-        "id": "SEM-96",
-        "titulo": "Colocar y editar entidades en el editor",
+        "id": "SEM-109",
+        "titulo": "El editor escribe y revisa el código de cada tipo",
         "area": "editor",
-        "puntos": 5,
+        "puntos": 3,
         "estado": "hecho",
         "plan": [
-          "07:55",
-          "08:00"
+          "20:11",
+          "20:18"
         ],
         "real": [
-          "07:56",
-          "08:00"
+          "20:12",
+          "20:18"
         ],
         "avance": 100,
-        "detalle": "Herramienta Entidad (tecla 0), tipos en Juego del mundo, Inspector, Jerarquía."
+        "detalle": "Un recuadro por suceso con colores y «Revisar el código» que marca la línea del error."
       },
       {
-        "id": "SEM-98",
-        "titulo": "Pruebas de red de S17 y documentación",
+        "id": "SEM-110",
+        "titulo": "Pruebas de red de S18 y documentación",
         "area": "calidad",
         "puntos": 2,
         "estado": "hecho",
         "plan": [
-          "08:00",
-          "08:15"
+          "20:15",
+          "20:30"
         ],
         "real": [
-          "08:00",
-          "08:10"
+          "20:13",
+          "20:28"
         ],
         "avance": 100,
-        "detalle": "prueba_red_entidades.sh en los dos servidores; entidades.md, protocolo.md, mundo.md, README."
+        "detalle": "prueba_codigo_entidades.sh en los dos servidores; codigo.md, entidades.md, protocolo.md, mundo.md, esquema, README."
       }
     ],
     "burndown": [
       {
-        "hora": "07:30",
-        "restantes": 15
+        "hora": "19:59",
+        "restantes": 13
       },
       {
-        "hora": "07:47",
-        "restantes": 12
+        "hora": "20:11",
+        "restantes": 5
       },
       {
-        "hora": "07:56",
-        "restantes": 7
-      },
-      {
-        "hora": "08:00",
+        "hora": "20:18",
         "restantes": 2
       },
       {
-        "hora": "08:10",
+        "hora": "20:28",
         "restantes": 0
       }
     ],
     "pruebas": [
       [
-        "prueba_red_entidades.sh (Godot y Rust)",
+        "prueba_codigo_entidades.sh (Godot y Rust)",
         "ok",
-        "07:56"
+        "20:18"
       ],
       [
-        "cargo test (66)",
+        "cargo test",
         "ok",
-        "07:56"
+        "20:11"
       ],
       [
-        "prueba_entidades.gd",
+        "prueba_codigo.gd (86 casos)",
         "ok",
-        "07:56"
+        "20:25"
       ],
       [
-        "prueba_entidades_red.sh (Godot y Rust)",
+        "prueba_eventos/entidades/moderacion/tipo_juego/encargos",
         "ok",
-        "07:56"
+        "20:11"
       ],
       [
-        "prueba_eventos/codigo/moderacion/tipo_juego/encargos",
+        "prueba_red_entidades.sh y prueba_entidades_red.sh",
         "ok",
-        "07:56"
+        "20:15"
       ],
       [
         "prueba_red.sh y prueba_cardinal_rust.sh",
         "ok",
-        "07:56"
+        "20:15"
       ],
       [
         "prueba_editor.gd",
         "ok",
-        "08:00"
+        "20:25"
       ],
       [
         "prueba_colaboracion.sh",
         "ok",
-        "08:00"
+        "20:27"
       ],
       [
         "probar_esquema.py y validar_mundos.py",
         "ok",
-        "08:05"
+        "20:22"
       ]
     ],
     "commits": [
       [
-        "bd5a5a0",
-        "S17: entidades en el editor",
-        "08:00"
+        "553a966",
+        "S18: especificación y documentación",
+        "20:24"
       ],
       [
-        "d98a452",
-        "S17: red general de entidades",
-        "07:56"
+        "eef2d4c",
+        "S18: prueba de red y editor",
+        "20:18"
       ],
       [
-        "c4e96db",
-        "S17: nombres y componentes propios",
-        "07:47"
+        "3982fd4",
+        "S18: código por entidad",
+        "20:11"
       ]
     ]
   },
   "semilla": {
     "nombre": "La Semilla del Mundo",
     "cifras": {
-      "tareas_hechas": 95,
-      "sprints": 17,
-      "commits": 231,
-      "suites_prueba": 28,
+      "tareas_hechas": 99,
+      "sprints": 18,
+      "commits": 235,
+      "suites_prueba": 29,
       "pruebas_rust": 66,
-      "lineas_gd": 26410,
-      "lineas_rust": 12291
+      "lineas_gd": 27159,
+      "lineas_rust": 12892
     },
     "ci": {
       "commit": "d47264c",
@@ -334,12 +330,12 @@
       },
       {
         "n": 18,
-        "nombre": "Código por entidad",
-        "actual": true
+        "nombre": "Código por entidad"
       },
       {
         "n": 19,
-        "nombre": "Pantalla y reglas del juego"
+        "nombre": "Pantalla y reglas del juego",
+        "actual": true
       },
       {
         "n": 20,
@@ -1044,20 +1040,6 @@
         "estado": "hecho"
       },
       {
-        "id": "SEM-97",
-        "titulo": "Código por tipo de entidad con sucesos (tocar, usar, daño, temporizador, tecla)",
-        "sprint": 18,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
-        "id": "SEM-98",
-        "titulo": "Crear, cambiar y borrar entidades desde el código",
-        "sprint": 18,
-        "epica": "general",
-        "estado": "por hacer"
-      },
-      {
         "id": "SEM-99",
         "titulo": "HUD propio del juego, puntuaciones, equipos y rondas",
         "sprint": 19,
@@ -1126,9 +1108,49 @@
         "sprint": 17,
         "epica": "calidad",
         "estado": "hecho"
+      },
+      {
+        "id": "SEM-107",
+        "titulo": "Código por tipo de entidad con sucesos (tocar, usar, daño, temporizador, tecla)",
+        "sprint": 18,
+        "epica": "general",
+        "estado": "hecho"
+      },
+      {
+        "id": "SEM-108",
+        "titulo": "Crear, cambiar y borrar entidades desde el código, con tope de entidades creadas",
+        "sprint": 18,
+        "epica": "general",
+        "estado": "hecho"
+      },
+      {
+        "id": "SEM-109",
+        "titulo": "Escribir y revisar el código de cada tipo en el editor",
+        "sprint": 18,
+        "epica": "editor",
+        "estado": "hecho"
+      },
+      {
+        "id": "SEM-110",
+        "titulo": "Pruebas de red de S18 en los dos servidores y documentación",
+        "sprint": 18,
+        "epica": "calidad",
+        "estado": "hecho"
       }
     ],
     "commits": [
+      [
+        "553a966",
+        "S18: especificación y documentación"
+      ],
+      [
+        "eef2d4c",
+        "S18: prueba de red y editor"
+      ],
+      [
+        "3982fd4",
+        "S18: código por entidad (Godot y Rust)"
+      ],
       [
         "d98a452",
         "S17: red general de entidades"
