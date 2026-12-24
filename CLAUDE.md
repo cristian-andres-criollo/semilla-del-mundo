@@ -22,6 +22,9 @@ completo), lo publica en internet y otros entran; el **Cardinal** (con IA opcion
 - **Responder siempre en español**, claro y sin jerga innecesaria.
 - **Commits autorizados**: «tienes autorización para subir los commits; no me estés preguntando, subes un commit y
   sigues con la siguiente tarea». Rama de trabajo: la que indique la sesión (la última fue `claude/stoic-meitner-xn86m1`).
+- **Trabajo seguido (pedido del dueño, 2026-12-24)**: «terminas una jornada, la subes sin preguntarme; si ves que
+  todo bien, la subes, y continúas con la siguiente jornada, con la siguiente fase del plan». Al cerrar un sprint
+  (pruebas en local bien), subir los commits, actualizar el tablero y seguir con el siguiente sprint sin preguntar.
 - **No** publicar releases, **no** fusionar PRs, **no** lanzar la beta sin que el dueño lo pida.
 - **La tesis está en pausa**: «no hagas nada de la tesis por ahora, solo del proyecto».
 - **Solo el programa y el motor**: nada de plantillas de juego por ahora.
