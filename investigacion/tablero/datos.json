@@ -1,22 +1,52 @@
 {
- "actualizado": "2026-12-24T17:54:50-05:00",
+ "actualizado": "2026-12-24T18:17:44-05:00",
  "zona": "America/Bogota",
  "jornada": {
-  "titulo": "S20 código avanzado (wasm) · S21 física general",
+  "titulo": "S22 mundos de cubos · S23 juegos rápidos (adelantadas)",
   "fecha": "2026-12-24",
   "inicio": "07:00",
-  "fin": "19:00",
-  "estado": "Trabajando",
-  "ahora": "Código avanzado en WebAssembly",
+  "fin": "20:17",
+  "estado": "Metas de hoy cumplidas a las 18:17: adelantando las del siguiente día",
+  "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
-    "hasta": "19:00",
+    "hasta": "20:17",
     "tipo": "trabajo"
    }
   ],
   "nota_bloques": "Jornada abierta sola: metas tomadas de las próximas del plan.",
   "tareas": [
+   {
+    "id": "SEM-102",
+    "titulo": "Vóxeles por trozos, terreno generado y mundo modificable",
+    "area": "general",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "18:17",
+     "19:17"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Del plan: sprint S22."
+   },
+   {
+    "id": "SEM-103",
+    "titulo": "Predicción en el cliente para juegos rápidos",
+    "area": "general",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "19:17",
+     "20:17"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Del plan: sprint S23."
+   }
+  ],
+  "cumplidas": [
    {
     "id": "SEM-100",
     "titulo": "Módulos WebAssembly aislados en los dos servidores",
@@ -39,17 +69,19 @@
     "titulo": "Cuerpos rígidos, sensores, proyectiles y vehículos",
     "area": "general",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "13:00",
      "19:00"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "18:17",
+     "18:17"
+    ],
+    "avance": 100,
     "detalle": "Del plan: sprint S21."
    }
   ],
-  "cumplidas": [],
   "burndown": [
    {
     "hora": "17:49",
@@ -58,9 +90,27 @@
    {
     "hora": "17:54",
     "restantes": 5
+   },
+   {
+    "hora": "18:17",
+    "restantes": 0
+   },
+   {
+    "hora": "18:17",
+    "restantes": 10
    }
   ],
   "pruebas": [
+   [
+    "Física en red (Godot y Rust)",
+    "ok",
+    "18:17"
+   ],
+   [
+    "Física: 11 casos iguales en Godot y Rust",
+    "ok",
+    "18:17"
+   ],
    [
     "WASM en red (Godot y Rust)",
     "ok",
@@ -73,6 +123,21 @@
    ]
   ],
   "commits": [
+   [
+    "776e92a",
+    "S21: física general en los dos servidores",
+    "18:17"
+   ],
+   [
+    "f127293",
+    "S21: componentes fisica, sensor y vehiculo",
+    "18:17"
+   ],
+   [
+    "92d1f49",
+    "S21: motor de física en Godot y Rust",
+    "18:17"
+   ],
    [
     "957993f",
     "S20: código avanzado en WASM en los dos servidores",
@@ -94,12 +159,12 @@
   "nombre": "La Semilla del Mundo",
   "cifras": {
    "tareas_hechas": 106,
-   "sprints": 20,
-   "commits": 243,
-   "suites_prueba": 32,
-   "pruebas_rust": 71,
+   "sprints": 21,
+   "commits": 248,
+   "suites_prueba": 34,
+   "pruebas_rust": 72,
    "lineas_gd": 27159,
-   "lineas_rust": 16168
+   "lineas_rust": 16670
   },
   "ci": {
    "commit": "d47264c",
@@ -263,12 +328,12 @@
    },
    {
     "n": 21,
-    "nombre": "Física general",
-    "actual": true
+    "nombre": "Física general"
    },
    {
     "n": 22,
-    "nombre": "Mundos de cubos"
+    "nombre": "Mundos de cubos",
+    "actual": true
    },
    {
     "n": 23,
@@ -979,7 +1044,7 @@
     "titulo": "Cuerpos rígidos, sensores, proyectiles y vehículos",
     "sprint": 21,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-102",
@@ -1089,6 +1154,18 @@
   ],
   "commits": [
    [
+    "776e92a",
+    "S21: física general en los dos servidores"
+   ],
+   [
+    "f127293",
+    "S21: componentes fisica, sensor y vehiculo"
+   ],
+   [
+    "92d1f49",
+    "S21: motor de física en Godot y Rust"
+   ],
+   [
     "957993f",
     "S20: código avanzado en WASM en los dos servidores"
    ],
@@ -1107,18 +1184,6 @@
    [
     "fa57cc2",
     "S19: especificación de la partida"
-   ],
-   [
-    "553a966",
-    "S18: especificación y documentación"
-   ],
-   [
-    "eef2d4c",
-    "S18: prueba de red y editor"
-   ],
-   [
-    "3982fd4",
-    "S18: código por entidad (Godot y Rust)"
    ]
   ]
  },
