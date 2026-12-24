@@ -21,6 +21,7 @@
       "limo"
     ],
     "jugador": "Ana",
+    "voxeles": {"tamano": [32, 32, 32], "materiales": {"1": {"nombre": "Tierra", "color": "#7a5230"}}, "generar": {"forma": "plano", "altura": 8}},
     "recursos": {"ia": {"tipo": "wasm", "archivo": "ia.wasm"}, "golpe": {"tipo": "sonido", "archivo": "golpe.ogg"}},
     "partida": {"equipos": [{"id": "rojo", "nombre": "Rojos"}, {"id": "azul", "nombre": "Azules"}], "rondas": {"duracion": 60}},
     "tipos_entidad": {"pelota": {"componentes": {"modelo": {"forma": "esfera", "tamano": [0.5, 0.5, 0.5]}, "fisica": {"rebote": 0.5}}}, 
@@ -1188,6 +1189,11 @@
     {"nombre": "física: lanzar un tipo sin física", "codigo": "lanzar(\"puerta\", 0, 0, 0, 1, 0, 0)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: el tipo de entidad 'puerta' no tiene 'fisica'"},
     {"nombre": "física: lanzar un tipo que no existe", "codigo": "lanzar(\"nave\", 0, 0, 0, 1, 0, 0)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: el tipo de entidad 'nave' no está en 'tipos_entidad'"},
     {"nombre": "física: empujar una entidad que no existe", "codigo": "empujar_entidad(\"nada\", 1, 0, 0)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: no hay ninguna entidad con \"id\": \"nada\""},
-    {"nombre": "física: choque_x fuera de chocar", "tipo_entidad": "prueba", "suceso": "usar", "codigo": "mensaje(\"{choque_x}\")\nsi choque_x > 1 entonces\n  borrar()\nfin", "error": "el tipo de entidad 'prueba', código 'usar', línea 2: no existe la variable 'choque_x'"}
+    {"nombre": "física: choque_x fuera de chocar", "tipo_entidad": "prueba", "suceso": "usar", "codigo": "mensaje(\"{choque_x}\")\nsi choque_x > 1 entonces\n  borrar()\nfin", "error": "el tipo de entidad 'prueba', código 'usar', línea 2: no existe la variable 'choque_x'"},
+    {"nombre": "cubos: poner y quitar", "codigo": "poner_voxel(mundo.puntos, 2 + 1, 0, 1)\nquitar_voxel(1, 2, 3)", "cuando": "entrar_mundo", "variables": {"mundo.puntos": 4}, "acciones": [{"tipo": "poner_voxel", "pos": [4, 3, 0], "material": 1}, {"tipo": "poner_voxel", "pos": [1, 2, 3], "material": 0}]},
+    {"nombre": "cubos: material que no existe", "codigo": "poner_voxel(0, 0, 0, 9)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: el material 9 no está en 'voxeles.materiales'"},
+    {"nombre": "cubos: el material es un número", "codigo": "poner_voxel(0, 0, 0, mundo.puntos)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'poner_voxel': el argumento 4 debe ser un número"},
+    {"nombre": "cubos: variables del cubo roto", "codigo": "si voxel_material == 1 entonces\n  mensaje(\"Rompiste tierra en {voxel_y}\")\nfin", "cuando": "romper_voxel", "variables": {"voxel_material": 1, "voxel_y": 7.5}, "acciones": [{"tipo": "mensaje", "texto": "Rompiste tierra en 7.5", "a_todos": false}]},
+    {"nombre": "cubos: voxel_x fuera de los eventos de cubos", "codigo": "mensaje(\"{voxel_x}\")\nsi voxel_x > 1 entonces\n  mensaje(\"a\")\nfin", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 2: no existe la variable 'voxel_x'"}
   ]
 }

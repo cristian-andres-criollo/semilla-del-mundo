@@ -94,6 +94,7 @@ Son las mismas que en `hacer`, con argumentos en orden. Las que necesitan un jug
 | `anunciar("texto")`, `anunciar("texto", "todos")` | `{"anunciar": "texto", "a": "todos"}`: letrero grande en el centro (hasta 80 letras) |
 | `empujar(VX, VY, VZ)`, `empujar_entidad("id", VX, VY, VZ)` | `{"empujar_entidad": "" o "id", "velocidad": [...]}`: suma velocidad a un cuerpo con física ([fisica.md](fisica.md)) |
 | `lanzar("tipo", X, Y, Z, VX, VY, VZ)` | `{"lanzar": "tipo", "pos": [...], "velocidad": [...]}`: crea una entidad con física lanzada |
+| `poner_voxel(X, Y, Z, M)`, `quitar_voxel(X, Y, Z)` | `{"poner_voxel": [...], "material": M}`, `{"quitar_voxel": [...]}`: cambia el cubo que contiene el punto (mundos de cubos, [voxeles.md](voxeles.md)) |
 | `wasm("modulo", "funcion", F1, …)` | `{"wasm": "modulo", "funcion": "funcion", "args": ["F1", …]}`: llama a código avanzado en WebAssembly, hasta 8 fórmulas ([wasm.md](wasm.md)) |
 
 Las reglas de cada acción (objetos que existen, bloques con ese `id`, variables declaradas…) son las mismas que en

@@ -118,7 +118,17 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   1/30 s; casos `casos_fisica.json` (regenerar con `GENERAR_CASOS_FISICA=1 cargo test fisica`). Godot arma los
   bloques desde las cajas de la escena (`Fisica.bloques_de`). Las entidades que se mueven mandan `estado` y cuentan
   como móviles para el interés. Pruebas: `prueba_fisica.gd`, `pruebas/prueba_fisica_red.sh` (cliente
-  `pruebas/cliente_fisica.py`). **Siguiente: S22 (vóxeles por trozos).**
+  `pruebas/cliente_fisica.py`).
+- **S22 ✅ (2026-12-24)**: mundos de cubos (`especificacion/voxeles.md`, sección `voxeles`): materiales, generación
+  con semilla (ruido de valores con enteros de 32 bits, igual en `voxeles.rs` y `core/voxeles.gd`; casos
+  `casos_voxeles.json`, regenerar con `GENERAR_CASOS_VOXELES=1 cargo test voxeles`). No se guardan todos los cubos:
+  material = cambio o generación. El cliente genera el mundo y arma los trozos de 16³ cercanos
+  (`cliente/voxeles_vista.gd`, caras en `core/voxeles_malla.gd`); teclas Q (romper), F (poner), R (material) en
+  `cliente/controles.gd`. Mensajes `voxel` (C→S y S→C) y `voxeles` (al entrar). Rust: choques con
+  `Cuerpo::mover_con` + `cajas_cerca`; Godot: cajas para la física general y `ConcavePolygonShape3D` por trozo
+  cerca de jugadores y enemigos. Eventos `romper_voxel`/`poner_voxel`, acciones `poner_voxel`/`quitar_voxel`,
+  guardado en `voxeles.json` del Cardinal. Pruebas: `prueba_voxeles.gd`, `pruebas/prueba_voxeles_red.sh`.
+  **Siguiente: S23 (juegos rápidos: predicción en el cliente).**
 
 ## Estado del plan (actualizado el 2026-12-15)
 

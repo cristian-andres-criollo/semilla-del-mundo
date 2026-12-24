@@ -638,7 +638,9 @@ fn accion(
                 let m = a.get("material").and_then(Value::as_f64).unwrap_or(-1.0);
                 let existe = m.fract() == 0.0 && vox.get("materiales").and_then(|ms| ms.get((m as i64).to_string())).is_some();
                 if !existe {
-                    return Err(format!("{donde}: el material {} no está en 'voxeles.materiales'", texto(a.get("material").unwrap_or(&Value::Null))));
+                    let mt = a.get("material").unwrap_or(&Value::Null);
+                    let mt = mt.as_f64().filter(|x| x.fract() == 0.0).map(|x| (x as i64).to_string()).unwrap_or_else(|| texto(mt));
+                    return Err(format!("{donde}: el material {mt} no está en 'voxeles.materiales'"));
                 }
                 m as u8
             };

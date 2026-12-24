@@ -52,6 +52,8 @@ const ACCIONES := {
 	"wasm": [2, 10, "ttffffffff"],
 	# Física general (especificacion/fisica.md).
 	"empujar": [3, 3, "fff"], "empujar_entidad": [4, 4, "tfff"], "lanzar": [7, 7, "tffffff"],
+	# Mundos de cubos (especificacion/voxeles.md).
+	"poner_voxel": [4, 4, "fffn"], "quitar_voxel": [3, 3, "fff"],
 }
 
 static var _re_local := RegEx.create_from_string("^[a-z][a-z0-9_]{0,29}$")
@@ -314,6 +316,10 @@ static func _accion(nombre: String, args: Array, prefijo: String, num: int) -> V
 			return {"empujar_entidad": valores[0], "velocidad": valores.slice(1)}
 		"lanzar":
 			return {"lanzar": valores[0], "pos": valores.slice(1, 4), "velocidad": valores.slice(4)}
+		"poner_voxel":
+			return {"poner_voxel": valores.slice(0, 3), "material": valores[3]}
+		"quitar_voxel":
+			return {"quitar_voxel": valores}
 	return "acción desconocida"
 
 
@@ -464,6 +470,11 @@ static func desde_hacer(hacer: Array) -> Dictionary:
 					lineas.append("empujar(%s)" % ", ".join(partes))
 				else:
 					lineas.append("empujar_entidad(%s, %s)" % [t.call(v), ", ".join(partes)])
+			"poner_voxel", "quitar_voxel":
+				var partes: Array = (v if v is Array else []).map(func(x: Variant) -> String: return _formula_texto(x))
+				if tipo == "poner_voxel":
+					partes.append(_numero(a.get("material", 0)))
+				lineas.append("%s(%s)" % [tipo, ", ".join(partes)])
 			"lanzar":
 				var partes := [t.call(v)]
 				for k in ["pos", "velocidad"]:

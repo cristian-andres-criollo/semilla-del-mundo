@@ -55,6 +55,7 @@ const Directorio = preload("res://cliente/directorio.gd")
 const Inicio = preload("res://cliente/inicio.gd")
 const Ayuda = preload("res://cliente/ayuda.gd")
 const HudPartida = preload("res://cliente/hud_partida.gd")
+const VoxelesVista = preload("res://cliente/voxeles_vista.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -75,6 +76,8 @@ var _estado: Label
 var _aviso: Label
 var _hud_partida: HudPartida
 var _partida_pendiente := {}   # el último «partida», si llegó antes que el mundo
+var _vista_voxeles: VoxelesVista
+var _voxeles_pendientes := []  # cambios de cubos que llegaron antes que el mundo
 var _puerto := Red.PUERTO_POR_DEFECTO
 var _directorio: Node
 
@@ -221,6 +224,8 @@ func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
 		return
 	_id_mundo = nombre_mundo.get_file().trim_suffix(".seed")
 	_mundo.construir(datos)
+	if anfitrion_juega:
+		_preparar_vista_voxeles.call_deferred()
 	# Los clientes reciben el mundo con la lista de recursos (nombre, tipo y huella).
 	var para_enviar := datos.duplicate()
 	# El código avanzado (recursos «wasm») es solo del servidor: no se reparte a los jugadores.
@@ -517,6 +522,46 @@ func mostrar_anuncio(texto: String) -> void:
 		mostrar_mensaje(texto)
 
 
+## Servidor → todos: alguien rompió o puso un cubo (especificacion/voxeles.md).
+@rpc("authority", "call_local", "reliable")
+func cambiar_voxel(pos: Vector3, m: int) -> void:
+	var v = _mundo.voxeles if _mundo else null
+	if v == null:
+		_voxeles_pendientes.append([pos.x, pos.y, pos.z, m])
+		return
+	var p := Vector3i(roundi(pos.x), roundi(pos.y), roundi(pos.z))
+	v.poner(p.x, p.y, p.z, m)
+	print("[Voxel] %s | %d,%d,%d = %d" % [Red.nombre_jugador, p.x, p.y, p.z, m])
+	if _vista_voxeles:
+		_vista_voxeles.actualizar(p)
+
+
+## Servidor → quien entra: los cubos que cambiaron desde la generación.
+@rpc("authority", "call_remote", "reliable")
+func recibir_voxeles(cambios: Array) -> void:
+	var v = _mundo.voxeles if _mundo else null
+	if v == null:
+		_voxeles_pendientes.append_array(cambios)
+		return
+	for c in cambios:
+		if c is Array and c.size() == 4:
+			v.poner(int(c[0]), int(c[1]), int(c[2]), int(c[3]))
+	print("[Voxeles] %s | %d cambios recibidos" % [Red.nombre_jugador, cambios.size()])
+	if _vista_voxeles:
+		for c in cambios:
+			_vista_voxeles.actualizar(Vector3i(int(c[0]), int(c[1]), int(c[2])))
+
+
+## La vista de los cubos (solo con pantalla y si el mundo es de cubos).
+func _preparar_vista_voxeles() -> void:
+	if _vista_voxeles != null or _mundo == null or _mundo.voxeles == null or DisplayServer.get_name() == "headless":
+		return
+	_vista_voxeles = VoxelesVista.new()
+	add_child(_vista_voxeles)
+	_vista_voxeles.preparar(_mundo.voxeles, func() -> Node:
+		return _jugadores.get_node_or_null(str(multiplayer.get_unique_id())) if _jugadores else null)
+
+
 ## El HUD de la partida (se arma la primera vez que hace falta, con el mundo ya recibido).
 func _hud() -> HudPartida:
 	if _hud_partida == null and _mundo and _mundo.datos.get("partida") is Dictionary:
@@ -557,6 +602,10 @@ func recibir_mundo(texto: String) -> void:
 	$RecursosMundo.preparar_cliente(_mundo, datos.get("_recursos", {}))
 	if not _partida_pendiente.is_empty() and _hud() != null:
 		_hud_partida.actualizar(_partida_pendiente)
+	if not _voxeles_pendientes.is_empty():
+		recibir_voxeles(_voxeles_pendientes)
+		_voxeles_pendientes = []
+	_preparar_vista_voxeles()
 	get_window().title = "Semilla — %s — %s" % [_mundo.nombre(), Red.nombre_jugador]
 
 

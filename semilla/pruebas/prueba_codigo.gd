@@ -62,7 +62,7 @@ func _probar(caso: Dictionary, mundo: Dictionary) -> void:
 	var d := {"variables": mundo["variables"].duplicate(), "bloques": bloques, "tipos_enemigo": tipos,
 		"eventos": [] if de_entidad else [ev], "tipos_entidad": tipos_entidad,
 		"entidades": mundo.get("entidades", []).duplicate(true), "partida": mundo.get("partida", {}).duplicate(true),
-		"recursos": mundo.get("recursos", {}).duplicate(true)}
+		"recursos": mundo.get("recursos", {}).duplicate(true), "voxeles": mundo["voxeles"].duplicate(true)}
 	var catalogo := {}
 	for o in mundo["objetos"]:
 		catalogo[o] = {}
@@ -182,6 +182,9 @@ func _normalizar(a: Dictionary, v: Dictionary, jugador: String) -> Dictionary:
 		"empujar_entidad":
 			r["entidad"] = a["entidad"]
 			r["velocidad"] = (a["velocidad"] as Array).map(func(f: Variant) -> float: return Formula.evaluar(f, v))
+		"poner_voxel":
+			r["pos"] = (a["pos"] as Array).map(func(f: Variant) -> float: return Formula.evaluar(f, v))
+			r["material"] = a["material"]
 		"lanzar":
 			r["entidad"] = a["entidad_tipo"]
 			r["pos"] = (a["pos"] as Array).map(func(f: Variant) -> float: return Formula.evaluar(f, v))

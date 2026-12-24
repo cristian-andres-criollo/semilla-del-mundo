@@ -8,6 +8,7 @@ const Misiones = preload("res://cardinal/misiones.gd")
 const Entidades = preload("res://core/entidades.gd")
 const Partida = preload("res://core/partida.gd")
 const Voxeles = preload("res://core/voxeles.gd")
+var voxeles = null   # los cubos, si el mundo es de cubos (core/voxeles.gd)
 const Reglas = preload("res://core/reglas.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
 const Recursos = preload("res://core/recursos.gd")
@@ -601,6 +602,7 @@ func construir(d: Dictionary, anunciar := true) -> void:
 	datos = d
 	_reglas = null
 	_bloques_por_id.clear()
+	voxeles = Voxeles.desde(d)
 	_materiales_bloques.clear()
 	_npcs_base.clear()
 	_musica = null

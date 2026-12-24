@@ -678,7 +678,7 @@ mod pruebas {
             let eventos_mundo = if suceso.is_some() { json!([]) } else { json!([ev]) };
             let d = json!({"variables": mundo["variables"], "bloques": bloques, "tipos_enemigo": tipos, "eventos": eventos_mundo,
                 "tipos_entidad": tipos_entidad, "entidades": mundo["entidades"],
-                "partida": mundo["partida"], "recursos": mundo["recursos"]});
+                "partida": mundo["partida"], "recursos": mundo["recursos"], "voxeles": mundo["voxeles"]});
             let r = crate::eventos::compilar(d.as_object().unwrap(), &catalogo, &estadisticas);
             if let Some(error) = caso.get("error").and_then(Value::as_str) {
                 match r {

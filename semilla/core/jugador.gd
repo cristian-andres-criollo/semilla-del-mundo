@@ -24,6 +24,7 @@ signal quiere_hablar(jugador: Node, npc_id: String)
 signal quiere_chatear(jugador: Node, texto: String)
 ## Servidor: pidió usar una entidad (tecla E) o pulsó una tecla de acción (código por entidad).
 signal quiere_usar_entidad(jugador: Node, id_red: int)
+signal quiere_voxel(jugador: Node, pos: Vector3i, m: int)
 signal pulso_tecla(jugador: Node, tecla: int)
 
 const INVULNERABLE_AL_REVIVIR_MS := 2000
@@ -778,6 +779,17 @@ func hablar(npc_id: String) -> void:
 	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
 		return
 	quiere_hablar.emit(self, npc_id)
+
+
+## Cliente → servidor: romper (m = 0) o poner (m = material) un cubo (especificacion/voxeles.md).
+## El Cardinal lo revisa todo.
+@rpc("any_peer", "call_local", "reliable")
+func pedir_voxel(pos: Vector3, m: int) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
+		return
+	quiere_voxel.emit(self, Vector3i(roundi(pos.x), roundi(pos.y), roundi(pos.z)), m)
 
 
 ## Cliente → servidor: usar una entidad (su código «usar»). El Cardinal comprueba que esté cerca.

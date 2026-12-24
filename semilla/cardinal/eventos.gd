@@ -23,6 +23,7 @@ const Formula = preload("res://core/formula.gd")
 const Codigo = preload("res://core/codigo.gd")
 const Recursos = preload("res://core/recursos.gd")
 const Wasm = preload("res://core/wasm.gd")
+const Voxeles = preload("res://core/voxeles.gd")
 
 const MAX_EVENTOS := 200
 const MAX_ACCIONES := 20
@@ -37,11 +38,11 @@ const MAX_ENEMIGOS_DE_EVENTOS := 50
 const MIN_CADA_S := 1.0
 
 const DISPARADORES := ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona",
-	"derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina"]
+	"derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina", "romper_voxel", "poner_voxel"]
 const ACCIONES := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "variable", "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque",
 	"aparecer_enemigo", "esperar", "sonido", "logro", "cambiar_entidad", "crear_entidad", "borrar_entidad",
-	"memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar", "wasm", "empujar_entidad", "lanzar"]
+	"memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar", "wasm", "empujar_entidad", "lanzar", "poner_voxel", "quitar_voxel"]
 ## Disparadores sin jugador.
 const SIN_JUGADOR := ["inicio", "cada", "ronda_empieza", "ronda_termina"]
 ## Acciones que necesitan a un jugador (no valen en "inicio", "cada" ni los de ronda).
@@ -161,6 +162,12 @@ static func _compilar(d: Dictionary, catalogo: Dictionary, estadisticas: Array) 
 				if not zonas_ok.has(str(e.get("zona", ""))):
 					return "%s usa la zona '%s', que no está en 'zonas'" % [nombre_evento, e.get("zona", "")]
 				ev["zona"] = str(e["zona"])
+			"romper_voxel", "poner_voxel":
+				var mats: Variant = d.get("voxeles", {}).get("materiales", {}) if d.get("voxeles") is Dictionary else {}
+				var material := Voxeles._texto(e.get("material", ""))
+				if e.has("material") and not (mats is Dictionary and mats.has(material)):
+					return "%s usa el material %s, que no está en 'voxeles.materiales'" % [nombre_evento, material]
+				ev["material"] = material if e.has("material") else ""
 			"derrotar":
 				if e.has("enemigo") and not tipos_enemigo.has(str(e["enemigo"])):
 					return "%s usa el enemigo '%s', que no está en 'tipos_enemigo'" % [nombre_evento, e["enemigo"]]
@@ -181,6 +188,8 @@ static func _compilar(d: Dictionary, catalogo: Dictionary, estadisticas: Array) 
 		var permitidas := _variables_permitidas(variables, estadisticas, catalogo, con_jugador)
 		if cuando == "ronda_termina":
 			permitidas.append("ganador_equipo")
+		if cuando in ["romper_voxel", "poner_voxel"]:
+			permitidas.append_array(["voxel_x", "voxel_y", "voxel_z", "voxel_material"])
 		if e.has("si"):
 			var c: Variant = _formula(e["si"], permitidas, "%s ('si')" % nombre_evento)
 			if c is String:
@@ -380,6 +389,28 @@ static func _compilar_accion(a: Variant, donde: String, con_jugador: bool, permi
 			var partida: Variant = _datos_validando.get("partida")
 			if not (partida is Dictionary and partida.get("rondas") is Dictionary):
 				return "%s: 'terminar_ronda' necesita 'partida.rondas'" % donde
+		"poner_voxel", "quitar_voxel":
+			var vox: Variant = _datos_validando.get("voxeles")
+			if not vox is Dictionary:
+				return "%s: '%s' necesita un mundo de cubos ('voxeles')" % [donde, tipo]
+			if not v is Array or v.size() != 3:
+				return "%s: '%s' necesita [x, y, z]" % [donde, tipo]
+			var material := 0
+			if tipo == "poner_voxel":
+				var m: Variant = a.get("material")
+				var mats: Variant = vox.get("materiales", {})
+				if not ((m is int or m is float) and float(m) == floorf(float(m)) and mats is Dictionary and mats.has(str(int(m)))):
+					return "%s: el material %s no está en 'voxeles.materiales'" % [donde, Voxeles._texto(m)]
+				material = int(m)
+			var c := []
+			for x in v:
+				var f: Variant = _formula(x, permitidas, "%s ('%s')" % [donde, tipo])
+				if f is String:
+					return f
+				c.append(f)
+			r["pos"] = c
+			r["material"] = material
+			r["tipo"] = "poner_voxel"
 		"empujar_entidad", "lanzar":
 			var tipos_ent: Dictionary = _datos_validando.get("tipos_entidad", {}) if _datos_validando.get("tipos_entidad") is Dictionary else {}
 			if tipo == "lanzar":
@@ -626,7 +657,7 @@ func disparar(cuando: String, jugador: Node, filtro: Dictionary) -> void:
 		if ev["cuando"] != cuando:
 			continue
 		var clave := ""
-		for k in ["zona", "enemigo", "objeto", "npc"]:
+		for k in ["zona", "enemigo", "objeto", "npc", "material"]:
 			if ev.has(k):
 				clave = k
 		if clave != "" and ev[clave] != "" and ev[clave] != str(filtro.get(clave, "")):
@@ -819,6 +850,9 @@ func _accion(a: Dictionary, jugador: Node, locales := {}, entidad: Node = null, 
 			_cardinal.poner_equipo(jugador, a["equipo"])
 		"terminar_ronda":
 			_cardinal.terminar_ronda()
+		"poner_voxel":
+			var p: Array = a["pos"]
+			_cardinal.poner_voxel_en(Formula.evaluar(p[0], v), Formula.evaluar(p[1], v), Formula.evaluar(p[2], v), a["material"])
 		"empujar_entidad":
 			var vel := []
 			for f in a["velocidad"]:
@@ -1011,6 +1045,7 @@ static func _contiene(z: Dictionary, p: Vector3) -> bool:
 func _variables_para(jugador: Node, entidad: Node = null, extra := {}) -> Dictionary:
 	var v := {"jugadores": _cardinal.cantidad_jugadores()}
 	v.merge(_cardinal.variables_partida(jugador))
+	v.merge(_cardinal.ultimo_voxel)
 	if entidad != null and is_instance_valid(entidad):
 		v["entidad.x"] = entidad.position.x
 		v["entidad.y"] = entidad.position.y

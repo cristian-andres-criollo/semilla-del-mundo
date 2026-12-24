@@ -21,6 +21,10 @@ const ACCIONES := {
 	"accion_2": ["Acción 2 (la usan los mundos)", KEY_X],
 	"accion_3": ["Acción 3 (la usan los mundos)", KEY_C],
 	"accion_4": ["Acción 4 (la usan los mundos)", KEY_V],
+	# Mundos de cubos (especificacion/voxeles.md).
+	"romper": ["Romper el cubo que miras (mundos de cubos)", KEY_Q],
+	"poner": ["Poner un cubo (mundos de cubos)", KEY_F],
+	"material": ["Cambiar el cubo que pones (mundos de cubos)", KEY_R],
 }
 ## Teclas que no se pueden asignar (las usa la propia interfaz).
 const RESERVADAS := [KEY_ESCAPE, KEY_F1, KEY_F5, KEY_ENTER, KEY_KP_ENTER]

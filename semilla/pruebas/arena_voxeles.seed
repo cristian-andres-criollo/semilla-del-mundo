@@ -1,0 +1,68 @@
+{
+ "formato": "semilla-mundo",
+ "version": 1,
+ "nombre": "Arena de cubos",
+ "descripcion": "Pruebas de S22 (especificacion/voxeles.md): un mundo de cubos plano que se rompe, se construye y se guarda.",
+ "aparicion": {
+  "centro": [
+   0.5,
+   1,
+   0.5
+  ],
+  "radio": 0
+ },
+ "limite_caida": -20,
+ "bloques": [],
+ "voxeles": {
+  "tamano": [
+   32,
+   32,
+   32
+  ],
+  "materiales": {
+   "1": {
+    "nombre": "Tierra",
+    "color": "#7a5230"
+   },
+   "2": {
+    "nombre": "Piedra",
+    "color": "#8a8a8a",
+    "duro": true
+   }
+  },
+  "generar": {
+   "forma": "plano",
+   "altura": 8,
+   "capas": [
+    {
+     "material": 1,
+     "grosor": 2
+    },
+    {
+     "material": 2
+    }
+   ]
+  },
+  "colocables": [
+   1
+  ]
+ },
+ "eventos": [
+  {
+   "id": "tierra",
+   "cuando": "romper_voxel",
+   "material": 1,
+   "codigo": "mensaje(\"Tierra en {voxel_y}\")"
+  },
+  {
+   "id": "poner",
+   "cuando": "poner_voxel",
+   "codigo": "mensaje(\"Pusiste un cubo de {voxel_material}\")"
+  },
+  {
+   "id": "marca",
+   "cuando": "entrar_mundo",
+   "codigo": "poner_voxel(-2.5, 0.5, -2.5, 1)"
+  }
+ ]
+}

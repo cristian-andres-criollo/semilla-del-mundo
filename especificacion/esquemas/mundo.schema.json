@@ -241,7 +241,7 @@
 			"properties": {
 				"codigo": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Código Semilla en lugar de 'hacer' (ver especificacion/codigo.md)" },
 				"id": { "type": "string" },
-				"cuando": { "enum": ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina"] },
+				"cuando": { "enum": ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina", "romper_voxel", "poner_voxel"] },
 				"zona": { "type": "string" }, "enemigo": { "type": "string" }, "objeto": { "type": "string" }, "npc": { "type": "string" },
 				"segundos": { "type": "number", "minimum": 1 },
 				"si": { "$ref": "#/$defs/formula" },
@@ -280,6 +280,8 @@
 				{ "required": ["anunciar"], "properties": { "anunciar": { "type": "string", "minLength": 1, "maxLength": 80 }, "a": { "enum": ["jugador", "todos"] } } },
 				{ "required": ["empujar_entidad", "velocidad"], "properties": { "empujar_entidad": { "type": "string" }, "velocidad": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } } } },
 				{ "required": ["lanzar", "pos", "velocidad"], "properties": { "lanzar": { "type": "string" }, "pos": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } }, "velocidad": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } } } },
+				{ "required": ["poner_voxel", "material"], "properties": { "poner_voxel": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } }, "material": { "type": "integer", "minimum": 1, "maximum": 255 } } },
+				{ "required": ["quitar_voxel"], "properties": { "quitar_voxel": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } } } },
 				{ "required": ["wasm", "funcion"], "properties": { "wasm": { "type": "string" }, "funcion": { "type": "string", "minLength": 1, "maxLength": 64 }, "args": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/formula" } } } }
 			]
 		},

@@ -2694,9 +2694,12 @@ impl Juego {
             "usar_entidad" => self.usar_entidad(id, m.get("id").and_then(Value::as_u64).unwrap_or(0) as u32),
             "voxel" => {
                 let pos = m.get("pos").and_then(Value::as_array).filter(|p| p.len() == 3)
-                    .and_then(|p| Some([p[0].as_i64()?, p[1].as_i64()?, p[2].as_i64()?]));
+                    .and_then(|p| {
+                        let e = |v: &Value| v.as_f64().filter(|x| x.fract() == 0.0 && x.abs() < 1e6).map(|x| x as i64);
+                        Some([e(&p[0])?, e(&p[1])?, e(&p[2])?])
+                    });
                 if let Some(pos) = pos {
-                    self.voxel_jugador(id, pos, m.get("m").and_then(Value::as_i64).unwrap_or(-1));
+                    self.voxel_jugador(id, pos, m.get("m").and_then(Value::as_f64).map(|x| x as i64).unwrap_or(-1));
                 }
             }
             "tecla" => self.tecla(id, m.get("tecla").and_then(Value::as_i64).unwrap_or(0)),

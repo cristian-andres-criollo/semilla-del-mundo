@@ -96,6 +96,8 @@ variables locales y las mismas acciones), definido en [codigo.md](codigo.md). Un
 - `esperar` (0-300 s) pausa solo esa secuencia. Límites de una implementación: 100 secuencias a la vez, 400
   acciones por segundo, 50 enemigos creados por eventos vivos a la vez (no reaparecen solos).
 - `inicio` se dispara al arrancar el mundo; `cada`, cada `segundos` (≥ 1) desde el arranque.
+- `romper_voxel` y `poner_voxel` (mundos de cubos, [voxeles.md](voxeles.md)): cuando un jugador rompe o pone un
+  cubo; `material` (opcional) filtra por material; valen `voxel_x`, `voxel_y`, `voxel_z` y `voxel_material`.
 - `ronda_empieza` y `ronda_termina` (mundos con `partida`, [partida.md](partida.md)): al empezar cada ronda (la
   primera, justo después de `inicio`) y al terminar; en `ronda_termina` vale `ganador_equipo`.
 - `cambiar_entidad` (desde S17): `{"cambiar_entidad": "<id de entidad>", "componentes": {componente: {campo: valor}}}`

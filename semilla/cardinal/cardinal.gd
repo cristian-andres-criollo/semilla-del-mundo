@@ -21,6 +21,7 @@ const Entidades = preload("res://core/entidades.gd")
 const PartidaServidor = preload("res://cardinal/partida.gd")
 const Fisica = preload("res://core/fisica.gd")
 const Terreno = preload("res://core/terreno.gd")
+const VoxelesMalla = preload("res://core/voxeles_malla.gd")
 const Partida = preload("res://core/partida.gd")
 
 const RADIO_RECOGER := 2.5             # distancia para recoger un objeto del suelo
@@ -74,6 +75,14 @@ var _acum_fisica := 0.0
 var _bloques_fisica := []
 var _pasos_desde_bloques := 1000
 var _terreno_fisica: Variant = null
+# Mundos de cubos (especificacion/voxeles.md; como juego.rs).
+var ultimo_voxel := {"voxel_x": 0.0, "voxel_y": 0.0, "voxel_z": 0.0, "voxel_material": 0.0}
+var _cambios_voxel := {}       # peer -> [segundo, cuenta]
+var _voxeles_sucios := false
+var _guardado_voxeles_ms := 0
+var _carpeta := ""
+var _choques_voxeles := {}     # trozo (Vector3i) -> StaticBody3D (solo cerca de quien se mueve)
+var _choques_ms := 0
 var _variables_hud := PackedStringArray()  # las «mundo.V» que muestra el HUD
 var encargos: Encargos  # misiones que crea el Cardinal (cardinal/encargos.gd)
 var _encargos_activos := true
@@ -114,6 +123,8 @@ func _ready() -> void:
 	var carpeta_cardinal := str(Red.opciones["cardinal"]) if Red.opciones.get("cardinal") is String \
 		else "user://cardinal-datos".path_join(_id_mundo)
 	_moderacion = Moderacion.new(ProjectSettings.globalize_path(carpeta_cardinal), _id_mundo)
+	_carpeta = ProjectSettings.globalize_path(carpeta_cardinal)
+	_cargar_voxeles()
 	_social.moderacion = _moderacion
 	_social.aplicar_medida = _aplicar_medida
 	_social.personajes = _personajes
@@ -228,6 +239,13 @@ func _physics_process(delta: float) -> void:
 	_revisar_recogibles()
 	_revisar_toques()
 	_tic_fisica(delta)
+	if _mundo.voxeles != null:
+		if ahora - _choques_ms >= 500:
+			_choques_ms = ahora
+			_actualizar_choques_voxeles()
+		if _voxeles_sucios and ahora >= _guardado_voxeles_ms:
+			_guardado_voxeles_ms = ahora + 5000
+			_guardar_voxeles()
 	_eventos.revisar_zonas(_jugadores.get_children())
 	if partida.activa:
 		match partida.tic(ahora):
@@ -309,6 +327,7 @@ func presentar_jugador(id: int, nombre: String, contrasena: String, cuenta := ""
 		partida.entrar(str(personaje["nombre"]))
 		_poner_equipo_al_nodo(id)
 		_partida_sucia = true
+	_enviar_voxeles(id)
 	_eventos.disparar.call_deferred("entrar_mundo", _jugadores.get_node_or_null(str(id)), {})
 
 	var nivel := int(personaje["nivel"])
@@ -509,6 +528,7 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 	jugador.murio.connect(_on_jugador_murio)
 	jugador.quiere_hablar.connect(_on_quiere_hablar)
 	jugador.quiere_usar_entidad.connect(_on_quiere_usar_entidad)
+	jugador.quiere_voxel.connect(_on_quiere_voxel)
 	jugador.pulso_tecla.connect(_on_tecla)
 	jugador.quiere_chatear.connect(_on_quiere_chatear)
 	jugador.subio_nivel.connect(func(j: Node) -> void: _guardar(j.peer_id))
@@ -1276,6 +1296,163 @@ func anuncio_a_todos(texto: String) -> void:
 		_main.mostrar_anuncio.rpc_id(id, texto)
 
 
+# --- Mundos de cubos (especificacion/voxeles.md; como juego.rs) ------------------------
+
+## Un jugador quiere romper (m = 0) o poner (m = material) un cubo: el servidor lo revisa todo.
+func _on_quiere_voxel(jugador: Node, pos: Vector3i, m: int) -> void:
+	var v = _mundo.voxeles
+	if v == null or not v.editable or not v.dentro(pos.x, pos.y, pos.z) or m < 0 or m > 255:
+		return
+	var ojo: Vector3 = jugador.position + Vector3(0.0, 1.6, 0.0)
+	if ojo.distance_to(v.centro(pos.x, pos.y, pos.z)) > 6.5:
+		return
+	var segundo := int(Time.get_ticks_msec() / 1000)
+	var cuenta: Array = _cambios_voxel.get(jugador.peer_id, [segundo, 0])
+	if cuenta[0] != segundo:
+		cuenta = [segundo, 0]
+	cuenta[1] += 1
+	_cambios_voxel[jugador.peer_id] = cuenta
+	if cuenta[1] > 10:
+		return
+	var actual: int = v.material(pos.x, pos.y, pos.z)
+	if m == 0:
+		if actual == 0 or v.materiales.get(actual, {}).get("duro", false):
+			return
+	else:
+		if actual != 0 or not m in v.colocables:
+			return
+		var c: Vector3 = v.centro(pos.x, pos.y, pos.z)
+		for o in _jugadores.get_children():   # no se pone un cubo donde hay alguien
+			var dx := maxf(absf(o.position.x - c.x) - 0.5, 0.0)
+			var dz := maxf(absf(o.position.z - c.z) - 0.5, 0.0)
+			if dx * dx + dz * dz < 0.4 * 0.4 and o.position.y < c.y + 0.5 and o.position.y + 1.8 > c.y - 0.5:
+				return
+	cambiar_voxel(pos.x, pos.y, pos.z, m)
+	var centro: Vector3 = v.centro(pos.x, pos.y, pos.z)
+	var material := actual if m == 0 else m
+	ultimo_voxel = {"voxel_x": centro.x, "voxel_y": centro.y, "voxel_z": centro.z, "voxel_material": float(material)}
+	_eventos.disparar("romper_voxel" if m == 0 else "poner_voxel", jugador, {"material": str(material)})
+
+
+## Cambia un cubo y se lo cuenta a todos.
+func cambiar_voxel(x: int, y: int, z: int, m: int) -> void:
+	var v = _mundo.voxeles
+	if v == null or not v.dentro(x, y, z):
+		return
+	if v.cambios.size() >= v.MAX_CAMBIOS and not v.cambios.has(Vector3i(x, y, z)):
+		return
+	if v.material(x, y, z) == m:
+		return
+	_main.cambiar_voxel.rpc(Vector3(x, y, z), m)   # también lo cambia aquí (call_local)
+	_voxeles_sucios = true
+	for k in _moviles:
+		_moviles[k]["despierto"] = true   # puede faltarles el suelo
+	var t := VoxelesMalla.trozo_de(Vector3i(x, y, z))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				var k: Vector3i = t + Vector3i(dx, dy, dz)
+				if _choques_voxeles.has(k):
+					_choques_voxeles[k].queue_free()
+					_choques_voxeles.erase(k)
+	_choques_ms = 0   # se rehacen ya
+
+
+## `poner_voxel(...)` y `quitar_voxel(...)` del código: el cubo que contiene el punto.
+func poner_voxel_en(x: float, y: float, z: float, m: int) -> void:
+	if _mundo.voxeles == null:
+		return
+	var c: Vector3i = _mundo.voxeles.celda(x, y, z)
+	cambiar_voxel(c.x, c.y, c.z, m)
+
+
+## Quien entra recibe los cambios desde la generación (en trozos de hasta 5000).
+func _enviar_voxeles(peer: int) -> void:
+	var v = _mundo.voxeles
+	if v == null or v.cambios.is_empty():
+		return
+	var lista := []
+	for k in v.cambios:
+		lista.append([k.x, k.y, k.z, v.cambios[k]])
+		if lista.size() >= 5000:
+			_main.recibir_voxeles.rpc_id(peer, lista)
+			lista = []
+	if not lista.is_empty():
+		_main.recibir_voxeles.rpc_id(peer, lista)
+
+
+func _cargar_voxeles() -> void:
+	var v = _mundo.voxeles
+	if v == null:
+		return
+	var lista: Variant = JSON.parse_string(FileAccess.get_file_as_string(_carpeta.path_join("voxeles.json")))
+	if not lista is Array:
+		return
+	for c in lista.slice(0, v.MAX_CAMBIOS):
+		if c is Array and c.size() == 4:
+			var m := int(c[3])
+			if m >= 0 and m <= 255 and (m == 0 or v.materiales.has(m)):
+				v.poner(int(c[0]), int(c[1]), int(c[2]), m)
+	print("[Cardinal] %d cubos cambiados recuperados de la última vez." % v.cambios.size())
+
+
+func _guardar_voxeles() -> void:
+	_voxeles_sucios = false
+	var v = _mundo.voxeles
+	if v == null:
+		return
+	var lista := []
+	for k in v.cambios:
+		lista.append([k.x, k.y, k.z, v.cambios[k]])
+	DirAccess.make_dir_recursive_absolute(_carpeta)
+	var temporal := _carpeta.path_join("voxeles.json.tmp")
+	var f := FileAccess.open(temporal, FileAccess.WRITE)
+	if f == null:
+		push_warning("[Cardinal] No se pudieron guardar los cubos en %s." % _carpeta)
+		return
+	f.store_string(JSON.stringify(lista))
+	f.close()
+	DirAccess.rename_absolute(temporal, _carpeta.path_join("voxeles.json"))
+
+
+## Los cuerpos de Godot (jugadores y enemigos) chocan con los trozos que tienen cerca: se arman las cajas
+## de choque de esos trozos y se quitan las de los que quedaron lejos.
+func _actualizar_choques_voxeles() -> void:
+	var v = _mundo.voxeles
+	var cerca := {}
+	for cuerpo in _jugadores.get_children() + get_tree().get_nodes_in_group("enemigos"):
+		var c: Vector3i = v.celda(cuerpo.position.x, cuerpo.position.y, cuerpo.position.z)
+		var t := VoxelesMalla.trozo_de(c)
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for dz in [-1, 0, 1]:
+					cerca[t + Vector3i(dx, dy, dz)] = true
+	for k in _choques_voxeles.keys():
+		if not cerca.has(k):
+			_choques_voxeles[k].queue_free()
+			_choques_voxeles.erase(k)
+	var hechos := 0
+	for k in cerca:
+		if _choques_voxeles.has(k) or hechos >= 8:
+			continue
+		var t: Vector3i = k
+		if t.x < 0 or t.y < 0 or t.z < 0 or t.x * 16 >= v.tam.x or t.y * 16 >= v.tam.y or t.z * 16 >= v.tam.z:
+			continue
+		var caras := VoxelesMalla.caras(v, t)
+		var cuerpo := StaticBody3D.new()
+		cuerpo.position = Vector3(v.origen + t * 16)
+		if not (caras["vertices"] as PackedVector3Array).is_empty():
+			var forma := ConcavePolygonShape3D.new()
+			forma.backface_collision = true
+			forma.set_faces(caras["vertices"])
+			var colision := CollisionShape3D.new()
+			colision.shape = forma
+			cuerpo.add_child(colision)
+		_mundo.add_child(cuerpo)
+		_choques_voxeles[k] = cuerpo
+		hechos += 1
+
+
 # --- Física general (especificacion/fisica.md; como juego.rs) --------------------------
 
 func _registrar_movil(entidad: Node) -> void:
@@ -1375,7 +1552,10 @@ func _paso_fisica() -> void:
 			continue
 		if not m["despierto"]:
 			continue
-		var fuerza := Fisica.paso(c, m["material"], _bloques_fisica, _terreno_fisica)
+		var bloques: Array = _bloques_fisica
+		if _mundo.voxeles != null:
+			bloques = _bloques_fisica + _mundo.voxeles.cajas_cerca(c["px"], c["py"], c["pz"], c["radio"], c["alto"])
+		var fuerza := Fisica.paso(c, m["material"], bloques, _terreno_fisica)
 		e.position = Vector3(c["px"], c["py"], c["pz"])
 		e.pos_red = e.position
 		if Fisica.dormido(c) and m["conductor"] == null:
