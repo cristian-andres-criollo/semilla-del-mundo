@@ -5,7 +5,10 @@ extends RefCounted
 ## compartidos en especificacion/casos_entidades.json) y lo que el servidor y el cliente
 ## leen de cada componente.
 
-const COMPONENTES := ["colision", "etiqueta", "modelo", "movimiento", "recogible", "red", "vida"]
+const COMPONENTES := ["colision", "etiqueta", "fisica", "modelo", "movimiento", "recogible", "red", "sensor", "vehiculo", "vida"]
+## Campos numéricos de la física y el vehículo (especificacion/fisica.md): [campo, mínimo, máximo].
+const RANGOS_FISICA := [["gravedad", 0, 5], ["rebote", 0, 1], ["friccion", 0, 1], ["vida_s", 0, 3600]]
+const RANGOS_VEHICULO := [["velocidad", 1, 40], ["altura", 0, 5]]
 const FORMAS := ["caja", "esfera", "cilindro"]
 const MOVIMIENTOS := ["girar", "flotar"]
 const MAX_TIPOS := 200
@@ -135,6 +138,15 @@ static func validar_componentes(id: String, comps: Dictionary, catalogo: Diction
 					error = "el 'movimiento' de '%s' debe ser girar o flotar" % id
 				elif p.has("velocidad") and not _num_entre(p["velocidad"], 0, 20):
 					error = "la 'velocidad' de '%s' debe estar entre 0 y 20" % id
+			"fisica":
+				error = _validar_fisica(id, p, comps)
+			"sensor":
+				if not _num_entre(p.get("radio"), 0.5, 50):
+					error = "el 'radio' del 'sensor' de '%s' debe estar entre 0.5 y 50" % id
+			"vehiculo":
+				for r in RANGOS_VEHICULO:
+					if error == "" and p.has(r[0]) and not _num_entre(p[r[0]], r[1], r[2]):
+						error = "el campo '%s' del 'vehiculo' de '%s' debe estar entre %d y %d" % [r[0], id, r[1], r[2]]
 			"etiqueta":
 				if not p.get("texto") is String or str(p["texto"]).length() > 60:
 					error = "la 'etiqueta' de '%s' necesita 'texto' (hasta 60 letras)" % id
@@ -143,6 +155,29 @@ static func validar_componentes(id: String, comps: Dictionary, catalogo: Diction
 					error = "la 'distancia' de red de '%s' debe estar entre 0 y 1000 metros (0 = la ven todos)" % id
 		if error != "":
 			return error
+	return ""
+
+
+static func _validar_fisica(id: String, p: Dictionary, comps: Dictionary) -> String:
+	if p.has("tipo") and not str(p["tipo"]) in ["rigido", "proyectil"]:
+		return "la 'fisica' de '%s' debe ser rigido o proyectil" % id
+	for r in RANGOS_FISICA:
+		if p.has(r[0]) and not _num_entre(p[r[0]], r[1], r[2]):
+			return "el campo '%s' de la 'fisica' de '%s' debe estar entre %d y %d" % [r[0], id, r[1], r[2]]
+	if p.has("velocidad"):
+		var v: Variant = p["velocidad"]
+		var bien: bool = v is Array and v.size() == 3
+		if bien:
+			for x in v:
+				bien = bien and _num_entre(x, -200, 200)
+		if not bien:
+			return "la 'velocidad' de la 'fisica' de '%s' debe ser [x, y, z]" % id
+	if p.has("empujable") and not p["empujable"] is bool:
+		return "el campo 'empujable' de la 'fisica' de '%s' debe ser true o false" % id
+	if not comps.has("modelo"):
+		return "la 'fisica' de '%s' necesita un 'modelo' (usa su tamaño)" % id
+	if comps.get("colision") is Dictionary and comps["colision"].get("solida", false) == true:
+		return "'%s' no puede tener 'fisica' y 'colision.solida' a la vez" % id
 	return ""
 
 

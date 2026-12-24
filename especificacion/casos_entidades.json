@@ -878,7 +878,7 @@
      }
     }
    },
-   "error": "el tipo de entidad 'cofre' usa el componente 'volar', que no existe (hay: colision, etiqueta, modelo, movimiento, recogible, red, vida)"
+   "error": "el tipo de entidad 'cofre' usa el componente 'volar', que no existe (hay: colision, etiqueta, fisica, modelo, movimiento, recogible, red, sensor, vehiculo, vida)"
   },
   {
    "nombre": "componente no objeto",
@@ -929,7 +929,7 @@
      }
     }
    },
-   "error": "el tipo de entidad 'alfa' usa el componente 'y', que no existe (hay: colision, etiqueta, modelo, movimiento, recogible, red, vida)"
+   "error": "el tipo de entidad 'alfa' usa el componente 'y', que no existe (hay: colision, etiqueta, fisica, modelo, movimiento, recogible, red, sensor, vehiculo, vida)"
   },
   {
    "nombre": "orden alfabético de componentes",
@@ -18629,7 +18629,7 @@
      }
     ]
    },
-   "error": "la entidad 0 usa el componente 'volar', que no existe (hay: colision, etiqueta, modelo, movimiento, recogible, red, vida)"
+   "error": "la entidad 0 usa el componente 'volar', que no existe (hay: colision, etiqueta, fisica, modelo, movimiento, recogible, red, sensor, vehiculo, vida)"
   },
   {
    "nombre": "S17: componente propio que no es objeto",
@@ -18920,6 +18920,268 @@
     ]
    },
    "error": "'cofre (entidad 0)' se recoge como el objeto 'oro', que no existe"
+  },
+  {
+   "nombre": "física bien",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "modelo": {
+        "forma": "esfera",
+        "tamano": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "fisica": {
+        "tipo": "rigido",
+        "gravedad": 1,
+        "rebote": 0.5,
+        "friccion": 0.2,
+        "velocidad": [
+         1,
+         2,
+         3
+        ],
+        "empujable": true
+       },
+       "sensor": {
+        "radio": 3
+       },
+       "vehiculo": {
+        "velocidad": 12,
+        "altura": 1
+       }
+      }
+     }
+    }
+   },
+   "error": ""
+  },
+  {
+   "nombre": "proyectil bien",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "modelo": {
+        "forma": "esfera",
+        "tamano": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "fisica": {
+        "tipo": "proyectil",
+        "vida_s": 5
+       }
+      }
+     }
+    }
+   },
+   "error": ""
+  },
+  {
+   "nombre": "física de un tipo que no existe",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "modelo": {
+        "forma": "esfera",
+        "tamano": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "fisica": {
+        "tipo": "volador"
+       }
+      }
+     }
+    }
+   },
+   "error": "la 'fisica' de 'cosa' debe ser rigido o proyectil"
+  },
+  {
+   "nombre": "rebote fuera de rango",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "modelo": {
+        "forma": "esfera",
+        "tamano": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "fisica": {
+        "rebote": 2
+       }
+      }
+     }
+    }
+   },
+   "error": "el campo 'rebote' de la 'fisica' de 'cosa' debe estar entre 0 y 1"
+  },
+  {
+   "nombre": "gravedad fuera de rango",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "modelo": {
+        "forma": "esfera",
+        "tamano": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "fisica": {
+        "gravedad": -1
+       }
+      }
+     }
+    }
+   },
+   "error": "el campo 'gravedad' de la 'fisica' de 'cosa' debe estar entre 0 y 5"
+  },
+  {
+   "nombre": "velocidad mal",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "modelo": {
+        "forma": "esfera",
+        "tamano": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "fisica": {
+        "velocidad": [
+         1,
+         2
+        ]
+       }
+      }
+     }
+    }
+   },
+   "error": "la 'velocidad' de la 'fisica' de 'cosa' debe ser [x, y, z]"
+  },
+  {
+   "nombre": "empujable mal",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "modelo": {
+        "forma": "esfera",
+        "tamano": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "fisica": {
+        "empujable": "si"
+       }
+      }
+     }
+    }
+   },
+   "error": "el campo 'empujable' de la 'fisica' de 'cosa' debe ser true o false"
+  },
+  {
+   "nombre": "física sin modelo",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "fisica": {}
+      }
+     }
+    }
+   },
+   "error": "la 'fisica' de 'cosa' necesita un 'modelo' (usa su tamaño)"
+  },
+  {
+   "nombre": "física y colisión sólida",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "modelo": {
+        "forma": "esfera",
+        "tamano": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "fisica": {},
+       "colision": {
+        "solida": true
+       }
+      }
+     }
+    }
+   },
+   "error": "'cosa' no puede tener 'fisica' y 'colision.solida' a la vez"
+  },
+  {
+   "nombre": "sensor sin radio",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "modelo": {
+        "forma": "esfera",
+        "tamano": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "sensor": {}
+      }
+     }
+    }
+   },
+   "error": "el 'radio' del 'sensor' de 'cosa' debe estar entre 0.5 y 50"
+  },
+  {
+   "nombre": "vehículo muy rápido",
+   "mundo": {
+    "tipos_entidad": {
+     "cosa": {
+      "componentes": {
+       "modelo": {
+        "forma": "esfera",
+        "tamano": [
+         0.6,
+         0.6,
+         0.6
+        ]
+       },
+       "vehiculo": {
+        "velocidad": 100
+       }
+      }
+     }
+    }
+   },
+   "error": "el campo 'velocidad' del 'vehiculo' de 'cosa' debe estar entre 1 y 40"
   }
  ],
  "combinar": [
@@ -19382,7 +19644,7 @@
      }
     ]
    },
-   "error": "el evento 1, acción 1: 'letrero' usa el componente 'volar', que no existe (hay: colision, etiqueta, modelo, movimiento, recogible, red, vida)"
+   "error": "el evento 1, acción 1: 'letrero' usa el componente 'volar', que no existe (hay: colision, etiqueta, fisica, modelo, movimiento, recogible, red, sensor, vehiculo, vida)"
   },
   {
    "nombre": "componente que no es objeto",

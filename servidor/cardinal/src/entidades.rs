@@ -4,7 +4,10 @@
 
 use serde_json::{Map, Value};
 
-pub const COMPONENTES: [&str; 7] = ["colision", "etiqueta", "modelo", "movimiento", "recogible", "red", "vida"];
+pub const COMPONENTES: [&str; 10] = ["colision", "etiqueta", "fisica", "modelo", "movimiento", "recogible", "red", "sensor", "vehiculo", "vida"];
+/// Campos numéricos de la física y el vehículo (especificacion/fisica.md): (campo, mínimo, máximo).
+const RANGOS_FISICA: [(&str, f64, f64); 4] = [("gravedad", 0.0, 5.0), ("rebote", 0.0, 1.0), ("friccion", 0.0, 1.0), ("vida_s", 0.0, 3600.0)];
+const RANGOS_VEHICULO: [(&str, f64, f64); 2] = [("velocidad", 1.0, 40.0), ("altura", 0.0, 5.0)];
 const FORMAS: [&str; 3] = ["caja", "esfera", "cilindro"];
 const MOVIMIENTOS: [&str; 2] = ["girar", "flotar"];
 pub const MAX_TIPOS: usize = 200;
@@ -199,6 +202,17 @@ pub fn validar_componentes(
                     return Err(format!("la 'velocidad' de '{id}' debe estar entre 0 y 20"));
                 }
             }
+            "fisica" => validar_fisica(id, p, comps)?,
+            "sensor" if !entre(p.get("radio"), 0.5, 50.0) => {
+                return Err(format!("el 'radio' del 'sensor' de '{id}' debe estar entre 0.5 y 50"));
+            }
+            "vehiculo" => {
+                for (campo, min, max) in RANGOS_VEHICULO {
+                    if p.contains_key(campo) && !entre(p.get(campo), min, max) {
+                        return Err(format!("el campo '{campo}' del 'vehiculo' de '{id}' debe estar entre {min} y {max}"));
+                    }
+                }
+            }
             "red" if !entre(p.get("distancia"), 0.0, MAX_DISTANCIA_RED) => {
                 return Err(format!("la 'distancia' de red de '{id}' debe estar entre 0 y 1000 metros (0 = la ven todos)"));
             }
@@ -207,6 +221,33 @@ pub fn validar_componentes(
             }
             _ => {}
         }
+    }
+    Ok(())
+}
+
+fn validar_fisica(id: &str, p: &Map<String, Value>, comps: &Map<String, Value>) -> Result<(), String> {
+    if p.contains_key("tipo") && !matches!(p.get("tipo").and_then(Value::as_str), Some("rigido" | "proyectil")) {
+        return Err(format!("la 'fisica' de '{id}' debe ser rigido o proyectil"));
+    }
+    for (campo, min, max) in RANGOS_FISICA {
+        if p.contains_key(campo) && !entre(p.get(campo), min, max) {
+            return Err(format!("el campo '{campo}' de la 'fisica' de '{id}' debe estar entre {min} y {max}"));
+        }
+    }
+    if let Some(v) = p.get("velocidad") {
+        let bien = v.as_array().is_some_and(|a| a.len() == 3 && a.iter().all(|x| entre(Some(x), -200.0, 200.0)));
+        if !bien {
+            return Err(format!("la 'velocidad' de la 'fisica' de '{id}' debe ser [x, y, z]"));
+        }
+    }
+    if p.get("empujable").is_some_and(|e| !e.is_boolean()) {
+        return Err(format!("el campo 'empujable' de la 'fisica' de '{id}' debe ser true o false"));
+    }
+    if !comps.contains_key("modelo") {
+        return Err(format!("la 'fisica' de '{id}' necesita un 'modelo' (usa su tamaño)"));
+    }
+    if comps.get("colision").and_then(|c| c.get("solida")).and_then(Value::as_bool) == Some(true) {
+        return Err(format!("'{id}' no puede tener 'fisica' y 'colision.solida' a la vez"));
     }
     Ok(())
 }

@@ -81,7 +81,7 @@ problema es el que se informa:
 | Más de 200 tipos | `demasiados tipos de entidad (N, máximo 200)` |
 | Id mal escrito | `el tipo de entidad 'X' necesita un id de letras minúsculas, números o _ (hasta 32)` |
 | Sin `componentes` objeto | `el tipo de entidad 'X' debe tener 'componentes' { }` |
-| Componente desconocido | `el tipo de entidad 'X' usa el componente 'C', que no existe (hay: colision, etiqueta, modelo, movimiento, recogible, red, vida)` |
+| Componente desconocido | `el tipo de entidad 'X' usa el componente 'C', que no existe (hay: colision, etiqueta, fisica, modelo, movimiento, recogible, red, sensor, vehiculo, vida)` |
 | Un componente que no es objeto | `el componente 'C' de 'X' debe ser un objeto { }` |
 | `modelo` sin forma válida ni recurso | `el modelo de 'X' necesita 'forma': caja, esfera o cilindro (o un 'recurso')` |
 | `modelo.recurso` que no es un modelo | `el modelo de 'X' usa el recurso 'R', que no es un modelo del mundo` |
