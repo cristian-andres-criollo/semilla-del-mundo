@@ -1,0 +1,52 @@
+{
+ "formato": "semilla-mundo",
+ "version": 1,
+ "nombre": "Arena del código avanzado",
+ "descripcion": "Pruebas de S20 (especificacion/wasm.md): un módulo WebAssembly compilado desde Rust que el mundo llama desde Código Semilla.",
+ "aparicion": {
+  "centro": [
+   0,
+   1,
+   0
+  ],
+  "radio": 0
+ },
+ "limite_caida": -20,
+ "bloques": [
+  {
+   "pos": [
+    0,
+    -0.5,
+    0
+   ],
+   "tam": [
+    30,
+    1,
+    30
+   ],
+   "color": "#556677"
+  }
+ ],
+ "variables": {
+  "saludos": 0,
+  "primos": 0
+ },
+ "recursos": {
+  "ejemplo": {
+   "tipo": "wasm",
+   "archivo": "ejemplo.wasm"
+  }
+ },
+ "eventos": [
+  {
+   "id": "probar",
+   "cuando": "inicio",
+   "codigo": "wasm(\"ejemplo\", \"no_existe\")\nwasm(\"ejemplo\", \"primos\", 1, 2)\nwasm(\"ejemplo\", \"primos\", 1000)"
+  },
+  {
+   "id": "saludar",
+   "cuando": "entrar_mundo",
+   "codigo": "wasm(\"ejemplo\", \"saludo\")\nsi mundo.saludos >= 2 entonces\n  mensaje(\"Ya van {mundo.saludos} saludos\", \"todos\")\nfin"
+  }
+ ]
+}

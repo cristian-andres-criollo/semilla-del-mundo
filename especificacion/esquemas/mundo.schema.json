@@ -276,13 +276,14 @@
 				{ "required": ["sumar_puntos"], "properties": { "sumar_puntos": { "$ref": "#/$defs/formula" } } },
 				{ "required": ["poner_equipo"], "properties": { "poner_equipo": { "type": "string", "pattern": "^[a-z0-9_]{1,24}$" } } },
 				{ "required": ["terminar_ronda"], "properties": { "terminar_ronda": { "const": true } } },
-				{ "required": ["anunciar"], "properties": { "anunciar": { "type": "string", "minLength": 1, "maxLength": 80 }, "a": { "enum": ["jugador", "todos"] } } }
+				{ "required": ["anunciar"], "properties": { "anunciar": { "type": "string", "minLength": 1, "maxLength": 80 }, "a": { "enum": ["jugador", "todos"] } } },
+				{ "required": ["wasm", "funcion"], "properties": { "wasm": { "type": "string" }, "funcion": { "type": "string", "minLength": 1, "maxLength": 64 }, "args": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/formula" } } } }
 			]
 		},
 		"recurso": {
 			"type": "object", "required": ["tipo", "archivo"],
 			"properties": {
-				"tipo": { "enum": ["modelo", "textura", "sonido"] },
+				"tipo": { "enum": ["modelo", "textura", "sonido", "wasm"] },
 				"archivo": { "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$" }
 			}
 		},

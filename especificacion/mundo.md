@@ -25,7 +25,7 @@ Las explicaciones para creadores, con ejemplos, están en `semilla/README.md` y 
 | Misiones | `derrotar` → `objetivo` en `tipos_enemigo`; `recolectar` → objeto del catálogo. `npcs[].misiones` existen en `misiones`. Ids de NPC únicos |
 | Bloques | `id` únicos. `textura` es un recurso de tipo `textura`. `acabado` (opcional): `piedra`, `ladrillo`, `madera`, `baldosa`, `metal`, `cesped`, `arena` o `nieve` (texturas generadas por el motor que se multiplican por el color) |
 | NPC | `estilo` (opcional): `npc` (aldeano), `mago`, `guardia` o `comerciante` |
-| Recursos | `modelos[].recurso`, `tipos_enemigo[].modelo` y `npcs[].modelo` son de tipo `modelo`; `musica` y la acción `sonido`, de tipo `sonido`. `archivo` es solo un nombre (sin carpetas ni `..`) con extensión acorde: modelo `glb`; textura `png`, `jpg`, `jpeg`; sonido `ogg`, `wav`, `mp3` |
+| Recursos | `modelos[].recurso`, `tipos_enemigo[].modelo` y `npcs[].modelo` son de tipo `modelo`; `musica` y la acción `sonido`, de tipo `sonido`. `archivo` es solo un nombre (sin carpetas ni `..`) con extensión acorde: modelo `glb`; textura `png`, `jpg`, `jpeg`; sonido `ogg`, `wav`, `mp3`; wasm `wasm` (código avanzado, solo del servidor: [wasm.md](wasm.md)) |
 | Eventos | `zona` existe en `zonas`; `enemigo` en `tipos_enemigo`; `objeto` en el catálogo; `npc` en `npcs`; `variable` declarada en `variables`; `*_bloque` es un `id` de bloque; `aparecer_enemigo` un tipo; `cambiar_entidad` el `id` de una entidad y sus `componentes` válidos ([entidades.md](entidades.md)). Las acciones de jugador (`dar_objeto`, `quitar_objeto`, `dar_experiencia`, `restaurar`, `danio`, `teletransportar`, `marca`, `logro`, `sumar_puntos`, `poner_equipo`) no valen en `inicio`, `cada`, `ronda_empieza` ni `ronda_termina`. La sección `partida` (equipos, rondas, HUD) se revisa como dice [partida.md](partida.md) |
 | Reglas | Ver «Reglas de juego» |
 
@@ -158,7 +158,7 @@ Godot y el servidor en Rust calculan así la misma altura en cualquier punto.
 ## Recursos
 
 Los archivos de un mundo `X.seed` están en la carpeta `X/`, a su lado. Límites: 64 recursos, 64 MB en total,
-16 MB por modelo, 8 MB por textura o sonido, texturas de hasta 2048 px de lado. Los modelos glTF binarios no
+16 MB por modelo, 8 MB por textura o sonido, 1 MB por módulo `wasm` (que se carga y revisa al arrancar), texturas de hasta 2048 px de lado. Los modelos glTF binarios no
 pueden apuntar a archivos externos (`uri`) y tienen límites de nodos (2000), mallas (200), materiales (200),
 imágenes (64, PNG o JPEG de hasta 4096 px) y vértices (600 000). Ver también `protocolo.md` (reparto por la red).
 

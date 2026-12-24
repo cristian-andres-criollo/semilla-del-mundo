@@ -97,7 +97,16 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   `poner_equipo`, `terminar_ronda`, `anunciar`; eventos `ronda_empieza`/`ronda_termina` (`ganador_equipo`);
   mensajes `partida` y `anuncio`; en jcj los del mismo equipo no se dañan. Godot: `core/partida.gd`,
   `cardinal/partida.gd`, `cliente/hud_partida.gd`; Rust: `partida.rs` + `juego.rs`. Casos en `casos_partida.json`
-  y `casos_codigo.json`; prueba de red `pruebas/prueba_partida_red.sh`. **Siguiente: S20 (WASM).**
+  y `casos_codigo.json`; prueba de red `pruebas/prueba_partida_red.sh`.
+- **S20 ✅ (2026-12-24)**: código avanzado en WebAssembly (`especificacion/wasm.md`): recurso `"tipo": "wasm"`
+  (solo del servidor, no se reparte) y acción `wasm("modulo", "funcion", F…)` en Código Semilla. Intérprete propio
+  igual en los dos: `semilla/core/wasm.gd` y `servidor/cardinal/src/wasm.rs` (revisión de tipos, sin recursión,
+  100 000 pasos por llamada, 300 000 por segundo en el mundo, 32 páginas, 200 llamadas anidadas). Importaciones del
+  módulo `semilla`: mensaje, anunciar, leer, cambiar, sumar_puntos, dar_objeto, registrar (se aplican al terminar).
+  Casos: `casos_wasm.json` (4976 llamadas, regenerar con `pip install wasmtime` y
+  `python3 especificacion/generar_casos_wasm.py`); ejemplo en Rust `especificacion/wasm_ejemplo/` (compilar con
+  `rustup target add wasm32-unknown-unknown`). Pruebas: `prueba_wasm.gd`, `cargo test wasm`,
+  `pruebas/prueba_wasm_red.sh`. GDScript da ~1,4 M pasos/s. **Siguiente: S21 (física).**
 
 ## Estado del plan (actualizado el 2026-12-15)
 

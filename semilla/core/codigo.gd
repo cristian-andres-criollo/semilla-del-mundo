@@ -48,6 +48,8 @@ const ACCIONES := {
 	# La partida (especificacion/partida.md).
 	"sumar_puntos": [1, 1, "f"], "poner_equipo": [1, 1, "t"], "terminar_ronda": [0, 0, ""],
 	"anunciar": [1, 2, "tt"],
+	# Código avanzado (especificacion/wasm.md): módulo, función y hasta 8 fórmulas.
+	"wasm": [2, 10, "ttffffffff"],
 }
 
 static var _re_local := RegEx.create_from_string("^[a-z][a-z0-9_]{0,29}$")
@@ -302,6 +304,8 @@ static func _accion(nombre: String, args: Array, prefijo: String, num: int) -> V
 			if valores.size() > 1:
 				r["a"] = valores[1]
 			return r
+		"wasm":
+			return {"wasm": valores[0], "funcion": valores[1], "args": valores.slice(2)}
 	return "acción desconocida"
 
 
@@ -440,6 +444,11 @@ static func desde_hacer(hacer: Array) -> Dictionary:
 				lineas.append("poner_equipo(%s)" % t.call(v))
 			"terminar_ronda":
 				lineas.append("terminar_ronda()")
+			"wasm":
+				var partes := [t.call(v), t.call(a.get("funcion", ""))]
+				for x in (a.get("args", []) if a.get("args") is Array else []):
+					partes.append(_formula_texto(x))
+				lineas.append("wasm(%s)" % ", ".join(partes))
 			_:
 				return {"ok": false, "motivo": "una acción que no se conoce"}
 	var codigo := "\n".join(lineas)

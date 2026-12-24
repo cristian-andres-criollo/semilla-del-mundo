@@ -1459,6 +1459,7 @@ fn numerica(op: u16, pila: &mut Vec<u64>) -> Result<u64, String> {
     })
 }
 
+#[cfg(test)]
 /// Un valor para las pruebas: "i32:-5", "i64:7", "f32:0x3fc00000", "f64:0x3ff8000000000000" o "f64:nan".
 pub fn mostrar(t: Tipo, v: u64) -> String {
     match t {
@@ -1471,6 +1472,7 @@ pub fn mostrar(t: Tipo, v: u64) -> String {
     }
 }
 
+#[cfg(test)]
 /// Lo contrario de `mostrar` (para los argumentos de las pruebas).
 pub fn leer_valor(s: &str) -> Option<u64> {
     let (t, v) = s.split_once(':')?;

@@ -51,8 +51,8 @@ Los textos se pasan como `(puntero, largo)` a la memoria del módulo, en UTF-8, 
 | `dar_objeto` | `(i32, i32, i32)` | Da un objeto del catálogo (id, cantidad 1-99) al jugador del suceso |
 | `registrar` | `(i32, i32)` | Escribe una línea en el registro del servidor (`[WASM] modulo: texto`), para depurar |
 
-Las acciones se hacen **al terminar la función**, en el orden en que se pidieron. `leer` ve los valores de cuando
-empezó la llamada más lo que la misma llamada cambió con `cambiar`.
+Las acciones se hacen **al terminar la función**, en el orden en que se pidieron; si la función falla, no se hace
+ninguna. `leer` ve los valores de cuando empezó la llamada más lo que la misma llamada cambió con `cambiar`.
 
 Un módulo no puede importar otra cosa (ni memoria, ni tablas, ni variables globales), ni otras funciones, ni con
 otra firma.
@@ -85,13 +85,25 @@ El módulo se **revisa al cargarse** como manda la especificación de WebAssembl
 | Funciones | 10 000 (con las importadas); 1 000 variables locales por función |
 | Tabla | 10 000 elementos |
 | Pasos por llamada | 100 000 (la función `start`, igual) |
-| Pasos por segundo en el mundo | 1 000 000 (sumando todas las llamadas; las que pasen del tope no se hacen) |
+| Pasos por segundo en el mundo | 300 000 (sumando todas las llamadas; las que pasen del tope no se hacen y se anotan en el registro) |
 | Llamadas anidadas | 200 |
 | Valores en la pila | 10 000 |
 
 **Pasos**: cada instrucción que se ejecuta cuenta 1, incluidos `block`, `loop`, `if`, `else` y `end` cuando se
 ejecutan (un salto no ejecuta el `end` ni el `else` que se salta; volver al principio de un `loop` no vuelve a
 ejecutar el `loop`). El `end` final de una función cuenta 1. Así los dos servidores cuentan exactamente igual.
+
+**Rapidez**: el intérprete de Rust hace decenas de millones de pasos por segundo; el de Godot (GDScript), alrededor
+de 1,4 millones en la máquina de pruebas. Por eso el tope por segundo es bajo: con el servidor de Godot, el
+código avanzado no puede llevarse más de una cuarta parte del tiempo. Para mundos con mucho código avanzado,
+publicar con el Cardinal de Rust.
+
+## Un ejemplo
+
+[`wasm_ejemplo/`](wasm_ejemplo) es un módulo escrito en Rust (`no_std`, sin dependencias): `fib`, `primos` (una criba
+en la memoria del módulo) y `saludo` (lee `jugador.nivel`, manda un aviso y suma 1 a `mundo.saludos`). Se compila con
+`cargo build --release --target wasm32-unknown-unknown` y pesa alrededor de 1 KB. El mundo de prueba
+`semilla/pruebas/arena_wasm.seed` lo usa (prueba de red `semilla/pruebas/prueba_wasm_red.sh`).
 
 ## Errores al ejecutar (trampas)
 
@@ -125,3 +137,13 @@ ejecutar el `loop`). El `end` final de una función cuenta 1. Así los dos servi
 | Pasa de algún otro límite | `pasa del límite de …` |
 
 `N` cuenta las funciones como WebAssembly: primero las importadas, desde 0.
+
+## Errores en Código Semilla (al cargar el mundo)
+
+| Cuándo | Mensaje |
+|---|---|
+| El módulo no es un recurso de tipo `wasm` | `…: 'M' no es un recurso de tipo 'wasm' del mundo` |
+| Sin nombre de función | `…: 'wasm' necesita "funcion": el nombre de una función del módulo` |
+| Más de 8 argumentos | `…: 'wasm' lleva 2 o 10 argumentos` (en el código) o `…: 'wasm' recibe hasta 8 argumentos` (en `hacer`) |
+
+Casos compartidos en [`casos_codigo.json`](casos_codigo.json).

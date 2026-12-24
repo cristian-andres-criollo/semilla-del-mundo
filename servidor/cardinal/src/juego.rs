@@ -247,6 +247,10 @@ pub struct Juego {
     partida_sucia: bool,
     /// Las «mundo.V» que muestra el HUD.
     variables_hud: Vec<String>,
+    /// El código avanzado del mundo: un módulo WebAssembly por recurso de tipo «wasm» (wasm.rs).
+    modulos_wasm: BTreeMap<String, crate::wasm::Modulo>,
+    /// Pasos de WebAssembly hechos en este segundo: (segundo, pasos).
+    pasos_wasm: (u64, u64),
     /// id de bloque -> (visible, posición): lo que cambiaron los eventos (para quien llega tarde).
     estado_bloques: Vec<(String, bool, V3)>,
     /// Bloques moviéndose: (índice, desde, hasta, inicio, duración).
@@ -360,6 +364,8 @@ impl Juego {
             partida,
             partida_sucia: false,
             variables_hud,
+            modulos_wasm: BTreeMap::new(),
+            pasos_wasm: (0, 0),
             estado_bloques: vec![],
             movimientos: vec![],
             movimientos_zonas: vec![],
@@ -399,6 +405,7 @@ impl Juego {
         }
         juego.poner_entidades();
         juego.preparar_eventos();
+        juego.cargar_wasm();
         juego.latido();
         println!(
             "[Cardinal] Mundo '{}' ({}) en línea con {} enemigos. Anunciado en el Nexus ({}) como {}:{}.",
@@ -3231,7 +3238,7 @@ const ESPERA_RECURSO: Duration = Duration::from_secs(120);
 impl Juego {
     /// Un jugador pide un recurso: solo los de este mundo, por su huella.
     fn recurso_pedir(&mut self, id: u32, huella: &str) {
-        let existe = self.mundo.recursos.iter().any(|(_, r)| r.huella == huella);
+        let existe = self.mundo.recursos.iter().any(|(_, r)| r.huella == huella && r.tipo != "wasm");
         let clave = (id, huella.to_string());
         if existe && !self.envios.contains_key(&clave) {
             let ahora = self.ahora();
@@ -3403,6 +3410,8 @@ const MAX_MARCAS: usize = 100;
 const MAX_LOGROS: usize = 1000;
 const MAX_EN_CURSO: usize = 100;
 const MAX_ACCIONES_POR_SEGUNDO: u32 = 400;
+/// Pasos de WebAssembly por segundo en todo el mundo (especificacion/wasm.md).
+const MAX_PASOS_WASM_POR_SEGUNDO: u64 = 300_000;
 const MAX_ENEMIGOS_DE_EVENTOS: usize = 50;
 
 impl Juego {
@@ -3805,6 +3814,10 @@ impl Juego {
                 }
             }
             Accion::TerminarRonda => self.terminar_ronda(),
+            Accion::Wasm { modulo, funcion, args } => {
+                let numeros: Vec<f64> = args.iter().map(calcular).collect();
+                self.llamar_wasm(modulo, funcion, &numeros, v.clone(), jugador, entidad);
+            }
             Accion::Anunciar { texto, a_todos } => {
                 let texto = self.rellenar(texto, &v, jugador);
                 match jugador {
@@ -3910,6 +3923,98 @@ impl Juego {
         }
         let (visible, pos) = (estado.1, estado.2);
         self.enviar(Destino::Todos, json!({"t": "bloque", "id": id, "visible": visible, "pos": vec_json(pos), "duracion": duracion}));
+    }
+
+    // --- Código avanzado en WebAssembly (especificacion/wasm.md; como semilla/cardinal/eventos.gd) ---
+
+    /// Carga cada recurso de tipo «wasm» una vez (con su función `start`).
+    fn cargar_wasm(&mut self) {
+        let modulos: Vec<(String, Vec<u8>)> =
+            self.mundo.recursos.iter().filter(|(_, r)| r.tipo == "wasm").map(|(n, r)| (n.clone(), r.bytes.clone())).collect();
+        for (nombre, bytes) in modulos {
+            let mut anf = crate::wasm::Anotador::default();
+            match crate::wasm::cargar(&bytes, &mut anf) {
+                Ok(m) => {
+                    self.modulos_wasm.insert(nombre.clone(), m);
+                    self.aplicar_pedidos_wasm(&nombre, anf.pedidos, None, None);
+                }
+                Err(e) => eprintln!("WARNING: [WASM] {nombre}: {e}"),
+            }
+        }
+        if !self.modulos_wasm.is_empty() {
+            println!("[WASM] {} módulos de código avanzado listos.", self.modulos_wasm.len());
+        }
+    }
+
+    /// Llama a una función de un módulo y hace lo que pidió (si no falló).
+    fn llamar_wasm(&mut self, modulo: &str, funcion: &str, numeros: &[f64], variables: Variables, jugador: Option<u32>, entidad: Option<u32>) {
+        let segundo = self.reloj.as_secs();
+        if self.pasos_wasm.0 != segundo {
+            self.pasos_wasm = (segundo, 0);
+        }
+        if self.pasos_wasm.1 >= MAX_PASOS_WASM_POR_SEGUNDO {
+            eprintln!("WARNING: [WASM] {modulo}.{funcion}: demasiados pasos en este segundo; no se hace.");
+            return;
+        }
+        let Some(m) = self.modulos_wasm.get_mut(modulo) else { return };
+        let mut anf = crate::wasm::Anotador { variables: variables.into_iter().collect(), pedidos: vec![] };
+        let r = m.llamar_con_numeros(funcion, numeros, &mut anf);
+        self.pasos_wasm.1 += m.pasos;
+        if let Err(e) = r {
+            eprintln!("WARNING: [WASM] {modulo}.{funcion}: {e}");
+            return;
+        }
+        self.aplicar_pedidos_wasm(modulo, anf.pedidos, jugador, entidad);
+    }
+
+    fn aplicar_pedidos_wasm(&mut self, modulo: &str, pedidos: Vec<crate::wasm::Pedido>, jugador: Option<u32>, entidad: Option<u32>) {
+        use crate::wasm::Pedido;
+        for p in pedidos {
+            match p {
+                Pedido::Mensaje { texto, a_todos } => match jugador {
+                    Some(j) if !a_todos => self.aviso(j, &texto),
+                    _ => {
+                        let ids: Vec<u32> = self.jugadores.keys().copied().collect();
+                        for j in ids {
+                            self.aviso(j, &texto);
+                        }
+                    }
+                },
+                Pedido::Anunciar { texto, a_todos } => match jugador {
+                    Some(j) if !a_todos => self.enviar(Destino::Uno(j), json!({"t": "anuncio", "texto": texto})),
+                    _ => self.anuncio_a_todos(&texto),
+                },
+                Pedido::Cambiar { nombre, valor } => {
+                    if let Some(v) = nombre.strip_prefix("mundo.") {
+                        if let Some(var) = self.variables.iter_mut().find(|(n, _)| n == v) {
+                            var.1 = valor;
+                            if self.partida.activa && self.variables_hud.iter().any(|h| h == v) {
+                                self.partida_sucia = true;
+                            }
+                        }
+                    } else if let (Some(n), Some(e)) = (nombre.strip_prefix("memoria."), entidad.and_then(|id| self.entidades.get_mut(&id))) {
+                        if let Some(m) = e.memoria.iter_mut().find(|(k, _)| k == n) {
+                            m.1 = valor;
+                        } else if e.memoria.len() < crate::eventos::MAX_MEMORIA {
+                            e.memoria.push((n.to_string(), valor));
+                        }
+                    }
+                }
+                Pedido::SumarPuntos(x) => {
+                    if let Some(j) = jugador {
+                        self.sumar_puntos(j, crate::formula::redondear(x) as i64);
+                    }
+                }
+                Pedido::DarObjeto { objeto, cantidad } => {
+                    if let Some(j) = jugador.filter(|_| self.mundo.catalogo.contains_key(&objeto)) {
+                        for _ in 0..cantidad {
+                            self.dar_objeto(j, &objeto, 1);
+                        }
+                    }
+                }
+                Pedido::Registrar(t) => println!("[WASM] {modulo}: {t}"),
+            }
+        }
     }
 
     // --- La partida (especificacion/partida.md; como semilla/cardinal/cardinal.gd) ---

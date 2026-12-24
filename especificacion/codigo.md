@@ -92,6 +92,7 @@ Son las mismas que en `hacer`, con argumentos en orden. Las que necesitan un jug
 | `poner_equipo("id")` | `{"poner_equipo": "id"}`: cambia al jugador de equipo |
 | `terminar_ronda()` | `{"terminar_ronda": true}`: termina la ronda ya (necesita `partida.rondas`) |
 | `anunciar("texto")`, `anunciar("texto", "todos")` | `{"anunciar": "texto", "a": "todos"}`: letrero grande en el centro (hasta 80 letras) |
+| `wasm("modulo", "funcion", F1, …)` | `{"wasm": "modulo", "funcion": "funcion", "args": ["F1", …]}`: llama a código avanzado en WebAssembly, hasta 8 fórmulas ([wasm.md](wasm.md)) |
 
 Las reglas de cada acción (objetos que existen, bloques con ese `id`, variables declaradas…) son las mismas que en
 `hacer` y se revisan al cargar el mundo.

@@ -37,6 +37,8 @@ const ACCIONES: &[(&str, usize, usize, &str)] = &[
     // La partida (especificacion/partida.md).
     ("sumar_puntos", 1, 1, "f"), ("poner_equipo", 1, 1, "t"), ("terminar_ronda", 0, 0, ""),
     ("anunciar", 1, 2, "tt"),
+    // Código avanzado (especificacion/wasm.md): módulo, función y hasta 8 fórmulas.
+    ("wasm", 2, 10, "ttffffffff"),
 ];
 
 const SIN_DESTINO: usize = usize::MAX;
@@ -335,6 +337,7 @@ fn accion(spec: &(&str, usize, usize, &str), args: &[String], prefijo: &str, num
         "poner_equipo" => (json!({"poner_equipo": textos[0]}), None),
         "terminar_ronda" => (json!({"terminar_ronda": true}), None),
         "anunciar" => (con_a(json!({"anunciar": textos[0]})), None),
+        "wasm" => (json!({"wasm": textos[0], "funcion": textos[1], "args": formulas}), None),
         _ => (json!({"logro": textos[0], "nombre": textos[1]}), None),
     })
 }
@@ -612,6 +615,9 @@ mod pruebas {
                 }
                 json!({"tipo": "anunciar", "texto": t, "a_todos": a_todos})
             }
+            Accion::Wasm { modulo, funcion, args } => {
+                json!({"tipo": "wasm", "modulo": modulo, "funcion": funcion, "args": args.iter().map(calc).collect::<Vec<f64>>()})
+            }
         }
     }
 
@@ -655,7 +661,7 @@ mod pruebas {
             let eventos_mundo = if suceso.is_some() { json!([]) } else { json!([ev]) };
             let d = json!({"variables": mundo["variables"], "bloques": bloques, "tipos_enemigo": tipos, "eventos": eventos_mundo,
                 "tipos_entidad": tipos_entidad, "entidades": mundo["entidades"],
-                "partida": mundo["partida"]});
+                "partida": mundo["partida"], "recursos": mundo["recursos"]});
             let r = crate::eventos::compilar(d.as_object().unwrap(), &catalogo, &estadisticas);
             if let Some(error) = caso.get("error").and_then(Value::as_str) {
                 match r {

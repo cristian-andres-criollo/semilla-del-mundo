@@ -62,6 +62,7 @@ var _nexus: ConexionNexus
 var _presentando := {}     # peer_id -> nombre, mientras el Nexus responde
 var _ia: IA
 var _eventos: Eventos   # lógica programable del mundo (cardinal/eventos.gd)
+var bytes_wasm := {}    # código avanzado del mundo: nombre del recurso -> bytes (especificacion/wasm.md)
 var partida: PartidaServidor   # equipos, puntos y rondas (cardinal/partida.gd)
 var _partida_sucia := false    # hay que mandar «partida» a todos
 var _variables_hud := PackedStringArray()  # las «mundo.V» que muestra el HUD
@@ -134,6 +135,7 @@ func _ready() -> void:
 	add_child(_eventos)
 	partida = PartidaServidor.new(_mundo.datos)
 	_variables_hud = Partida.variables_del_hud(_mundo.datos)
+	_eventos.cargar_wasm(self, bytes_wasm)
 	_eventos.preparar(self, _mundo.datos, _mundo.catalogo_objetos(), _mundo.reglas().estadisticas())
 	if partida.activa:
 		partida.empezar(Time.get_ticks_msec())

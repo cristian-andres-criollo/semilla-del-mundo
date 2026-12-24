@@ -73,9 +73,12 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
   equipos, rondas con tiempo y objetivo de puntos, quién gana, HUD propio (textos con marcas, marcador, anuncios),
   acciones `sumar_puntos`, `poner_equipo`, `terminar_ronda`, `anunciar` y eventos `ronda_empieza`/`ronda_termina`,
   en los dos servidores. Los datos guardados del creador pasan a S20.
-- **S20. Código avanzado en WebAssembly**: módulos WASM aislados (límite de memoria y de pasos) que corren igual
-  en los dos servidores, para lo que no quepa en Código Semilla. Dos capas: Código Semilla para lo común, WASM
-  para lo avanzado.
+- **S20. Código avanzado en WebAssembly** ✅ (2026-12-24): recursos de tipo `wasm` que el mundo llama desde
+  Código Semilla con `wasm("modulo", "funcion", …)` ([wasm.md](wasm.md)). Intérprete propio e igual en los dos
+  servidores (WebAssembly 1.0 + lo que usan los compiladores actuales; revisión de tipos al cargar; límites de
+  memoria, pasos y pila), funciones del servidor para avisos, anuncios, variables, puntos y objetos; 4976 llamadas
+  compartidas verificadas con wasmtime y un ejemplo escrito en Rust. Los datos guardados del creador quedan para
+  más adelante.
 
 ### Fase C — Mundos y física (S21–S23)
 - **S21. Física general**: cuerpos rígidos, sensores, proyectiles y vehículos.

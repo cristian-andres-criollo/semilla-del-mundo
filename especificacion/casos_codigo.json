@@ -21,6 +21,7 @@
       "limo"
     ],
     "jugador": "Ana",
+    "recursos": {"ia": {"tipo": "wasm", "archivo": "ia.wasm"}, "golpe": {"tipo": "sonido", "archivo": "golpe.ogg"}},
     "partida": {"equipos": [{"id": "rojo", "nombre": "Rojos"}, {"id": "azul", "nombre": "Azules"}], "rondas": {"duracion": 60}},
     "tipos_entidad": {
       "puerta": {
@@ -1173,6 +1174,13 @@
     {"nombre": "partida: sumar puntos sin jugador", "codigo": "sumar_puntos(1)", "cuando": "ronda_empieza", "error": "el evento 1, código, línea 1: 'sumar_puntos' necesita un jugador, y este evento no lo tiene ('inicio', 'cada' o los de ronda)"},
     {"nombre": "partida: ganador_equipo solo en ronda_termina", "codigo": "si ganador_equipo == 1 entonces\n  anunciar(\"a\")\nfin", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: no existe la variable 'ganador_equipo'"},
     {"nombre": "partida: anunciar vacío", "codigo": "anunciar(\"\")", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'anunciar' debe ser un texto de 1 a 80 caracteres"},
-    {"nombre": "partida: puntos en una fórmula", "codigo": "si puntos + puntos_equipo >= 0 y tiempo_ronda > 5 entonces\n  sumar_puntos(puntos + 1)\nfin", "cuando": "entrar_mundo", "variables": {"puntos": 4, "puntos_equipo": 6, "tiempo_ronda": 30}, "acciones": [{"tipo": "sumar_puntos", "valor": 5}]}
+    {"nombre": "partida: puntos en una fórmula", "codigo": "si puntos + puntos_equipo >= 0 y tiempo_ronda > 5 entonces\n  sumar_puntos(puntos + 1)\nfin", "cuando": "entrar_mundo", "variables": {"puntos": 4, "puntos_equipo": 6, "tiempo_ronda": 30}, "acciones": [{"tipo": "sumar_puntos", "valor": 5}]},
+    {"nombre": "wasm: llamar a una función con fórmulas", "codigo": "wasm(\"ia\", \"pensar\", mundo.puntos + 1, 2 * 3)\nwasm(\"ia\", \"reiniciar\")", "cuando": "entrar_mundo", "variables": {"mundo.puntos": 4}, "acciones": [{"tipo": "wasm", "modulo": "ia", "funcion": "pensar", "args": [5, 6]}, {"tipo": "wasm", "modulo": "ia", "funcion": "reiniciar", "args": []}]},
+    {"nombre": "wasm: en el código de una entidad", "tipo_entidad": "prueba", "suceso": "usar", "codigo": "wasm(\"ia\", \"usar\", entidad.vida)", "variables": {"entidad.vida": 10}, "acciones": [{"tipo": "wasm", "modulo": "ia", "funcion": "usar", "args": [10]}]},
+    {"nombre": "wasm: módulo que no existe", "codigo": "wasm(\"otro\", \"f\")", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'otro' no es un recurso de tipo 'wasm' del mundo"},
+    {"nombre": "wasm: un recurso que no es wasm", "codigo": "wasm(\"golpe\", \"f\")", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'golpe' no es un recurso de tipo 'wasm' del mundo"},
+    {"nombre": "wasm: función vacía", "codigo": "wasm(\"ia\", \"\")", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'wasm' necesita \"funcion\": el nombre de una función del módulo"},
+    {"nombre": "wasm: demasiados argumentos", "codigo": "wasm(\"ia\", \"f\", 1, 2, 3, 4, 5, 6, 7, 8, 9)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'wasm' lleva 2 o 10 argumentos"},
+    {"nombre": "wasm: un argumento con una variable que no existe", "codigo": "wasm(\"ia\", \"f\", mundo.nada)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1 ('wasm'): no existe la variable 'mundo.nada' (declárala en 'variables')"}
   ]
 }

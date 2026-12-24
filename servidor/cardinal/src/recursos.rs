@@ -22,6 +22,7 @@ const MAX_LADO_IMAGEN: u32 = 4096;
 fn max_bytes(tipo: &str) -> usize {
     match tipo {
         "modelo" => 16 * 1024 * 1024,
+        "wasm" => crate::wasm::MAX_BYTES,
         _ => 8 * 1024 * 1024,
     }
 }
@@ -31,6 +32,7 @@ fn extensiones(tipo: &str) -> &'static [&'static str] {
         "modelo" => &["glb"],
         "textura" => &["png", "jpg", "jpeg"],
         "sonido" => &["ogg", "wav", "mp3"],
+        "wasm" => &["wasm"],
         _ => &[],
     }
 }
@@ -93,7 +95,7 @@ pub fn validar_declaracion(d: &Map<String, Value>) -> Result<(), String> {
         }
         let tipo = texto(r.get("tipo"));
         if extensiones(&tipo).is_empty() {
-            return Err(format!("el recurso '{nombre}' necesita 'tipo': uno de modelo, textura, sonido"));
+            return Err(format!("el recurso '{nombre}' necesita 'tipo': uno de modelo, textura, sonido, wasm"));
         }
         let archivo = texto(r.get("archivo"));
         if !archivo_valido(&archivo) {
@@ -176,7 +178,8 @@ pub fn leer_del_mundo(ruta_seed: &Path, d: &Map<String, Value>) -> Result<Vec<(S
 /// Lo que se anuncia a los clientes con el mundo (`_recursos`).
 pub fn anuncio(recursos: &[(String, Recurso)]) -> Value {
     let mut m = Map::new();
-    for (nombre, r) in recursos {
+    // El código avanzado (tipo «wasm») es solo del servidor: no se anuncia a los jugadores.
+    for (nombre, r) in recursos.iter().filter(|(_, r)| r.tipo != "wasm") {
         m.insert(nombre.clone(), json!({"tipo": r.tipo, "extension": r.extension, "huella": r.huella, "tamano": r.bytes.len()}));
     }
     Value::Object(m)
@@ -194,6 +197,11 @@ pub fn validar(tipo: &str, extension: &str, bytes: &[u8]) -> Result<Option<(V3, 
         "modelo" => {
             let json = validar_glb(bytes, "modelo")?;
             Ok(caja_glb(&json))
+        }
+        "wasm" => {
+            // Código avanzado (especificacion/wasm.md): se carga de verdad para revisarlo.
+            crate::wasm::cargar(bytes, &mut crate::wasm::Anotador::default())?;
+            Ok(None)
         }
         "textura" => {
             let mime = if extension == "png" { "image/png" } else { "image/jpeg" };

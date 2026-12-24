@@ -223,11 +223,21 @@ func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
 	_mundo.construir(datos)
 	# Los clientes reciben el mundo con la lista de recursos (nombre, tipo y huella).
 	var para_enviar := datos.duplicate()
-	para_enviar["_recursos"] = $RecursosMundo.preparar_servidor(_mundo, leidos["recursos"])
+	# El código avanzado (recursos «wasm») es solo del servidor: no se reparte a los jugadores.
+	var repartir := {}
+	var bytes_wasm := {}
+	for nombre in leidos["recursos"]:
+		var r: Dictionary = leidos["recursos"][nombre]
+		if r["tipo"] == "wasm":
+			bytes_wasm[nombre] = r["bytes"]
+		else:
+			repartir[nombre] = r
+	para_enviar["_recursos"] = $RecursosMundo.preparar_servidor(_mundo, repartir)
 	_texto_mundo = JSON.stringify(para_enviar)
 	multiplayer.peer_connected.connect(_enviar_mundo)
 
 	_cardinal = Cardinal.new()
+	_cardinal.bytes_wasm = bytes_wasm
 	_cardinal.configurar(self, _spawner, _jugadores, _spawner_enemigos, _mundo, _id_mundo, anfitrion_juega)
 	_cardinal.configurar_botines(_spawner_botin, _botines)
 	_cardinal.configurar_entidades(_spawner_entidades, _entidades)

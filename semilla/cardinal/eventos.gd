@@ -22,6 +22,7 @@ const Entidades = preload("res://core/entidades.gd")
 const Formula = preload("res://core/formula.gd")
 const Codigo = preload("res://core/codigo.gd")
 const Recursos = preload("res://core/recursos.gd")
+const Wasm = preload("res://core/wasm.gd")
 
 const MAX_EVENTOS := 200
 const MAX_ACCIONES := 20
@@ -31,6 +32,7 @@ const MAX_MARCAS := 100            # por jugador y mundo
 const MAX_ESPERA_S := 300.0
 const MAX_EN_CURSO := 100          # secuencias de acciones a la vez (con "esperar")
 const MAX_ACCIONES_POR_SEGUNDO := 400
+const MAX_PASOS_WASM_POR_SEGUNDO := 300000  # en todo el mundo (especificacion/wasm.md)
 const MAX_ENEMIGOS_DE_EVENTOS := 50
 const MIN_CADA_S := 1.0
 
@@ -39,7 +41,7 @@ const DISPARADORES := ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_z
 const ACCIONES := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "variable", "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque",
 	"aparecer_enemigo", "esperar", "sonido", "logro", "cambiar_entidad", "crear_entidad", "borrar_entidad",
-	"memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar"]
+	"memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar", "wasm"]
 ## Disparadores sin jugador.
 const SIN_JUGADOR := ["inicio", "cada", "ronda_empieza", "ronda_termina"]
 ## Acciones que necesitan a un jugador (no valen en "inicio", "cada" ni los de ronda).
@@ -83,6 +85,10 @@ var _segundo := 0
 var _enemigos_de_eventos := 0
 var estado_bloques := {}       # id -> {visible, pos} (para quien llega tarde)
 var _codigos := {}             # tipo de entidad -> {suceso: {programa, segundos}}
+var modulos_wasm := {}         # recurso «wasm» -> módulo (core/wasm.gd)
+var _pasos_wasm := 0
+var _segundo_wasm := 0
+var _catalogo := {}
 var _ejecuciones_segundo := 0
 var _segundo_ejecuciones := 0
 
@@ -371,6 +377,25 @@ static func _compilar_accion(a: Variant, donde: String, con_jugador: bool, permi
 			var partida: Variant = _datos_validando.get("partida")
 			if not (partida is Dictionary and partida.get("rondas") is Dictionary):
 				return "%s: 'terminar_ronda' necesita 'partida.rondas'" % donde
+		"wasm":
+			var recursos: Variant = _datos_validando.get("recursos")
+			if not (recursos is Dictionary and recursos.get(str(v)) is Dictionary and str(recursos[str(v)].get("tipo", "")) == "wasm"):
+				return "%s: '%s' no es un recurso de tipo 'wasm' del mundo" % [donde, v]
+			var funcion: Variant = a.get("funcion")
+			if not funcion is String or funcion == "" or funcion.length() > 64:
+				return "%s: 'wasm' necesita \"funcion\": el nombre de una función del módulo" % donde
+			var args: Variant = a.get("args", [])
+			if not args is Array or args.size() > 8:
+				return "%s: 'wasm' recibe hasta 8 argumentos" % donde
+			var compiladas := []
+			for x in args:
+				var c: Variant = _formula(x, permitidas, "%s ('wasm')" % donde)
+				if c is String:
+					return c
+				compiladas.append(c)
+			r["modulo"] = str(v)
+			r["funcion"] = funcion
+			r["args"] = compiladas
 		"anunciar":
 			if not v is String or v.strip_edges() == "" or v.length() > 80:
 				return "%s: 'anunciar' debe ser un texto de 1 a 80 caracteres" % donde
@@ -530,6 +555,7 @@ func preparar(cardinal: Node, datos: Dictionary, catalogo: Dictionary, estadisti
 	name = "Eventos"
 	_cardinal = cardinal
 	_datos = datos
+	_catalogo = catalogo
 	var r: Variant = _compilar(datos, catalogo, estadisticas)
 	if r is String:
 		push_error("[Eventos] " + r)  # no debería pasar: el mundo ya se validó al cargarlo
@@ -762,6 +788,11 @@ func _accion(a: Dictionary, jugador: Node, locales := {}, entidad: Node = null, 
 			_cardinal.poner_equipo(jugador, a["equipo"])
 		"terminar_ronda":
 			_cardinal.terminar_ronda()
+		"wasm":
+			var numeros := []
+			for f in a["args"]:
+				numeros.append(Formula.evaluar(f, v))
+			_llamar_wasm(a["modulo"], a["funcion"], numeros, v, jugador, entidad)
 		"anunciar":
 			var texto := _rellenar(a["texto"], v, jugador)
 			if a["a_todos"] or jugador == null:
@@ -772,6 +803,77 @@ func _accion(a: Dictionary, jugador: Node, locales := {}, entidad: Node = null, 
 			if _enemigos_de_eventos < MAX_ENEMIGOS_DE_EVENTOS:
 				_enemigos_de_eventos += 1
 				_cardinal.aparecer_enemigo_de_evento(a["enemigo"], a["pos"])
+
+
+# --- Código avanzado en WebAssembly (especificacion/wasm.md; como juego.rs) ---------
+
+## Carga cada recurso de tipo «wasm» una vez (con su función `start`).
+func cargar_wasm(cardinal: Node, bytes_por_nombre: Dictionary) -> void:
+	_cardinal = cardinal
+	for nombre in bytes_por_nombre:
+		var anf := {"variables": {}, "pedidos": []}
+		var r := Wasm.cargar(bytes_por_nombre[nombre], anf)
+		if not r["ok"]:
+			push_warning("[WASM] %s: %s" % [nombre, r["motivo"]])
+			continue
+		modulos_wasm[nombre] = r["modulo"]
+		_aplicar_pedidos_wasm(nombre, anf["pedidos"], null, null)
+	if not modulos_wasm.is_empty():
+		print("[WASM] %d módulos de código avanzado listos." % modulos_wasm.size())
+
+
+## Llama a una función de un módulo y hace lo que pidió (si no falló).
+func _llamar_wasm(nombre: String, funcion: String, numeros: Array, variables: Dictionary, jugador: Node, entidad: Node) -> void:
+	var segundo := int(Time.get_ticks_msec() / 1000)
+	if segundo != _segundo_wasm:
+		_segundo_wasm = segundo
+		_pasos_wasm = 0
+	if _pasos_wasm >= MAX_PASOS_WASM_POR_SEGUNDO:
+		push_warning("[WASM] %s.%s: demasiados pasos en este segundo; no se hace." % [nombre, funcion])
+		return
+	var m = modulos_wasm.get(nombre)
+	if m == null:
+		return
+	var anf := {"variables": variables.duplicate(), "pedidos": []}
+	var r: Dictionary = m.llamar_con_numeros(funcion, numeros, anf)
+	_pasos_wasm += m.pasos
+	if not r["ok"]:
+		push_warning("[WASM] %s.%s: %s" % [nombre, funcion, r["motivo"]])
+		return
+	_aplicar_pedidos_wasm(nombre, anf["pedidos"], jugador, entidad)
+
+
+func _aplicar_pedidos_wasm(nombre: String, pedidos: Array, jugador: Node, entidad: Node) -> void:
+	for p in pedidos:
+		match p[0]:
+			"mensaje":
+				if p[2] or jugador == null:
+					_cardinal.mensaje_a_todos(p[1])
+				else:
+					_cardinal.mensaje_a(jugador, p[1])
+			"anunciar":
+				if p[2] or jugador == null:
+					_cardinal.anuncio_a_todos(p[1])
+				else:
+					_cardinal.anuncio_a(jugador, p[1])
+			"cambiar":
+				var n: String = p[1]
+				if n.begins_with("mundo.") and _variables.has(n.substr(6)):
+					_variables[n.substr(6)] = float(p[2])
+					_cardinal.variable_cambiada(n.substr(6))
+				elif n.begins_with("memoria.") and entidad != null and is_instance_valid(entidad):
+					var k := n.substr(8)
+					if entidad.memoria.size() < MAX_MEMORIA or entidad.memoria.has(k):
+						entidad.memoria[k] = float(p[2])
+			"sumar_puntos":
+				if jugador != null:
+					_cardinal.sumar_puntos(jugador, roundi(float(p[1])))
+			"dar_objeto":
+				if jugador != null and _catalogo.has(p[1]):
+					for _k in int(p[2]):
+						jugador.dar_objeto(p[1])
+			"registrar":
+				print("[WASM] %s: %s" % [nombre, p[1]])
 
 
 ## El valor de una variable del mundo (0 si no existe).

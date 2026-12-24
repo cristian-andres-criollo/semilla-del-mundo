@@ -20,7 +20,7 @@ const SIN_JUGADOR: &[&str] = &["inicio", "cada", "ronda_empieza", "ronda_termina
 const ACCIONES: &[&str] = &[
     "mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "variable",
     "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque", "aparecer_enemigo", "esperar", "sonido", "logro",
-    "cambiar_entidad", "crear_entidad", "borrar_entidad", "memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar",
+    "cambiar_entidad", "crear_entidad", "borrar_entidad", "memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar", "wasm",
 ];
 // --- Código por entidad (especificacion/codigo.md, «Código por entidad») ---
 /// Sucesos a los que reacciona el código de un tipo de entidad.
@@ -96,6 +96,8 @@ pub enum Accion {
     PonerEquipo(String),
     TerminarRonda,
     Anunciar { texto: String, a_todos: bool },
+    /// Código avanzado (especificacion/wasm.md): una función de un módulo WebAssembly.
+    Wasm { modulo: String, funcion: String, args: Vec<Nodo> },
 }
 
 impl Accion {
@@ -601,6 +603,27 @@ fn accion(
                 return Err(format!("{donde}: 'terminar_ronda' necesita 'partida.rondas'"));
             }
             Accion::TerminarRonda
+        }
+        "wasm" => {
+            let modulo = texto(v);
+            let es_wasm = datos.get("recursos").and_then(|r| r.get(&modulo)).and_then(|r| r.get("tipo")).and_then(Value::as_str) == Some("wasm");
+            if !es_wasm {
+                return Err(format!("{donde}: '{modulo}' no es un recurso de tipo 'wasm' del mundo"));
+            }
+            let funcion = match a.get("funcion").and_then(Value::as_str) {
+                Some(f) if !f.is_empty() && f.chars().count() <= 64 => f.to_string(),
+                _ => return Err(format!("{donde}: 'wasm' necesita \"funcion\": el nombre de una función del módulo")),
+            };
+            let lista = match a.get("args") {
+                None => vec![],
+                Some(Value::Array(l)) if l.len() <= 8 => l.clone(),
+                _ => return Err(format!("{donde}: 'wasm' recibe hasta 8 argumentos")),
+            };
+            let mut args = vec![];
+            for x in &lista {
+                args.push(formula_con(x, permitidas, &format!("{donde} ('wasm')"))?);
+            }
+            Accion::Wasm { modulo, funcion, args }
         }
         "anunciar" => match v.as_str() {
             Some(t) if !t.trim().is_empty() && t.chars().count() <= 80 => Accion::Anunciar { texto: t.to_string(), a_todos: destino_todos(a) },
