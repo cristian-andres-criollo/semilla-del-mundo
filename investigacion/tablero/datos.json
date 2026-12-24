@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-24T18:17:44-05:00",
+ "actualizado": "2026-12-24T18:44:55-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "S22 mundos de cubos · S23 juegos rápidos (adelantadas)",
   "fecha": "2026-12-24",
   "inicio": "07:00",
   "fin": "20:17",
-  "estado": "Metas de hoy cumplidas a las 18:17: adelantando las del siguiente día",
-  "ahora": "",
+  "estado": "Trabajando",
+  "ahora": "Mundos de cubos",
   "bloques": [
    {
     "desde": "07:00",
@@ -22,13 +22,16 @@
     "titulo": "Vóxeles por trozos, terreno generado y mundo modificable",
     "area": "general",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "18:17",
      "19:17"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "18:44",
+     "18:44"
+    ],
+    "avance": 100,
     "detalle": "Del plan: sprint S22."
    },
    {
@@ -98,9 +101,23 @@
    {
     "hora": "18:17",
     "restantes": 10
+   },
+   {
+    "hora": "18:44",
+    "restantes": 5
    }
   ],
   "pruebas": [
+   [
+    "Cubos en red con guardado (Godot y Rust)",
+    "ok",
+    "18:44"
+   ],
+   [
+    "Cubos: generación igual en Godot y Rust",
+    "ok",
+    "18:44"
+   ],
    [
     "Física en red (Godot y Rust)",
     "ok",
@@ -123,6 +140,21 @@
    ]
   ],
   "commits": [
+   [
+    "f6f3d0b",
+    "S22: mundos de cubos completos",
+    "18:44"
+   ],
+   [
+    "c398d73",
+    "S22: los cubos en el Cardinal de Rust",
+    "18:44"
+   ],
+   [
+    "5c4d424",
+    "S22: generación de cubos igual en Godot y Rust",
+    "18:44"
+   ],
    [
     "776e92a",
     "S21: física general en los dos servidores",
@@ -158,13 +190,13 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 106,
-   "sprints": 21,
-   "commits": 248,
-   "suites_prueba": 34,
-   "pruebas_rust": 72,
+   "tareas_hechas": 107,
+   "sprints": 22,
+   "commits": 252,
+   "suites_prueba": 36,
+   "pruebas_rust": 74,
    "lineas_gd": 27159,
-   "lineas_rust": 16670
+   "lineas_rust": 17243
   },
   "ci": {
    "commit": "d47264c",
@@ -332,12 +364,12 @@
    },
    {
     "n": 22,
-    "nombre": "Mundos de cubos",
-    "actual": true
+    "nombre": "Mundos de cubos"
    },
    {
     "n": 23,
-    "nombre": "Juegos rápidos"
+    "nombre": "Juegos rápidos",
+    "actual": true
    },
    {
     "n": 24,
@@ -1051,7 +1083,7 @@
     "titulo": "Vóxeles por trozos, terreno generado y mundo modificable",
     "sprint": 22,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-103",
@@ -1154,6 +1186,18 @@
   ],
   "commits": [
    [
+    "f6f3d0b",
+    "S22: mundos de cubos completos"
+   ],
+   [
+    "c398d73",
+    "S22: los cubos en el Cardinal de Rust"
+   ],
+   [
+    "5c4d424",
+    "S22: generación de cubos igual en Godot y Rust"
+   ],
+   [
     "776e92a",
     "S21: física general en los dos servidores"
    ],
@@ -1172,18 +1216,6 @@
    [
     "d46e170",
     "S20: intérprete de WASM en GDScript"
-   ],
-   [
-    "8121993",
-    "S20: intérprete de WASM en Rust y casos compartidos"
-   ],
-   [
-    "ee7db1e",
-    "S19: la partida en los dos servidores"
-   ],
-   [
-    "fa57cc2",
-    "S19: especificación de la partida"
    ]
   ]
  },
