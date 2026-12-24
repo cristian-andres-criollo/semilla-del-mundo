@@ -293,6 +293,62 @@ impl Terreno {
     }
 }
 
+/// Física general de las entidades (especificacion/fisica.md; igual que semilla/core/fisica.gd).
+pub const PASO_FISICA: f64 = 1.0 / 30.0;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Material {
+    pub gravedad: f64,
+    pub rebote: f64,
+    pub friccion: f64,
+}
+
+impl Cuerpo {
+    /// Un paso de 1/30 s de un cuerpo con física. Devuelve la fuerza del choque más fuerte (0 = no chocó).
+    pub fn paso_fisico(&mut self, m: &Material, bloques: &[Bloque], terreno: Option<&Terreno>) -> f64 {
+        self.vel.y -= GRAVEDAD * m.gravedad * PASO_FISICA;
+        let rapidez = (self.vel.x * self.vel.x + self.vel.y * self.vel.y + self.vel.z * self.vel.z).sqrt() * PASO_FISICA;
+        let trozos = (rapidez / self.radio.max(0.05)).ceil().clamp(1.0, 8.0);
+        let dt = PASO_FISICA / trozos;
+        let mut choque: f64 = 0.0;
+        for _ in 0..trozos as usize {
+            let (v, p) = (self.vel, self.pos);
+            self.mover_en(dt, bloques, terreno);
+            if self.en_suelo && v.y < -1.0 {
+                self.vel.y = -v.y * m.rebote;
+                choque = choque.max(-v.y);
+            }
+            // Una pared: lo que no avanzó en horizontal es su empuje; su dirección es la normal.
+            let (ex, ez) = ((self.pos.x - p.x) - v.x * dt, (self.pos.z - p.z) - v.z * dt);
+            let e = (ex * ex + ez * ez).sqrt();
+            if e > 1e-9 {
+                let (nx, nz) = (ex / e, ez / e);
+                let vn = v.x * nx + v.z * nz;
+                if vn < 0.0 {
+                    self.vel.x = v.x - (1.0 + m.rebote) * vn * nx;
+                    self.vel.z = v.z - (1.0 + m.rebote) * vn * nz;
+                    choque = choque.max(-vn);
+                }
+            }
+        }
+        if self.en_suelo {
+            let k = (1.0 - m.friccion * 4.0 * PASO_FISICA).max(0.0);
+            self.vel.x *= k;
+            self.vel.z *= k;
+            if (self.vel.x * self.vel.x + self.vel.z * self.vel.z).sqrt() < 0.05 {
+                self.vel.x = 0.0;
+                self.vel.z = 0.0;
+            }
+        }
+        choque
+    }
+
+    /// ¿Apoyado y quieto? (deja de simularse hasta que algo lo despierte).
+    pub fn dormido(&self) -> bool {
+        self.en_suelo && self.vel.x == 0.0 && self.vel.z == 0.0 && self.vel.y.abs() < 1e-9
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -379,5 +435,61 @@ mod pruebas {
         simular(&mut c, &todo, 2.0, 3.0, 0.0);
         let (lx, lz) = todo[1].a_local(c.pos.x, c.pos.z);
         assert!(lz.abs() >= 0.25 + 0.4 - 0.01 || lx.abs() > 2.0, "no atraviesa el muro girado: {:?}", c.pos);
+    }
+
+    /// Los casos de especificacion/casos_fisica.json (los mismos en semilla/pruebas/prueba_fisica.gd).
+    fn simular_caso(c: &serde_json::Value) -> (Cuerpo, Vec<f64>) {
+        use serde_json::Value;
+        let n3 = |v: &Value| V3::new(v[0].as_f64().unwrap(), v[1].as_f64().unwrap(), v[2].as_f64().unwrap());
+        let bloques: Vec<Bloque> = c["bloques"].as_array().unwrap().iter()
+            .map(|b| Bloque::nuevo(n3(&b["pos"]), n3(&b["tam"]), b["giro"].as_f64().unwrap_or(0.0).to_radians())).collect();
+        let m = Material {
+            gravedad: c["material"]["gravedad"].as_f64().unwrap(),
+            rebote: c["material"]["rebote"].as_f64().unwrap(),
+            friccion: c["material"]["friccion"].as_f64().unwrap(),
+        };
+        let mut cuerpo = Cuerpo::nuevo(n3(&c["pos"]), c["radio"].as_f64().unwrap(), c["alto"].as_f64().unwrap());
+        cuerpo.vel = n3(&c["vel"]);
+        let mut choques = vec![];
+        for _ in 0..c["pasos"].as_u64().unwrap() {
+            let f = cuerpo.paso_fisico(&m, &bloques, None);
+            if f > 0.0 {
+                choques.push(f);
+            }
+        }
+        (cuerpo, choques)
+    }
+
+    #[test]
+    fn casos_compartidos_de_fisica() {
+        let ruta = concat!(env!("CARGO_MANIFEST_DIR"), "/../../especificacion/casos_fisica.json");
+        let mut casos: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(ruta).unwrap()).unwrap();
+        let generar = std::env::var("GENERAR_CASOS_FISICA").is_ok();
+        for c in casos["casos"].as_array_mut().unwrap() {
+            let (cuerpo, choques) = simular_caso(c);
+            let pos = [cuerpo.pos.x, cuerpo.pos.y, cuerpo.pos.z];
+            let vel = [cuerpo.vel.x, cuerpo.vel.y, cuerpo.vel.z];
+            if generar {
+                c["fin"] = serde_json::json!({"pos": pos, "vel": vel, "en_suelo": cuerpo.en_suelo, "choques": choques.len(),
+                    "dormido": cuerpo.dormido()});
+                continue;
+            }
+            let fin = &c["fin"];
+            for k in 0..3 {
+                assert!((fin["pos"][k].as_f64().unwrap() - pos[k]).abs() < 1e-6, "{}: pos {pos:?}", c["nombre"]);
+                assert!((fin["vel"][k].as_f64().unwrap() - vel[k]).abs() < 1e-6, "{}: vel {vel:?}", c["nombre"]);
+            }
+            assert_eq!(fin["choques"].as_u64().unwrap() as usize, choques.len(), "{}", c["nombre"]);
+            assert_eq!(fin["en_suelo"].as_bool().unwrap(), cuerpo.en_suelo, "{}", c["nombre"]);
+            for (k, v) in c["esperado"].as_object().into_iter().flatten() {
+                // Lo que se sabe de antemano (no lo inventa esta implementación): "y_min", "y_max", "x_max"...
+                let x = match &k[..1] { "x" => pos[0], "y" => pos[1], _ => pos[2] };
+                let lim = v.as_f64().unwrap();
+                assert!(if k.ends_with("min") { x >= lim } else { x <= lim }, "{}: {k} {lim} y dio {x}", c["nombre"]);
+            }
+        }
+        if generar {
+            std::fs::write(ruta, serde_json::to_string_pretty(&casos).unwrap() + "\n").unwrap();
+        }
     }
 }

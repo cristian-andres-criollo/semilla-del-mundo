@@ -178,6 +178,9 @@ jobs:
       - name: Prueba del intérprete de WebAssembly (casos compartidos con Rust, verificados con wasmtime)
         run: timeout 300 "$GODOT" --headless --path . -s res://pruebas/prueba_wasm.gd
 
+      - name: Prueba de la física general (casos compartidos con Rust)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_fisica.gd
+
       - name: Prueba de las entidades por componentes (casos compartidos con Rust)
         run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_entidades.gd
 
