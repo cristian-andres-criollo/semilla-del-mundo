@@ -41,7 +41,7 @@ const DISPARADORES := ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_z
 const ACCIONES := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio",
 	"teletransportar", "variable", "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque",
 	"aparecer_enemigo", "esperar", "sonido", "logro", "cambiar_entidad", "crear_entidad", "borrar_entidad",
-	"memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar", "wasm"]
+	"memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar", "wasm", "empujar_entidad", "lanzar"]
 ## Disparadores sin jugador.
 const SIN_JUGADOR := ["inicio", "cada", "ronda_empieza", "ronda_termina"]
 ## Acciones que necesitan a un jugador (no valen en "inicio", "cada" ni los de ronda).
@@ -51,9 +51,10 @@ const MAX_LOGROS := 100  # por mundo
 
 # --- Código por entidad (especificacion/codigo.md, «Código por entidad») ---
 ## Sucesos a los que reacciona el código de un tipo de entidad.
-const SUCESOS := ["cada", "danio", "tecla", "tocar", "usar"]
+const SUCESOS := ["bajar", "cada", "chocar", "danio", "entrar", "salir", "subir", "tecla", "tocar", "usar"]
 ## Lo que el código puede leer de su entidad.
-const VARIABLES_ENTIDAD := ["entidad.x", "entidad.y", "entidad.z", "entidad.giro", "entidad.vida", "entidad.vida_max"]
+const VARIABLES_ENTIDAD := ["entidad.x", "entidad.y", "entidad.z", "entidad.giro", "entidad.vida", "entidad.vida_max",
+	"entidad.vx", "entidad.vy", "entidad.vz"]
 ## Campos que el código puede cambiar con cambiar("componente.campo", valor).
 const CAMPOS := {"modelo": ["forma", "color", "brillo", "recurso", "escala"], "colision": ["solida"],
 	"vida": ["max", "reaparecer", "experiencia"], "recogible": ["objeto", "cantidad", "reaparecer"],
@@ -257,6 +258,8 @@ static func _compilar_codigos(d: Dictionary, variables: Dictionary, catalogo: Di
 			permitidas.append("memoria.*")
 			if suceso == "danio":
 				permitidas.append("danio_recibido")
+			elif suceso == "chocar":
+				permitidas.append_array(["choque_x", "choque_y", "choque_z", "choque_fuerza"])
 			elif suceso == "tecla":
 				permitidas.append("tecla")
 			var compilar_accion := func(fuente_accion: Dictionary, donde: String, vars: Array) -> Variant:
@@ -377,6 +380,34 @@ static func _compilar_accion(a: Variant, donde: String, con_jugador: bool, permi
 			var partida: Variant = _datos_validando.get("partida")
 			if not (partida is Dictionary and partida.get("rondas") is Dictionary):
 				return "%s: 'terminar_ronda' necesita 'partida.rondas'" % donde
+		"empujar_entidad", "lanzar":
+			var tipos_ent: Dictionary = _datos_validando.get("tipos_entidad", {}) if _datos_validando.get("tipos_entidad") is Dictionary else {}
+			if tipo == "lanzar":
+				if not tipos_ent.has(str(v)):
+					return "%s: el tipo de entidad '%s' no está en 'tipos_entidad'" % [donde, v]
+				if not Entidades.componentes(tipos_ent, str(v)).has("fisica"):
+					return "%s: el tipo de entidad '%s' no tiene 'fisica'" % [donde, v]
+				r["entidad_tipo"] = str(v)
+			elif str(v) == "":
+				if tipo_entidad == "":
+					return "%s: 'empujar' solo vale en el código de una entidad (aquí usa 'empujar_entidad' con un id)" % donde
+				r["entidad"] = ""
+			else:
+				if _indice_entidad(_datos_validando, str(v)) < 0:
+					return "%s: no hay ninguna entidad con \"id\": \"%s\"" % [donde, v]
+				r["entidad"] = str(v)
+			var listas := ["pos", "velocidad"] if tipo == "lanzar" else ["velocidad"]
+			for k in listas:
+				var l: Variant = a.get(k)
+				if not l is Array or l.size() != 3:
+					return "%s: '%s' necesita %s: [x, y, z]" % [donde, tipo, " y ".join(listas.map(func(x: String) -> String: return "\"%s\"" % x))]
+				var c := []
+				for x in l:
+					var f: Variant = _formula(x, permitidas, "%s ('%s')" % [donde, k])
+					if f is String:
+						return f
+					c.append(f)
+				r[k] = c
 		"wasm":
 			var recursos: Variant = _datos_validando.get("recursos")
 			if not (recursos is Dictionary and recursos.get(str(v)) is Dictionary and str(recursos[str(v)].get("tipo", "")) == "wasm"):
@@ -788,6 +819,23 @@ func _accion(a: Dictionary, jugador: Node, locales := {}, entidad: Node = null, 
 			_cardinal.poner_equipo(jugador, a["equipo"])
 		"terminar_ronda":
 			_cardinal.terminar_ronda()
+		"empujar_entidad":
+			var vel := []
+			for f in a["velocidad"]:
+				vel.append(Formula.evaluar(f, v))
+			if a["entidad"] == "":
+				if entidad != null:
+					_cardinal.empujar(entidad, vel)
+			else:
+				_cardinal.empujar_entidad(a["entidad"], vel)
+		"lanzar":
+			var pos := []
+			var vel := []
+			for f in a["pos"]:
+				pos.append(Formula.evaluar(f, v))
+			for f in a["velocidad"]:
+				vel.append(Formula.evaluar(f, v))
+			_cardinal.lanzar(a["entidad_tipo"], pos, vel, entidad if entidad != null else jugador)
 		"wasm":
 			var numeros := []
 			for f in a["args"]:
@@ -970,6 +1018,10 @@ func _variables_para(jugador: Node, entidad: Node = null, extra := {}) -> Dictio
 		v["entidad.giro"] = entidad.rotation_degrees.y
 		v["entidad.vida"] = float(entidad.vida)
 		v["entidad.vida_max"] = float(entidad.vida_max)
+		var vel: Array = _cardinal.velocidad_de(entidad)
+		v["entidad.vx"] = float(vel[0])
+		v["entidad.vy"] = float(vel[1])
+		v["entidad.vz"] = float(vel[2])
 		for n in entidad.memoria:
 			v["memoria." + str(n)] = entidad.memoria[n]
 	for k in extra:

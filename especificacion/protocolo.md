@@ -61,7 +61,7 @@ Todo lo que se mueve o se ve en el mundo es una entidad con un `id` (entero) ún
 |---|---|---|
 | `aparecer` | S→C | `id`, `clase` (`jugador`, `enemigo`, `botin`, `entidad`), `pos`, `giro` y los campos de su clase (abajo) |
 | `desaparecer` | S→C | `id` |
-| `estado` | S→C | `tic` (reloj del servidor, ms), `e`: lista de `[id, x, y, z, giro]` de las entidades que se movieron. Hasta 30 por segundo |
+| `estado` | S→C | `tic` (reloj del servidor, ms), `e`: lista de `[id, x, y, z, giro]` de las entidades que se movieron (jugadores, enemigos y entidades con `fisica` o `vehiculo`, [fisica.md](fisica.md)). Hasta 30 por segundo |
 | `cambio` | S→C | `id` y los campos que cambiaron (solo esos) |
 
 Campos de cada clase en `aparecer` (los marcados con * pueden llegar después en `cambio`):

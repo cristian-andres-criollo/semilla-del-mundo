@@ -277,6 +277,8 @@
 				{ "required": ["poner_equipo"], "properties": { "poner_equipo": { "type": "string", "pattern": "^[a-z0-9_]{1,24}$" } } },
 				{ "required": ["terminar_ronda"], "properties": { "terminar_ronda": { "const": true } } },
 				{ "required": ["anunciar"], "properties": { "anunciar": { "type": "string", "minLength": 1, "maxLength": 80 }, "a": { "enum": ["jugador", "todos"] } } },
+				{ "required": ["empujar_entidad", "velocidad"], "properties": { "empujar_entidad": { "type": "string" }, "velocidad": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } } } },
+				{ "required": ["lanzar", "pos", "velocidad"], "properties": { "lanzar": { "type": "string" }, "pos": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } }, "velocidad": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } } } },
 				{ "required": ["wasm", "funcion"], "properties": { "wasm": { "type": "string" }, "funcion": { "type": "string", "minLength": 1, "maxLength": 64 }, "args": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/formula" } } } }
 			]
 		},

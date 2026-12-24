@@ -179,6 +179,13 @@ func _normalizar(a: Dictionary, v: Dictionary, jugador: String) -> Dictionary:
 		"anunciar":
 			r["texto"] = _rellenar(a["texto"], v, jugador)
 			r["a_todos"] = a["a_todos"]
+		"empujar_entidad":
+			r["entidad"] = a["entidad"]
+			r["velocidad"] = (a["velocidad"] as Array).map(func(f: Variant) -> float: return Formula.evaluar(f, v))
+		"lanzar":
+			r["entidad"] = a["entidad_tipo"]
+			r["pos"] = (a["pos"] as Array).map(func(f: Variant) -> float: return Formula.evaluar(f, v))
+			r["velocidad"] = (a["velocidad"] as Array).map(func(f: Variant) -> float: return Formula.evaluar(f, v))
 		"wasm":
 			r["modulo"] = a["modulo"]
 			r["funcion"] = a["funcion"]

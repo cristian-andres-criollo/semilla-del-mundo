@@ -92,6 +92,8 @@ Son las mismas que en `hacer`, con argumentos en orden. Las que necesitan un jug
 | `poner_equipo("id")` | `{"poner_equipo": "id"}`: cambia al jugador de equipo |
 | `terminar_ronda()` | `{"terminar_ronda": true}`: termina la ronda ya (necesita `partida.rondas`) |
 | `anunciar("texto")`, `anunciar("texto", "todos")` | `{"anunciar": "texto", "a": "todos"}`: letrero grande en el centro (hasta 80 letras) |
+| `empujar(VX, VY, VZ)`, `empujar_entidad("id", VX, VY, VZ)` | `{"empujar_entidad": "" o "id", "velocidad": [...]}`: suma velocidad a un cuerpo con física ([fisica.md](fisica.md)) |
+| `lanzar("tipo", X, Y, Z, VX, VY, VZ)` | `{"lanzar": "tipo", "pos": [...], "velocidad": [...]}`: crea una entidad con física lanzada |
 | `wasm("modulo", "funcion", F1, …)` | `{"wasm": "modulo", "funcion": "funcion", "args": ["F1", …]}`: llama a código avanzado en WebAssembly, hasta 8 fórmulas ([wasm.md](wasm.md)) |
 
 Las reglas de cada acción (objetos que existen, bloques con ese `id`, variables declaradas…) son las mismas que en
@@ -173,7 +175,7 @@ lugar: `el tipo de entidad 'palanca', código 'usar', línea 2: …`.
 | Problema | Mensaje |
 |---|---|
 | `codigo` no es un objeto | `el tipo de entidad 'X': 'codigo' debe ser un objeto { suceso: "código" }` |
-| Suceso desconocido | `el tipo de entidad 'X' usa el suceso 'S', que no existe (hay: cada, danio, tecla, tocar, usar)` |
+| Suceso desconocido | `el tipo de entidad 'X' usa el suceso 'S', que no existe (hay: bajar, cada, chocar, danio, entrar, salir, subir, tecla, tocar, usar)` |
 | `cada` mal escrito | `el tipo de entidad 'X', código 'cada': necesita {"segundos": de 1 a 3600, "codigo": "..."}` |
 | Campo que no se puede cambiar | `…: 'C.F' no es un campo que se pueda cambiar (por ejemplo: etiqueta.texto, modelo.color, colision.solida)` |
 | Un valor que deja mal la entidad | el mensaje de [entidades.md](entidades.md), por ejemplo `…: la 'etiqueta' de 'X' necesita 'texto' (hasta 60 letras)` |

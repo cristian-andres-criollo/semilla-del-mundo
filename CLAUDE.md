@@ -109,7 +109,16 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   Casos: `casos_wasm.json` (4976 llamadas, regenerar con `pip install wasmtime` y
   `python3 especificacion/generar_casos_wasm.py`); ejemplo en Rust `especificacion/wasm_ejemplo/` (compilar con
   `rustup target add wasm32-unknown-unknown`). Pruebas: `prueba_wasm.gd`, `cargo test wasm`,
-  `pruebas/prueba_wasm_red.sh`. GDScript da ~1,4 M pasos/s. **Siguiente: S21 (física).**
+  `pruebas/prueba_wasm_red.sh`. GDScript da ~1,4 M pasos/s.
+- **S21 ✅ (2026-12-24)**: física general (`especificacion/fisica.md`): componentes `fisica` (rigido/proyectil:
+  gravedad, rebote, friccion, velocidad, vida_s, empujable), `sensor` (`entrar`/`salir`) y `vehiculo` (E para subir y
+  bajar; va hacia donde apuntan las teclas); acciones `empujar`, `empujar_entidad`, `lanzar`; sucesos `chocar`
+  (`choque_x/y/z/fuerza`), `subir`, `bajar`; variables `entidad.vx/vy/vz`. Mismo motor: `Cuerpo::paso_fisico`
+  (fisica.rs) y `core/fisica.gd` (en GDScript con floats de 64 bits: los Vector3 de Godot son de 32), pasos de
+  1/30 s; casos `casos_fisica.json` (regenerar con `GENERAR_CASOS_FISICA=1 cargo test fisica`). Godot arma los
+  bloques desde las cajas de la escena (`Fisica.bloques_de`). Las entidades que se mueven mandan `estado` y cuentan
+  como móviles para el interés. Pruebas: `prueba_fisica.gd`, `pruebas/prueba_fisica_red.sh` (cliente
+  `pruebas/cliente_fisica.py`). **Siguiente: S22 (vóxeles por trozos).**
 
 ## Estado del plan (actualizado el 2026-12-15)
 

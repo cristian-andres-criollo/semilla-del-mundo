@@ -23,7 +23,7 @@
     "jugador": "Ana",
     "recursos": {"ia": {"tipo": "wasm", "archivo": "ia.wasm"}, "golpe": {"tipo": "sonido", "archivo": "golpe.ogg"}},
     "partida": {"equipos": [{"id": "rojo", "nombre": "Rojos"}, {"id": "azul", "nombre": "Azules"}], "rondas": {"duracion": 60}},
-    "tipos_entidad": {
+    "tipos_entidad": {"pelota": {"componentes": {"modelo": {"forma": "esfera", "tamano": [0.5, 0.5, 0.5]}, "fisica": {"rebote": 0.5}}}, 
       "puerta": {
         "componentes": {
           "modelo": {
@@ -973,7 +973,7 @@
       "codigo_entidad": {
         "pisar": "mensaje(\"x\")"
       },
-      "error": "el tipo de entidad 'prueba' usa el suceso 'pisar', que no existe (hay: cada, danio, tecla, tocar, usar)"
+      "error": "el tipo de entidad 'prueba' usa el suceso 'pisar', que no existe (hay: bajar, cada, chocar, danio, entrar, salir, subir, tecla, tocar, usar)"
     },
     {
       "nombre": "entidad: codigo que no es un objeto",
@@ -1181,6 +1181,13 @@
     {"nombre": "wasm: un recurso que no es wasm", "codigo": "wasm(\"golpe\", \"f\")", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'golpe' no es un recurso de tipo 'wasm' del mundo"},
     {"nombre": "wasm: función vacía", "codigo": "wasm(\"ia\", \"\")", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'wasm' necesita \"funcion\": el nombre de una función del módulo"},
     {"nombre": "wasm: demasiados argumentos", "codigo": "wasm(\"ia\", \"f\", 1, 2, 3, 4, 5, 6, 7, 8, 9)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'wasm' lleva 2 o 10 argumentos"},
-    {"nombre": "wasm: un argumento con una variable que no existe", "codigo": "wasm(\"ia\", \"f\", mundo.nada)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1 ('wasm'): no existe la variable 'mundo.nada' (declárala en 'variables')"}
+    {"nombre": "wasm: un argumento con una variable que no existe", "codigo": "wasm(\"ia\", \"f\", mundo.nada)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1 ('wasm'): no existe la variable 'mundo.nada' (declárala en 'variables')"},
+    {"nombre": "física: empujar, empujar otra entidad y lanzar", "tipo_entidad": "prueba", "suceso": "usar", "codigo": "empujar(1, 2 + 1, 0)\nempujar_entidad(\"cofre_1\", 0, 5, entidad.vx)\nlanzar(\"pelota\", entidad.x, entidad.y + 1, entidad.z, 10, 2, 0)", "variables": {"entidad.x": 3, "entidad.y": 0, "entidad.z": 1, "entidad.vx": 4}, "acciones": [{"tipo": "empujar_entidad", "entidad": "", "velocidad": [1, 3, 0]}, {"tipo": "empujar_entidad", "entidad": "cofre_1", "velocidad": [0, 5, 4]}, {"tipo": "lanzar", "entidad": "pelota", "pos": [3, 1, 1], "velocidad": [10, 2, 0]}]},
+    {"nombre": "física: chocar sabe dónde y con qué fuerza", "tipo_entidad": "prueba", "suceso": "chocar", "codigo": "si choque_fuerza > 5 entonces\n  mensaje(\"Golpe en {choque_x}\")\nfin", "variables": {"choque_fuerza": 8, "choque_x": 2}, "acciones": [{"tipo": "mensaje", "texto": "Golpe en 2", "a_todos": false}]},
+    {"nombre": "física: empujar fuera del código de una entidad", "codigo": "empujar(1, 0, 0)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: 'empujar' solo vale en el código de una entidad (aquí usa 'empujar_entidad' con un id)"},
+    {"nombre": "física: lanzar un tipo sin física", "codigo": "lanzar(\"puerta\", 0, 0, 0, 1, 0, 0)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: el tipo de entidad 'puerta' no tiene 'fisica'"},
+    {"nombre": "física: lanzar un tipo que no existe", "codigo": "lanzar(\"nave\", 0, 0, 0, 1, 0, 0)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: el tipo de entidad 'nave' no está en 'tipos_entidad'"},
+    {"nombre": "física: empujar una entidad que no existe", "codigo": "empujar_entidad(\"nada\", 1, 0, 0)", "cuando": "entrar_mundo", "error": "el evento 1, código, línea 1: no hay ninguna entidad con \"id\": \"nada\""},
+    {"nombre": "física: choque_x fuera de chocar", "tipo_entidad": "prueba", "suceso": "usar", "codigo": "mensaje(\"{choque_x}\")\nsi choque_x > 1 entonces\n  borrar()\nfin", "error": "el tipo de entidad 'prueba', código 'usar', línea 2: no existe la variable 'choque_x'"}
   ]
 }

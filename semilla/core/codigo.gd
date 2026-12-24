@@ -50,6 +50,8 @@ const ACCIONES := {
 	"anunciar": [1, 2, "tt"],
 	# Código avanzado (especificacion/wasm.md): módulo, función y hasta 8 fórmulas.
 	"wasm": [2, 10, "ttffffffff"],
+	# Física general (especificacion/fisica.md).
+	"empujar": [3, 3, "fff"], "empujar_entidad": [4, 4, "tfff"], "lanzar": [7, 7, "tffffff"],
 }
 
 static var _re_local := RegEx.create_from_string("^[a-z][a-z0-9_]{0,29}$")
@@ -306,6 +308,12 @@ static func _accion(nombre: String, args: Array, prefijo: String, num: int) -> V
 			return r
 		"wasm":
 			return {"wasm": valores[0], "funcion": valores[1], "args": valores.slice(2)}
+		"empujar":
+			return {"empujar_entidad": "", "velocidad": valores}
+		"empujar_entidad":
+			return {"empujar_entidad": valores[0], "velocidad": valores.slice(1)}
+		"lanzar":
+			return {"lanzar": valores[0], "pos": valores.slice(1, 4), "velocidad": valores.slice(4)}
 	return "acción desconocida"
 
 
@@ -449,6 +457,19 @@ static func desde_hacer(hacer: Array) -> Dictionary:
 				for x in (a.get("args", []) if a.get("args") is Array else []):
 					partes.append(_formula_texto(x))
 				lineas.append("wasm(%s)" % ", ".join(partes))
+			"empujar_entidad":
+				var vel: Array = a.get("velocidad", []) if a.get("velocidad") is Array else []
+				var partes := vel.map(func(x: Variant) -> String: return _formula_texto(x))
+				if str(v) == "":
+					lineas.append("empujar(%s)" % ", ".join(partes))
+				else:
+					lineas.append("empujar_entidad(%s, %s)" % [t.call(v), ", ".join(partes)])
+			"lanzar":
+				var partes := [t.call(v)]
+				for k in ["pos", "velocidad"]:
+					for x in (a.get(k, []) if a.get(k) is Array else []):
+						partes.append(_formula_texto(x))
+				lineas.append("lanzar(%s)" % ", ".join(partes))
 			_:
 				return {"ok": false, "motivo": "una acción que no se conoce"}
 	var codigo := "\n".join(lineas)

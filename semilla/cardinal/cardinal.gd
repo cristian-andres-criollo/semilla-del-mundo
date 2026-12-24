@@ -19,6 +19,8 @@ const Eventos = preload("res://cardinal/eventos.gd")
 const Encargos = preload("res://cardinal/encargos.gd")
 const Entidades = preload("res://core/entidades.gd")
 const PartidaServidor = preload("res://cardinal/partida.gd")
+const Fisica = preload("res://core/fisica.gd")
+const Terreno = preload("res://core/terreno.gd")
 const Partida = preload("res://core/partida.gd")
 
 const RADIO_RECOGER := 2.5             # distancia para recoger un objeto del suelo
@@ -65,6 +67,13 @@ var _eventos: Eventos   # lógica programable del mundo (cardinal/eventos.gd)
 var bytes_wasm := {}    # código avanzado del mundo: nombre del recurso -> bytes (especificacion/wasm.md)
 var partida: PartidaServidor   # equipos, puntos y rondas (cardinal/partida.gd)
 var _partida_sucia := false    # hay que mandar «partida» a todos
+# Física general (especificacion/fisica.md; como juego.rs): las entidades que se mueven.
+var _moviles := {}             # id de instancia -> {nodo, cuerpo, material, proyectil, empujable, despierto, muere_ms, lanzador, lanzador_hasta, conductor}
+var _sensores := {}            # id de instancia -> [jugadores dentro]
+var _acum_fisica := 0.0
+var _bloques_fisica := []
+var _pasos_desde_bloques := 1000
+var _terreno_fisica: Variant = null
 var _variables_hud := PackedStringArray()  # las «mundo.V» que muestra el HUD
 var encargos: Encargos  # misiones que crea el Cardinal (cardinal/encargos.gd)
 var _encargos_activos := true
@@ -218,6 +227,7 @@ func _physics_process(delta: float) -> void:
 	_revisar_botines(ahora)
 	_revisar_recogibles()
 	_revisar_toques()
+	_tic_fisica(delta)
 	_eventos.revisar_zonas(_jugadores.get_children())
 	if partida.activa:
 		match partida.tic(ahora):
@@ -532,6 +542,9 @@ func _on_jugador_desconectado(id: int) -> void:
 	_presentando.erase(id)
 	_ia.olvidar(id)
 	_eventos.olvidar(id)
+	var quien := _jugadores.get_node_or_null(str(id))
+	if quien and quien.montado != null:
+		bajar_de_vehiculo(quien)
 	if partida.activa and _personajes.has(id):
 		partida.salir(str(_personajes[id]["nombre"]))
 		_partida_sucia = true
@@ -889,6 +902,9 @@ func crear_entidad(tipo: String, posicion: Vector3, giro: float, comps: Variant 
 		entidad.set_meta("indice", indice)
 		entidad.rota.connect(_on_entidad_rota)
 		entidad.golpeada.connect(_on_entidad_golpeada)
+		_registrar_movil(entidad)
+		if Entidades.solida(entidad.comps):
+			_pasos_desde_bloques = 1000   # hay una caja nueva
 	return entidad
 
 
@@ -943,15 +959,16 @@ func cambiar_esta_entidad(entidad: Node, cambios: Dictionary) -> void:
 
 ## `crear_entidad(...)` del código: una entidad nueva de ese tipo (no reaparece). Como mucho
 ## Eventos.MAX_CREADAS a la vez, para que el código no pueda llenar el servidor.
-func crear_entidad_de_codigo(tipo: String, posicion: Vector3) -> void:
+func crear_entidad_de_codigo(tipo: String, posicion: Vector3) -> Node:
 	if _creadas_por_codigo >= Eventos.MAX_CREADAS:
 		push_warning("[Cardinal] Ya hay %d entidades creadas por código: no se crea '%s'." % [Eventos.MAX_CREADAS, tipo])
-		return
+		return null
 	var entidad := crear_entidad(tipo, posicion, 0.0)
 	if entidad:
 		entidad.set_meta("de_codigo", true)
 		_creadas_por_codigo += 1
 		print("[Cardinal] El código creó '%s' en %s." % [tipo, posicion])
+	return entidad
 
 
 ## `borrar()` del código: la entidad se quita sin soltar nada y no vuelve.
@@ -998,7 +1015,18 @@ func _on_quiere_usar_entidad(jugador: Node, id_red: int) -> void:
 	for entidad in _entidades_nodo.get_children():
 		if int(entidad.get_meta("id_red", -1)) != id_red or entidad.has_meta("quitada"):
 			continue
+		if jugador.montado == entidad:
+			bajar_de_vehiculo(jugador)
+			return
 		if _cerca_de_entidad(jugador, entidad, jugador.DISTANCIA_HABLAR + 0.5):
+			if entidad.comps.has("vehiculo"):
+				var m: Variant = _moviles.get(entidad.get_instance_id())
+				if m != null and m["conductor"] == null and jugador.montado == null:
+					m["conductor"] = jugador
+					jugador.montado = entidad
+					print("[Cardinal] %s se subió a '%s'." % [jugador.nombre, entidad.tipo])
+					_eventos.ejecutar_entidad(entidad, "subir", jugador)
+				return
 			_eventos.ejecutar_entidad(entidad, "usar", jugador)
 		return
 
@@ -1070,6 +1098,13 @@ func _quitar_entidad(entidad: Node, reaparecer: float) -> void:
 		return
 	entidad.set_meta("quitada", true)
 	_tocando.erase(entidad.get_instance_id())
+	var m: Variant = _moviles.get(entidad.get_instance_id())
+	if m != null and m["conductor"] != null and is_instance_valid(m["conductor"]):
+		m["conductor"].montado = null
+	_moviles.erase(entidad.get_instance_id())
+	_sensores.erase(entidad.get_instance_id())
+	if Entidades.solida(entidad.comps):
+		_pasos_desde_bloques = 1000
 	if entidad.has_meta("de_codigo"):
 		_creadas_por_codigo = maxi(0, _creadas_por_codigo - 1)
 	var indice := int(entidad.get_meta("indice", -1))
@@ -1130,6 +1165,9 @@ func mensaje_a_todos(texto: String) -> void:
 ## Muestra, oculta o mueve un bloque con "id" en todas las máquinas.
 func cambiar_bloque(id: String, visible: bool, posicion: Vector3, duracion: float) -> void:
 	_main.cambiar_bloque.rpc(id, visible, posicion, duracion)
+	_pasos_desde_bloques = 1000
+	for k in _moviles:
+		_moviles[k]["despierto"] = true   # algo cambió debajo
 
 
 ## Quien llega tarde recibe cómo están ahora los bloques que cambiaron los eventos.
@@ -1236,6 +1274,237 @@ func anuncio_a(jugador: Node, texto: String) -> void:
 func anuncio_a_todos(texto: String) -> void:
 	for id in _personajes:
 		_main.mostrar_anuncio.rpc_id(id, texto)
+
+
+# --- Física general (especificacion/fisica.md; como juego.rs) --------------------------
+
+func _registrar_movil(entidad: Node) -> void:
+	var comps: Dictionary = entidad.comps
+	if comps.has("sensor"):
+		_sensores[entidad.get_instance_id()] = []
+	if not comps.has("fisica") and not comps.has("vehiculo"):
+		return
+	var f: Dictionary = comps.get("fisica", {})
+	var proyectil := str(f.get("tipo", "rigido")) == "proyectil"
+	var tam := Entidades.tamano(comps)
+	var v: Array = f.get("velocidad", [0, 0, 0]) if f.get("velocidad") is Array else [0, 0, 0]
+	var p: Vector3 = entidad.position
+	var vida_s := float(f.get("vida_s", 10.0 if proyectil else 0.0))
+	_moviles[entidad.get_instance_id()] = {
+		"nodo": entidad,
+		"cuerpo": Fisica.cuerpo([p.x, p.y, p.z], maxf(maxf(tam.x, tam.z) / 2.0, 0.05), maxf(tam.y, 0.05), v),
+		"material": {"gravedad": float(f.get("gravedad", 1.0)), "rebote": float(f.get("rebote", 0.0 if proyectil else 0.3)),
+			"friccion": float(f.get("friccion", 0.5))},
+		"proyectil": proyectil,
+		"empujable": bool(f.get("empujable", not proyectil)) and comps.has("fisica"),
+		"despierto": true,
+		"muere_ms": Time.get_ticks_msec() + int(vida_s * 1000.0) if vida_s > 0.0 else -1,
+		"lanzador": null, "lanzador_hasta": 0, "conductor": null,
+	}
+
+
+## Pasos fijos de 1/30 s (como mucho 5 por cuadro) y los sensores.
+func _tic_fisica(delta: float) -> void:
+	_revisar_sensores()
+	if _moviles.is_empty():
+		return
+	_acum_fisica += delta
+	var n := 0
+	while _acum_fisica >= Fisica.PASO and n < 5:
+		_acum_fisica -= Fisica.PASO
+		n += 1
+		_paso_fisica()
+	if n == 5:
+		_acum_fisica = 0.0
+
+
+func _paso_fisica() -> void:
+	_pasos_desde_bloques += 1
+	if _pasos_desde_bloques >= 15:   # los bloques pueden moverse: se vuelven a mirar cada medio segundo
+		_pasos_desde_bloques = 0
+		_bloques_fisica = Fisica.bloques_de([_mundo, _entidades_nodo])
+		var t: Variant = _mundo.datos.get("terreno")
+		_terreno_fisica = {"datos": t, "alturas": Terreno.alturas_de(t)} if t is Dictionary else null
+	var ahora := Time.get_ticks_msec()
+	var limite := _mundo.limite_caida()
+	for k in _moviles.keys():
+		if not _moviles.has(k):
+			continue
+		var m: Dictionary = _moviles[k]
+		var e: Node = m["nodo"]
+		if not is_instance_valid(e) or e.has_meta("quitada"):
+			_moviles.erase(k)
+			continue
+		var c: Dictionary = m["cuerpo"]
+		# Vehículo: va hacia donde apuntan las teclas de quien lo maneja.
+		var conductor: Variant = m["conductor"]
+		if conductor != null:
+			if is_instance_valid(conductor) and conductor.vida > 0 and conductor.montado == e:
+				var d: Vector2 = conductor.entrada()
+				var x := float(d.x)
+				var z := float(d.y)
+				var largo := sqrt(x * x + z * z)
+				if largo > 1.0:
+					x /= largo
+					z /= largo
+				var rapidez := float((e.comps.get("vehiculo", {}) as Dictionary).get("velocidad", 10.0))
+				c["vx"] = x * rapidez
+				c["vz"] = z * rapidez
+				m["despierto"] = true
+				if largo > 0.1:
+					e.orientacion = atan2(-x, -z)
+					e.rotation.y = e.orientacion
+			else:
+				bajar_de_vehiculo(conductor)
+		# Los jugadores que caminan contra un cuerpo empujable lo empujan.
+		if m["empujable"]:
+			for j in _jugadores.get_children():
+				if j.vida <= 0 or j.montado != null:
+					continue
+				var dx: float = float(c["px"]) - j.position.x
+				var dz: float = float(c["pz"]) - j.position.z
+				var dist := sqrt(dx * dx + dz * dz)
+				var solapa: bool = float(c["py"]) < j.position.y + 1.8 and float(c["py"]) + float(c["alto"]) > j.position.y
+				if dist < float(c["radio"]) + 0.4 and dist > 1e-6 and solapa:
+					var rapidez := maxf(Vector2(j.velocity.x, j.velocity.z).length(), 2.0)
+					c["vx"] = dx / dist * rapidez
+					c["vz"] = dz / dist * rapidez
+					m["despierto"] = true
+		if int(m["muere_ms"]) >= 0 and ahora >= int(m["muere_ms"]):
+			_quitar_entidad(e, -1.0)
+			continue
+		if not m["despierto"]:
+			continue
+		var fuerza := Fisica.paso(c, m["material"], _bloques_fisica, _terreno_fisica)
+		e.position = Vector3(c["px"], c["py"], c["pz"])
+		e.pos_red = e.position
+		if Fisica.dormido(c) and m["conductor"] == null:
+			m["despierto"] = false
+		if float(c["py"]) < limite:
+			print("[Cardinal] '%s' cayó del mundo." % e.tipo)
+			_quitar_entidad(e, 5.0 if int(e.get_meta("indice", -1)) >= 0 else -1.0)
+			continue
+		# Un proyectil choca con jugadores y con entidades con vida (no con quien lo lanzó al principio).
+		var excluido: Variant = m["lanzador"] if ahora < int(m["lanzador_hasta"]) else null
+		var golpe_jugador: Node = null
+		var golpe := fuerza > 0.0
+		if m["proyectil"]:
+			for j in _jugadores.get_children():
+				if j != excluido and j.vida > 0 and _toca(c, j.position, 0.4, 1.8):
+					golpe_jugador = j
+					break
+			for o in (_entidades_nodo.get_children() if _entidades_nodo else []):
+				if o != e and o != excluido and not o.has_meta("quitada") and o.vida > 0 and o.comps.has("modelo"):
+					var t := Entidades.tamano(o.comps)
+					if _toca(c, o.position, maxf(t.x, t.z) / 2.0, t.y):
+						golpe = true
+						break
+			golpe = golpe or golpe_jugador != null
+		else:
+			golpe = fuerza > 2.0
+		if golpe:
+			var vx: float = c["vx"]
+			var vy: float = c["vy"]
+			var vz: float = c["vz"]
+			var rapidez := maxf(sqrt(vx * vx + vy * vy + vz * vz), fuerza)
+			_eventos.ejecutar_entidad(e, "chocar", golpe_jugador, {"choque_x": c["px"], "choque_y": c["py"],
+				"choque_z": c["pz"], "choque_fuerza": rapidez})
+			if m["proyectil"]:
+				_quitar_entidad(e, -1.0)
+
+
+static func _toca(c: Dictionary, p: Vector3, radio: float, alto: float) -> bool:
+	var dx: float = float(c["px"]) - p.x
+	var dz: float = float(c["pz"]) - p.z
+	return sqrt(dx * dx + dz * dz) < float(c["radio"]) + radio and float(c["py"]) < p.y + alto \
+		and float(c["py"]) + float(c["alto"]) > p.y
+
+
+## Sensores: quién entró y quién salió de su radio.
+func _revisar_sensores() -> void:
+	for k in _sensores.keys():
+		var e: Node = instance_from_id(k) as Node
+		if e == null or not is_instance_valid(e) or e.has_meta("quitada"):
+			_sensores.erase(k)
+			continue
+		var radio := float((e.comps.get("sensor", {}) as Dictionary).get("radio", 1.0))
+		var dentro := []
+		for j in _jugadores.get_children():
+			if j.vida > 0 and j.position.distance_to(e.position) <= radio:
+				dentro.append(j)
+		var antes: Array = _sensores[k]
+		if antes == dentro:
+			continue
+		_sensores[k] = dentro
+		for j in dentro:
+			if not j in antes:
+				_eventos.ejecutar_entidad(e, "entrar", j)
+		for j in antes:
+			if not j in dentro and is_instance_valid(j):
+				_eventos.ejecutar_entidad(e, "salir", j)
+
+
+## El jugador se baja del vehículo que maneja (si maneja uno).
+func bajar_de_vehiculo(jugador: Node) -> void:
+	if jugador == null or not is_instance_valid(jugador) or jugador.montado == null:
+		return
+	var v: Node = jugador.montado
+	jugador.montado = null
+	if not is_instance_valid(v):
+		return
+	var m: Variant = _moviles.get(v.get_instance_id())
+	var radio := 0.5
+	if m != null:
+		m["conductor"] = null
+		m["cuerpo"]["vx"] = 0.0
+		m["cuerpo"]["vz"] = 0.0
+		radio = float(m["cuerpo"]["radio"])
+	jugador.position = v.position + Vector3(radio + 0.4 + 0.2, 0.5, 0.0)
+	print("[Cardinal] %s se bajó de '%s'." % [jugador.nombre, v.tipo])
+	_eventos.ejecutar_entidad(v, "bajar", jugador)
+
+
+## `empujar(...)` y `empujar_entidad("id", ...)`: suma velocidad a un cuerpo.
+func empujar(entidad: Node, vel: Array) -> void:
+	var m: Variant = _moviles.get(entidad.get_instance_id()) if is_instance_valid(entidad) else null
+	if m == null:
+		return
+	m["cuerpo"]["vx"] = float(m["cuerpo"]["vx"]) + float(vel[0])
+	m["cuerpo"]["vy"] = float(m["cuerpo"]["vy"]) + float(vel[1])
+	m["cuerpo"]["vz"] = float(m["cuerpo"]["vz"]) + float(vel[2])
+	m["despierto"] = true
+
+
+## `empujar_entidad("id", ...)`: las entidades del .seed con ese id.
+func empujar_entidad(id: String, vel: Array) -> void:
+	var i := Eventos._indice_entidad(_mundo.datos, id)
+	for e in (_entidades_nodo.get_children() if _entidades_nodo else []):
+		if int(e.get_meta("indice", -1)) == i and i >= 0 and not e.has_meta("quitada"):
+			empujar(e, vel)
+
+
+## `lanzar(...)`: crea una entidad con física con esa velocidad.
+func lanzar(tipo: String, pos: Array, vel: Array, quien: Node) -> void:
+	var e := crear_entidad_de_codigo(tipo, Vector3(pos[0], pos[1], pos[2]))
+	var m: Variant = _moviles.get(e.get_instance_id()) if e else null
+	if m == null:
+		return
+	m["cuerpo"]["px"] = float(pos[0])
+	m["cuerpo"]["py"] = float(pos[1])
+	m["cuerpo"]["pz"] = float(pos[2])
+	m["cuerpo"]["vx"] = float(vel[0])
+	m["cuerpo"]["vy"] = float(vel[1])
+	m["cuerpo"]["vz"] = float(vel[2])
+	m["lanzador"] = quien
+	m["lanzador_hasta"] = Time.get_ticks_msec() + 500
+
+
+## La velocidad de una entidad (variables entidad.vx...): [0, 0, 0] si no se mueve.
+func velocidad_de(entidad: Node) -> Array:
+	var m: Variant = _moviles.get(entidad.get_instance_id())
+	if m == null:
+		return [0.0, 0.0, 0.0]
+	return [m["cuerpo"]["vx"], m["cuerpo"]["vy"], m["cuerpo"]["vz"]]
 
 
 func aparecer_enemigo_de_evento(tipo: String, posicion: Vector3) -> void:

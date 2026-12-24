@@ -22,10 +22,9 @@ después de N pasos, con una tolerancia de una millonésima).
 |---|---|---|
 | `fisica` | `tipo`: `rigido` (por defecto) o `proyectil`; `gravedad` (0 a 5, por defecto 1 = 9,8 m/s²); `rebote` (0 a 1, por defecto 0,3; en proyectil 0); `friccion` (0 a 1, por defecto 0,5); `velocidad` ([x, y, z], la de salida, por defecto quieta); `vida_s` (segundos hasta desaparecer: 0 = nunca; en proyectil, por defecto 10); `empujable` (si los jugadores la empujan al caminar contra ella; por defecto sí en `rigido`) | La entidad se mueve: cae con la gravedad, choca con los bloques sólidos y el terreno, rebota y frena por el roce con el suelo. Su cuerpo es un cilindro del tamaño de su `modelo` (radio = la mitad del mayor de ancho y fondo, alto = su alto). Un `proyectil` desaparece al chocar con algo (y antes corre su código `chocar`) |
 | `sensor` | `radio` (0,5 a 50) | Cuando un jugador entra o sale de ese radio alrededor de la entidad corre su código `entrar` o `salir` |
-| `vehiculo` | `velocidad` (1 a 40, por defecto 10); `altura` (dónde va el jugador, 0 a 5, por defecto 1) | Un jugador cerca pulsa **E** (usar) y se sube; mientras va arriba, sus teclas de movimiento manejan el vehículo (adelante y atrás en la dirección en que mira, y gira hacia los lados) y él va encima. **E** otra vez: se baja. Uno por vehículo |
+| `vehiculo` | `velocidad` (1 a 40, por defecto 10); `altura` (dónde va el jugador, 0 a 5, por defecto 1) | Un jugador cerca pulsa **E** (usar) y se sube; mientras va arriba, el vehículo va hacia donde apunten sus teclas de movimiento, a su `velocidad`, mirando hacia allá, y el jugador va encima. **E** otra vez: se baja (también al morir o salir). Uno por vehículo. Un vehículo siempre se mueve con física (sin `fisica`, con los valores de siempre y sin que lo empujen) |
 
-Un tipo no puede tener `fisica` y `colision.solida` a la vez (la caja sólida no se mueve). Un vehículo con `fisica`
-cae y choca; sin `fisica` se desliza a la altura del suelo que tenga debajo.
+Un tipo no puede tener `fisica` y `colision.solida` a la vez (la caja sólida no se mueve).
 
 ## Cómo se mueve un cuerpo (cada paso de 1/30 s)
 

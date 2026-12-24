@@ -20,13 +20,15 @@ const SIN_JUGADOR: &[&str] = &["inicio", "cada", "ronda_empieza", "ronda_termina
 const ACCIONES: &[&str] = &[
     "mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "variable",
     "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque", "aparecer_enemigo", "esperar", "sonido", "logro",
-    "cambiar_entidad", "crear_entidad", "borrar_entidad", "memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar", "wasm",
+    "cambiar_entidad", "crear_entidad", "borrar_entidad", "memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar", "wasm", "empujar_entidad", "lanzar",
 ];
 // --- Código por entidad (especificacion/codigo.md, «Código por entidad») ---
 /// Sucesos a los que reacciona el código de un tipo de entidad.
-pub const SUCESOS: &[&str] = &["cada", "danio", "tecla", "tocar", "usar"];
+pub const SUCESOS: &[&str] = &["bajar", "cada", "chocar", "danio", "entrar", "salir", "subir", "tecla", "tocar", "usar"];
 /// Lo que el código puede leer de su entidad.
-const VARIABLES_ENTIDAD: &[&str] = &["entidad.x", "entidad.y", "entidad.z", "entidad.giro", "entidad.vida", "entidad.vida_max"];
+const VARIABLES_ENTIDAD: &[&str] = &[
+    "entidad.x", "entidad.y", "entidad.z", "entidad.giro", "entidad.vida", "entidad.vida_max", "entidad.vx", "entidad.vy", "entidad.vz",
+];
 /// Campos que el código puede cambiar con cambiar("componente.campo", valor).
 const CAMPOS: &[(&str, &[&str])] = &[
     ("modelo", &["forma", "color", "brillo", "recurso", "escala"]), ("colision", &["solida"]),
@@ -98,6 +100,9 @@ pub enum Accion {
     Anunciar { texto: String, a_todos: bool },
     /// Código avanzado (especificacion/wasm.md): una función de un módulo WebAssembly.
     Wasm { modulo: String, funcion: String, args: Vec<Nodo> },
+    /// Física general (especificacion/fisica.md): "" = la entidad que corre el código.
+    EmpujarEntidad { entidad: String, vel: [Nodo; 3] },
+    Lanzar { tipo: String, pos: [Nodo; 3], vel: [Nodo; 3] },
 }
 
 impl Accion {
@@ -358,6 +363,7 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
             match suceso.as_str() {
                 "danio" => permitidas.push("danio_recibido".into()),
                 "tecla" => permitidas.push("tecla".into()),
+                "chocar" => permitidas.extend(["choque_x", "choque_y", "choque_z", "choque_fuerza"].map(String::from)),
                 _ => {}
             }
             let programa = crate::codigo::compilar(
@@ -603,6 +609,40 @@ fn accion(
                 return Err(format!("{donde}: 'terminar_ronda' necesita 'partida.rondas'"));
             }
             Accion::TerminarRonda
+        }
+        "empujar_entidad" | "lanzar" => {
+            let nombre = texto(v);
+            let tipos_ent = datos.get("tipos_entidad").and_then(Value::as_object);
+            if tipo == "lanzar" {
+                let Some(tipos_ent) = tipos_ent.filter(|m| m.contains_key(&nombre)) else {
+                    return Err(format!("{donde}: el tipo de entidad '{nombre}' no está en 'tipos_entidad'"));
+                };
+                if !crate::entidades::componentes(tipos_ent, &nombre).is_some_and(|c| c.contains_key("fisica")) {
+                    return Err(format!("{donde}: el tipo de entidad '{nombre}' no tiene 'fisica'"));
+                }
+            } else if nombre.is_empty() {
+                if tipo_entidad.is_empty() {
+                    return Err(format!("{donde}: 'empujar' solo vale en el código de una entidad (aquí usa 'empujar_entidad' con un id)"));
+                }
+            } else if indice_entidad(datos, &nombre).is_none() {
+                return Err(format!("{donde}: no hay ninguna entidad con \"id\": \"{nombre}\""));
+            }
+            let listas: &[&str] = if tipo == "lanzar" { &["pos", "velocidad"] } else { &["velocidad"] };
+            let mut compiladas = vec![];
+            for k in listas {
+                let Some(l) = a.get(*k).and_then(Value::as_array).filter(|l| l.len() == 3) else {
+                    let nombres: Vec<String> = listas.iter().map(|x| format!("\"{x}\"")).collect();
+                    return Err(format!("{donde}: '{tipo}' necesita {}: [x, y, z]", nombres.join(" y ")));
+                };
+                let f = |x: &Value| formula_con(x, permitidas, &format!("{donde} ('{k}')"));
+                compiladas.push([f(&l[0])?, f(&l[1])?, f(&l[2])?]);
+            }
+            if tipo == "lanzar" {
+                let vel = compiladas.pop().unwrap();
+                Accion::Lanzar { tipo: nombre, pos: compiladas.pop().unwrap(), vel }
+            } else {
+                Accion::EmpujarEntidad { entidad: nombre, vel: compiladas.pop().unwrap() }
+            }
         }
         "wasm" => {
             let modulo = texto(v);

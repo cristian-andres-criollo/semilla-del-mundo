@@ -306,7 +306,7 @@ pub struct Material {
 impl Cuerpo {
     /// Un paso de 1/30 s de un cuerpo con física. Devuelve la fuerza del choque más fuerte (0 = no chocó).
     pub fn paso_fisico(&mut self, m: &Material, bloques: &[Bloque], terreno: Option<&Terreno>) -> f64 {
-        self.vel.y -= GRAVEDAD * m.gravedad * PASO_FISICA;
+        self.vel.y -= 9.8 * m.gravedad * PASO_FISICA;
         let rapidez = (self.vel.x * self.vel.x + self.vel.y * self.vel.y + self.vel.z * self.vel.z).sqrt() * PASO_FISICA;
         let trozos = (rapidez / self.radio.max(0.05)).ceil().clamp(1.0, 8.0);
         let dt = PASO_FISICA / trozos;

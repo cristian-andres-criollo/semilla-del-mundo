@@ -79,6 +79,8 @@ struct Jugador {
     cuerpo: Cuerpo,
     entrada: (f64, f64),
     saltar: bool,
+    /// El vehículo que maneja (especificacion/fisica.md).
+    montado: Option<u32>,
     orientacion: f64,
     ultimo_ataque: Option<Instant>,
     invulnerable_hasta: Instant,
@@ -166,6 +168,57 @@ struct Entidad {
     memoria: Vec<(String, f64)>,
     /// La creó el código (cuenta para el tope de entidades creadas por código).
     de_codigo: bool,
+    /// Física general (especificacion/fisica.md): si tiene `fisica` o `vehiculo`.
+    movil: Option<Movil>,
+    /// Sensor: los jugadores que están dentro de su radio.
+    sensor_dentro: Vec<u32>,
+    /// Vehículo: quién lo maneja.
+    conductor: Option<u32>,
+}
+
+/// Una entidad que se mueve con física (fisica.rs: Cuerpo::paso_fisico).
+struct Movil {
+    cuerpo: crate::fisica::Cuerpo,
+    material: crate::fisica::Material,
+    proyectil: bool,
+    empujable: bool,
+    despierto: bool,
+    /// Cuándo desaparece (`vida_s`).
+    muere: Option<Instant>,
+    /// Quién lo lanzó (jugador o entidad) y hasta cuándo no choca con él.
+    lanzador: Option<(u32, Instant)>,
+}
+
+impl Movil {
+    fn desde(comps: &Map<String, Value>, pos: V3, ahora: Instant) -> Option<Movil> {
+        let f = comps.get("fisica").and_then(Value::as_object);
+        if f.is_none() && !comps.contains_key("vehiculo") {
+            return None;
+        }
+        let vacio = Map::new();
+        let f = f.unwrap_or(&vacio);
+        let num = |k: &str, d: f64| f.get(k).and_then(Value::as_f64).unwrap_or(d);
+        let proyectil = f.get("tipo").and_then(Value::as_str) == Some("proyectil");
+        let [x, y, z] = crate::entidades::tamano(comps);
+        let mut cuerpo = crate::fisica::Cuerpo::nuevo(pos, (x.max(z) / 2.0).max(0.05), y.max(0.05));
+        if let Some(v) = f.get("velocidad").and_then(Value::as_array).filter(|v| v.len() == 3) {
+            cuerpo.vel = V3::new(v[0].as_f64().unwrap_or(0.0), v[1].as_f64().unwrap_or(0.0), v[2].as_f64().unwrap_or(0.0));
+        }
+        let vida_s = num("vida_s", if proyectil { 10.0 } else { 0.0 });
+        Some(Movil {
+            cuerpo,
+            material: crate::fisica::Material {
+                gravedad: num("gravedad", 1.0),
+                rebote: num("rebote", if proyectil { 0.0 } else { 0.3 }),
+                friccion: num("friccion", 0.5),
+            },
+            proyectil,
+            empujable: f.get("empujable").and_then(Value::as_bool).unwrap_or(!proyectil) && comps.contains_key("fisica"),
+            despierto: true,
+            muere: (vida_s > 0.0).then(|| ahora + Duration::from_secs_f64(vida_s)),
+            lanzador: None,
+        })
+    }
 }
 
 /// Lo último enviado de una entidad (para mandar solo lo que cambia).
@@ -245,6 +298,8 @@ pub struct Juego {
     partida: crate::partida::Estado,
     /// Hay que mandar «partida» a todos.
     partida_sucia: bool,
+    /// Tiempo que falta simular de la física general (pasos fijos de 1/30 s).
+    acum_fisica: f64,
     /// Las «mundo.V» que muestra el HUD.
     variables_hud: Vec<String>,
     /// El código avanzado del mundo: un módulo WebAssembly por recurso de tipo «wasm» (wasm.rs).
@@ -363,6 +418,7 @@ impl Juego {
             inicio_pendiente: true,
             partida,
             partida_sucia: false,
+            acum_fisica: 0.0,
             variables_hud,
             modulos_wasm: BTreeMap::new(),
             pasos_wasm: (0, 0),
@@ -528,6 +584,7 @@ impl Juego {
             for (id, e) in &self.entidades {
                 match crate::entidades::distancia_red(&e.comps) {
                     Some(d) if d == 0.0 || d > radio => self.lejanas.push(*id),
+                    _ if e.movil.is_some() => self.lejanas.push(*id), // se mueve: no tiene celda fija
                     _ => self.rejilla.entry(((e.pos.x / lado).floor() as i64, (e.pos.z / lado).floor() as i64)).or_default().push(*id),
                 }
             }
@@ -720,6 +777,7 @@ impl Juego {
     /// La conexión se cerró (salió, viajó o se cortó).
     pub fn desconectar(&mut self, id: u32) {
         if self.jugadores.contains_key(&id) {
+            self.bajar_de_vehiculo(id);
             self.salir_grupo(id, false);
             self.dentro.remove(&id);
             self.ia.olvidar(id);
@@ -808,6 +866,7 @@ impl Juego {
             misiones: self.sin_encargos_viejos(personaje.get("misiones").cloned().filter(Value::is_object).unwrap_or(json!({}))),
             cuerpo: Cuerpo::nuevo(pos, 0.4, 1.8),
             entrada: (0.0, 0.0),
+            montado: None,
             saltar: false,
             orientacion: 0.0,
             ultimo_ataque: None,
@@ -955,7 +1014,11 @@ impl Juego {
         }
         self.entidades.insert(
             id,
-            Entidad { tipo: tipo.to_string(), nombre_visible, pos, giro, vida: vida_max, vida_max, origen, comps, memoria: vec![], de_codigo: false },
+            Entidad {
+                tipo: tipo.to_string(), nombre_visible, pos, giro, vida: vida_max, vida_max, origen,
+                movil: Movil::desde(&comps, pos, self.inicio + self.reloj), comps, memoria: vec![], de_codigo: false,
+                sensor_dentro: vec![], conductor: None,
+            },
         );
         self.rejilla_sucia = true;
         self.anunciar(id);
@@ -1146,6 +1209,173 @@ impl Juego {
         self.avanzar_secuencias();
     }
 
+    // --- Física general (especificacion/fisica.md; como semilla/cardinal/cardinal.gd) ---
+
+    /// Pasos fijos de 1/30 s (como mucho 5 por llamada) y los sensores.
+    fn tic_fisica(&mut self, dt: f64) {
+        self.acum_fisica += dt;
+        let mut n = 0;
+        while self.acum_fisica >= crate::fisica::PASO_FISICA && n < 5 {
+            self.acum_fisica -= crate::fisica::PASO_FISICA;
+            n += 1;
+            self.paso_fisica();
+        }
+        if n == 5 {
+            self.acum_fisica = 0.0;
+        }
+        self.revisar_sensores();
+    }
+
+    fn paso_fisica(&mut self) {
+        let ahora = self.ahora();
+        let ids: Vec<u32> = self.entidades.iter().filter(|(_, e)| e.movil.is_some()).map(|(k, _)| *k).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let limite = self.mundo.limite_caida();
+        for eid in ids {
+            // Vehículo: va hacia donde apuntan las teclas de quien lo maneja.
+            if let Some(c) = self.entidades[&eid].conductor {
+                match self.jugadores.get(&c).filter(|j| j.vida > 0 && j.montado == Some(eid)).map(|j| j.entrada) {
+                    Some((x, z)) => {
+                        let e = self.entidades.get_mut(&eid).unwrap();
+                        let rapidez = e.comps.get("vehiculo").and_then(|v| v.get("velocidad")).and_then(Value::as_f64).unwrap_or(10.0);
+                        let m = e.movil.as_mut().unwrap();
+                        let largo = (x * x + z * z).sqrt();
+                        let (dx, dz) = if largo > 1.0 { (x / largo, z / largo) } else { (x, z) };
+                        m.cuerpo.vel.x = dx * rapidez;
+                        m.cuerpo.vel.z = dz * rapidez;
+                        m.despierto = true;
+                        if largo > 0.1 {
+                            e.giro = (-dx).atan2(-dz).to_degrees();
+                        }
+                    }
+                    None => self.bajar_de_vehiculo(c),
+                }
+            }
+            // Los jugadores que caminan contra un cuerpo empujable lo empujan.
+            let (pos, radio, alto, empujable) = {
+                let m = self.entidades[&eid].movil.as_ref().unwrap();
+                (m.cuerpo.pos, m.cuerpo.radio, m.cuerpo.alto, m.empujable)
+            };
+            if empujable {
+                for j in self.jugadores.values().filter(|j| j.vida > 0 && j.montado.is_none()) {
+                    let (dx, dz) = (pos.x - j.cuerpo.pos.x, pos.z - j.cuerpo.pos.z);
+                    let d = (dx * dx + dz * dz).sqrt();
+                    let solapa = pos.y < j.cuerpo.pos.y + j.cuerpo.alto && pos.y + alto > j.cuerpo.pos.y;
+                    if d < radio + j.cuerpo.radio && d > 1e-6 && solapa {
+                        let rapidez = (j.cuerpo.vel.x * j.cuerpo.vel.x + j.cuerpo.vel.z * j.cuerpo.vel.z).sqrt().max(2.0);
+                        let m = self.entidades.get_mut(&eid).unwrap().movil.as_mut().unwrap();
+                        m.cuerpo.vel.x = dx / d * rapidez;
+                        m.cuerpo.vel.z = dz / d * rapidez;
+                        m.despierto = true;
+                    }
+                }
+            }
+            let e = self.entidades.get_mut(&eid).unwrap();
+            let m = e.movil.as_mut().unwrap();
+            if m.muere.is_some_and(|t| ahora >= t) {
+                self.retirar_entidad(eid, -1.0);
+                continue;
+            }
+            if !m.despierto {
+                continue;
+            }
+            let fuerza = m.cuerpo.paso_fisico(&m.material, &self.mundo.bloques, self.mundo.terreno.as_ref());
+            e.pos = m.cuerpo.pos;
+            if m.cuerpo.dormido() && e.conductor.is_none() {
+                m.despierto = false;
+            }
+            let (proyectil, lanzador, pos, vel, radio, alto) =
+                (m.proyectil, m.lanzador, m.cuerpo.pos, m.cuerpo.vel, m.cuerpo.radio, m.cuerpo.alto);
+            if pos.y < limite {
+                let o = e.origen;
+                println!("[Cardinal] '{}' cayó del mundo.", e.tipo);
+                self.retirar_entidad(eid, if o.is_some() { 5.0 } else { -1.0 });
+                continue;
+            }
+            // Un proyectil choca con jugadores y con entidades con vida (no con quien lo lanzó al principio).
+            let excluido = lanzador.filter(|(_, hasta)| ahora < *hasta).map(|(q, _)| q);
+            let toca = |p: V3, r: f64, h: f64| {
+                let (dx, dz) = (pos.x - p.x, pos.z - p.z);
+                (dx * dx + dz * dz).sqrt() < radio + r && pos.y < p.y + h && pos.y + alto > p.y
+            };
+            let mut golpe_jugador = None;
+            let mut golpe = fuerza > 0.0;
+            if proyectil {
+                golpe_jugador = self.jugadores.iter()
+                    .find(|(k, j)| Some(**k) != excluido && j.vida > 0 && toca(j.cuerpo.pos, j.cuerpo.radio, j.cuerpo.alto))
+                    .map(|(k, _)| *k);
+                let golpe_entidad = self.entidades.iter().any(|(k, o)| {
+                    *k != eid && Some(*k) != excluido && o.vida > 0 && o.comps.contains_key("modelo") && {
+                        let [x, y, z] = crate::entidades::tamano(&o.comps);
+                        toca(o.pos, x.max(z) / 2.0, y)
+                    }
+                });
+                golpe = golpe || golpe_jugador.is_some() || golpe_entidad;
+            } else {
+                golpe = fuerza > 2.0;
+            }
+            if golpe {
+                let rapidez = (vel.x * vel.x + vel.y * vel.y + vel.z * vel.z).sqrt().max(fuerza);
+                let extra = vec![("choque_x".into(), pos.x), ("choque_y".into(), pos.y), ("choque_z".into(), pos.z), ("choque_fuerza".into(), rapidez)];
+                self.ejecutar_entidad(eid, "chocar", golpe_jugador, extra);
+                if proyectil {
+                    self.retirar_entidad(eid, -1.0);
+                }
+            }
+        }
+    }
+
+    /// Sensores: quién entró y quién salió de su radio.
+    fn revisar_sensores(&mut self) {
+        let ids: Vec<u32> = self.entidades.iter().filter(|(_, e)| e.comps.contains_key("sensor")).map(|(k, _)| *k).collect();
+        for eid in ids {
+            let Some(e) = self.entidades.get(&eid) else { continue };
+            let radio = e.comps.get("sensor").and_then(|s| s.get("radio")).and_then(Value::as_f64).unwrap_or(1.0);
+            let dentro: Vec<u32> =
+                self.jugadores.iter().filter(|(_, j)| j.vida > 0 && j.cuerpo.pos.distancia(&e.pos) <= radio).map(|(k, _)| *k).collect();
+            let antes = e.sensor_dentro.clone();
+            if antes == dentro {
+                continue;
+            }
+            self.entidades.get_mut(&eid).unwrap().sensor_dentro = dentro.clone();
+            for j in dentro.iter().filter(|j| !antes.contains(j)) {
+                self.ejecutar_entidad(eid, "entrar", Some(*j), vec![]);
+            }
+            let salieron: Vec<u32> = antes.into_iter().filter(|j| !dentro.contains(j) && self.jugadores.contains_key(j)).collect();
+            for j in salieron {
+                self.ejecutar_entidad(eid, "salir", Some(j), vec![]);
+            }
+        }
+    }
+
+    /// El jugador se baja del vehículo que maneja (si maneja uno).
+    fn bajar_de_vehiculo(&mut self, jugador: u32) {
+        let Some(v) = self.jugadores.get_mut(&jugador).and_then(|j| j.montado.take()) else { return };
+        if let Some(e) = self.entidades.get_mut(&v) {
+            e.conductor = None;
+            if let Some(m) = e.movil.as_mut() {
+                m.cuerpo.vel.x = 0.0;
+                m.cuerpo.vel.z = 0.0;
+            }
+            let (pos, radio) = (e.pos, e.movil.as_ref().map(|m| m.cuerpo.radio).unwrap_or(0.5));
+            if let Some(j) = self.jugadores.get_mut(&jugador) {
+                j.cuerpo.pos = pos + V3::new(radio + j.cuerpo.radio + 0.2, 0.5, 0.0);
+            }
+            println!("[Cardinal] {} se bajó de '{}'.", self.jugadores[&jugador].nombre, self.entidades[&v].tipo);
+            self.ejecutar_entidad(v, "bajar", Some(jugador), vec![]);
+        }
+    }
+
+    /// `empujar(...)` y `empujar_entidad("id", ...)`: suma velocidad a un cuerpo.
+    fn empujar(&mut self, eid: u32, vel: V3) {
+        if let Some(m) = self.entidades.get_mut(&eid).and_then(|e| e.movil.as_mut()) {
+            m.cuerpo.vel = m.cuerpo.vel + vel;
+            m.despierto = true;
+        }
+    }
+
     /// Código «tocar»: se ejecuta cuando un jugador empieza a tocar la entidad.
     fn revisar_toques(&mut self) {
         let ids: Vec<u32> = self
@@ -1180,7 +1410,22 @@ impl Juego {
         if self.jugadores.get(&jugador).is_none_or(|j| j.vida <= 0) || !self.entidades.contains_key(&eid) {
             return;
         }
+        let montado = self.jugadores[&jugador].montado;
+        if montado == Some(eid) {
+            self.bajar_de_vehiculo(jugador);
+            return;
+        }
         if self.cerca_de_entidad(jugador, eid, DISTANCIA_HABLAR) {
+            let e = &self.entidades[&eid];
+            if e.comps.contains_key("vehiculo") {
+                if e.conductor.is_none() && montado.is_none() {
+                    self.entidades.get_mut(&eid).unwrap().conductor = Some(jugador);
+                    self.jugadores.get_mut(&jugador).unwrap().montado = Some(eid);
+                    println!("[Cardinal] {} se subió a '{}'.", self.jugadores[&jugador].nombre, self.entidades[&eid].tipo);
+                    self.ejecutar_entidad(eid, "subir", Some(jugador), vec![]);
+                }
+                return;
+            }
             self.ejecutar_entidad(eid, "usar", Some(jugador), vec![]);
         }
     }
@@ -1360,7 +1605,11 @@ impl Juego {
         if let Some(j) = self.jugadores.get(&id) {
             return Some((j.cuerpo.pos, j.orientacion));
         }
-        self.enemigos.get(&id).map(|e| (e.cuerpo.pos, e.orientacion))
+        if let Some(e) = self.enemigos.get(&id) {
+            return Some((e.cuerpo.pos, e.orientacion));
+        }
+        // Las entidades que se mueven (física y vehículos), con su giro en radianes como los demás.
+        self.entidades.get(&id).filter(|e| e.movil.is_some()).map(|e| (e.pos, e.giro.to_radians()))
     }
 
     /// Los campos que cambian (los de `cambio`).
@@ -1566,6 +1815,7 @@ impl Juego {
         self.revisar_botines(ahora);
         self.revisar_recogibles();
         self.revisar_toques();
+        self.supervisado("fisica", |j| j.tic_fisica(dt));
         self.supervisado("equilibrio", |j| {
             j.equilibrio.tiempo(dt, j.jugadores.len());
             if j.reloj >= j.proximo_equilibrio {
@@ -1903,6 +2153,21 @@ impl Juego {
     }
 
     fn simular_jugador(&mut self, id: u32, dt: f64) {
+        // Sobre un vehículo: va encima (el vehículo se mueve con sus teclas en paso_fisica).
+        if let Some(v) = self.jugadores[&id].montado {
+            match self.entidades.get(&v) {
+                Some(e) => {
+                    let altura = e.comps.get("vehiculo").and_then(|c| c.get("altura")).and_then(Value::as_f64).unwrap_or(1.0);
+                    let pos = e.pos + V3::new(0.0, altura, 0.0);
+                    let j = self.jugadores.get_mut(&id).unwrap();
+                    j.cuerpo.pos = pos;
+                    j.cuerpo.vel = V3::ZERO;
+                    j.cuerpo.en_suelo = true;
+                    return;
+                }
+                None => self.jugadores.get_mut(&id).unwrap().montado = None,
+            }
+        }
         // Física de reglas del mundo: gravedad, doble salto, agua, hielo, viento... (tipo_juego.rs)
         let (velocidad, salto) = (self.mundo.reglas.velocidad, self.mundo.reglas.salto);
         let t = &self.mundo.tipo;
@@ -3694,6 +3959,10 @@ impl Juego {
             v.insert("entidad.giro".into(), e.giro);
             v.insert("entidad.vida".into(), e.vida as f64);
             v.insert("entidad.vida_max".into(), e.vida_max as f64);
+            let vel = e.movil.as_ref().map(|m| m.cuerpo.vel).unwrap_or(V3::ZERO);
+            v.insert("entidad.vx".into(), vel.x);
+            v.insert("entidad.vy".into(), vel.y);
+            v.insert("entidad.vz".into(), vel.z);
             for (n, x) in &e.memoria {
                 v.insert(format!("memoria.{n}"), *x);
             }
@@ -3814,6 +4083,32 @@ impl Juego {
                 }
             }
             Accion::TerminarRonda => self.terminar_ronda(),
+            Accion::EmpujarEntidad { entidad: id, vel } => {
+                let vel = V3::new(calcular(&vel[0]), calcular(&vel[1]), calcular(&vel[2]));
+                let destinos: Vec<u32> = if id.is_empty() {
+                    entidad.into_iter().collect()
+                } else {
+                    let i = crate::eventos::indice_entidad(&self.mundo.datos, id);
+                    self.entidades.iter().filter(|(_, e)| e.origen.is_some() && e.origen == i).map(|(k, _)| *k).collect()
+                };
+                for eid in destinos {
+                    self.empujar(eid, vel);
+                }
+            }
+            Accion::Lanzar { tipo, pos, vel } => {
+                let pos = V3::new(calcular(&pos[0]), calcular(&pos[1]), calcular(&pos[2]));
+                let vel = V3::new(calcular(&vel[0]), calcular(&vel[1]), calcular(&vel[2]));
+                let antes = self.siguiente_entidad;
+                self.crear_entidad_de_codigo(tipo, pos);
+                if self.siguiente_entidad > antes {
+                    let hasta = self.ahora() + Duration::from_millis(500);
+                    let quien = entidad.or(jugador);
+                    if let Some(m) = self.entidades.get_mut(&antes).and_then(|e| e.movil.as_mut()) {
+                        m.cuerpo.vel = vel;
+                        m.lanzador = quien.map(|q| (q, hasta));
+                    }
+                }
+            }
             Accion::Wasm { modulo, funcion, args } => {
                 let numeros: Vec<f64> = args.iter().map(calcular).collect();
                 self.llamar_wasm(modulo, funcion, &numeros, v.clone(), jugador, entidad);
@@ -3889,6 +4184,10 @@ impl Juego {
 
     /// Muestra, oculta o mueve un bloque con "id" (en el servidor y en todos los clientes).
     fn cambiar_bloque(&mut self, id: &str, visible: Option<bool>, pos: Option<V3>, duracion: f64) {
+        // Algo cambió debajo de los cuerpos dormidos (física general): que vuelvan a mirar.
+        for m in self.entidades.values_mut().filter_map(|e| e.movil.as_mut()) {
+            m.despierto = true;
+        }
         let indice = self.mundo.indice_bloque(id);
         let zona = self.mundo.zonas.iter().position(|z| z.id == id);
         let Some(estado) = self.estado_bloques.iter_mut().find(|(n, _, _)| n == id) else { return };

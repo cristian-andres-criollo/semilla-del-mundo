@@ -81,7 +81,10 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
   más adelante.
 
 ### Fase C — Mundos y física (S21–S23)
-- **S21. Física general**: cuerpos rígidos, sensores, proyectiles y vehículos.
+- **S21. Física general** ✅ (2026-12-24): componentes `fisica` (cuerpos rígidos y proyectiles: gravedad, rebote,
+  roce, choque con bloques y terreno, empujes de los jugadores), `sensor` (sucesos `entrar` y `salir`) y `vehiculo`
+  (subir con E y manejar), acciones `empujar`, `empujar_entidad` y `lanzar`, suceso `chocar` ([fisica.md](fisica.md)).
+  El mismo motor en Godot y Rust (casos compartidos), las posiciones viajan como las de los jugadores.
 - **S22. Mundos de cubos y terreno generado**: vóxeles por trozos que se cargan según dónde está cada jugador,
   generación con «semilla» numérica, mundo que los jugadores rompen y construyen, guardado.
 - **S23. Juegos rápidos**: predicción en el cliente y corrección del servidor (disparos, carreras, plataformas).

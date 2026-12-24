@@ -199,3 +199,23 @@ static func paso(c: Dictionary, material: Dictionary, bloques: Array, terreno: V
 ## ¿Apoyado y quieto? (deja de simularse hasta que algo lo despierte).
 static func dormido(c: Dictionary) -> bool:
 	return c["en_suelo"] and float(c["vx"]) == 0.0 and float(c["vz"]) == 0.0 and absf(c["vy"]) < 1e-9
+
+
+## Los bloques que chocan, sacados de la escena: las cajas (BoxShape3D) activas de los StaticBody3D
+## bajo esas raíces (bloques, modelos sólidos y entidades sólidas), como `mundo.bloques` en Rust.
+static func bloques_de(raices: Array) -> Array:
+	var lista := []
+	for raiz in raices:
+		if raiz != null and is_instance_valid(raiz):
+			_juntar(raiz, lista)
+	return lista
+
+
+static func _juntar(nodo: Node, lista: Array) -> void:
+	for h in nodo.get_children():
+		if h is CollisionShape3D and h.shape is BoxShape3D and not h.disabled and h.get_parent() is StaticBody3D \
+				and (h.get_parent() as StaticBody3D).collision_layer != 0 and h.is_inside_tree():
+			var t: Transform3D = h.global_transform
+			var tam: Vector3 = (h.shape as BoxShape3D).size * t.basis.get_scale()
+			lista.append(bloque([t.origin.x, t.origin.y, t.origin.z], [tam.x, tam.y, tam.z], t.basis.get_euler().y))
+		_juntar(h, lista)

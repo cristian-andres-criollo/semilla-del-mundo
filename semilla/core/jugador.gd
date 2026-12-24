@@ -71,6 +71,7 @@ var _misiones_def: Dictionary = {}  # misiones de este mundo (para el HUD)
 
 var _catalogo: Dictionary = {}   # objetos válidos en este mundo
 var _entrada := Vector2.ZERO
+var montado: Node = null   # servidor: el vehículo que maneja (especificacion/fisica.md)
 var _saltar := false
 var _gravedad: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 const RADIO := 0.4
@@ -672,7 +673,21 @@ func _regenerar(delta: float) -> void:
 		recursos = nuevos
 
 
+## Servidor: hacia dónde apuntan sus teclas (x, z), para manejar un vehículo.
+func entrada() -> Vector2:
+	return _entrada
+
+
 func _simular(delta: float) -> void:
+	# Sobre un vehículo: va encima (el Cardinal mueve el vehículo con sus teclas).
+	if montado != null:
+		if is_instance_valid(montado) and not montado.has_meta("quitada"):
+			var altura := float((montado.comps.get("vehiculo", {}) as Dictionary).get("altura", 1.0))
+			position = montado.position + Vector3(0.0, altura, 0.0)
+			velocity = Vector3.ZERO
+			pos_red = position
+			return
+		montado = null
 	# Física de reglas del mundo: gravedad, doble salto, agua, hielo, viento... (core/tipo_juego.gd)
 	var mundo := _mundo()
 	var t: Dictionary = mundo.tipo if mundo else TipoJuego.leer({})

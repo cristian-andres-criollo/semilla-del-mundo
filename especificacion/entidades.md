@@ -60,6 +60,9 @@ casos compartidos de [`casos_entidades.json`](casos_entidades.json).
 | `vida` | `max` (1 a 100000); `reaparecer` (segundos, -1 = nunca, por defecto -1); `soltar` `[{objeto, probabilidad}]`; `experiencia` (0 a 100000) | Se puede golpear con el ataque básico y las habilidades. A 0 desaparece, suelta lo suyo, da la experiencia a quien la rompió y, si `reaparecer` ≥ 0, vuelve con la vida llena |
 | `recogible` | `objeto` (del catálogo); `cantidad` (1 a 99); `reaparecer` (como en `vida`) | Al tocarla, el jugador recibe el objeto y la entidad desaparece. Dispara el evento `recoger` como el botín |
 | `movimiento` | `tipo`: `girar` o `flotar`; `velocidad` (0 a 20, por defecto 1) | Solo visual (no cambia dónde choca) |
+| `fisica` | `tipo` (`rigido` o `proyectil`), `gravedad`, `rebote`, `friccion`, `velocidad`, `vida_s`, `empujable` | Se mueve con física: cae, choca, rebota, lo empujan y se lanza ([fisica.md](fisica.md)) |
+| `sensor` | `radio` (0,5 a 50) | Su código `entrar` y `salir` corre cuando un jugador entra o sale de ese radio ([fisica.md](fisica.md)) |
+| `vehiculo` | `velocidad` (1 a 40), `altura` (0 a 5) | Un jugador se sube con E y lo maneja con sus teclas ([fisica.md](fisica.md)) |
 | `etiqueta` | `texto` (hasta 60 letras); `color` | Un letrero flotando encima |
 | `red` | `distancia` (0 a 1000 metros) | Desde qué distancia la ven los jugadores, en vez de `juego.interes` del mundo. `0` = la ven todos, estén donde estén (un faro, una meta). Sin este componente, la del mundo |
 

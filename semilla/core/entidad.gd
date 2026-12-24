@@ -37,6 +37,9 @@ var vida_max: int:
 var reglas: Reglas
 ## Servidor: los números que guarda su código (memoria.N; especificacion/codigo.md).
 var memoria := {}
+var pos_red := Vector3.ZERO   # física general (especificacion/fisica.md): dónde está según el servidor
+var orientacion := 0.0        # su giro en radianes (como el de los jugadores)
+var movil := false            # se mueve (tiene «fisica» o «vehiculo»)
 var _visual: Node3D    # lo que gira o flota
 var _malla: MeshInstance3D
 var _color := Color(0.8, 0.8, 0.8)
@@ -52,7 +55,10 @@ func configurar(datos: Dictionary) -> void:
 	base = (b as Dictionary).duplicate(true) if b is Dictionary else comps.duplicate(true)
 	nombre_visible = str(datos.get("nombre", tipo))
 	position = datos["pos"]
+	pos_red = position
 	rotation_degrees.y = float(datos.get("giro", 0.0))
+	orientacion = rotation.y
+	movil = comps.has("fisica") or comps.has("vehiculo")
 	var r: Variant = datos.get("reglas")
 	reglas = r if r is Reglas else Reglas.compartidas(r if r is Dictionary else {})
 	_tiempo = randf() * 6.0
@@ -60,8 +66,21 @@ func configurar(datos: Dictionary) -> void:
 
 func _ready() -> void:
 	add_to_group("entidades")
-	add_child(preload("res://red/sincronia.gd").crear([], ["comps"]))
+	var siempre: Array[String] = []
+	if movil:
+		siempre = ["pos_red", "orientacion"]
+	add_child(preload("res://red/sincronia.gd").crear(siempre, ["comps"]))
 	_armar()
+	set_physics_process(movil and not multiplayer.is_server())
+
+
+## Cliente: se acerca suave a donde dice el servidor.
+func _physics_process(_delta: float) -> void:
+	if position.distance_to(pos_red) > 6.0:
+		position = pos_red
+	else:
+		position = position.lerp(pos_red, 0.35)
+	rotation.y = lerp_angle(rotation.y, orientacion, 0.35)
 
 
 ## Lo que difiere del tipo (lo que lleva el mensaje «aparecer»).
@@ -181,7 +200,10 @@ func _armar() -> void:
 
 ## Texto corto para el diagnóstico y las pruebas: tipo, letrero y color.
 func resumen() -> String:
-	return "%s[%s|%s]" % [tipo, str(comps.get("etiqueta", {}).get("texto", "")), str(comps.get("modelo", {}).get("color", ""))]
+	var r := "%s[%s|%s]" % [tipo, str(comps.get("etiqueta", {}).get("texto", "")), str(comps.get("modelo", {}).get("color", ""))]
+	if movil:   # física general: dónde está
+		r += "@%.1f,%.1f,%.1f" % [position.x, position.y, position.z]
+	return r
 
 
 func _poner_caja_provisional(tam: Vector3) -> void:

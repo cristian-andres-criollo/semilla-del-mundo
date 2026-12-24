@@ -39,6 +39,8 @@ const ACCIONES: &[(&str, usize, usize, &str)] = &[
     ("anunciar", 1, 2, "tt"),
     // Código avanzado (especificacion/wasm.md): módulo, función y hasta 8 fórmulas.
     ("wasm", 2, 10, "ttffffffff"),
+    // Física general (especificacion/fisica.md).
+    ("empujar", 3, 3, "fff"), ("empujar_entidad", 4, 4, "tfff"), ("lanzar", 7, 7, "tffffff"),
 ];
 
 const SIN_DESTINO: usize = usize::MAX;
@@ -338,6 +340,9 @@ fn accion(spec: &(&str, usize, usize, &str), args: &[String], prefijo: &str, num
         "terminar_ronda" => (json!({"terminar_ronda": true}), None),
         "anunciar" => (con_a(json!({"anunciar": textos[0]})), None),
         "wasm" => (json!({"wasm": textos[0], "funcion": textos[1], "args": formulas}), None),
+        "empujar" => (json!({"empujar_entidad": "", "velocidad": formulas}), None),
+        "empujar_entidad" => (json!({"empujar_entidad": textos[0], "velocidad": formulas}), None),
+        "lanzar" => (json!({"lanzar": textos[0], "pos": formulas[..3], "velocidad": formulas[3..]}), None),
         _ => (json!({"logro": textos[0], "nombre": textos[1]}), None),
     })
 }
@@ -615,6 +620,11 @@ mod pruebas {
                 }
                 json!({"tipo": "anunciar", "texto": t, "a_todos": a_todos})
             }
+            Accion::EmpujarEntidad { entidad, vel } => {
+                json!({"tipo": "empujar_entidad", "entidad": entidad, "velocidad": vel.iter().map(calc).collect::<Vec<f64>>()})
+            }
+            Accion::Lanzar { tipo, pos, vel } => json!({"tipo": "lanzar", "entidad": tipo,
+                "pos": pos.iter().map(calc).collect::<Vec<f64>>(), "velocidad": vel.iter().map(calc).collect::<Vec<f64>>()}),
             Accion::Wasm { modulo, funcion, args } => {
                 json!({"tipo": "wasm", "modulo": modulo, "funcion": funcion, "args": args.iter().map(calc).collect::<Vec<f64>>()})
             }

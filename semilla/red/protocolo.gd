@@ -792,7 +792,7 @@ func _actualizar_rejilla(radio: float) -> void:
 		var nodo: Node = _entidades[id]
 		if not is_instance_valid(nodo):
 			continue
-		if nodo.get_meta("clase_red", "") != "entidad":
+		if nodo.get_meta("clase_red", "") != "entidad" or nodo.get("movil") == true:
 			_moviles.append(id)
 			continue
 		var propia := _distancia_propia(nodo)
