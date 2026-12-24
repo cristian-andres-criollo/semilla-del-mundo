@@ -15,6 +15,7 @@ var jugador_local: Callable    # -> Node (el jugador de este cliente) o null
 var _trozos := {}              # Vector3i -> MeshInstance3D
 var _material: StandardMaterial3D
 var _indice_material := 0
+var con_choque := false        # predicción en el cliente: los trozos cercanos también chocan
 
 
 func preparar(v: RefCounted, local: Callable) -> void:
@@ -69,6 +70,15 @@ func _armar(t: Vector3i) -> void:
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arreglos)
 		m.surface_set_material(0, _material)
 		malla.mesh = m
+		if con_choque:
+			var cuerpo := StaticBody3D.new()
+			var forma := ConcavePolygonShape3D.new()
+			forma.backface_collision = true
+			forma.set_faces(vertices)
+			var colision := CollisionShape3D.new()
+			colision.shape = forma
+			cuerpo.add_child(colision)
+			malla.add_child(cuerpo)
 	add_child(malla)
 	_trozos[t] = malla
 

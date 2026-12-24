@@ -90,7 +90,10 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
   mundo y arma solo los trozos de 16³ cerca de su jugador; romper (Q) y poner (F) revisados por el servidor, eventos
   `romper_voxel`/`poner_voxel`, acciones `poner_voxel`/`quitar_voxel`, choques con jugadores, enemigos y cuerpos, y
   guardado de los cambios.
-- **S23. Juegos rápidos**: predicción en el cliente y corrección del servidor (disparos, carreras, plataformas).
+- **S23. Juegos rápidos** ✅ (2026-12-24): con `"juego": {"prediccion": true}` ([prediccion.md](prediccion.md)) el
+  cliente mueve a su jugador al instante con el mismo movimiento del servidor, numera sus entradas, y el servidor le
+  confirma 30 veces por segundo (`yo`) la última entrada aplicada y su posición; el cliente se corrige y vuelve a
+  aplicar las entradas pendientes. En los dos servidores. Falta: compensar el retraso al apuntar disparos.
 
 ### Fase D — Herramientas (S24–S25)
 - **S24. Editor de entidades y componentes**: crear tipos, ponerles código, probar el juego dentro del editor,

@@ -33,6 +33,8 @@ pub struct TipoJuego {
     pub modo: String,
     pub max_jugadores: usize,
     pub jcj: bool,
+    /// Predicción en el cliente (especificacion/prediccion.md): el servidor manda «yo».
+    pub prediccion: bool,
     pub gravedad: f64,
     pub doble_salto: bool,
     pub control_aire: f64,
@@ -77,6 +79,7 @@ impl TipoJuego {
             .unwrap_or(0.0);
         TipoJuego {
             jcj: modo == "jcj",
+            prediccion: j.get("prediccion").and_then(Value::as_bool).unwrap_or(false),
             max_jugadores: j.get("max_jugadores").and_then(Value::as_f64).unwrap_or(max_defecto).clamp(1.0, 500.0) as usize,
             vista,
             camara,
@@ -154,6 +157,9 @@ pub fn validar(d: &Map<String, Value>) -> Result<(), String> {
             if j.get(s).is_some_and(|v| !v.is_object()) {
                 return Err(format!("juego: '{s}' debe ser un objeto {{ }}"));
             }
+        }
+        if j.get("prediccion").is_some_and(|p| !p.is_boolean()) {
+            return Err("juego: 'prediccion' debe ser true o false".into());
         }
         if let Some(r) = j.get("interes") {
             if !r.as_f64().is_some_and(|r| r == 0.0 || (10.0..=2000.0).contains(&r)) {

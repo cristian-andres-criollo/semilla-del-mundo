@@ -72,6 +72,11 @@ var _misiones_def: Dictionary = {}  # misiones de este mundo (para el HUD)
 
 var _catalogo: Dictionary = {}   # objetos válidos en este mundo
 var _entrada := Vector2.ZERO
+# Predicción en el cliente (especificacion/prediccion.md).
+var _n_entrada := 0          # servidor: la última entrada aplicada; cliente: el número de la última enviada
+var _historial: Array = []   # cliente: [n, dir, salto, delta] que el servidor aún no confirmó
+var correcciones := 0        # cliente: cuántas veces se corrigió (para las pruebas)
+const MAX_HISTORIAL := 120
 var montado: Node = null   # servidor: el vehículo que maneja (especificacion/fisica.md)
 var _saltar := false
 var _gravedad: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -228,7 +233,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	# Interpolación: los clientes se deslizan hacia la posición oficial.
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() and not (_es_local() and _con_prediccion()):
 		if position.distance_to(pos_red) > DISTANCIA_TELETRANSPORTE:
 			position = pos_red
 		else:
@@ -369,7 +374,48 @@ func _enviar_entrada(delta: float) -> void:
 			for id in reglas.habilidades():
 				usar_habilidad.rpc_id(1, id)  # el servidor decide si se puede
 
-	recibir_entrada.rpc_id(1, dir, salto)
+	if _con_prediccion():
+		# Se mueve ya con sus teclas; el servidor lo confirma (o lo corrige) después.
+		_n_entrada += 1
+		_entrada = dir.limit_length(1.0)
+		_saltar = salto
+		_mover(delta)
+		_historial.append([_n_entrada, _entrada, salto, delta])
+		if _historial.size() > MAX_HISTORIAL:
+			_historial.pop_front()
+	recibir_entrada.rpc_id(1, dir, salto, _n_entrada)
+
+
+## ¿El mundo usa predicción en el cliente? (solo para el jugador propio de un cliente)
+func _con_prediccion() -> bool:
+	var mundo := _mundo()
+	return mundo != null and bool(mundo.tipo.get("prediccion", false)) and not multiplayer.is_server()
+
+
+## Servidor → dueño: la última entrada que aplicó, y dónde está de verdad. El cliente se pone ahí y vuelve
+## a aplicar las entradas que el servidor todavía no vio.
+@rpc("authority", "call_remote", "unreliable_ordered")
+func confirmar(n: int, pos: Vector3, vel: Vector3) -> void:
+	if not _es_local() or not _con_prediccion():
+		return
+	while not _historial.is_empty() and int(_historial[0][0]) <= n:
+		_historial.pop_front()
+	var antes := position
+	var entrada_antes := _entrada
+	var saltar_antes := _saltar
+	position = pos
+	velocity = vel
+	for h in _historial:
+		_entrada = h[1]
+		_saltar = h[2]
+		_mover(h[3])
+	_entrada = entrada_antes
+	_saltar = saltar_antes
+	var error := position.distance_to(antes)
+	if error < 0.02:
+		position = antes   # nada que corregir
+	elif error <= DISTANCIA_TELETRANSPORTE:
+		correcciones += 1
 
 
 func _direccion_al_portal() -> Vector2:
@@ -508,12 +554,13 @@ func _entidad_para_usar() -> Node:
 # --- Servidor (Cardinal) -----------------------------------------------------
 
 @rpc("any_peer", "call_local", "unreliable_ordered")
-func recibir_entrada(dir: Vector2, salto: bool) -> void:
+func recibir_entrada(dir: Vector2, salto: bool, n := 0) -> void:
 	if not multiplayer.is_server():
 		return
 	# Validación: solo el dueño puede mover a este jugador.
 	if multiplayer.get_remote_sender_id() != peer_id:
 		return
+	_n_entrada = n
 	# Validación: nadie puede ir más rápido de lo permitido.
 	_entrada = dir.limit_length(1.0)
 	_saltar = salto
@@ -690,18 +737,8 @@ func _simular(delta: float) -> void:
 			return
 		montado = null
 	# Física de reglas del mundo: gravedad, doble salto, agua, hielo, viento... (core/tipo_juego.gd)
-	var mundo := _mundo()
-	var t: Dictionary = mundo.tipo if mundo else TipoJuego.leer({})
-	var zs: Array = mundo.zonas if mundo else []
-	_sentido = TipoJuego.sentir(zs, position, RADIO)
-	velocity = TipoJuego.velocidad_jugador(t, _sentido, velocity, is_on_floor(), _entrada, _saltar,
-		_estado_fisica, reglas.velocidad(), reglas.salto(), delta)
-	move_and_slide()
-	position = TipoJuego.limitar(t, position, t["plano_z"], RADIO)
+	_mover(delta)
 	pos_red = position
-	var mirar := Vector2(_entrada.x, 0.0) if t["vista"] == "2d" else _entrada
-	if mirar.length() > 0.1:
-		orientacion = atan2(-mirar.x, -mirar.y)
 	# Lava y zonas de curación: vida por segundo (se acumula hasta tener un punto entero).
 	_zona_acumulada += (float(_sentido["cura"]) - float(_sentido["danio"])) * delta
 	if absf(_zona_acumulada) >= 1.0:
@@ -711,6 +748,21 @@ func _simular(delta: float) -> void:
 			recibir_danio(-puntos, null)
 		elif vida > 0 and vida < vida_max:
 			vida = mini(vida + puntos, vida_max)
+
+
+## El movimiento con la entrada de ahora (lo mismo en el servidor y, con predicción, en el cliente).
+func _mover(delta: float) -> void:
+	var mundo := _mundo()
+	var t: Dictionary = mundo.tipo if mundo else TipoJuego.leer({})
+	var zs: Array = mundo.zonas if mundo else []
+	_sentido = TipoJuego.sentir(zs, position, RADIO)
+	velocity = TipoJuego.velocidad_jugador(t, _sentido, velocity, is_on_floor(), _entrada, _saltar,
+		_estado_fisica, reglas.velocidad(), reglas.salto(), delta)
+	move_and_slide()
+	position = TipoJuego.limitar(t, position, t["plano_z"], RADIO)
+	var mirar := Vector2(_entrada.x, 0.0) if t["vista"] == "2d" else _entrada
+	if mirar.length() > 0.1:
+		orientacion = atan2(-mirar.x, -mirar.y)
 
 
 ## Servidor: aplica daño ya calculado por las reglas de combate.

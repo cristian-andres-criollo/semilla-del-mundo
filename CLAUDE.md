@@ -128,7 +128,12 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   `Cuerpo::mover_con` + `cajas_cerca`; Godot: cajas para la física general y `ConcavePolygonShape3D` por trozo
   cerca de jugadores y enemigos. Eventos `romper_voxel`/`poner_voxel`, acciones `poner_voxel`/`quitar_voxel`,
   guardado en `voxeles.json` del Cardinal. Pruebas: `prueba_voxeles.gd`, `pruebas/prueba_voxeles_red.sh`.
-  **Siguiente: S23 (juegos rápidos: predicción en el cliente).**
+- **S23 ✅ (2026-12-24)**: predicción en el cliente (`especificacion/prediccion.md`), opcional con
+  `"juego": {"prediccion": true}`: el jugador local se mueve con `_mover()` (el mismo de `_simular` del servidor de
+  Godot), guarda un historial de entradas numeradas (`entrada.n`) y se corrige con `yo` (n, pos, vel; 30/s, solo al
+  dueño) reaplicando las pendientes. Rust: `Jugador.n_entrada` y `yo` en `replicar`; Godot: `jugador.confirmar` desde
+  el Cardinal. En mundos de cubos, el cliente con predicción también arma el choque de los trozos cercanos. Prueba:
+  `pruebas/prueba_prediccion_red.sh` (cliente `pruebas/cliente_prediccion.py`). **Siguiente: S24 (editor de entidades).**
 
 ## Estado del plan (actualizado el 2026-12-15)
 

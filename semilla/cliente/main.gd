@@ -557,6 +557,7 @@ func _preparar_vista_voxeles() -> void:
 	if _vista_voxeles != null or _mundo == null or _mundo.voxeles == null or DisplayServer.get_name() == "headless":
 		return
 	_vista_voxeles = VoxelesVista.new()
+	_vista_voxeles.con_choque = bool(_mundo.tipo.get("prediccion", false)) and not multiplayer.is_server()
 	add_child(_vista_voxeles)
 	_vista_voxeles.preparar(_mundo.voxeles, func() -> Node:
 		return _jugadores.get_node_or_null(str(multiplayer.get_unique_id())) if _jugadores else null)
@@ -707,6 +708,10 @@ func _imprimir_diagnostico() -> void:
 			jugador.experiencia, JSON.stringify(jugador.inventario), JSON.stringify(jugador.equipo),
 			JSON.stringify(jugador.stats), JSON.stringify(jugador.recursos),
 			jugador.position.x, jugador.position.y, jugador.position.z])
+	var propio := _jugadores.get_node_or_null(str(multiplayer.get_unique_id()))
+	if propio and not multiplayer.is_server() and bool(_mundo.tipo.get("prediccion", false)):
+		print("[Prediccion] %s | correcciones %d | sin confirmar %d | POS(%.2f,%.2f,%.2f)" % [Red.nombre_jugador,
+			propio.correcciones, propio._historial.size(), propio.position.x, propio.position.y, propio.position.z])
 	var vivos := 0
 	for enemigo in _enemigos.get_children():
 		if enemigo.esta_vivo():

@@ -71,6 +71,7 @@ const S_C := {
 		["jugadores", I], ["equipos", D], ["tabla", L], ["ganador", T], ["variables", D]]},
 	"mostrar_anuncio": {"t": "anuncio", "destino": "main", "campos": [["texto", T]]},
 	"cambiar_voxel": {"t": "voxel", "destino": "main", "campos": [["pos", V3], ["m", I]]},
+	"confirmar": {"t": "yo", "destino": "propio", "campos": [["n", I], ["pos", V3], ["vel", V3]]},
 	"recibir_voxeles": {"t": "voxeles", "destino": "main", "campos": [["cambios", L]]},
 	"mostrar_texto": {"t": "efecto", "tipo": "texto", "destino": "entidad", "campos": [["texto", T], ["color", C]]},
 	"mostrar_golpe": {"t": "efecto", "tipo": "golpe", "destino": "entidad", "campos": [["cantidad", I]]},
@@ -91,7 +92,7 @@ const S_C := {
 ## Cliente → servidor.
 const C_S := {
 	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["contrasena", T], ["pase", T], ["cuenta", T]]},
-	"recibir_entrada": {"t": "entrada", "destino": "propio", "campos": [["dir", V2], ["salto", B]]},
+	"recibir_entrada": {"t": "entrada", "destino": "propio", "campos": [["dir", V2], ["salto", B], ["n", I]]},
 	"pedir_ataque": {"t": "atacar", "destino": "propio", "campos": []},
 	"usar_habilidad": {"t": "habilidad", "destino": "propio", "campos": [["id", T]]},
 	"usar_objeto": {"t": "usar", "destino": "propio", "campos": [["objeto", T]]},

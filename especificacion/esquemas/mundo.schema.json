@@ -159,6 +159,7 @@
 				"dibujo": { "enum": ["normal", "plano"] },
 				"max_jugadores": { "type": "integer", "minimum": 1, "maximum": 500 },
 				"interes": { "type": "number", "minimum": 0, "maximum": 2000 },
+				"prediccion": { "type": "boolean", "description": "Predicción en el cliente para juegos rápidos (prediccion.md)" },
 				"fisica": {
 					"type": "object",
 					"properties": {

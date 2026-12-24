@@ -83,6 +83,7 @@ var _guardado_voxeles_ms := 0
 var _carpeta := ""
 var _choques_voxeles := {}     # trozo (Vector3i) -> StaticBody3D (solo cerca de quien se mueve)
 var _choques_ms := 0
+var _confirmar_ms := 0          # predicción en el cliente: «yo» 30 veces por segundo
 var _variables_hud := PackedStringArray()  # las «mundo.V» que muestra el HUD
 var encargos: Encargos  # misiones que crea el Cardinal (cardinal/encargos.gd)
 var _encargos_activos := true
@@ -239,6 +240,11 @@ func _physics_process(delta: float) -> void:
 	_revisar_recogibles()
 	_revisar_toques()
 	_tic_fisica(delta)
+	if _mundo.tipo.get("prediccion", false) and ahora - _confirmar_ms >= 33:
+		_confirmar_ms = ahora
+		for j in _jugadores.get_children():
+			if j.peer_id != multiplayer.get_unique_id():
+				j.confirmar.rpc_id(j.peer_id, j._n_entrada, j.position, j.velocity)
 	if _mundo.voxeles != null:
 		if ahora - _choques_ms >= 500:
 			_choques_ms = ahora

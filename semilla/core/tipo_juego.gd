@@ -101,6 +101,7 @@ static func leer(d: Dictionary) -> Dictionary:
 		"plano_z": float(d["aparicion"]["centro"][2]) if d.get("aparicion") is Dictionary and d["aparicion"].get("centro") is Array and d["aparicion"]["centro"].size() == 3 else 0.0,
 		"max_jugadores": clampi(int(j.get("max_jugadores", MAX_POR_MODO[modo])), 1, 500),
 		"jcj": modo == "jcj",
+		"prediccion": j.get("prediccion", false) == true,
 		# Interés por zonas: cada jugador recibe solo lo que está a menos de esto (0 = todo).
 		"interes": 0.0 if float(j.get("interes", RADIO_INTERES)) <= 0.0 else clampf(float(j.get("interes", RADIO_INTERES)), 10.0, 2000.0),
 		"gravedad": clampf(float(fisica.get("gravedad", GRAVEDAD)), 0.5, 40.0),
@@ -137,6 +138,8 @@ static func validar(d: Dictionary) -> String:
 		for seccion in ["fisica", "luz"]:
 			if j.has(seccion) and not j[seccion] is Dictionary:
 				return "juego: '%s' debe ser un objeto { }" % seccion
+		if j.has("prediccion") and not j["prediccion"] is bool:
+			return "juego: 'prediccion' debe ser true o false"
 		if j.has("interes"):
 			var r: Variant = j["interes"]
 			if not (r is float or r is int) or (float(r) != 0.0 and (float(r) < 10.0 or float(r) > 2000.0)):

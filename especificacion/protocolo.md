@@ -115,6 +115,7 @@ posiciones, daño ni inventario: solo muestra lo que dice el servidor.
 | `sonido` | `recurso` | Un evento hace sonar un sonido del mundo |
 | `partida` | `estado` (`jugando`/`fin`), `ronda`, `queda` (s; `-1` sin tiempo), `jugadores`, `equipos` (`{id: puntos}`), `tabla` (`[[nombre, equipo, puntos]]`, hasta 20), `ganador`, `variables` | Cómo va la partida ([partida.md](partida.md)). Llega al entrar y cuando algo cambia; el cliente descuenta el reloj y arma el HUD con el `hud` del mundo |
 | `anuncio` | `texto` | Letrero grande en el centro de la pantalla (fin de ronda, acción `anunciar`) |
+| `yo` | `n`, `pos`, `vel` | Solo al dueño, 30 por segundo, en mundos con `juego.prediccion`: la última entrada aplicada y dónde está de verdad ([prediccion.md](prediccion.md)) |
 | `voxel` | `pos` (`[x, y, z]`, índices de cubo), `m` | Alguien rompió (`m` = 0) o puso un cubo ([voxeles.md](voxeles.md)) |
 | `voxeles` | `cambios` (`[[x, y, z, m], …]`, hasta 5000 por mensaje) | Al entrar: los cubos que cambiaron desde la generación |
 

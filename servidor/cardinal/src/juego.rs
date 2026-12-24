@@ -81,6 +81,8 @@ struct Jugador {
     saltar: bool,
     /// El vehículo que maneja (especificacion/fisica.md).
     montado: Option<u32>,
+    /// La última entrada aplicada (predicción en el cliente, especificacion/prediccion.md).
+    n_entrada: i64,
     orientacion: f64,
     ultimo_ataque: Option<Instant>,
     invulnerable_hasta: Instant,
@@ -879,6 +881,7 @@ impl Juego {
             cuerpo: Cuerpo::nuevo(pos, 0.4, 1.8),
             entrada: (0.0, 0.0),
             montado: None,
+            n_entrada: 0,
             saltar: false,
             orientacion: 0.0,
             ultimo_ataque: None,
@@ -1803,6 +1806,15 @@ impl Juego {
 
     /// 30 veces por segundo: posiciones que cambiaron (estado) y otros campos (cambio).
     pub fn replicar(&mut self) {
+        // Predicción en el cliente: a cada jugador, su última entrada aplicada y dónde está de verdad.
+        if self.mundo.tipo.prediccion {
+            let yo: Vec<(u32, Value)> = self.jugadores.iter().filter(|(_, j)| !j.viajando)
+                .map(|(k, j)| (*k, json!({"t": "yo", "n": j.n_entrada, "pos": vec_json(j.cuerpo.pos), "vel": vec_json(j.cuerpo.vel)})))
+                .collect();
+            for (k, m) in yo {
+                self.salida.push(Salida::Texto { a: Destino::Uno(k), texto: m.to_string(), descartable: true });
+            }
+        }
         let ids: Vec<u32> = self.jugadores.keys().chain(self.enemigos.keys()).chain(self.entidades.keys()).copied().collect();
         let mut filas = vec![];
         let mut cambios = vec![];
@@ -2685,6 +2697,7 @@ impl Juego {
                 }
                 j.entrada = (x, z);
                 j.saltar = m.get("salto").and_then(Value::as_bool).unwrap_or(false);
+                j.n_entrada = m.get("n").and_then(Value::as_f64).filter(|n| n.is_finite()).map(|n| n as i64).unwrap_or(0);
             }
             "atacar" => self.atacar(id),
             "habilidad" => self.usar_habilidad(id, &texto("id")),
