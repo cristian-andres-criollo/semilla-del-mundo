@@ -7,6 +7,7 @@ const Objetos = preload("res://core/objetos.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
 const Entidades = preload("res://core/entidades.gd")
 const Partida = preload("res://core/partida.gd")
+const Voxeles = preload("res://core/voxeles.gd")
 const Reglas = preload("res://core/reglas.gd")
 const Eventos = preload("res://cardinal/eventos.gd")
 const Recursos = preload("res://core/recursos.gd")
@@ -200,6 +201,9 @@ static func validar(d: Dictionary) -> String:
 	var error_partida := Partida.validar(d)
 	if error_partida != "":
 		return error_partida
+	var error_voxeles := Voxeles.validar(d)
+	if error_voxeles != "":
+		return error_voxeles
 	var error_eventos := Eventos.validar(d, catalogo, reglas.estadisticas())
 	if error_eventos != "":
 		return "eventos: " + error_eventos
