@@ -21,6 +21,7 @@ mod juego;
 mod moderacion;
 mod mundo;
 mod partida;
+mod wasm;
 mod nexus;
 mod recursos;
 mod red;
