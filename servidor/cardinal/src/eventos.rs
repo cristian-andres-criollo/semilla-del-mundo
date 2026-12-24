@@ -14,13 +14,15 @@ const MAX_VARIABLES: usize = 100;
 const MAX_ESPERA_S: f64 = 300.0;
 const MIN_CADA_S: f64 = 1.0;
 
-const DISPARADORES: &[&str] = &["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina"];
+const DISPARADORES: &[&str] = &["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina",
+    "romper_voxel", "poner_voxel"];
 /// Disparadores sin jugador.
 const SIN_JUGADOR: &[&str] = &["inicio", "cada", "ronda_empieza", "ronda_termina"];
 const ACCIONES: &[&str] = &[
     "mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar", "variable",
     "marca", "mover_bloque", "ocultar_bloque", "mostrar_bloque", "aparecer_enemigo", "esperar", "sonido", "logro",
-    "cambiar_entidad", "crear_entidad", "borrar_entidad", "memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar", "wasm", "empujar_entidad", "lanzar",
+    "cambiar_entidad", "crear_entidad", "borrar_entidad", "memoria", "sumar_puntos", "poner_equipo", "terminar_ronda", "anunciar", "wasm", "empujar_entidad", "lanzar", "poner_voxel",
+    "quitar_voxel",
 ];
 // --- Código por entidad (especificacion/codigo.md, «Código por entidad») ---
 /// Sucesos a los que reacciona el código de un tipo de entidad.
@@ -103,6 +105,8 @@ pub enum Accion {
     /// Física general (especificacion/fisica.md): "" = la entidad que corre el código.
     EmpujarEntidad { entidad: String, vel: [Nodo; 3] },
     Lanzar { tipo: String, pos: [Nodo; 3], vel: [Nodo; 3] },
+    /// Mundos de cubos (especificacion/voxeles.md): 0 = quitar.
+    PonerVoxel { pos: [Nodo; 3], material: u8 },
 }
 
 impl Accion {
@@ -281,6 +285,14 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
                 }
                 ev.filtro = Some(("objeto".into(), objeto));
             }
+            "romper_voxel" | "poner_voxel" => {
+                let material = e.get("material").map(texto).unwrap_or_default();
+                let existe = d.get("voxeles").and_then(|v| v.get("materiales")).and_then(|m| m.get(&material)).is_some();
+                if e.contains_key("material") && !existe {
+                    return Err(format!("{nombre_evento} usa el material {material}, que no está en 'voxeles.materiales'"));
+                }
+                ev.filtro = Some(("material".into(), material));
+            }
             "hablar" => {
                 let npc = e.get("npc").map(texto).unwrap_or_default();
                 if e.contains_key("npc") && !npcs.contains(&npc) {
@@ -297,6 +309,9 @@ pub fn compilar(d: &Map<String, Value>, catalogo: &Map<String, Value>, estadisti
         let mut permitidas = permitidas(&lista_variables, estadisticas, catalogo, con_jugador);
         if cuando == "ronda_termina" {
             permitidas.push("ganador_equipo".into());
+        }
+        if cuando == "romper_voxel" || cuando == "poner_voxel" {
+            permitidas.extend(["voxel_x", "voxel_y", "voxel_z", "voxel_material"].map(String::from));
         }
         if let Some(si) = e.get("si") {
             ev.si = Some(formula_con(si, &permitidas, &format!("{nombre_evento} ('si')"))?);
@@ -609,6 +624,26 @@ fn accion(
                 return Err(format!("{donde}: 'terminar_ronda' necesita 'partida.rondas'"));
             }
             Accion::TerminarRonda
+        }
+        "poner_voxel" | "quitar_voxel" => {
+            let Some(vox) = datos.get("voxeles") else {
+                return Err(format!("{donde}: '{tipo}' necesita un mundo de cubos ('voxeles')"));
+            };
+            let Some(l) = v.as_array().filter(|l| l.len() == 3) else {
+                return Err(format!("{donde}: '{tipo}' necesita [x, y, z]"));
+            };
+            let material = if tipo == "quitar_voxel" {
+                0
+            } else {
+                let m = a.get("material").and_then(Value::as_f64).unwrap_or(-1.0);
+                let existe = m.fract() == 0.0 && vox.get("materiales").and_then(|ms| ms.get((m as i64).to_string())).is_some();
+                if !existe {
+                    return Err(format!("{donde}: el material {} no está en 'voxeles.materiales'", texto(a.get("material").unwrap_or(&Value::Null))));
+                }
+                m as u8
+            };
+            let f = |x: &Value| formula_con(x, permitidas, &format!("{donde} ('{tipo}')"));
+            Accion::PonerVoxel { pos: [f(&l[0])?, f(&l[1])?, f(&l[2])?], material }
         }
         "empujar_entidad" | "lanzar" => {
             let nombre = texto(v);

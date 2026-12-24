@@ -300,6 +300,12 @@ pub struct Juego {
     partida_sucia: bool,
     /// Tiempo que falta simular de la física general (pasos fijos de 1/30 s).
     acum_fisica: f64,
+    /// Mundos de cubos: el último cubo roto o puesto (voxel_x, voxel_y, voxel_z, voxel_material),
+    /// cambios por segundo de cada jugador y si hay cambios sin guardar.
+    ultimo_voxel: [f64; 4],
+    cambios_voxel: HashMap<u32, (u64, u32)>,
+    voxeles_sucios: bool,
+    proximo_guardado_voxeles: Duration,
     /// Las «mundo.V» que muestra el HUD.
     variables_hud: Vec<String>,
     /// El código avanzado del mundo: un módulo WebAssembly por recurso de tipo «wasm» (wasm.rs).
@@ -419,6 +425,10 @@ impl Juego {
             partida,
             partida_sucia: false,
             acum_fisica: 0.0,
+            ultimo_voxel: [0.0; 4],
+            cambios_voxel: HashMap::new(),
+            voxeles_sucios: false,
+            proximo_guardado_voxeles: Duration::ZERO,
             variables_hud,
             modulos_wasm: BTreeMap::new(),
             pasos_wasm: (0, 0),
@@ -491,6 +501,7 @@ impl Juego {
         self.equilibrio = Equilibrio::nuevo(Some(carpeta.clone()));
         self.carpeta_cardinal = Some(carpeta.clone());
         self.cargar_encargos();
+        self.cargar_voxeles();
         if self.equilibrio.activo {
             println!(
                 "[Cardinal] Equilibrio automático: revisa la dificultad y el botín cada {} min ({} tipos ya ajustados).",
@@ -765,6 +776,7 @@ impl Juego {
             self.partida.entrar(&nombre);
             self.partida_sucia = true;
         }
+        self.enviar_voxeles(id);
         self.disparar("entrar_mundo", Some(id), "");
     }
 
@@ -1209,7 +1221,113 @@ impl Juego {
         self.avanzar_secuencias();
     }
 
+    // --- Mundos de cubos (especificacion/voxeles.md; como semilla/cardinal/cardinal.gd) ---
+
+    /// Un jugador quiere romper (m = 0) o poner (m = material) un cubo: el servidor lo revisa todo.
+    fn voxel_jugador(&mut self, id: u32, [x, y, z]: [i64; 3], m: i64) {
+        let Some(j) = self.jugadores.get(&id).filter(|j| j.vida > 0) else { return };
+        let (ojo, segundo) = (j.cuerpo.pos + V3::new(0.0, 1.6, 0.0), self.reloj.as_secs());
+        let Some(v) = self.mundo.voxeles.as_mut() else { return };
+        if !v.editable || !v.dentro(x, y, z) || !(0..=255).contains(&m) || ojo.distancia(&v.centro(x, y, z)) > 6.5 {
+            return;
+        }
+        let cuenta = self.cambios_voxel.entry(id).or_insert((segundo, 0));
+        if cuenta.0 != segundo {
+            *cuenta = (segundo, 0);
+        }
+        cuenta.1 += 1;
+        if cuenta.1 > 10 {
+            return;
+        }
+        let actual = v.material(x, y, z);
+        let m = m as u8;
+        if m == 0 {
+            if actual == 0 || v.materiales.get(&actual).is_some_and(|mt| mt.duro) {
+                return;
+            }
+        } else {
+            if actual != 0 || !v.colocables.contains(&m) {
+                return;
+            }
+            // No se pone un cubo donde hay alguien.
+            let c = v.centro(x, y, z);
+            let ocupado = self.jugadores.values().any(|o| {
+                let (dx, dz) = ((o.cuerpo.pos.x - c.x).abs() - 0.5, (o.cuerpo.pos.z - c.z).abs() - 0.5);
+                let fuera = dx.max(0.0).powi(2) + dz.max(0.0).powi(2) >= o.cuerpo.radio * o.cuerpo.radio;
+                !fuera && o.cuerpo.pos.y < c.y + 0.5 && o.cuerpo.pos.y + o.cuerpo.alto > c.y - 0.5
+            });
+            if ocupado {
+                return;
+            }
+        }
+        self.cambiar_voxel(x, y, z, m);
+        let centro = self.mundo.voxeles.as_ref().unwrap().centro(x, y, z);
+        self.ultimo_voxel = [centro.x, centro.y, centro.z, if m == 0 { actual } else { m } as f64];
+        let (cuando, material) = if m == 0 { ("romper_voxel", actual) } else { ("poner_voxel", m) };
+        self.disparar(cuando, Some(id), &material.to_string());
+    }
+
+    /// Cambia un cubo y se lo cuenta a todos.
+    fn cambiar_voxel(&mut self, x: i64, y: i64, z: i64, m: u8) {
+        let Some(v) = self.mundo.voxeles.as_mut() else { return };
+        if !v.dentro(x, y, z) || (v.cambios.len() >= crate::voxeles::MAX_CAMBIOS && !v.cambios.contains_key(&(x, y, z))) {
+            return;
+        }
+        if v.material(x, y, z) == m {
+            return;
+        }
+        v.poner(x, y, z, m);
+        self.voxeles_sucios = true;
+        // Los cuerpos dormidos miran otra vez (puede faltarles el suelo).
+        for mv in self.entidades.values_mut().filter_map(|e| e.movil.as_mut()) {
+            mv.despierto = true;
+        }
+        self.enviar(Destino::Todos, json!({"t": "voxel", "pos": [x, y, z], "m": m}));
+    }
+
+    /// Quien entra recibe los cambios desde la generación (en trozos de hasta 5000).
+    fn enviar_voxeles(&mut self, id: u32) {
+        let Some(v) = self.mundo.voxeles.as_ref() else { return };
+        let lista: Vec<Value> = v.cambios.iter().map(|((x, y, z), m)| json!([x, y, z, m])).collect();
+        for trozo in lista.chunks(5000) {
+            self.enviar(Destino::Uno(id), json!({"t": "voxeles", "cambios": trozo}));
+        }
+    }
+
+    fn cargar_voxeles(&mut self) {
+        let (Some(carpeta), Some(v)) = (&self.carpeta_cardinal, self.mundo.voxeles.as_mut()) else { return };
+        let Ok(texto) = std::fs::read_to_string(carpeta.join("voxeles.json")) else { return };
+        let Ok(Value::Array(lista)) = serde_json::from_str::<Value>(&texto) else { return };
+        for c in lista.iter().take(crate::voxeles::MAX_CAMBIOS) {
+            if let Some([x, y, z, m]) = c.as_array().and_then(|c| c.iter().map(Value::as_i64).collect::<Option<Vec<_>>>()).and_then(|c| <[i64; 4]>::try_from(c).ok()) {
+                if (0..=255).contains(&m) && (m == 0 || v.materiales.contains_key(&(m as u8))) {
+                    v.poner(x, y, z, m as u8);
+                }
+            }
+        }
+        println!("[Cardinal] {} cubos cambiados recuperados de la última vez.", v.cambios.len());
+    }
+
+    fn guardar_voxeles(&mut self) {
+        self.voxeles_sucios = false;
+        let (Some(carpeta), Some(v)) = (&self.carpeta_cardinal, self.mundo.voxeles.as_ref()) else { return };
+        let lista: Vec<Value> = v.cambios.iter().map(|((x, y, z), m)| json!([x, y, z, m])).collect();
+        let _ = std::fs::create_dir_all(carpeta);
+        let (ruta, temporal) = (carpeta.join("voxeles.json"), carpeta.join("voxeles.json.tmp"));
+        if std::fs::write(&temporal, Value::from(lista).to_string()).and_then(|_| std::fs::rename(&temporal, &ruta)).is_err() {
+            eprintln!("WARNING: [Cardinal] No se pudieron guardar los cubos en {}.", ruta.display());
+        }
+    }
+
     // --- Física general (especificacion/fisica.md; como semilla/cardinal/cardinal.gd) ---
+
+    /// Las cajas de los cubos cerca de un cilindro (vacío si el mundo no es de cubos).
+    fn cajas_voxeles(&mut self, p: V3, radio: f64, alto: f64) -> Vec<crate::fisica::Bloque> {
+        match self.mundo.voxeles.as_mut() {
+            Some(v) => v.cajas_cerca(p, radio, alto),
+            None => vec![],
+        }
+    }
 
     /// Pasos fijos de 1/30 s (como mucho 5 por llamada) y los sensores.
     fn tic_fisica(&mut self, dt: f64) {
@@ -1272,6 +1390,11 @@ impl Juego {
                     }
                 }
             }
+            let (p, r, a) = {
+                let c = &self.entidades[&eid].movil.as_ref().unwrap().cuerpo;
+                (c.pos, c.radio, c.alto)
+            };
+            let cajas = self.cajas_voxeles(p, r, a);
             let e = self.entidades.get_mut(&eid).unwrap();
             let m = e.movil.as_mut().unwrap();
             if m.muere.is_some_and(|t| ahora >= t) {
@@ -1281,7 +1404,7 @@ impl Juego {
             if !m.despierto {
                 continue;
             }
-            let fuerza = m.cuerpo.paso_fisico(&m.material, &self.mundo.bloques, self.mundo.terreno.as_ref());
+            let fuerza = m.cuerpo.paso_fisico(&m.material, &self.mundo.bloques, &cajas, self.mundo.terreno.as_ref());
             e.pos = m.cuerpo.pos;
             if m.cuerpo.dormido() && e.conductor.is_none() {
                 m.despierto = false;
@@ -1816,6 +1939,10 @@ impl Juego {
         self.revisar_recogibles();
         self.revisar_toques();
         self.supervisado("fisica", |j| j.tic_fisica(dt));
+        if self.voxeles_sucios && self.reloj >= self.proximo_guardado_voxeles {
+            self.proximo_guardado_voxeles = self.reloj + Duration::from_secs(5);
+            self.guardar_voxeles();
+        }
         self.supervisado("equilibrio", |j| {
             j.equilibrio.tiempo(dt, j.jugadores.len());
             if j.reloj >= j.proximo_equilibrio {
@@ -2170,12 +2297,13 @@ impl Juego {
         }
         // Física de reglas del mundo: gravedad, doble salto, agua, hielo, viento... (tipo_juego.rs)
         let (velocidad, salto) = (self.mundo.reglas.velocidad, self.mundo.reglas.salto);
+        let cajas = self.cajas_voxeles(self.jugadores[&id].cuerpo.pos, self.jugadores[&id].cuerpo.radio, self.jugadores[&id].cuerpo.alto);
         let t = &self.mundo.tipo;
         let j = self.jugadores.get_mut(&id).unwrap();
         let s = tipo_juego::sentir(&self.mundo.zonas, j.cuerpo.pos, j.cuerpo.radio);
         j.cuerpo.vel = tipo_juego::velocidad_jugador(t, &s, j.cuerpo.vel, j.cuerpo.en_suelo, j.entrada, j.saltar,
             &mut j.fisica, velocidad, salto, dt);
-        j.cuerpo.mover_en(dt, &self.mundo.bloques, self.mundo.terreno.as_ref());
+        j.cuerpo.mover_con(dt, &self.mundo.bloques, &cajas, self.mundo.terreno.as_ref());
         j.cuerpo.pos = t.limitar(j.cuerpo.pos, j.cuerpo.radio);
         let (x, z) = if t.es_2d() { (j.entrada.0, 0.0) } else { j.entrada };
         if (x * x + z * z).sqrt() > 0.1 {
@@ -2272,7 +2400,13 @@ impl Juego {
         }
         let s = tipo_juego::sentir(&self.mundo.zonas, e.cuerpo.pos, e.tamano * 0.4);
         e.cuerpo.vel = tipo_juego::velocidad_enemigo(&self.mundo.tipo, &s, e.cuerpo.vel, e.cuerpo.en_suelo, dt);
-        e.cuerpo.mover_en(dt, &self.mundo.bloques, self.mundo.terreno.as_ref());
+        let (p, r, a) = (e.cuerpo.pos, e.cuerpo.radio, e.cuerpo.alto);
+        let cajas = match self.mundo.voxeles.as_mut() {
+            Some(v) => v.cajas_cerca(p, r, a),
+            None => vec![],
+        };
+        let e = self.enemigos.get_mut(&id).unwrap();
+        e.cuerpo.mover_con(dt, &self.mundo.bloques, &cajas, self.mundo.terreno.as_ref());
         e.cuerpo.pos = self.mundo.tipo.limitar(e.cuerpo.pos, e.tamano * 0.4);
         if let Some(jid) = atacar {
             self.efecto(Destino::Todos, "ataque", id, json!({}));
@@ -2558,6 +2692,13 @@ impl Juego {
             "chat" => self.recibir_chat(id, &texto("texto")),
             "hablar" => self.hablar(id, &texto("npc")),
             "usar_entidad" => self.usar_entidad(id, m.get("id").and_then(Value::as_u64).unwrap_or(0) as u32),
+            "voxel" => {
+                let pos = m.get("pos").and_then(Value::as_array).filter(|p| p.len() == 3)
+                    .and_then(|p| Some([p[0].as_i64()?, p[1].as_i64()?, p[2].as_i64()?]));
+                if let Some(pos) = pos {
+                    self.voxel_jugador(id, pos, m.get("m").and_then(Value::as_i64).unwrap_or(-1));
+                }
+            }
             "tecla" => self.tecla(id, m.get("tecla").and_then(Value::as_i64).unwrap_or(0)),
             "recurso_pedir" => self.recurso_pedir(id, &texto("huella")),
             "recurso_recibido" => {
@@ -4109,6 +4250,12 @@ impl Juego {
                     }
                 }
             }
+            Accion::PonerVoxel { pos, material } => {
+                let p = V3::new(calcular(&pos[0]), calcular(&pos[1]), calcular(&pos[2]));
+                if let Some((x, y, z)) = self.mundo.voxeles.as_ref().map(|vx| vx.celda(p)) {
+                    self.cambiar_voxel(x, y, z, *material);
+                }
+            }
             Accion::Wasm { modulo, funcion, args } => {
                 let numeros: Vec<f64> = args.iter().map(calcular).collect();
                 self.llamar_wasm(modulo, funcion, &numeros, v.clone(), jugador, entidad);
@@ -4399,6 +4546,9 @@ impl Juego {
     fn variables_evento(&self, jugador: Option<u32>) -> Variables {
         let mut v = Variables::new();
         v.insert("jugadores".into(), self.jugadores.len() as f64);
+        for (k, n) in ["voxel_x", "voxel_y", "voxel_z", "voxel_material"].iter().enumerate() {
+            v.insert(n.to_string(), self.ultimo_voxel[k]);
+        }
         for (n, x) in &self.variables {
             v.insert(format!("mundo.{n}"), *x);
         }

@@ -160,11 +160,16 @@ impl Cuerpo {
 
     /// Igual que `mover`, también sobre un terreno.
     pub fn mover_en(&mut self, dt: f64, bloques: &[Bloque], terreno: Option<&Terreno>) {
+        self.mover_con(dt, bloques, &[], terreno);
+    }
+
+    /// Igual que `mover_en`, con más cajas (los cubos cercanos de un mundo de cubos, voxeles.rs).
+    pub fn mover_con(&mut self, dt: f64, bloques: &[Bloque], extra: &[Bloque], terreno: Option<&Terreno>) {
         // Vertical.
         let antes = self.pos.y;
         self.pos.y += self.vel.y * dt;
         let mut en_suelo = false;
-        for b in bloques.iter().filter(|b| b.activo) {
+        for b in bloques.iter().chain(extra).filter(|b| b.activo) {
             if !b.debajo(self.pos.x, self.pos.z, self.radio) {
                 continue;
             }
@@ -190,7 +195,7 @@ impl Cuerpo {
         self.pos.z += self.vel.z * dt;
         for _ in 0..3 {
             let mut choco = false;
-            for b in bloques.iter().filter(|b| b.activo) {
+            for b in bloques.iter().chain(extra).filter(|b| b.activo) {
                 let (pies, cabeza) = (self.pos.y, self.pos.y + self.alto);
                 // Lo que está bajo los pies (o encima de la cabeza) no es pared.
                 if pies >= b.arriba() - 0.05 || cabeza <= b.abajo() + 0.05 {
@@ -305,7 +310,7 @@ pub struct Material {
 
 impl Cuerpo {
     /// Un paso de 1/30 s de un cuerpo con física. Devuelve la fuerza del choque más fuerte (0 = no chocó).
-    pub fn paso_fisico(&mut self, m: &Material, bloques: &[Bloque], terreno: Option<&Terreno>) -> f64 {
+    pub fn paso_fisico(&mut self, m: &Material, bloques: &[Bloque], extra: &[Bloque], terreno: Option<&Terreno>) -> f64 {
         self.vel.y -= 9.8 * m.gravedad * PASO_FISICA;
         let rapidez = (self.vel.x * self.vel.x + self.vel.y * self.vel.y + self.vel.z * self.vel.z).sqrt() * PASO_FISICA;
         let trozos = (rapidez / self.radio.max(0.05)).ceil().clamp(1.0, 8.0);
@@ -313,7 +318,7 @@ impl Cuerpo {
         let mut choque: f64 = 0.0;
         for _ in 0..trozos as usize {
             let (v, p) = (self.vel, self.pos);
-            self.mover_en(dt, bloques, terreno);
+            self.mover_con(dt, bloques, extra, terreno);
             if self.en_suelo && v.y < -1.0 {
                 self.vel.y = -v.y * m.rebote;
                 choque = choque.max(-v.y);
@@ -452,7 +457,7 @@ mod pruebas {
         cuerpo.vel = n3(&c["vel"]);
         let mut choques = vec![];
         for _ in 0..c["pasos"].as_u64().unwrap() {
-            let f = cuerpo.paso_fisico(&m, &bloques, None);
+            let f = cuerpo.paso_fisico(&m, &bloques, &[], None);
             if f > 0.0 {
                 choques.push(f);
             }

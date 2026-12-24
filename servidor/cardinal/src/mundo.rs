@@ -18,6 +18,8 @@ pub struct Mundo {
     pub bloques: Vec<Bloque>,
     /// El terreno esculpido (si el mundo tiene).
     pub terreno: Option<Terreno>,
+    /// Los cubos (si el mundo es de cubos; especificacion/voxeles.md).
+    pub voxeles: Option<crate::voxeles::Voxeles>,
     /// "id" de bloque -> índice en `bloques` (los eventos los ocultan, muestran o mueven).
     pub ids_bloques: Vec<(String, usize)>,
     pub eventos: Eventos,
@@ -194,7 +196,8 @@ impl Mundo {
             None => None,
         };
         let (tipo, zonas) = (TipoJuego::leer(&datos), tipo_juego::zonas(&datos));
-        Ok(Mundo { id, datos, reglas, catalogo, bloques, terreno, ids_bloques, eventos, recursos: vec![], tipo, zonas })
+        let voxeles = crate::voxeles::Voxeles::desde(&datos);
+        Ok(Mundo { id, datos, reglas, catalogo, bloques, terreno, voxeles, ids_bloques, eventos, recursos: vec![], tipo, zonas })
     }
 
     pub fn nombre(&self) -> String {

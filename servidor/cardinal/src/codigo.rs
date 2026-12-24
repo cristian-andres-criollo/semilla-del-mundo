@@ -41,6 +41,8 @@ const ACCIONES: &[(&str, usize, usize, &str)] = &[
     ("wasm", 2, 10, "ttffffffff"),
     // Física general (especificacion/fisica.md).
     ("empujar", 3, 3, "fff"), ("empujar_entidad", 4, 4, "tfff"), ("lanzar", 7, 7, "tffffff"),
+    // Mundos de cubos (especificacion/voxeles.md).
+    ("poner_voxel", 4, 4, "fffn"), ("quitar_voxel", 3, 3, "fff"),
 ];
 
 const SIN_DESTINO: usize = usize::MAX;
@@ -343,6 +345,8 @@ fn accion(spec: &(&str, usize, usize, &str), args: &[String], prefijo: &str, num
         "empujar" => (json!({"empujar_entidad": "", "velocidad": formulas}), None),
         "empujar_entidad" => (json!({"empujar_entidad": textos[0], "velocidad": formulas}), None),
         "lanzar" => (json!({"lanzar": textos[0], "pos": formulas[..3], "velocidad": formulas[3..]}), None),
+        "poner_voxel" => (json!({"poner_voxel": formulas, "material": numeros[0]}), None),
+        "quitar_voxel" => (json!({"quitar_voxel": formulas}), None),
         _ => (json!({"logro": textos[0], "nombre": textos[1]}), None),
     })
 }
@@ -625,6 +629,9 @@ mod pruebas {
             }
             Accion::Lanzar { tipo, pos, vel } => json!({"tipo": "lanzar", "entidad": tipo,
                 "pos": pos.iter().map(calc).collect::<Vec<f64>>(), "velocidad": vel.iter().map(calc).collect::<Vec<f64>>()}),
+            Accion::PonerVoxel { pos, material } => {
+                json!({"tipo": "poner_voxel", "pos": pos.iter().map(calc).collect::<Vec<f64>>(), "material": material})
+            }
             Accion::Wasm { modulo, funcion, args } => {
                 json!({"tipo": "wasm", "modulo": modulo, "funcion": funcion, "args": args.iter().map(calc).collect::<Vec<f64>>()})
             }
