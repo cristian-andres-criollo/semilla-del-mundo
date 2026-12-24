@@ -26,8 +26,6 @@ echo "Prueba de «Publicar mi mundo» (Godot: $GODOT, servidores: $SERVIDORES, r
 # Un router falso con UPnP (pruebas/router_falso.py): el juego le pide abrir el puerto.
 timeout 45 python3 -I pruebas/router_falso.py --ssdp=19000 --http=19001 --segundos=44 >"$TMP/router.log" 2>&1 &
 router=$!
-timeout 20 python3 -I pruebas/router_falso.py --ssdp=19010 --http=19011 --rechazar --segundos=19 >"$TMP/router_terco.log" 2>&1 &
-router_terco=$!
 sleep 1
 timeout 40 "$GODOT" --headless --path . -- --publicar=inicio --servidores="$SERVIDORES" --puerto=$PUERTO \
 	--upnp-ssdp=127.0.0.1:19000 \
@@ -43,7 +41,11 @@ timeout 60 "$GODOT" --headless --path . --script res://pruebas/confianza_olvidar
 # Sin los servidores junto al juego, un aviso claro.
 timeout 20 "$GODOT" --headless --path . -- --publicar=inicio --servidores="$TMP/no-existe" --puerto=7841 \
 	--salir-tras=3 --avatares="$TMP/av3" >"$TMP/sin_servidores.log" 2>&1
-# Un router que no quiere abrir el puerto: el juego lo dice claro.
+# Un router que no quiere abrir el puerto: el juego lo dice claro. Arranca justo antes (si arrancara al
+# principio, en una máquina lenta ya se habría apagado).
+timeout 25 python3 -I pruebas/router_falso.py --ssdp=19010 --http=19011 --rechazar --segundos=24 >"$TMP/router_terco.log" 2>&1 &
+router_terco=$!
+sleep 1
 timeout 20 "$GODOT" --headless --path . -s res://pruebas/upnp_probar.gd -- 127.0.0.1:19010 7850 >"$TMP/upnp_terco.log" 2>&1
 # Sin router (nadie responde): no se cuelga, avisa.
 timeout 20 "$GODOT" --headless --path . -s res://pruebas/upnp_probar.gd -- 127.0.0.1:19020 7851 >"$TMP/upnp_nadie.log" 2>&1
