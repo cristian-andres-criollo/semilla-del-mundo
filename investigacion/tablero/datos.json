@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-24T17:49:16-05:00",
+ "actualizado": "2026-12-24T17:54:50-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "S20 código avanzado (wasm) · S21 física general",
@@ -22,16 +22,16 @@
     "titulo": "Módulos WebAssembly aislados en los dos servidores",
     "area": "general",
     "puntos": 5,
-    "estado": "en curso",
+    "estado": "hecho",
     "plan": [
      "07:00",
      "13:00"
     ],
     "real": [
      "17:49",
-     null
+     "17:54"
     ],
-    "avance": 5,
+    "avance": 100,
     "detalle": "Del plan: sprint S20."
    },
    {
@@ -54,21 +54,52 @@
    {
     "hora": "17:49",
     "restantes": 10
+   },
+   {
+    "hora": "17:54",
+    "restantes": 5
    }
   ],
-  "pruebas": [],
-  "commits": []
+  "pruebas": [
+   [
+    "WASM en red (Godot y Rust)",
+    "ok",
+    "17:54"
+   ],
+   [
+    "WASM: 4976 llamadas iguales en Godot y Rust",
+    "ok",
+    "17:54"
+   ]
+  ],
+  "commits": [
+   [
+    "957993f",
+    "S20: código avanzado en WASM en los dos servidores",
+    "17:54"
+   ],
+   [
+    "d46e170",
+    "S20: intérprete de WASM en GDScript",
+    "17:54"
+   ],
+   [
+    "8121993",
+    "S20: intérprete de WASM en Rust y casos compartidos",
+    "17:54"
+   ]
+  ]
  },
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 104,
-   "sprints": 19,
-   "commits": 238,
-   "suites_prueba": 30,
-   "pruebas_rust": 69,
+   "tareas_hechas": 106,
+   "sprints": 20,
+   "commits": 243,
+   "suites_prueba": 32,
+   "pruebas_rust": 71,
    "lineas_gd": 27159,
-   "lineas_rust": 14459
+   "lineas_rust": 16168
   },
   "ci": {
    "commit": "d47264c",
@@ -228,12 +259,12 @@
    },
    {
     "n": 20,
-    "nombre": "Código avanzado (WASM)",
-    "actual": true
+    "nombre": "Código avanzado (WASM)"
    },
    {
     "n": 21,
-    "nombre": "Física general"
+    "nombre": "Física general",
+    "actual": true
    },
    {
     "n": 22,
@@ -941,7 +972,7 @@
     "titulo": "Módulos WebAssembly aislados en los dos servidores",
     "sprint": 20,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-101",
@@ -1058,6 +1089,18 @@
   ],
   "commits": [
    [
+    "957993f",
+    "S20: código avanzado en WASM en los dos servidores"
+   ],
+   [
+    "d46e170",
+    "S20: intérprete de WASM en GDScript"
+   ],
+   [
+    "8121993",
+    "S20: intérprete de WASM en Rust y casos compartidos"
+   ],
+   [
     "ee7db1e",
     "S19: la partida en los dos servidores"
    ],
@@ -1076,18 +1119,6 @@
    [
     "3982fd4",
     "S18: código por entidad (Godot y Rust)"
-   ],
-   [
-    "d98a452",
-    "S17: red general de entidades"
-   ],
-   [
-    "bd5a5a0",
-    "S17: entidades en el editor"
-   ],
-   [
-    "c4e96db",
-    "S17: nombres y componentes propios"
    ]
   ]
  },
