@@ -544,6 +544,10 @@ func _crear_jugador(id: int, personaje: Dictionary) -> void:
 ## empujan entre sí y pueden salir disparados hacia arriba.
 func _punto_libre(excluir: Node = null) -> Vector3:
 	var base := _mundo.punto_aparicion()
+	# «Probar aquí» desde el editor: aparecer donde miraba la cámara.
+	var red := get_node_or_null("/root/Red")
+	if red and red.mundo_en_prueba != "" and red.prueba_aparecer is Vector3:
+		base = red.prueba_aparecer
 	for intento in 13:
 		var p := base
 		if intento > 0:

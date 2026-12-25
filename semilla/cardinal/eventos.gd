@@ -95,6 +95,99 @@ var _ejecuciones_segundo := 0
 var _segundo_ejecuciones := 0
 
 
+# --- Ensayo en el editor (depurador, S24) ----------------------------------------
+
+const MAX_ESPERAS_ENSAYO := 50
+
+## Corre el código de un suceso de un tipo de entidad sin servidor ni jugadores: las variables valen lo que
+## diga `valores` ({"jugador.nivel": 5, ...}; las que falten, 0; las del mundo, su valor inicial) y cada
+## acción se anota en vez de hacerse. Solo cambian, para lo que sigue, mundo.V, marca.M y memoria.N.
+## Los «esperar» no esperan: se anotan y el código sigue.
+## Devuelve {ok: true, pasos: [texto], locales, variables, final: "fin" | "cortado"} o {ok: false, motivo}.
+static func ensayar(d: Dictionary, catalogo: Dictionary, estadisticas: Array, tipo: String, suceso: String,
+		valores: Dictionary) -> Dictionary:
+	var r: Variant = _compilar(d, catalogo, estadisticas)
+	if r is String:
+		return {"ok": false, "motivo": r}
+	var del_tipo: Dictionary = r["codigos"].get(tipo, {})
+	if not del_tipo.has(suceso):
+		return {"ok": false, "motivo": "el tipo de entidad '%s' no tiene código para '%s'" % [tipo, suceso]}
+	var vars := {}
+	for nombre in r["variables"]:
+		vars["mundo." + str(nombre)] = float(r["variables"][nombre])
+	for k in valores:
+		vars[str(k)] = float(valores[k])
+	var pasos: Array[String] = []
+	var estado := Codigo.nuevo_estado()
+	var leer := func() -> Dictionary: return vars.duplicate()
+	var hacer := func(a: Dictionary, locales: Dictionary) -> bool:
+		var v := vars.duplicate()
+		v.merge(locales, true)
+		pasos.append(_describir(a, v))
+		if a["tipo"] in ["variable", "marca", "memoria"]:
+			vars[("mundo" if a["tipo"] == "variable" else str(a["tipo"])) + "." + str(a["nombre"])] = Formula.evaluar(a["valor"], v)
+		return true
+	var final := "fin"
+	var segundos := 0.0
+	for i in MAX_ESPERAS_ENSAYO + 1:
+		var res := Codigo.avanzar(del_tipo[suceso]["programa"], estado, leer, hacer)
+		if res.has("esperar"):
+			if i == MAX_ESPERAS_ENSAYO:
+				pasos.append("(el ensayo para aquí: más de %d esperas)" % MAX_ESPERAS_ENSAYO)
+				final = "cortado"
+				break
+			segundos += float(res["esperar"])
+			pasos.append("espera %s s (van %s s)" % [_bonito(res["esperar"]), _bonito(segundos)])
+			continue
+		if res.has("cortado"):
+			pasos.append("(se cortó: %s)" % {"pasos": "demasiados pasos", "acciones": "demasiadas acciones",
+				"segundo": "demasiadas acciones por segundo"}[res["cortado"]])
+			final = "cortado"
+		break
+	return {"ok": true, "pasos": pasos, "locales": estado["locales"], "variables": vars, "final": final}
+
+
+## Una acción compilada, en palabras, con sus fórmulas ya calculadas.
+static func _describir(a: Dictionary, v: Dictionary) -> String:
+	match a["tipo"]:
+		"mensaje", "anunciar":
+			var texto := str(a.get("texto", ""))
+			for clave in v:
+				texto = texto.replace("{%s}" % clave, _bonito(v[clave]))
+			return "%s «%s»%s" % [a["tipo"], texto, " (a todos)" if a.get("a_todos", false) else ""]
+		"variable":
+			return "mundo.%s = %s" % [a["nombre"], _bonito(Formula.evaluar(a["valor"], v))]
+		"marca", "memoria":
+			return "%s.%s = %s" % [a["tipo"], a["nombre"], _bonito(Formula.evaluar(a["valor"], v))]
+	var partes: Array[String] = []
+	var claves: Array = a.keys()
+	claves.sort()
+	for k in claves:
+		if k != "tipo":
+			partes.append("%s: %s" % [k, _valor_ensayo(a[k], v)])
+	return "%s(%s)" % [a["tipo"], ", ".join(partes)]
+
+
+static func _valor_ensayo(x: Variant, v: Dictionary) -> String:
+	if x is Array and not x.is_empty() and x[0] is String and str(x[0]) in ["n", "v", "neg", "no", "op", "f"]:
+		return _bonito(Formula.evaluar(x, v))
+	if x is Dictionary:
+		var partes: Array[String] = []
+		for k in x:
+			partes.append("%s: %s" % [k, _valor_ensayo(x[k], v)])
+		return "{" + ", ".join(partes) + "}"
+	if x is Vector3:
+		return "(%s, %s, %s)" % [_bonito(x.x), _bonito(x.y), _bonito(x.z)]
+	if x is float:
+		return _bonito(x)
+	return str(x)
+
+
+static func _bonito(n: Variant) -> String:
+	var f := float(n)
+	return str(int(f)) if is_equal_approx(f, roundf(f)) else "%.2f" % f
+
+
 # --- Validación (al cargar el mundo) --------------------------------------------
 
 ## "" si las zonas, variables y eventos del mundo son válidos, o el problema.

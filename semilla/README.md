@@ -411,7 +411,7 @@ mismos casos que en Rust) y `pruebas/prueba_mecanicas.sh` (un juego 2D real en l
 
 | Parte | Para qué sirve |
 |---|---|
-| **Barra de arriba** | Archivo (nuevo, desde plantilla, abrir, guardar, salir), Deshacer, las herramientas, **▶ Probar**, «Juego del mundo…» y «Editar en grupo…» |
+| **Barra de arriba** | Archivo (nuevo, desde plantilla, abrir, guardar, salir), Deshacer, las herramientas, **▶ Probar**, **▶ Probar aquí**, «Juego del mundo…» y «Editar en grupo…» |
 | **Jerarquía** (izquierda) | Todo lo que hay en el mundo, por grupos (bloques, enemigos, portales, personajes, aparición), con buscador. Clic: lo selecciona; doble clic: la cámara va hacia él |
 | **Vista** (centro) | El mundo en 3D |
 | **Inspector** (derecha) | Los datos de lo seleccionado para cambiarlos: posición, tamaño, giro, color, nombre para los eventos y textura de un bloque; tipo de un enemigo; destino, texto, color y radio de un portal; nombre, diálogo y personalidad de un personaje. Sin nada seleccionado: los ajustes del mundo (nombre, archivo, cielo) |
@@ -472,7 +472,7 @@ misión de un enemigo que no existe…), no se aplica y se dice por qué. Funcio
 **Ctrl+Z** lo deshace.
 
 Cámara: WASD mover · Q/E bajar/subir · Shift más rápido · clic derecho + arrastrar para girar · botón del medio para desplazar · rueda para el zoom.
-**Ctrl+Z** deshace (hasta 60 pasos) · **Ctrl+Y** (o Ctrl+Shift+Z) rehace · **Ctrl+S** guarda · **Probar** guarda y te mete a jugar ese mundo (**F5** vuelve al editor).
+**Ctrl+Z** deshace (hasta 60 pasos) · **Ctrl+Y** (o Ctrl+Shift+Z) rehace · **Ctrl+S** guarda · **Probar** guarda y te mete a jugar ese mundo; **Probar aquí** igual, pero apareces donde mira la cámara del editor (**F5** vuelve al editor, con la cámara donde estaba).
 
 **Dónde se guarda**
 - Con «Guardar en el proyecto» marcado: `res://mundos/` (junto al código; se sube a git).
@@ -535,7 +535,8 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 
 | Prueba | Qué comprueba |
 |---|---|
-| `prueba_editor.gd` | Casos del editor: colocar (también entidades: poner, nombrar, cambiar tipo y componentes propios, tipos en el panel), deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
+| `prueba_editor.gd` | Casos del editor: colocar (también entidades: poner, nombrar, cambiar tipo y componentes propios, tipos en el panel con física, sensor, vehículo y «Ensayar el código»), deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
+| `prueba_probar_aqui.gd` | «▶ Probar aquí» de punta a punta: el editor guarda, el juego arranca como anfitrión con el jugador donde miraba la cámara, y F5 vuelve al editor con la cámara como estaba |
 | `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, que la sesión hable el protocolo propio (WebSocket + TLS) y que las cuatro copias y el archivo guardado sean idénticos (28 comprobaciones) |
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad), certificados y el pasaporte (mundos visitados, logros y marcas saneados) (41 casos) |
 | `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar), pelo elástico, expresiones, materiales MToon (1.0 y 0.x, contorno, calidad baja sin contorno, valores recortados) y elegir o quitar el avatar propio |
@@ -920,8 +921,10 @@ Cada tipo de entidad puede llevar `codigo`: un texto de Código Semilla por cada
 | `crear_entidad("moneda", entidad.x, entidad.y + 1, entidad.z)` | Crea una entidad (hasta 100 creadas por código a la vez) |
 | `borrar()` / `borrar_entidad("id")` | Quita esta entidad / otra (no vuelve) |
 
-En el editor: «Juego del mundo → Entidades» tiene un recuadro de código por suceso; **Revisar el código** marca en
-rojo la línea del error. Ejemplo que prueba todo: `pruebas/arena_codigo_entidades.seed`. Referencia completa:
+En el editor: «Juego del mundo → Entidades» tiene un recuadro de código por suceso (también los de física:
+entrar, salir, chocar, subir, bajar) y los campos de física, sensor y vehículo; **Revisar el código** marca en
+rojo la línea del error y **Ensayar el código** lo corre ahí mismo, sin abrir el juego, mostrando paso a paso lo
+que haría con los valores que escribas (`jugador.nivel = 5, choque_fuerza = 8`). Ejemplo que prueba todo: `pruebas/arena_codigo_entidades.seed`. Referencia completa:
 [especificacion/codigo.md](../especificacion/codigo.md#código-por-entidad-s18).
 
 ## Pasaporte universal: lo que hiciste en otros mundos

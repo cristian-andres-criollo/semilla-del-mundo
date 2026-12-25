@@ -192,6 +192,15 @@ lugar: `el tipo de entidad 'palanca', código 'usar', línea 2: …`.
 «Guardar cambios» no guarda un código con errores. «Pasar a código» en los eventos ya escribe `cambiar_entidad`
 (un campo por línea).
 
+**Ensayar el código** (S24) es el depurador: corre el código de un suceso como está en el formulario, sin guardarlo
+y sin abrir el juego, y muestra paso a paso lo que haría. Se eligen el suceso y los valores de las variables
+(`jugador.nivel = 5, objeto.llave = 1, choque_fuerza = 8`; las que no se escriben valen 0 y las del mundo su
+valor inicial). Las acciones no se hacen: se anotan con sus fórmulas ya calculadas (`dar_experiencia(valor: 50)`,
+`mensaje «Abriste 1»`); solo `mundo.V = …`, `marca.M = …` y `memoria.N = …` cambian lo que lee el resto del
+código. Los `esperar` no esperan (se anotan con el tiempo que va) y al final se ven las variables locales. Un
+código con errores no se ensaya: dice el error y marca la línea. Lo hace `Eventos.ensayar` (vía
+`Mundo.ensayar_codigo`), con el mismo compilador y la misma ejecución que el juego.
+
 ## Ejemplos
 
 Una cuenta regresiva para todos (`quedan` es una variable local):

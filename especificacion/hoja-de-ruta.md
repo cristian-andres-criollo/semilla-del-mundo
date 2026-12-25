@@ -96,8 +96,11 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
   aplicar las entradas pendientes. En los dos servidores. Falta: compensar el retraso al apuntar disparos.
 
 ### Fase D — Herramientas (S24–S25)
-- **S24. Editor de entidades y componentes**: crear tipos, ponerles código, probar el juego dentro del editor,
-  depurador del código.
+- **S24. Editor de entidades y componentes** ✅ (2026-12-25): «Juego del mundo → Entidades» arma un tipo con todos
+  los componentes (también física, sensor y vehículo) y su código por suceso (también entrar, salir, chocar, subir,
+  bajar); **Ensayar el código** es el depurador: corre un suceso con los valores que se escriban, sin guardar ni abrir
+  el juego, y muestra paso a paso lo que haría ([codigo.md](codigo.md#en-el-editor)); **▶ Probar aquí** abre el
+  juego con el jugador donde mira la cámara del editor y F5 vuelve con la cámara igual.
 - **S25. Biblioteca de piezas compartidas**: entidades, sistemas y recursos que los creadores publican y reutilizan.
 
 ### Fase E — Comprobación (S26)

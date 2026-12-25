@@ -106,6 +106,14 @@ static func desde_texto(texto: String) -> Dictionary:
 
 
 ## Devuelve "" si el mundo es válido, o un mensaje que explica el problema.
+## Ensaya en el editor el código de un suceso de un tipo de entidad, sin servidor (S24; ver Eventos.ensayar).
+static func ensayar_codigo(d: Dictionary, tipo: String, suceso: String, valores: Dictionary) -> Dictionary:
+	var error := validar(d)
+	if error != "":
+		return {"ok": false, "motivo": error}
+	return Eventos.ensayar(d, Objetos.catalogo(d), Reglas.desde_mundo(d).estadisticas(), tipo, suceso, valores)
+
+
 static func validar(d: Dictionary) -> String:
 	if str(d.get("formato", "")) != FORMATO:
 		return "'formato' debe ser \"%s\"" % FORMATO

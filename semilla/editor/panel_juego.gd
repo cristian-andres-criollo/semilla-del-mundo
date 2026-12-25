@@ -11,6 +11,7 @@ extends Window
 
 const Operaciones = preload("res://editor/operaciones.gd")
 const Mundo = preload("res://core/mundo.gd")
+const Eventos = preload("res://cardinal/eventos.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
 
 const CUANDO := ["entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "entrar_mundo", "morir", "inicio", "cada"]
@@ -39,6 +40,7 @@ const REGLAS_BASE := {
 }
 
 const SIN_MODELO := "(invisible)"
+const SIN_FISICA := "(no se mueve)"
 const NO_SE_RECOGE := "(no se recoge)"
 
 ## El editor (editor/editor.gd): sus datos y poner_seccion().
@@ -178,16 +180,44 @@ func _ready() -> void:
 		_campo("distancia", "Se ve desde (metros; 0 = desde todo el mundo; -1 = lo normal)", "decimal", Callable(), -1.0, 1000.0,
 			func(e: Dictionary) -> Variant: return _comp(e, "red").get("distancia", -1),
 			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "red", {"distancia": v} if v >= 0.0 else null)),
+		# Física, sensor y vehículo (especificacion/fisica.md).
+		_campo("fisica", "Se mueve con física", "opcion", func() -> Array: return [SIN_FISICA, "rigido", "proyectil"], 0, 0,
+			func(e: Dictionary) -> Variant: return str(_comp(e, "fisica").get("tipo", "rigido")) if _comps(e).has("fisica") else SIN_FISICA,
+			_poner_fisica),
+		_campo_fisica("gravedad", "Física: gravedad (1 = normal)", 0.0, 5.0),
+		_campo_fisica("rebote", "Física: rebote (0 a 1)", 0.0, 1.0),
+		_campo_fisica("friccion", "Física: roce con el suelo (0 a 1)", 0.0, 1.0),
+		_campo_fisica("vida_s", "Física: desaparece a los (segundos; 0 = nunca)", 0.0, 3600.0),
+		_campo("velocidad_salida", "Física: velocidad de salida (x, y, z)", "texto", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return _v3_texto(_comp(e, "fisica").get("velocidad", [0, 0, 0])),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "fisica", "velocidad", _texto_v3(v) if _texto_v3(v) != [0.0, 0.0, 0.0] else null)),
+		_campo("empujable", "Física: los jugadores la empujan", "si", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return bool(_comp(e, "fisica").get("empujable", str(_comp(e, "fisica").get("tipo", "rigido")) == "rigido")),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "fisica", "empujable", null if bool(v) == (str(_comp(e, "fisica").get("tipo", "rigido")) == "rigido") else bool(v))),
+		_campo("sensor", "Sensor: radio (0 = sin sensor; avisa al entrar y salir)", "decimal", Callable(), 0.0, 50.0,
+			func(e: Dictionary) -> Variant: return _comp(e, "sensor").get("radio", 0.0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "sensor", {"radio": maxf(0.5, v)} if v > 0.0 else null)),
+		_campo("vehiculo", "Es un vehículo (E para subir y bajar)", "si", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return _comps(e).has("vehiculo"),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "vehiculo", _comp(e, "vehiculo") if v else null)),
+		_campo("vehiculo_velocidad", "Vehículo: velocidad", "decimal", Callable(), 1.0, 40.0,
+			func(e: Dictionary) -> Variant: return _comp(e, "vehiculo").get("velocidad", 10.0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "vehiculo", "velocidad", v if v != 10.0 else null)),
 		# Código por entidad (especificacion/codigo.md): uno por suceso; vacío = no reacciona.
 		_campo_codigo("usar", "Código al usarla (el jugador pulsa E cerca)"),
 		_campo_codigo("tocar", "Código al tocarla"),
 		_campo_codigo("danio", "Código al recibir un golpe (danio_recibido = cuánto)"),
 		_campo_codigo("tecla", "Código al pulsar una tecla de acción cerca (tecla = 1 a 4; Z, X, C, V)"),
+		_campo_codigo("entrar", "Código cuando un jugador entra en su sensor"),
+		_campo_codigo("salir", "Código cuando un jugador sale de su sensor"),
+		_campo_codigo("chocar", "Código al chocar (física; choque_fuerza = qué tan fuerte)"),
+		_campo_codigo("subir", "Código cuando alguien se sube (vehículo)"),
+		_campo_codigo("bajar", "Código cuando alguien se baja (vehículo)"),
 		_campo_codigo("cada", "Código cada cierto tiempo"),
 		_campo("cada_segundos", "Cada cuántos segundos", "decimal", Callable(), 1.0, 3600.0,
 			func(e: Dictionary) -> Variant: return float(_codigo_de(e).get("cada", {}).get("segundos", 5.0)) if _codigo_de(e).get("cada") is Dictionary else 5.0,
 			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_segundos_cada(e, v)),
-	], "Tipos de cosas de tu juego, armados con componentes: cómo se ven, si chocan, si se rompen, si se recogen, y con código que reacciona cuando las usan, las tocan, las golpean, pulsan una tecla o pasa el tiempo. Ponlas en el mundo con la herramienta «Entidad» (tecla 0); cada una puede cambiar su letrero y su color en el Inspector.")
+	], "Tipos de cosas de tu juego, armados con componentes: cómo se ven, si chocan, si se rompen, si se recogen, si se mueven con física, si avisan cuando alguien se acerca, si son vehículos, y con código que reacciona cuando las usan, las tocan, las golpean, chocan, pulsan una tecla o pasa el tiempo. «Ensayar el código» lo corre aquí mismo, sin abrir el juego, y muestra paso a paso lo que haría. Ponlas en el mundo con la herramienta «Entidad» (tecla 0); cada una puede cambiar su letrero y su color en el Inspector.")
 	var revisar := Button.new()
 	revisar.text = "Revisar el código"
 	revisar.tooltip_text = "Comprueba el código de este tipo sin guardarlo (el error se marca en rojo)."
@@ -195,6 +225,7 @@ func _ready() -> void:
 	var formulario_entidades: VBoxContainer = _secciones["tipos_entidad"]["formulario"]
 	formulario_entidades.add_child(revisar)
 	formulario_entidades.move_child(revisar, formulario_entidades.get_child_count() - 2)
+	_crear_ensayo(formulario_entidades)
 	_crear_tipo_juego()
 	_crear_reglas()
 	_logica = load("res://editor/logica_bloques.gd").new()
@@ -689,7 +720,132 @@ func _poner_botin(e: Dictionary, objeto: Variant, probabilidad: float) -> Dictio
 	return e
 
 
+# --- Ensayar el código de un tipo de entidad (depurador, S24) ------------------
+
+var _ensayo_suceso: OptionButton
+var _ensayo_valores: LineEdit
+var _ensayo_resultado: TextEdit
+
+
+func _crear_ensayo(formulario: VBoxContainer) -> void:
+	var caja := VBoxContainer.new()
+	caja.name = "Ensayo"
+	var titulo := Label.new()
+	titulo.text = "Ensayar el código (sin abrir el juego)"
+	caja.add_child(titulo)
+	var fila := HBoxContainer.new()
+	caja.add_child(fila)
+	_ensayo_suceso = OptionButton.new()
+	for s in Eventos.SUCESOS:
+		_ensayo_suceso.add_item(s)
+	_ensayo_suceso.tooltip_text = "El suceso que quieres ensayar."
+	fila.add_child(_ensayo_suceso)
+	_ensayo_valores = LineEdit.new()
+	_ensayo_valores.placeholder_text = "jugador.nivel = 5, objeto.llave = 1 (las que no pongas valen 0)"
+	_ensayo_valores.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(_ensayo_valores)
+	var boton := Button.new()
+	boton.text = "Ensayar"
+	boton.tooltip_text = "Corre el código como está en el formulario y muestra lo que haría, paso a paso. No cambia el mundo."
+	boton.pressed.connect(func() -> void:
+		ensayar_codigo_entidad(_ensayo_suceso.get_item_text(_ensayo_suceso.selected), _ensayo_valores.text))
+	fila.add_child(boton)
+	_ensayo_resultado = TextEdit.new()
+	_ensayo_resultado.editable = false
+	_ensayo_resultado.custom_minimum_size.y = 120
+	caja.add_child(_ensayo_resultado)
+	formulario.add_child(caja)
+	formulario.move_child(caja, formulario.get_child_count() - 2)
+
+
+## Corre el código de un suceso del tipo elegido, tal como está en el formulario (sin guardarlo), con los
+## valores escritos («jugador.nivel = 5, objeto.llave = 1»). Muestra el resultado y lo devuelve
+## ({ok, pasos, ...} de Eventos.ensayar, o {ok: false, motivo}).
+func ensayar_codigo_entidad(suceso: String, valores_texto: String) -> Dictionary:
+	var id: Variant = _seleccion("tipos_entidad")
+	var e: Variant = _entrada("tipos_entidad")
+	var r: Dictionary
+	if e == null:
+		r = {"ok": false, "motivo": "elige primero un tipo de entidad"}
+	else:
+		var valores := leer_valores_ensayo(valores_texto)
+		if valores.has("_error"):
+			r = {"ok": false, "motivo": valores["_error"]}
+		else:
+			var datos: Dictionary = editor.datos.duplicate(true)
+			var tipos: Dictionary = datos.get("tipos_entidad", {})
+			tipos[id] = _leer_formulario("tipos_entidad", e)
+			datos["tipos_entidad"] = tipos
+			r = Mundo.ensayar_codigo(datos, str(id), suceso, valores)
+			if not r["ok"]:
+				_marcar_error_codigo(r["motivo"])
+	if _ensayo_resultado:
+		_ensayo_resultado.text = texto_ensayo(r)
+	return r
+
+
+## «jugador.nivel = 5, objeto.llave = 1» -> {"jugador.nivel": 5.0, ...} (o {"_error": motivo}).
+static func leer_valores_ensayo(texto: String) -> Dictionary:
+	var valores := {}
+	for parte in texto.split(",", false):
+		var p := parte.strip_edges()
+		if p == "":
+			continue
+		var trozos := p.split("=")
+		if trozos.size() != 2 or not trozos[1].strip_edges().is_valid_float() or trozos[0].strip_edges() == "":
+			return {"_error": "no entiendo «%s»: escribe nombre = número, separados por comas" % p}
+		valores[trozos[0].strip_edges()] = trozos[1].strip_edges().to_float()
+	return valores
+
+
+static func texto_ensayo(r: Dictionary) -> String:
+	if not r["ok"]:
+		return "No se pudo ensayar: " + str(r["motivo"])
+	var lineas: Array[String] = []
+	if r["pasos"].is_empty():
+		lineas.append("(no hizo nada)")
+	for i in r["pasos"].size():
+		lineas.append("%d. %s" % [i + 1, r["pasos"][i]])
+	if not r["locales"].is_empty():
+		var locales: Array[String] = []
+		for k in r["locales"]:
+			locales.append("%s = %s" % [k, Eventos._bonito(r["locales"][k])])
+		lineas.append("Variables locales al final: " + ", ".join(locales))
+	lineas.append("Terminó." if r["final"] == "fin" else "Se cortó antes de terminar.")
+	return "\n".join(lineas)
+
+
 # --- Componentes de un tipo de entidad (pestaña «Entidades») -------------------
+
+## Un campo de la física; solo se escribe si difiere de lo de siempre (y si la entidad tiene física).
+func _campo_fisica(campo: String, etiqueta: String, minimo: float, maximo: float) -> Dictionary:
+	return _campo("fisica_" + campo, etiqueta, "decimal", Callable(), minimo, maximo,
+		func(e: Dictionary) -> Variant: return float(_comp(e, "fisica").get(campo, _fisica_por_defecto(e, campo))),
+		func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "fisica", campo, null if is_equal_approx(float(v), _fisica_por_defecto(e, campo)) else v))
+
+
+static func _fisica_por_defecto(e: Dictionary, campo: String) -> float:
+	var proyectil := str(_comp(e, "fisica").get("tipo", "rigido")) == "proyectil"
+	match campo:
+		"gravedad": return 1.0
+		"rebote": return 0.0 if proyectil else 0.3
+		"friccion": return 0.5
+		"vida_s": return 10.0 if proyectil else 0.0
+	return 0.0
+
+
+## Con física, la entidad no puede ser «sólida» (choca con su propio cuerpo).
+func _poner_fisica(e: Dictionary, v: Variant) -> Dictionary:
+	if v == SIN_FISICA:
+		return _poner_comp(e, "fisica", null)
+	var f := _comp(e, "fisica")
+	if v == "rigido":
+		f.erase("tipo")
+	else:
+		f["tipo"] = v
+	_poner_comp(e, "colision", null)
+	return _poner_comp(e, "fisica", f)
+
 
 ## Un campo con el código de un suceso de un tipo de entidad (`codigo.<suceso>`).
 func _campo_codigo(suceso: String, etiqueta: String) -> Dictionary:

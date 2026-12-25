@@ -136,7 +136,12 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   Godot), guarda un historial de entradas numeradas (`entrada.n`) y se corrige con `yo` (n, pos, vel; 30/s, solo al
   dueño) reaplicando las pendientes. Rust: `Jugador.n_entrada` y `yo` en `replicar`; Godot: `jugador.confirmar` desde
   el Cardinal. En mundos de cubos, el cliente con predicción también arma el choque de los trozos cercanos. Prueba:
-  `pruebas/prueba_prediccion_red.sh` (cliente `pruebas/cliente_prediccion.py`). **Siguiente: S24 (editor de entidades).**
+  `pruebas/prueba_prediccion_red.sh` (cliente `pruebas/cliente_prediccion.py`).
+- **S24 ✅ (2026-12-25)**: editor de entidades (`editor/panel_juego.gd`): campos de `fisica`, `sensor` y `vehiculo` y
+  código de entrar/salir/chocar/subir/bajar; **Ensayar el código** (depurador: `Eventos.ensayar` vía
+  `Mundo.ensayar_codigo`, anota las acciones sin hacerlas); **▶ Probar aquí** (`Red.prueba_aparecer`,
+  `Red.camara_editor`; el Cardinal de Godot aparece ahí). Pruebas: `prueba_editor.gd`, `prueba_probar_aqui.gd`.
+  **Siguiente: S25 (biblioteca de piezas compartidas).**
 
 - **Fase F (decidida el 2026-12-25, lo primero desde el 1 de enero de 2027)**: S27 Cardinal autónomo de verdad,
   S28 conversión de personajes entre mundos, S29 el Nexus de la Semilla (red de todos los mundos, publicar con un

@@ -334,6 +334,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Red.mundo_en_prueba != "" and event is InputEventKey and event.pressed \
 			and event.physical_keycode == KEY_F5:
 		Red.mundo_en_prueba = ""
+		Red.prueba_aparecer = null
 		Red.cerrar()
 		get_tree().change_scene_to_file("res://editor/editor.tscn")
 

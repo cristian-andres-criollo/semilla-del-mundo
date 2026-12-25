@@ -100,6 +100,7 @@ func _probar() -> void:
 	await _probar_logica()
 	await _probar_entidades()
 	await _probar_codigo_entidad()
+	await _probar_editor_entidades_s24()
 
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)
@@ -791,6 +792,68 @@ func _probar_entidades() -> void:
 	var cargado := Mundo.cargar(id)
 	_comprobar(Mundo.validar(cargado) == "" and cargado.get("entidades", []).size() >= 1 and cargado["entidades"][0].get("id") == "cofre_dorado"
 		and not JSON.stringify(cargado).contains("_id"), "el juego lo carga y lo acepta (sin los _id del editor)")
+	editor.queue_free()
+	DirAccess.remove_absolute(Mundo.ruta_de(id))
+
+
+## S24: física, sensor y vehículo en el formulario de un tipo de entidad, y «Ensayar el código».
+func _probar_editor_entidades_s24() -> void:
+	print("Editor de entidades (S24):")
+	var id := "prueba_ent_s24_" + str(Time.get_ticks_usec() % 100000)
+	var editor := Editor.new()
+	root.add_child(editor)
+	await process_frame
+	editor._check_proyecto.button_pressed = false
+	editor.nuevo_mundo(id)
+	var panel: Node = editor.panel_juego
+	_comprobar(panel.nueva_entrada("tipos_entidad"), "crear un tipo de entidad")
+	(_campo(panel, "tipos_entidad", "forma") as OptionButton).select(2)   # esfera
+	var fisica := _campo(panel, "tipos_entidad", "fisica") as OptionButton
+	for i in fisica.item_count:
+		if fisica.get_item_text(i) == "rigido":
+			fisica.select(i)
+	_campo(panel, "tipos_entidad", "fisica_rebote").value = 0.6
+	_campo(panel, "tipos_entidad", "sensor").value = 3
+	_campo(panel, "tipos_entidad", "solida").button_pressed = true   # con física no puede ser sólida: se quita
+	(_campo(panel, "tipos_entidad", "codigo_chocar") as CodeEdit).text = "si choque_fuerza > 5 entonces\n  memoria.golpes = memoria.golpes + 1\nfin"
+	(_campo(panel, "tipos_entidad", "codigo_entrar") as CodeEdit).text = "mensaje(\"Cuidado, {jugador}\")"
+	_comprobar(panel.guardar_entrada("tipos_entidad"), "guardar un tipo con física, sensor y códigos de chocar y entrar " + str(editor.ultimo_error))
+	var t: Dictionary = editor.datos["tipos_entidad"]["entidad_1"]
+	var comps: Dictionary = t["componentes"]
+	_comprobar(comps.get("fisica") == {"rebote": 0.6} and comps.get("sensor") == {"radio": 3.0} and not comps.has("colision"),
+		"la física guarda solo lo que cambió, el sensor su radio, y sin colisión sólida: " + JSON.stringify(comps))
+	_comprobar(t.get("codigo", {}).has("chocar") and t.get("codigo", {}).has("entrar"), "los sucesos nuevos se guardan")
+	# Ensayar el código, sin guardar y sin abrir el juego.
+	var r: Dictionary = panel.ensayar_codigo_entidad("chocar", "choque_fuerza = 8")
+	_comprobar(r["ok"] and r["pasos"] == ["memoria.golpes = 1"], "ensayar «chocar» fuerte: " + str(r.get("pasos", r.get("motivo"))))
+	r = panel.ensayar_codigo_entidad("chocar", "choque_fuerza = 2")
+	_comprobar(r["ok"] and r["pasos"].is_empty(), "ensayar «chocar» suave no hace nada")
+	r = panel.ensayar_codigo_entidad("entrar", "")
+	_comprobar(r["ok"] and r["pasos"] == ["mensaje «Cuidado, {jugador}»"], "ensayar «entrar»: " + str(r.get("pasos")))
+	_comprobar(panel._ensayo_resultado.text.begins_with("1. mensaje"), "el resultado se ve en el panel")
+	r = panel.ensayar_codigo_entidad("usar", "")
+	_comprobar(not r["ok"] and str(r["motivo"]).contains("no tiene código para 'usar'"), "un suceso sin código lo dice")
+	r = panel.ensayar_codigo_entidad("chocar", "choque_fuerza 8")
+	_comprobar(not r["ok"] and str(r["motivo"]).contains("nombre = número"), "valores mal escritos se explican")
+	(_campo(panel, "tipos_entidad", "codigo_usar") as CodeEdit).text = "mundo.x = 1"
+	r = panel.ensayar_codigo_entidad("usar", "")
+	_comprobar(not r["ok"] and str(r["motivo"]).contains("línea 1"), "un código con error no se ensaya, y dice la línea")
+	(_campo(panel, "tipos_entidad", "codigo_usar") as CodeEdit).text = "i = 0\nmientras i < 3 hacer\n  i = i + 1\n  esperar(1)\nfin\nmensaje(\"Listo tras {i}\")"
+	r = panel.ensayar_codigo_entidad("usar", "")
+	_comprobar(r["ok"] and r["pasos"].size() == 4 and r["pasos"][2] == "espera 1 s (van 3 s)" and r["pasos"][3] == "mensaje «Listo tras 3»"
+		and r["locales"].get("i") == 3.0, "los «esperar» se anotan sin esperar y se ven las locales: " + str(r.get("pasos", r.get("motivo"))))
+	_comprobar(not editor.datos["tipos_entidad"]["entidad_1"].get("codigo", {}).has("usar"), "ensayar no guarda nada")
+	# Un vehículo.
+	_campo(panel, "tipos_entidad", "vehiculo").button_pressed = true
+	_campo(panel, "tipos_entidad", "vehiculo_velocidad").value = 20
+	(_campo(panel, "tipos_entidad", "codigo_usar") as CodeEdit).text = ""
+	_comprobar(panel.guardar_entrada("tipos_entidad") and editor.datos["tipos_entidad"]["entidad_1"]["componentes"].get("vehiculo") == {"velocidad": 20.0},
+		"marcar «vehículo» con su velocidad " + str(editor.ultimo_error))
+	(_campo(panel, "tipos_entidad", "fisica") as OptionButton).select(0)
+	_campo(panel, "tipos_entidad", "sensor").value = 0
+	_campo(panel, "tipos_entidad", "vehiculo").button_pressed = false
+	_comprobar(panel.guardar_entrada("tipos_entidad") and editor.datos["tipos_entidad"]["entidad_1"]["componentes"].keys() == ["modelo"],
+		"quitar física, sensor y vehículo: " + JSON.stringify(editor.datos["tipos_entidad"]["entidad_1"]["componentes"]))
 	editor.queue_free()
 	DirAccess.remove_absolute(Mundo.ruta_de(id))
 

@@ -215,6 +215,9 @@ func _ready() -> void:
 		a_editar = opciones["editor-servidor"]
 	if a_editar != "":
 		abrir_mundo(a_editar)
+		if red and not red.camara_editor.is_empty():
+			poner_camara(red.camara_editor)
+			red.camara_editor = {}
 	else:
 		nuevo_mundo("mi_mundo")
 	_elegir_herramienta(Herramienta.SELECCIONAR)
@@ -1533,6 +1536,30 @@ func _punto_en_plano(altura: float, raton: Vector2) -> Variant:
 	return Plane(Vector3.UP, altura).intersects_ray(_camara.project_ray_origin(raton), _camara.project_ray_normal(raton))
 
 
+## Dónde aparece el jugador con «Probar aquí»: sobre lo que hay bajo el centro de la cámara.
+func punto_para_probar() -> Vector3:
+	var arriba := _pivote.position + Vector3(0, 60, 0)
+	var consulta := PhysicsRayQueryParameters3D.create(arriba, arriba + Vector3(0, -200, 0))
+	var resultado := get_world_3d().direct_space_state.intersect_ray(consulta)
+	if not resultado.is_empty():
+		return resultado["position"] + Vector3(0, 1, 0)
+	return Vector3(_pivote.position.x, maxf(_pivote.position.y, 0.0) + 1.0, _pivote.position.z)
+
+
+func estado_camara() -> Dictionary:
+	return {"mundo": id_mundo, "pos": _pivote.position, "yaw": _yaw, "pitch": _pitch, "distancia": _distancia}
+
+
+## Deja la cámara como estaba (al volver de una prueba del mismo mundo).
+func poner_camara(c: Dictionary) -> void:
+	if c.get("mundo", "") != id_mundo or not c.get("pos") is Vector3:
+		return
+	_pivote.position = c["pos"]
+	_yaw = float(c.get("yaw", _yaw))
+	_pitch = float(c.get("pitch", _pitch))
+	_distancia = float(c.get("distancia", _distancia))
+
+
 ## La cámara va hacia lo seleccionado (tecla F o doble clic en la Jerarquía).
 func enfocar_seleccion() -> void:
 	var e := elemento_seleccionado()
@@ -1968,7 +1995,8 @@ func _crear_interfaz() -> void:
 		barra.add_child(boton)
 		_botones_gizmo[par[0]] = boton
 	barra.add_child(VSeparator.new())
-	for par in [["▶ Probar", _on_probar, "Guarda y juega tu mundo. F5 vuelve aquí."],
+	for par in [["▶ Probar", _on_probar.bind(false), "Guarda y juega tu mundo. F5 vuelve aquí."],
+			["▶ Probar aquí", _on_probar.bind(true), "Guarda y juega apareciendo donde mira la cámara. F5 vuelve aquí."],
 			["Juego del mundo…", _abrir_panel_juego, "NPC, misiones, objetos, enemigos, reglas y eventos"],
 			["Editar en grupo…", func() -> void: _ventana_sesion.popup_centered(), "Edita este mundo con otras personas en red"]]:
 		var boton := Button.new()
@@ -2399,8 +2427,9 @@ func _on_guardar() -> bool:
 	return true
 
 
-## Guarda y abre el mundo en modo anfitrión para jugarlo. F5 vuelve aquí.
-func _on_probar() -> void:
+## Guarda y abre el mundo en modo anfitrión para jugarlo. F5 vuelve aquí (con la cámara donde estaba).
+##   aqui: el jugador aparece donde mira la cámara del editor, no en el punto de aparición.
+func _on_probar(aqui := false) -> void:
 	if colab.activa:
 		poner_estado("Sal de la sesión de edición para probar el mundo.")
 		return
@@ -2409,6 +2438,8 @@ func _on_probar() -> void:
 	var red := get_node_or_null("/root/Red")
 	red.editar_mundo = id_mundo
 	red.mundo_en_prueba = id_mundo
+	red.prueba_aparecer = punto_para_probar() if aqui else null
+	red.camara_editor = estado_camara()
 	get_tree().change_scene_to_file("res://main.tscn")
 
 
@@ -2508,6 +2539,7 @@ func _actualizar_botones_sesion() -> void:
 		elif id == 2:
 			_menu_archivo.set_item_disabled(i, invitado)  # en una sesión solo guarda el anfitrión
 	_botones_archivo["Probar"].disabled = en_sesion
+	_botones_archivo["▶ Probar aquí"].disabled = en_sesion
 	_panel_creadores.visible = en_sesion
 	if colab.activa:
 		_lista_creadores.text = "[color=#9fd4ff]Editando en red (%d)[/color]\n%s" % [
