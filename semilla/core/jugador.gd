@@ -13,6 +13,7 @@ const Muneco = preload("res://core/muneco.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
+const Conversion = preload("res://core/conversion.gd")
 const Chat = preload("res://cliente/chat.gd")
 const VR = preload("res://cliente/vr.gd")
 const Controles = preload("res://cliente/controles.gd")
@@ -147,7 +148,8 @@ func configurar(d: Dictionary) -> void:
 ## Convierte el nivel universal en estadísticas según las reglas del mundo actual,
 ## y suma lo que da el equipo (según cómo ESTE mundo define cada objeto).
 func _aplicar_reglas() -> void:
-	var nuevas: Dictionary = reglas.stats_para_nivel(nivel)
+	var mundo := _mundo()
+	var nuevas: Dictionary = reglas.stats_para_nivel(Conversion.nivel(mundo.conversion(), nivel) if mundo else nivel)
 	for ranura in equipo:
 		var objeto: Dictionary = _catalogo.get(equipo[ranura], {})
 		# Solo cuenta si en ESTE mundo ese objeto va en esa ranura.

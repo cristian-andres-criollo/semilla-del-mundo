@@ -80,6 +80,37 @@ El **nivel** y la **experiencia** son universales (los guarda el Nexus); cada mu
 estadísticas con sus fórmulas. El inventario, el equipo, las misiones, las marcas, los logros y las visitas viajan
 con el personaje.
 
+Cada mundo puede decir además, en la sección **`conversion`** (S28), cómo cuenta aquí lo que trae un personaje de
+otros mundos. El personaje **no cambia** (su nivel universal, su experiencia y su inventario siguen igual): solo se
+ve y se usa distinto mientras está en este mundo.
+
+```json
+"conversion": {
+  "nivel": "min(nivel, 10)",
+  "objetos": { "espada_solar": "espada_hierro", "tonico_lunar": "pocion" },
+  "avatares": false
+}
+```
+
+| Parte | Qué hace |
+|---|---|
+| `nivel` | Fórmula ([formulas.md](formulas.md)) que solo puede usar `nivel` (el universal): da el nivel con que cuenta **en este mundo** para sus estadísticas, redondeado y entre 1 y 1000. Sirve para un mundo de principiantes (`min(nivel, 10)`), uno que reparte la ventaja (`nivel / 2`) o uno donde todos empiezan iguales (`1`). La experiencia ganada aquí sigue sumando al nivel universal |
+| `objetos` | Hasta 100 equivalencias `"objeto de otro mundo": "objeto de este mundo"`: aquí aquel funciona **como** este (se equipa, se usa y da lo mismo); entra al catálogo del mundo con `equivale_a`. El de otro mundo no puede existir ya aquí, y el de este mundo sí tiene que existir |
+| `avatares` | `false`: este mundo usa su propia apariencia y no muestra los avatares propios (VRM) de los jugadores (por defecto, `true`) |
+
+Al llegar, el jugador ve lo que se convirtió («En este mundo tu nivel 23 cuenta como nivel 10.», «Aquí tus objetos
+de otros mundos funcionan así: espada_solar → Espada de hierro.», «Este mundo usa su propia apariencia…»). Lo
+mismo en Godot (`core/conversion.gd`) y en Rust (`conversion.rs`): casos compartidos en
+[`casos_conversion.json`](casos_conversion.json) (regenerar con `GENERAR_CASOS_CONVERSION=1 cargo test conversion`).
+
+| Error | Mensaje |
+|---|---|
+| No es un objeto | `conversion: debe ser un objeto { }` |
+| Una parte que no existe | `conversion: tiene una parte desconocida 'X' (hay: avatares, nivel, objetos)` |
+| `nivel` con otra variable | `conversion: 'nivel' solo puede usar la variable 'nivel' (usa 'X')` |
+| Un objeto que ya es de este mundo | `conversion: el objeto 'X' ya existe en este mundo (no hace falta convertirlo)` |
+| Un equivalente que no existe | `conversion: 'X' se convierte en 'Y', que no es un objeto de este mundo` |
+
 ## Eventos
 
 `cuando`, filtros (`zona`, `enemigo`, `objeto`, `npc`, `segundos`), `si`, `una_vez` (en todo el mundo),

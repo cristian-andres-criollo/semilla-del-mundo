@@ -804,6 +804,9 @@ impl Juego {
         if let Some(c) = r.get("recuperacion").and_then(Value::as_str) {
             self.aviso(id, &format!("Tu código de recuperación es {c}. Guárdalo: si olvidas la contraseña, ponlo en «Mi cuenta → Recuperar»."));
         }
+        for texto in self.textos_conversion(id) {
+            self.aviso(id, &texto);
+        }
         if self.partida.activa {
             let nombre = self.jugadores[&id].nombre.clone();
             self.partida.entrar(&nombre);
@@ -936,11 +939,35 @@ impl Juego {
         self.anunciar(id);
     }
 
+    /// Lo que la conversión de este mundo cambia para un jugador (para avisarle al entrar). Igual en Godot.
+    fn textos_conversion(&self, id: u32) -> Vec<String> {
+        let (j, c) = (&self.jugadores[&id], &self.mundo.conversion);
+        let mut textos = vec![];
+        let aqui = c.nivel(j.nivel);
+        if aqui != j.nivel {
+            textos.push(format!("En este mundo tu nivel {} cuenta como nivel {aqui}.", j.nivel));
+        }
+        let mut cambios = vec![];
+        for (ajeno, local) in &c.objetos {
+            if j.inventario.contains_key(ajeno) {
+                let nombre = |id: &str| self.mundo.catalogo.get(id).and_then(|d| d.get("nombre")).and_then(Value::as_str).unwrap_or(id).to_string();
+                cambios.push(format!("{ajeno} → {}", nombre(local)));
+            }
+        }
+        if !cambios.is_empty() {
+            textos.push(format!("Aquí tus objetos de otros mundos funcionan así: {}.", cambios.join(", ")));
+        }
+        if !c.avatares {
+            textos.push("Este mundo usa su propia apariencia: tu avatar no se muestra aquí.".into());
+        }
+        textos
+    }
+
     /// Las estadísticas del nivel (la conversión) más lo que da el equipo en este mundo.
     fn aplicar_reglas(&self, j: &mut Jugador) {
         let reglas = &self.mundo.reglas;
         let mut nuevas: Map<String, Value> =
-            reglas.stats_para_nivel(j.nivel).into_iter().map(|(k, v)| (k, json!(v))).collect();
+            reglas.stats_para_nivel(self.mundo.conversion.nivel(j.nivel)).into_iter().map(|(k, v)| (k, json!(v))).collect();
         for (ranura, objeto) in &j.equipo {
             let Some(def) = objeto.as_str().and_then(|o| self.mundo.catalogo.get(o)).and_then(Value::as_object) else {
                 continue;
@@ -3918,6 +3945,9 @@ impl Juego {
     }
 
     fn poner_avatar(&mut self, id: u32, huella: &str) {
+        if !huella.is_empty() && !self.mundo.conversion.avatares {
+            return;   // este mundo usa su propia apariencia (conversion.avatares = false)
+        }
         if huella.is_empty() {
             self.avatares.remove(&id);
         } else {

@@ -26,6 +26,16 @@
 		"jugador": { "$ref": "#/$defs/jugador_v1" },
 		"reglas": { "$ref": "#/$defs/reglas" },
 		"juego": { "$ref": "#/$defs/juego" },
+		"conversion": {
+			"description": "Cómo cuenta aquí lo que trae un personaje de otros mundos (mundo.md, «La conversión»)",
+			"type": "object",
+			"properties": {
+				"nivel": { "type": ["string", "number"] },
+				"objetos": { "type": "object", "maxProperties": 100, "additionalProperties": { "type": "string" } },
+				"avatares": { "type": "boolean" }
+			},
+			"additionalProperties": false
+		},
 		"bloques": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/bloque" } },
 		"terreno": {
 			"description": "Terreno esculpido: rejilla de (celdas+1)² alturas, fila por fila (semilla/core/terreno.gd)",

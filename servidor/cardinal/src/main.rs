@@ -10,6 +10,7 @@
 //! demás mundos.
 
 mod codigo;
+mod conversion;
 mod encargos;
 mod entidades;
 mod fisica;

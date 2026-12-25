@@ -158,7 +158,12 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   `progreso_reto` en voxel, usar, romper, sensor, derrotar, sumar_puntos), atrapados (`solido_en`, 3 revisiones,
   sale por arriba), sospechas (`accion_imposible`, 10 en un minuto) e `informe.md` (`escribir_informe` en
   moderación). Pruebas: `prueba_retos.gd`, `pruebas/prueba_autonomia_red.sh` (mundo `arena_autonomia.seed`).
-  **Siguiente: S28 (conversión de personajes entre mundos).**
+- **S28 ✅ (2026-12-25)**: conversión entre mundos (`especificacion/mundo.md` «La conversión»): sección `conversion`
+  {`nivel` (fórmula con `nivel`), `objetos` (equivalencias que entran al catálogo con `equivale_a`), `avatares`};
+  `core/conversion.gd` = `conversion.rs` (casos `casos_conversion.json`, `GENERAR_CASOS_CONVERSION=1 cargo test
+  conversion`); estadísticas con el nivel convertido, avisos al entrar (`textos_conversion`), avatares bloqueados
+  (`Avatares.permitidos`, `poner_avatar`). Pruebas: `prueba_conversion.gd`, `pruebas/prueba_conversion_red.sh`.
+  **Siguiente: S29 (el Nexus de la Semilla).**
 
 - **Fase F (decidida el 2026-12-25, lo primero desde el 1 de enero de 2027; el dueño pidió adelantarla)**: S27 Cardinal autónomo de verdad,
   S28 conversión de personajes entre mundos, S29 el Nexus de la Semilla (red de todos los mundos, publicar con un

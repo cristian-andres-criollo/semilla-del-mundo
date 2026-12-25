@@ -4,6 +4,7 @@ extends Node3D
 ## Así crear un mundo nuevo no requiere programar (la idea central de la Semilla).
 
 const Objetos = preload("res://core/objetos.gd")
+const Conversion = preload("res://core/conversion.gd")
 const Misiones = preload("res://cardinal/misiones.gd")
 const Entidades = preload("res://core/entidades.gd")
 const Partida = preload("res://core/partida.gd")
@@ -161,6 +162,10 @@ static func validar(d: Dictionary) -> String:
 		var error_objeto := Objetos.validar(str(id), catalogo[id], reglas.ranuras())
 		if error_objeto != "":
 			return error_objeto
+	var conversion := Conversion.leer(d, catalogo)
+	if not conversion["ok"]:
+		return conversion["motivo"]
+	Conversion.ampliar(conversion, catalogo)
 
 	var tipos: Variant = d.get("tipos_enemigo", {})
 	if not tipos is Dictionary:
@@ -556,9 +561,21 @@ func enemigos() -> Array:
 	return datos.get("enemigos", [])
 
 
-## Objetos válidos en este mundo (catálogo base + los del .seed).
+## Objetos válidos en este mundo (catálogo base + los del .seed + las equivalencias de la conversión).
 func catalogo_objetos() -> Dictionary:
-	return Objetos.catalogo(datos)
+	var c := Objetos.catalogo(datos)
+	Conversion.ampliar(conversion(), c)
+	return c
+
+
+var _conversion: Variant = null
+
+## Cómo cuenta aquí lo que trae un personaje de otros mundos (core/conversion.gd).
+func conversion() -> Dictionary:
+	if _conversion == null:
+		var c := Conversion.leer(datos, Objetos.catalogo(datos))
+		_conversion = c if c["ok"] else Conversion.leer({}, {})
+	return _conversion
 
 
 ## Lista de {objeto, pos, reaparicion}: objetos colocados en el suelo.

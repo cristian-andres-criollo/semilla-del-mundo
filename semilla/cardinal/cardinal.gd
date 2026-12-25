@@ -20,6 +20,7 @@ const Encargos = preload("res://cardinal/encargos.gd")
 const Entidades = preload("res://core/entidades.gd")
 const PartidaServidor = preload("res://cardinal/partida.gd")
 const Retos = preload("res://cardinal/retos.gd")
+const Conversion = preload("res://core/conversion.gd")
 const Fisica = preload("res://core/fisica.gd")
 const Terreno = preload("res://core/terreno.gd")
 const VoxelesMalla = preload("res://core/voxeles_malla.gd")
@@ -113,6 +114,9 @@ func configurar(main: Node, spawner_jugadores: Node, jugadores: Node,
 	_mundo = mundo
 	_id_mundo = id_mundo
 	_anfitrion_juega = anfitrion_juega
+	var avatares := main.get_node_or_null("Avatares")
+	if avatares:
+		avatares.permitidos = bool(mundo.conversion()["avatares"])
 
 
 func configurar_botines(spawner: Node, contenedor: Node) -> void:
@@ -366,6 +370,29 @@ func presentar_jugador(id: int, nombre: String, contrasena: String, cuenta := ""
 	print("[Cardinal] " + texto)
 	_main.mostrar_mensaje.rpc_id(id, texto)
 	_avisos_de_cuenta(id, r)
+	var j := _jugadores.get_node_or_null(str(id))
+	if j:
+		for t in textos_conversion(j):
+			_main.mostrar_mensaje.rpc_id(id, t)
+
+
+## Lo que la conversión de este mundo cambia para un jugador (para avisarle al entrar). Igual en Rust.
+func textos_conversion(j: Node) -> Array:
+	var c := _mundo.conversion()
+	var textos := []
+	var aqui := Conversion.nivel(c, j.nivel)
+	if aqui != j.nivel:
+		textos.append("En este mundo tu nivel %d cuenta como nivel %d." % [j.nivel, aqui])
+	var catalogo := _mundo.catalogo_objetos()
+	var cambios := []
+	for par in c["objetos"]:
+		if j.inventario.has(par[0]):
+			cambios.append("%s → %s" % [par[0], str(catalogo.get(par[1], {}).get("nombre", par[1]))])
+	if not cambios.is_empty():
+		textos.append("Aquí tus objetos de otros mundos funcionan así: %s." % ", ".join(cambios))
+	if not c["avatares"]:
+		textos.append("Este mundo usa su propia apariencia: tu avatar no se muestra aquí.")
+	return textos
 
 
 ## Lo que dijo el Nexus de la cuenta: contraseña cambiada, código de recuperación nuevo.

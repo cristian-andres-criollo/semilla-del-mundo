@@ -127,7 +127,10 @@ un paso): la fase F lo completa hasta que funcione como la Semilla del anime.
   la economía (precios, botín, recompensas) mirando lo que pasa, vigila trampas (velocidad, teletransporte,
   acciones imposibles) y arregla solo lo que se rompe (jugadores atrapados, entidades atascadas, cubos o bloques
   que encierran), sin que intervenga nadie; deja un informe para el dueño.
-- **S28. Conversión de personajes entre mundos**: cada mundo declara cómo convierte lo que trae un personaje
+- **S28. Conversión de personajes entre mundos** ✅ (2026-12-25, adelantado): sección `conversion` del `.seed`
+  ([mundo.md](mundo.md#la-conversión)): el nivel con que cuenta aquí (fórmula), equivalencias de objetos de otros
+  mundos y si se ven los avatares propios; el personaje no cambia, y al llegar se le dice qué se convirtió. En los
+  dos servidores con casos compartidos. Lo que se pidió: cada mundo declara cómo convierte lo que trae un personaje
   (nivel, estadísticas, objetos, apariencia, logros) a sus reglas y a su género; el pasaporte universal lleva todo
   y la conversión es la misma en los dos servidores (casos compartidos).
 - **S29. El Nexus de la Semilla**: la red que conecta todos los mundos de todas las personas — directorio público,

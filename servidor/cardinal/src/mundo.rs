@@ -15,6 +15,8 @@ pub struct Mundo {
     pub datos: Map<String, Value>,
     pub reglas: Reglas,
     pub catalogo: Map<String, Value>,
+    /// Cómo cuenta aquí lo que trae un personaje de otros mundos (conversion.rs).
+    pub conversion: crate::conversion::Conversion,
     pub bloques: Vec<Bloque>,
     /// El terreno esculpido (si el mundo tiene).
     pub terreno: Option<Terreno>,
@@ -168,6 +170,8 @@ impl Mundo {
                 return Err(format!("el enemigo de tipo '{tipo}' no está en \"tipos_enemigo\""));
             }
         }
+        let conversion = crate::conversion::leer(&datos, &catalogo)?;
+        conversion.ampliar(&mut catalogo);
         validar_misiones(&datos, &catalogo)?;
         crate::entidades::validar(&datos, &catalogo)?;
         crate::partida::validar(&datos)?;
@@ -197,7 +201,7 @@ impl Mundo {
         };
         let (tipo, zonas) = (TipoJuego::leer(&datos), tipo_juego::zonas(&datos));
         let voxeles = crate::voxeles::Voxeles::desde(&datos);
-        Ok(Mundo { id, datos, reglas, catalogo, bloques, terreno, voxeles, ids_bloques, eventos, recursos: vec![], tipo, zonas })
+        Ok(Mundo { id, datos, reglas, catalogo, conversion, bloques, terreno, voxeles, ids_bloques, eventos, recursos: vec![], tipo, zonas })
     }
 
     pub fn nombre(&self) -> String {
