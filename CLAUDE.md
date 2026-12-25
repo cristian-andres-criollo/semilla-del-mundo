@@ -141,7 +141,12 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   código de entrar/salir/chocar/subir/bajar; **Ensayar el código** (depurador: `Eventos.ensayar` vía
   `Mundo.ensayar_codigo`, anota las acciones sin hacerlas); **▶ Probar aquí** (`Red.prueba_aparecer`,
   `Red.camara_editor`; el Cardinal de Godot aparece ahí). Pruebas: `prueba_editor.gd`, `prueba_probar_aqui.gd`.
-  **Siguiente: S25 (biblioteca de piezas compartidas).**
+- **S25 ✅ (2026-12-25)**: piezas compartidas (`especificacion/piezas.md`, `core/piezas.gd`): archivo `.pieza`
+  (tipos de entidad + objetos, variables, eventos y recursos con sus archivos en base64); `exportar` sigue
+  `crear_entidad`, `objeto.X`, `mundo.X`, `wasm("X")`, `modelo.recurso`; `importar` comparte lo igual y renombra lo
+  distinto (`nombre_2`, ajusta código y componentes) y revisa con `Mundo.validar`. Editor: «Guardar como pieza»
+  (Entidades), Biblioteca «Mis piezas» / «Importar pieza…» (`user://piezas`), todo en un lote (un Ctrl+Z). Solo del
+  editor: los servidores no cambian. Prueba: `prueba_piezas.gd`. **Siguiente: S26 (mundos de prueba de seis géneros).**
 
 - **Fase F (decidida el 2026-12-25, lo primero desde el 1 de enero de 2027)**: S27 Cardinal autónomo de verdad,
   S28 conversión de personajes entre mundos, S29 el Nexus de la Semilla (red de todos los mundos, publicar con un

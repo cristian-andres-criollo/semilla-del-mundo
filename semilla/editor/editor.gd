@@ -44,6 +44,7 @@ const Inspector = preload("res://editor/inspector.gd")
 const Biblioteca = preload("res://editor/biblioteca.gd")
 const ModelosBiblioteca = preload("res://editor/modelos_biblioteca.gd")
 const RecursosEditor = preload("res://editor/recursos_editor.gd")
+const Piezas = preload("res://core/piezas.gd")
 const Recursos = preload("res://core/recursos.gd")
 const Gizmo = preload("res://editor/gizmo.gd")
 const Terreno = preload("res://core/terreno.gd")
@@ -80,6 +81,8 @@ var giro := 0.0
 var tipo_enemigo := "limo"
 ## Herramienta Entidad: el tipo que se pone (de `tipos_entidad`).
 var tipo_entidad := ""
+## Dónde están las piezas de la biblioteca (S25); las pruebas usan otra carpeta.
+var carpeta_piezas := Piezas.CARPETA
 var _seccion_entidad: VBoxContainer
 var _selector_entidad: OptionButton
 var destino_portal := ""
@@ -880,6 +883,80 @@ func _declarar_recurso(nombre: String, archivo: String) -> String:
 	var recursos: Dictionary = datos.get("recursos", {}).duplicate(true) if datos.get("recursos") is Dictionary else {}
 	recursos[nombre] = {"tipo": "modelo", "archivo": archivo}
 	return nombre if poner_seccion("recursos", recursos) else ""
+
+
+# --- Piezas compartidas (S25, especificacion/piezas.md) ----------------------------
+
+## Guarda tipos de entidad del mundo (con todo lo que usan) como una pieza de la biblioteca. Devuelve la ruta
+## del archivo .pieza (para compartirlo), o "".
+func guardar_pieza(tipos: Array, meta := {}) -> String:
+	ultimo_error = ""
+	var r := Piezas.exportar(datos, tipos, meta, func(nombre: String) -> PackedByteArray:
+		var ruta := _recursos_editor.ruta_de(nombre)
+		return FileAccess.get_file_as_bytes(ruta) if ruta != "" else PackedByteArray())
+	if not r["ok"]:
+		ultimo_error = r["motivo"]
+		poner_estado("No se pudo guardar la pieza: %s." % r["motivo"])
+		return ""
+	var ruta := Piezas.guardar(r["pieza"], str(meta.get("nombre", tipos[0] if not tipos.is_empty() else "pieza")), carpeta_piezas)
+	if ruta == "":
+		ultimo_error = "no se pudo escribir el archivo"
+		poner_estado("No se pudo escribir la pieza en %s." % ProjectSettings.globalize_path(carpeta_piezas))
+		return ""
+	poner_estado("Pieza «%s» guardada en la Biblioteca (Mis piezas). Para compartirla, pasa el archivo %s" % [
+		r["pieza"]["nombre"], ProjectSettings.globalize_path(ruta)])
+	if _biblioteca:
+		_biblioteca.refrescar()
+	return ruta
+
+
+## Mete una pieza (.pieza) en el mundo: sus tipos, objetos, variables, eventos y archivos (lo que ya está igual
+## se comparte; lo distinto entra con otro nombre). Todo en un paso (Ctrl+Z lo quita). Elige la herramienta
+## Entidad con su primer tipo. Devuelve los tipos de entidad que trajo, o [] si no se pudo.
+func importar_pieza(ruta: String) -> Array:
+	ultimo_error = ""
+	var leida := Piezas.leer(ruta)
+	if not leida["ok"]:
+		ultimo_error = leida["motivo"]
+		poner_estado("Esa pieza no se puede usar: %s." % leida["motivo"])
+		return []
+	var pieza: Dictionary = leida["pieza"]
+	if not pieza.get("recursos", {}).is_empty() and not _puede_agregar_archivos():
+		ultimo_error = "no se pueden agregar archivos ahora"
+		return []
+	var r := Piezas.importar(datos, pieza, func(archivo: String) -> PackedByteArray:
+		for carpeta in _recursos_editor.carpetas():
+			var p := "%s/%s" % [carpeta, archivo]
+			if FileAccess.file_exists(p):
+				return FileAccess.get_file_as_bytes(p)
+		return PackedByteArray())
+	if not r["ok"]:
+		ultimo_error = r["motivo"]
+		poner_estado("No se pudo agregar la pieza: %s." % r["motivo"])
+		return []
+	for archivo in r["archivos"]:
+		if not _escribir("%s/%s" % [carpeta_recursos(), archivo], r["archivos"][archivo]):
+			return []
+	var ops := []
+	for clave in ["recursos", "objetos", "variables", "eventos", "tipos_entidad"]:
+		if r["datos"].get(clave) != datos.get(clave):
+			ops.append({"op": "seccion", "clave": clave, "valor": r["datos"][clave]})
+	if not ops.is_empty() and not _enviar({"op": "lote", "ops": ops}):
+		return []
+	var tipos: Array = r["tipos"]
+	if not tipos.is_empty():
+		tipo_entidad = str(tipos[0])
+		for i in _selector_entidad.item_count:
+			if str(_selector_entidad.get_item_metadata(i)) == tipo_entidad:
+				_selector_entidad.select(i)
+		_elegir_herramienta(Herramienta.ENTIDAD)
+	var cambios: Array[String] = []
+	for clave in r["renombrados"]:
+		cambios.append("%s → %s" % [str(clave).get_slice(":", 1), r["renombrados"][clave]])
+	poner_estado("Pieza «%s» agregada%s.%s" % [pieza["nombre"],
+		" (con otro nombre, porque ya había uno distinto: " + ", ".join(cambios) + ")" if not cambios.is_empty() else "",
+		" Haz clic en el mundo para poner un «%s»." % tipo_entidad if not tipos.is_empty() else ""])
+	return tipos
 
 
 ## Un nombre de recurso libre a partir de un texto («Mi Casa.glb» -> «mi_casa»).

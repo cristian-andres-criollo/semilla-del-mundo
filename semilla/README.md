@@ -537,6 +537,7 @@ bash pruebas/prueba_vr.sh        # necesita Linux con Monado (si no, se omite la
 |---|---|
 | `prueba_editor.gd` | Casos del editor: colocar (también entidades: poner, nombrar, cambiar tipo y componentes propios, tipos en el panel con física, sensor, vehículo y «Ensayar el código»), deshacer, borrar, validar, guardar y volver a cargar; y las operaciones de la edición en red: deshacer por creador, operaciones inválidas rechazadas (formato, límites, tipos, máximo de bloques) y anfitrión e invitado con el mismo archivo |
 | `prueba_probar_aqui.gd` | «▶ Probar aquí» de punta a punta: el editor guarda, el juego arranca como anfitrión con el jugador donde miraba la cámara, y F5 vuelve al editor con la cámara como estaba |
+| `prueba_piezas.gd` | Piezas compartidas (S25): exportar un tipo con lo que usa (otros tipos, objetos, variables, modelo y wasm con sus archivos), revisarlas, importarlas compartiendo lo igual y renombrando lo distinto (con el código ajustado), la biblioteca de piezas, y en el editor «Guardar como pieza» e importarla en otro mundo en un paso |
 | `prueba_colaboracion.sh` | Edición colaborativa con una anfitriona y tres invitados bot (`pruebas/bot_editor.gd`, puerto 7920) que editan a la vez: recibir el mundo al unirse (también tarde), avisos de entrada y salida, cursores, clave de la sesión, operaciones inválidas y anti-spam, deshacer solo lo propio, dos creadores que borran lo mismo, que la sesión hable el protocolo propio (WebSocket + TLS) y que las cuatro copias y el archivo guardado sean idénticos (28 comprobaciones) |
 | `prueba_nexus.gd` | Cuentas: crear, contraseña correcta e incorrecta, solo se guarda el hash, personajes antiguos, bloqueo tras fallos y validación de nombres; sesiones (un personaje en un solo mundo, viajar pasa la sesión, solo su mundo guarda, caducidad), certificados y el pasaporte (mundos visitados, logros y marcas saneados) (41 casos) |
 | `prueba_avatares.gd` | Avatares VRM con un modelo creado por código (`pruebas/vrm_de_prueba.gd`): revisión de un VRM válido; rechazo de archivos dañados, sin VRM, sin cabeza, con enlaces externos, con demasiados vértices, con imágenes gigantes o de otro formato, o de más de 32 MB; construirlo (altura y orientación), animarlo (brazos abajo, caminar, atacar), pelo elástico, expresiones, materiales MToon (1.0 y 0.x, contorno, calidad baja sin contorno, valores recortados) y elegir o quitar el avatar propio |
@@ -924,7 +925,13 @@ Cada tipo de entidad puede llevar `codigo`: un texto de Código Semilla por cada
 En el editor: «Juego del mundo → Entidades» tiene un recuadro de código por suceso (también los de física:
 entrar, salir, chocar, subir, bajar) y los campos de física, sensor y vehículo; **Revisar el código** marca en
 rojo la línea del error y **Ensayar el código** lo corre ahí mismo, sin abrir el juego, mostrando paso a paso lo
-que haría con los valores que escribas (`jugador.nivel = 5, choque_fuerza = 8`). Ejemplo que prueba todo: `pruebas/arena_codigo_entidades.seed`. Referencia completa:
+que haría con los valores que escribas (`jugador.nivel = 5, choque_fuerza = 8`).
+
+**Piezas compartidas**: «Guardar como pieza» guarda un tipo de entidad con todo lo que usa (objetos, variables,
+modelos, módulos wasm, con sus archivos) en un archivo `.pieza`; aparece en la Biblioteca, «Mis piezas», y con un
+clic entra en cualquier otro mundo (lo que ya hay igual se comparte; lo distinto entra con otro nombre). Para
+dárselo a otra persona: «Abrir la carpeta» y pasarle el archivo; ella lo mete con «Importar pieza…». Referencia:
+[especificacion/piezas.md](../especificacion/piezas.md). Ejemplo que prueba todo: `pruebas/arena_codigo_entidades.seed`. Referencia completa:
 [especificacion/codigo.md](../especificacion/codigo.md#código-por-entidad-s18).
 
 ## Pasaporte universal: lo que hiciste en otros mundos

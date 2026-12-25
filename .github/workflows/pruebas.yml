@@ -165,6 +165,9 @@ jobs:
       - name: Prueba del editor de mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_editor.gd
 
+      - name: Prueba de las piezas compartidas
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_piezas.gd
+
       - name: Prueba de «Probar aquí» desde el editor
         run: timeout 180 "$GODOT" --headless --path . -s res://pruebas/prueba_probar_aqui.gd
 

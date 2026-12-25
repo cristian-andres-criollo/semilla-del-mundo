@@ -101,7 +101,10 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
   bajar); **Ensayar el código** es el depurador: corre un suceso con los valores que se escriban, sin guardar ni abrir
   el juego, y muestra paso a paso lo que haría ([codigo.md](codigo.md#en-el-editor)); **▶ Probar aquí** abre el
   juego con el jugador donde mira la cámara del editor y F5 vuelve con la cámara igual.
-- **S25. Biblioteca de piezas compartidas**: entidades, sistemas y recursos que los creadores publican y reutilizan.
+- **S25. Biblioteca de piezas compartidas** ✅ (2026-12-25): una pieza ([piezas.md](piezas.md)) es un archivo
+  `.pieza` con tipos de entidad y todo lo que usan (objetos, variables, eventos, modelos y wasm con sus archivos
+  dentro). «Guardar como pieza» en el editor, «Mis piezas» e «Importar pieza…» en la Biblioteca; al importar, lo
+  igual se comparte y lo distinto entra con otro nombre (ajustando el código). Publicarlas en la red, con S29.
 
 ### Fase E — Comprobación (S26)
 - Mundos de prueba de seis géneros (construcción, disparos, carreras, plataformas, cartas, rol) hechos solo con

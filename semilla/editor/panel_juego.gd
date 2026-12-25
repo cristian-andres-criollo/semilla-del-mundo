@@ -225,6 +225,12 @@ func _ready() -> void:
 	var formulario_entidades: VBoxContainer = _secciones["tipos_entidad"]["formulario"]
 	formulario_entidades.add_child(revisar)
 	formulario_entidades.move_child(revisar, formulario_entidades.get_child_count() - 2)
+	var como_pieza := Button.new()
+	como_pieza.text = "Guardar como pieza"
+	como_pieza.tooltip_text = "Guarda este tipo (y lo que usa: objetos, variables, modelos, wasm) en la Biblioteca, «Mis piezas», para usarlo en otros mundos o compartirlo."
+	como_pieza.pressed.connect(func() -> void: guardar_como_pieza())
+	formulario_entidades.add_child(como_pieza)
+	formulario_entidades.move_child(como_pieza, formulario_entidades.get_child_count() - 2)
 	_crear_ensayo(formulario_entidades)
 	_crear_tipo_juego()
 	_crear_reglas()
@@ -718,6 +724,18 @@ func _poner_botin(e: Dictionary, objeto: Variant, probabilidad: float) -> Dictio
 		var resto: Array = e.get("botin", []).slice(1)
 		e["botin"] = [{"objeto": o, "probabilidad": p}] + resto
 	return e
+
+
+## Guarda el tipo elegido (ya guardado en el mundo) como pieza de la Biblioteca. Devuelve la ruta, o "".
+func guardar_como_pieza() -> String:
+	var id: Variant = _seleccion("tipos_entidad")
+	if id == null or not editor.datos.get("tipos_entidad", {}).has(id):
+		_aviso("Elige un tipo de entidad (y guárdalo) antes de hacerlo pieza.")
+		return ""
+	var nombre := str(editor.datos["tipos_entidad"][id].get("nombre", id))
+	var ruta: String = editor.guardar_pieza([id], {"nombre": nombre, "autor": editor._nombre_creador()})
+	_aviso("Guardada en la Biblioteca, «Mis piezas»." if ruta != "" else "No se pudo: " + str(editor.ultimo_error), ruta != "")
+	return ruta
 
 
 # --- Ensayar el código de un tipo de entidad (depurador, S24) ------------------
