@@ -1,52 +1,49 @@
 {
- "actualizado": "2026-12-24T20:07:23-05:00",
+ "actualizado": "2026-12-24T20:17:53-05:00",
  "zona": "America/Bogota",
  "jornada": {
-  "titulo": "S24 editor de entidades · S25 biblioteca de piezas (adelantadas)",
+  "titulo": "S26 comprobación por géneros · S27 cardinal autónomo de verdad (adelantadas)",
   "fecha": "2026-12-24",
   "inicio": "07:00",
-  "fin": "20:57",
-  "estado": "Trabajando",
-  "ahora": "Editor de entidades",
+  "fin": "22:17",
+  "estado": "Metas de hoy cumplidas a las 20:17: adelantando las del siguiente día",
+  "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
-    "hasta": "20:57",
+    "hasta": "22:17",
     "tipo": "trabajo"
    }
   ],
   "nota_bloques": "Jornada abierta sola: metas tomadas de las próximas del plan.",
   "tareas": [
    {
-    "id": "SEM-104",
-    "titulo": "Editor de tipos de entidad y probar dentro del editor",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "18:57",
-     "19:57"
-    ],
-    "real": [
-     "20:07",
-     "20:07"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S24."
-   },
-   {
-    "id": "SEM-105",
-    "titulo": "Biblioteca de piezas compartidas",
+    "id": "SEM-106",
+    "titulo": "Mundos de prueba de seis géneros y pasaporte entre géneros",
     "area": "general",
     "puntos": 5,
     "estado": "por hacer",
     "plan": [
-     "19:57",
-     "20:57"
+     "20:17",
+     "21:17"
     ],
     "real": null,
     "avance": 0,
-    "detalle": "Del plan: sprint S25."
+    "detalle": "Del plan: sprint S26."
+   },
+   {
+    "id": "SEM-115",
+    "titulo": "Misiones y retos para cualquier género, economía, trampas y arreglos automáticos",
+    "area": "general",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "21:17",
+     "22:17"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Del plan: sprint S27."
    }
   ],
   "cumplidas": [
@@ -117,6 +114,40 @@
     ],
     "avance": 100,
     "detalle": "Del plan: sprint S23."
+   },
+   {
+    "id": "SEM-104",
+    "titulo": "Editor de tipos de entidad y probar dentro del editor",
+    "area": "general",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "18:57",
+     "19:57"
+    ],
+    "real": [
+     "20:07",
+     "20:07"
+    ],
+    "avance": 100,
+    "detalle": "Del plan: sprint S24."
+   },
+   {
+    "id": "SEM-105",
+    "titulo": "Biblioteca de piezas compartidas",
+    "area": "general",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "19:57",
+     "20:57"
+    ],
+    "real": [
+     "20:17",
+     "20:17"
+    ],
+    "avance": 100,
+    "detalle": "Del plan: sprint S25."
    }
   ],
   "burndown": [
@@ -151,9 +182,22 @@
    {
     "hora": "20:07",
     "restantes": 5
+   },
+   {
+    "hora": "20:17",
+    "restantes": 0
+   },
+   {
+    "hora": "20:17",
+    "restantes": 10
    }
   ],
   "pruebas": [
+   [
+    "Piezas compartidas",
+    "ok",
+    "20:17"
+   ],
    [
     "Editor de entidades y Probar aquí",
     "ok",
@@ -196,6 +240,11 @@
    ]
   ],
   "commits": [
+   [
+    "4bb0621",
+    "S25: piezas compartidas",
+    "20:17"
+   ],
    [
     "418d747",
     "S24: editor de entidades",
@@ -256,10 +305,10 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 109,
-   "sprints": 24,
-   "commits": 260,
-   "suites_prueba": 38,
+   "tareas_hechas": 110,
+   "sprints": 25,
+   "commits": 262,
+   "suites_prueba": 39,
    "pruebas_rust": 74,
    "lineas_gd": 27159,
    "lineas_rust": 17262
@@ -442,12 +491,12 @@
    },
    {
     "n": 25,
-    "nombre": "Biblioteca de piezas",
-    "actual": true
+    "nombre": "Biblioteca de piezas"
    },
    {
     "n": 26,
-    "nombre": "Comprobación por géneros"
+    "nombre": "Comprobación por géneros",
+    "actual": true
    },
    {
     "n": 27,
@@ -1186,7 +1235,7 @@
     "titulo": "Biblioteca de piezas compartidas",
     "sprint": 25,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-106",
@@ -1296,6 +1345,10 @@
   ],
   "commits": [
    [
+    "4bb0621",
+    "S25: piezas compartidas"
+   ],
+   [
     "418d747",
     "S24: editor de entidades"
    ],
@@ -1322,10 +1375,6 @@
    [
     "f127293",
     "S21: componentes fisica, sensor y vehiculo"
-   ],
-   [
-    "92d1f49",
-    "S21: motor de física en Godot y Rust"
    ]
   ]
  },
