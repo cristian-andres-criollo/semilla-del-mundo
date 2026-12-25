@@ -1,0 +1,140 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Disparos",
+	"descripcion": "Prueba del motor (S26, no es una plantilla): dos equipos, una torreta que dispara balas con física y una diana que da puntos.",
+	"aparicion": {
+		"centro": [
+			0,
+			1,
+			0
+		],
+		"radio": 0
+	},
+	"limite_caida": -20,
+	"juego": {
+		"modo": "jcj",
+		"prediccion": true
+	},
+	"bloques": [
+		{
+			"pos": [
+				0,
+				-0.5,
+				0
+			],
+			"tam": [
+				40,
+				1,
+				40
+			],
+			"color": "#556655"
+		}
+	],
+	"partida": {
+		"equipos": [
+			{
+				"id": "rojo",
+				"nombre": "Rojos",
+				"color": "#dd3333"
+			},
+			{
+				"id": "azul",
+				"nombre": "Azules",
+				"color": "#3366dd"
+			}
+		],
+		"hud": [
+			{
+				"texto": "Puntos: {puntos} · {equipo} ({puntos_equipo})",
+				"lugar": "arriba"
+			},
+			{
+				"marcador": true,
+				"lugar": "arriba_derecha"
+			}
+		]
+	},
+	"tipos_entidad": {
+		"bala": {
+			"nombre": "Bala",
+			"componentes": {
+				"modelo": {
+					"forma": "esfera",
+					"tamano": [
+						0.3,
+						0.3,
+						0.3
+					],
+					"color": "#ffaa00"
+				},
+				"fisica": {
+					"tipo": "proyectil",
+					"gravedad": 0,
+					"vida_s": 2
+				}
+			}
+		},
+		"torreta": {
+			"nombre": "Torreta",
+			"componentes": {
+				"modelo": {
+					"forma": "cilindro",
+					"tamano": [
+						1,
+						1.2,
+						1
+					],
+					"color": "#884444"
+				},
+				"etiqueta": {
+					"texto": "Torreta (Z)"
+				}
+			},
+			"codigo": {
+				"tecla": "lanzar(\"bala\", entidad.x, 1, entidad.z - 1.5, 0, 0, -20)\nmensaje(\"¡Fuego!\")"
+			}
+		},
+		"diana": {
+			"nombre": "Diana",
+			"componentes": {
+				"modelo": {
+					"forma": "cilindro",
+					"tamano": [
+						1,
+						1.5,
+						0.3
+					],
+					"color": "#ffffff"
+				},
+				"vida": {
+					"max": 5,
+					"reaparecer": 1
+				}
+			},
+			"codigo": {
+				"danio": "sumar_puntos(1)\nmensaje(\"¡Diana! Llevas {puntos}\")"
+			}
+		}
+	},
+	"entidades": [
+		{
+			"tipo": "torreta",
+			"pos": [
+				0,
+				0,
+				2
+			],
+			"id": "torreta"
+		},
+		{
+			"tipo": "diana",
+			"pos": [
+				1.2,
+				0,
+				0
+			],
+			"id": "diana"
+		}
+	]
+}

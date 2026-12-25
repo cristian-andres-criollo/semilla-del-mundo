@@ -146,11 +146,15 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   `crear_entidad`, `objeto.X`, `mundo.X`, `wasm("X")`, `modelo.recurso`; `importar` comparte lo igual y renombra lo
   distinto (`nombre_2`, ajusta código y componentes) y revisa con `Mundo.validar`. Editor: «Guardar como pieza»
   (Entidades), Biblioteca «Mis piezas» / «Importar pieza…» (`user://piezas`), todo en un lote (un Ctrl+Z). Solo del
-  editor: los servidores no cambian. Prueba: `prueba_piezas.gd`. **Siguiente: S26 (mundos de prueba de seis géneros).**
+  editor: los servidores no cambian. Prueba: `prueba_piezas.gd`.
+- **S26 ✅ (2026-12-25)**: mundos de prueba de seis géneros en `semilla/pruebas/generos/` (construcción, disparos,
+  carreras, plataformas, cartas, rol; tabla en su `README.md`), jugados por `pruebas/cliente_generos.py` contra los
+  dos servidores en `pruebas/prueba_generos_red.sh`; el pasaporte lleva `marca.heroe` del de rol al de plataformas.
+  **El giro (fases A–E) está completo. Siguiente: fase F desde el 1 de enero de 2027 (S27 Cardinal autónomo).**
 
 - **Fase F (decidida el 2026-12-25, lo primero desde el 1 de enero de 2027)**: S27 Cardinal autónomo de verdad,
   S28 conversión de personajes entre mundos, S29 el Nexus de la Semilla (red de todos los mundos, publicar con un
-  clic), S30 capa de entrada y sentidos enchufable. Solo software. En 2026 quedan S24–S26. Calendario por años en
+  clic), S30 capa de entrada y sentidos enchufable. Solo software. S24–S26 ya están hechos. Calendario por años en
   `especificacion/hoja-de-ruta.md` («Calendario por años»: 2026 año 1 … 2030 publicación, 2031–2045 mejora).
 
 ## Estado del plan (actualizado el 2026-12-15)

@@ -1395,6 +1395,8 @@ func _cargar_voxeles() -> void:
 	var v = _mundo.voxeles
 	if v == null:
 		return
+	if not FileAccess.file_exists(_carpeta.path_join("voxeles.json")):
+		return   # nadie cambió nada todavía
 	var lista: Variant = JSON.parse_string(FileAccess.get_file_as_string(_carpeta.path_join("voxeles.json")))
 	if not lista is Array:
 		return

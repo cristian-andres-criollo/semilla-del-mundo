@@ -106,9 +106,12 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
   dentro). «Guardar como pieza» en el editor, «Mis piezas» e «Importar pieza…» en la Biblioteca; al importar, lo
   igual se comparte y lo distinto entra con otro nombre (ajustando el código). Publicarlas en la red, con S29.
 
-### Fase E — Comprobación (S26)
+### Fase E — Comprobación (S26) ✅ (2026-12-25)
 - Mundos de prueba de seis géneros (construcción, disparos, carreras, plataformas, cartas, rol) hechos solo con
-  lo que tiene el creador, y el **pasaporte universal** llevando el personaje entre géneros distintos.
+  lo que tiene el creador, y el **pasaporte universal** llevando el personaje entre géneros distintos: están en
+  `semilla/pruebas/generos/` ([qué usa y qué prueba cada uno](../semilla/pruebas/generos/README.md)); un cliente los
+  juega contra los dos servidores (`pruebas/prueba_generos_red.sh`) y el héroe del mundo de rol es reconocido en
+  el de plataformas. No hizo falta nada especial en el motor para ningún género.
 
 ### Fase F — La Semilla completa, como en SAO (S27–S30; primero en 2027, desde el 1 de enero)
 Pedido del dueño (2026-12-25): todo a nivel de software (el hardware de inmersión total no está a nuestro
@@ -135,7 +138,7 @@ El plan se mide en sprints; esto solo dice en qué año cae cada parte (año 1 =
 
 | Año | Qué |
 |---|---|
-| 2026 (año 1) | S1–S23 hechos. Faltan S24, S25 y S26 (fases D y E) hasta el 31 de diciembre |
+| 2026 (año 1) | S1–S26 hechos (el giro completo, fases A a E, el 2026-12-25) |
 | 2027 (año 2) | **Fase F** desde el 1 de enero (S27–S30); después, calidad: rendimiento medido en el i5, VR con visor real, red con personas reales, cobertura de pruebas |
 | 2028 (año 3) | **Beta cerrada de junio a diciembre** (6 meses): con gente de foros que prueba juegos por gusto, como hacen los videojuegos; quien participa se queda con el programa. Antes: firma de código, relevo y directorio oficiales en la nube (decisiones de presupuesto del dueño) |
 | 2029 (año 4) | Lo que salga de la beta, mundos de la comunidad, preparar la publicación |

@@ -1,0 +1,79 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Construcción",
+	"descripcion": "Prueba del motor (S26, no es una plantilla): un mundo de cubos para picar y construir, con puntos por cubo picado.",
+	"aparicion": {
+		"centro": [
+			0.5,
+			1,
+			0.5
+		],
+		"radio": 0
+	},
+	"limite_caida": -20,
+	"juego": {
+		"prediccion": true
+	},
+	"bloques": [],
+	"voxeles": {
+		"tamano": [
+			32,
+			32,
+			32
+		],
+		"materiales": {
+			"1": {
+				"nombre": "Tierra",
+				"color": "#7a5230"
+			},
+			"2": {
+				"nombre": "Piedra",
+				"color": "#8a8a8a",
+				"duro": true
+			},
+			"3": {
+				"nombre": "Madera",
+				"color": "#a0703c"
+			}
+		},
+		"generar": {
+			"forma": "plano",
+			"altura": 8,
+			"capas": [
+				{
+					"material": 1,
+					"grosor": 2
+				},
+				{
+					"material": 2
+				}
+			]
+		},
+		"colocables": [
+			1,
+			3
+		]
+	},
+	"partida": {
+		"hud": [
+			{
+				"texto": "Cubos picados: {puntos}",
+				"lugar": "arriba",
+				"tamano": "grande"
+			}
+		]
+	},
+	"eventos": [
+		{
+			"id": "picar",
+			"cuando": "romper_voxel",
+			"codigo": "sumar_puntos(1)\nmensaje(\"Picaste material {voxel_material}\")"
+		},
+		{
+			"id": "construir",
+			"cuando": "poner_voxel",
+			"codigo": "mensaje(\"Construiste en {voxel_x}, {voxel_y}, {voxel_z}\")"
+		}
+	]
+}
