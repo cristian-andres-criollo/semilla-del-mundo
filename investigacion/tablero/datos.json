@@ -1,52 +1,49 @@
 {
- "actualizado": "2026-12-24T20:45:39-05:00",
+ "actualizado": "2026-12-24T21:16:09-05:00",
  "zona": "America/Bogota",
  "jornada": {
-  "titulo": "S26 comprobación por géneros · S27 cardinal autónomo de verdad (adelantadas)",
+  "titulo": "S28 conversión de personajes · S29 el nexus de la semilla (adelantadas)",
   "fecha": "2026-12-24",
   "inicio": "07:00",
-  "fin": "22:17",
-  "estado": "Trabajando",
-  "ahora": "Mundos de seis géneros",
+  "fin": "23:16",
+  "estado": "Metas de hoy cumplidas a las 21:16: adelantando las del siguiente día",
+  "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
-    "hasta": "22:17",
+    "hasta": "23:16",
     "tipo": "trabajo"
    }
   ],
   "nota_bloques": "Jornada abierta sola: metas tomadas de las próximas del plan.",
   "tareas": [
    {
-    "id": "SEM-106",
-    "titulo": "Mundos de prueba de seis géneros y pasaporte entre géneros",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "20:17",
-     "21:17"
-    ],
-    "real": [
-     "20:45",
-     "20:45"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S26."
-   },
-   {
-    "id": "SEM-115",
-    "titulo": "Misiones y retos para cualquier género, economía, trampas y arreglos automáticos",
+    "id": "SEM-116",
+    "titulo": "Cada mundo convierte nivel, estadísticas, objetos y apariencia a sus reglas",
     "area": "general",
     "puntos": 5,
     "estado": "por hacer",
     "plan": [
-     "21:17",
-     "22:17"
+     "21:16",
+     "22:16"
     ],
     "real": null,
     "avance": 0,
-    "detalle": "Del plan: sprint S27."
+    "detalle": "Del plan: sprint S28."
+   },
+   {
+    "id": "SEM-117",
+    "titulo": "Red pública que conecta todos los mundos y publicar con un clic",
+    "area": "general",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "22:16",
+     "23:16"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Del plan: sprint S29."
    }
   ],
   "cumplidas": [
@@ -151,6 +148,40 @@
     ],
     "avance": 100,
     "detalle": "Del plan: sprint S25."
+   },
+   {
+    "id": "SEM-106",
+    "titulo": "Mundos de prueba de seis géneros y pasaporte entre géneros",
+    "area": "general",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "20:17",
+     "21:17"
+    ],
+    "real": [
+     "20:45",
+     "20:45"
+    ],
+    "avance": 100,
+    "detalle": "Del plan: sprint S26."
+   },
+   {
+    "id": "SEM-115",
+    "titulo": "Misiones y retos para cualquier género, economía, trampas y arreglos automáticos",
+    "area": "general",
+    "puntos": 5,
+    "estado": "hecho",
+    "plan": [
+     "21:17",
+     "22:17"
+    ],
+    "real": [
+     "21:16",
+     "21:16"
+    ],
+    "avance": 100,
+    "detalle": "Del plan: sprint S27."
    }
   ],
   "burndown": [
@@ -197,9 +228,22 @@
    {
     "hora": "20:45",
     "restantes": 5
+   },
+   {
+    "hora": "21:16",
+    "restantes": 0
+   },
+   {
+    "hora": "21:16",
+    "restantes": 10
    }
   ],
   "pruebas": [
+   [
+    "Cardinal autónomo en red (Godot y Rust)",
+    "ok",
+    "21:16"
+   ],
    [
     "Seis géneros en red (Godot y Rust)",
     "ok",
@@ -252,6 +296,11 @@
    ]
   ],
   "commits": [
+   [
+    "339fabd",
+    "S27: Cardinal autónomo",
+    "21:16"
+   ],
    [
     "f0dc6d0",
     "S26: seis géneros",
@@ -322,13 +371,13 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 111,
-   "sprints": 26,
-   "commits": 264,
-   "suites_prueba": 40,
+   "tareas_hechas": 112,
+   "sprints": 27,
+   "commits": 266,
+   "suites_prueba": 42,
    "pruebas_rust": 74,
    "lineas_gd": 27159,
-   "lineas_rust": 17262
+   "lineas_rust": 17661
   },
   "ci": {
    "commit": "d47264c",
@@ -516,12 +565,12 @@
    },
    {
     "n": 27,
-    "nombre": "Cardinal autónomo de verdad",
-    "actual": true
+    "nombre": "Cardinal autónomo de verdad"
    },
    {
     "n": 28,
-    "nombre": "Conversión de personajes"
+    "nombre": "Conversión de personajes",
+    "actual": true
    },
    {
     "n": 29,
@@ -1336,7 +1385,7 @@
     "titulo": "Misiones y retos para cualquier género, economía, trampas y arreglos automáticos",
     "sprint": 27,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-116",
@@ -1361,6 +1410,10 @@
    }
   ],
   "commits": [
+   [
+    "339fabd",
+    "S27: Cardinal autónomo"
+   ],
    [
     "f0dc6d0",
     "S26: seis géneros"
@@ -1388,10 +1441,6 @@
    [
     "5c4d424",
     "S22: generación de cubos igual en Godot y Rust"
-   ],
-   [
-    "776e92a",
-    "S21: física general en los dos servidores"
    ]
   ]
  },
