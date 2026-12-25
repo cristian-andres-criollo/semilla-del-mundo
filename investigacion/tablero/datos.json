@@ -1,17 +1,17 @@
 {
- "actualizado": "2026-12-24T21:16:09-05:00",
+ "actualizado": "2026-12-25T18:52:13-05:00",
  "zona": "America/Bogota",
  "jornada": {
-  "titulo": "S28 conversión de personajes · S29 el nexus de la semilla (adelantadas)",
-  "fecha": "2026-12-24",
+  "titulo": "S28 conversión de personajes · S29 el nexus de la semilla",
+  "fecha": "2026-12-25",
   "inicio": "07:00",
-  "fin": "23:16",
-  "estado": "Metas de hoy cumplidas a las 21:16: adelantando las del siguiente día",
-  "ahora": "",
+  "fin": "19:00",
+  "estado": "Trabajando",
+  "ahora": "Conversión entre mundos",
   "bloques": [
    {
     "desde": "07:00",
-    "hasta": "23:16",
+    "hasta": "19:00",
     "tipo": "trabajo"
    }
   ],
@@ -22,13 +22,16 @@
     "titulo": "Cada mundo convierte nivel, estadísticas, objetos y apariencia a sus reglas",
     "area": "general",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
-     "21:16",
-     "22:16"
+     "07:00",
+     "13:00"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "18:52",
+     "18:52"
+    ],
+    "avance": 100,
     "detalle": "Del plan: sprint S28."
    },
    {
@@ -38,343 +41,47 @@
     "puntos": 5,
     "estado": "por hacer",
     "plan": [
-     "22:16",
-     "23:16"
+     "13:00",
+     "19:00"
     ],
     "real": null,
     "avance": 0,
     "detalle": "Del plan: sprint S29."
    }
   ],
-  "cumplidas": [
-   {
-    "id": "SEM-100",
-    "titulo": "Módulos WebAssembly aislados en los dos servidores",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "07:00",
-     "13:00"
-    ],
-    "real": [
-     "17:49",
-     "17:54"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S20."
-   },
-   {
-    "id": "SEM-101",
-    "titulo": "Cuerpos rígidos, sensores, proyectiles y vehículos",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "13:00",
-     "19:00"
-    ],
-    "real": [
-     "18:17",
-     "18:17"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S21."
-   },
-   {
-    "id": "SEM-102",
-    "titulo": "Vóxeles por trozos, terreno generado y mundo modificable",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "18:17",
-     "19:17"
-    ],
-    "real": [
-     "18:44",
-     "18:44"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S22."
-   },
-   {
-    "id": "SEM-103",
-    "titulo": "Predicción en el cliente para juegos rápidos",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "19:17",
-     "20:17"
-    ],
-    "real": [
-     "18:57",
-     "18:57"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S23."
-   },
-   {
-    "id": "SEM-104",
-    "titulo": "Editor de tipos de entidad y probar dentro del editor",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "18:57",
-     "19:57"
-    ],
-    "real": [
-     "20:07",
-     "20:07"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S24."
-   },
-   {
-    "id": "SEM-105",
-    "titulo": "Biblioteca de piezas compartidas",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "19:57",
-     "20:57"
-    ],
-    "real": [
-     "20:17",
-     "20:17"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S25."
-   },
-   {
-    "id": "SEM-106",
-    "titulo": "Mundos de prueba de seis géneros y pasaporte entre géneros",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "20:17",
-     "21:17"
-    ],
-    "real": [
-     "20:45",
-     "20:45"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S26."
-   },
-   {
-    "id": "SEM-115",
-    "titulo": "Misiones y retos para cualquier género, economía, trampas y arreglos automáticos",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "21:17",
-     "22:17"
-    ],
-    "real": [
-     "21:16",
-     "21:16"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S27."
-   }
-  ],
+  "cumplidas": [],
   "burndown": [
    {
-    "hora": "17:49",
+    "hora": "18:52",
     "restantes": 10
    },
    {
-    "hora": "17:54",
+    "hora": "18:52",
     "restantes": 5
-   },
-   {
-    "hora": "18:17",
-    "restantes": 0
-   },
-   {
-    "hora": "18:17",
-    "restantes": 10
-   },
-   {
-    "hora": "18:44",
-    "restantes": 5
-   },
-   {
-    "hora": "18:57",
-    "restantes": 0
-   },
-   {
-    "hora": "18:57",
-    "restantes": 10
-   },
-   {
-    "hora": "20:07",
-    "restantes": 5
-   },
-   {
-    "hora": "20:17",
-    "restantes": 0
-   },
-   {
-    "hora": "20:17",
-    "restantes": 10
-   },
-   {
-    "hora": "20:45",
-    "restantes": 5
-   },
-   {
-    "hora": "21:16",
-    "restantes": 0
-   },
-   {
-    "hora": "21:16",
-    "restantes": 10
    }
   ],
   "pruebas": [
    [
-    "Cardinal autónomo en red (Godot y Rust)",
+    "Conversión entre mundos en red (Godot y Rust)",
     "ok",
-    "21:16"
-   ],
-   [
-    "Seis géneros en red (Godot y Rust)",
-    "ok",
-    "20:45"
-   ],
-   [
-    "Piezas compartidas",
-    "ok",
-    "20:17"
-   ],
-   [
-    "Editor de entidades y Probar aquí",
-    "ok",
-    "20:07"
-   ],
-   [
-    "Predicción en red (Godot y Rust)",
-    "ok",
-    "18:57"
-   ],
-   [
-    "Cubos en red con guardado (Godot y Rust)",
-    "ok",
-    "18:44"
-   ],
-   [
-    "Cubos: generación igual en Godot y Rust",
-    "ok",
-    "18:44"
-   ],
-   [
-    "Física en red (Godot y Rust)",
-    "ok",
-    "18:17"
-   ],
-   [
-    "Física: 11 casos iguales en Godot y Rust",
-    "ok",
-    "18:17"
-   ],
-   [
-    "WASM en red (Godot y Rust)",
-    "ok",
-    "17:54"
-   ],
-   [
-    "WASM: 4976 llamadas iguales en Godot y Rust",
-    "ok",
-    "17:54"
+    "18:52"
    ]
   ],
   "commits": [
    [
-    "339fabd",
-    "S27: Cardinal autónomo",
-    "21:16"
-   ],
-   [
-    "f0dc6d0",
-    "S26: seis géneros",
-    "20:45"
-   ],
-   [
-    "4bb0621",
-    "S25: piezas compartidas",
-    "20:17"
-   ],
-   [
-    "418d747",
-    "S24: editor de entidades",
-    "20:07"
-   ],
-   [
-    "582e320",
-    "S23: predicción en el cliente",
-    "18:57"
-   ],
-   [
-    "f6f3d0b",
-    "S22: mundos de cubos completos",
-    "18:44"
-   ],
-   [
-    "c398d73",
-    "S22: los cubos en el Cardinal de Rust",
-    "18:44"
-   ],
-   [
-    "5c4d424",
-    "S22: generación de cubos igual en Godot y Rust",
-    "18:44"
-   ],
-   [
-    "776e92a",
-    "S21: física general en los dos servidores",
-    "18:17"
-   ],
-   [
-    "f127293",
-    "S21: componentes fisica, sensor y vehiculo",
-    "18:17"
-   ],
-   [
-    "92d1f49",
-    "S21: motor de física en Godot y Rust",
-    "18:17"
-   ],
-   [
-    "957993f",
-    "S20: código avanzado en WASM en los dos servidores",
-    "17:54"
-   ],
-   [
-    "d46e170",
-    "S20: intérprete de WASM en GDScript",
-    "17:54"
-   ],
-   [
-    "8121993",
-    "S20: intérprete de WASM en Rust y casos compartidos",
-    "17:54"
+    "0b4bc1d",
+    "S28: conversión entre mundos",
+    "18:52"
    ]
   ]
  },
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 112,
-   "sprints": 27,
-   "commits": 266,
-   "suites_prueba": 42,
+   "tareas_hechas": 113,
+   "sprints": 28,
+   "commits": 268,
+   "suites_prueba": 44,
    "pruebas_rust": 74,
    "lineas_gd": 27159,
    "lineas_rust": 17661
@@ -569,12 +276,12 @@
    },
    {
     "n": 28,
-    "nombre": "Conversión de personajes",
-    "actual": true
+    "nombre": "Conversión de personajes"
    },
    {
     "n": 29,
-    "nombre": "El Nexus de la Semilla"
+    "nombre": "El Nexus de la Semilla",
+    "actual": true
    },
    {
     "n": 30,
@@ -1392,7 +1099,7 @@
     "titulo": "Cada mundo convierte nivel, estadísticas, objetos y apariencia a sus reglas",
     "sprint": 28,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-117",
@@ -1410,6 +1117,10 @@
    }
   ],
   "commits": [
+   [
+    "0b4bc1d",
+    "S28: conversión entre mundos"
+   ],
    [
     "339fabd",
     "S27: Cardinal autónomo"
@@ -1437,14 +1148,18 @@
    [
     "c398d73",
     "S22: los cubos en el Cardinal de Rust"
-   ],
-   [
-    "5c4d424",
-    "S22: generación de cubos igual en Godot y Rust"
    ]
   ]
  },
  "jornadas_anteriores": [
+  {
+   "fecha": "2026-12-24",
+   "titulo": "S28 conversión de personajes · S29 el nexus de la semilla (adelantadas)",
+   "metas_cumplidas": 8,
+   "metas": 10,
+   "puntos": 40,
+   "commits": 14
+  },
   {
    "fecha": "2026-12-15",
    "titulo": "S20 código avanzado (wasm) · S21 física general (adelantadas)",
