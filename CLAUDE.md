@@ -28,7 +28,10 @@ completo), lo publica en internet y otros entran; el **Cardinal** (con IA opcion
 - **No** publicar releases, **no** fusionar PRs, **no** lanzar la beta sin que el dueño lo pida.
 - **La tesis está en pausa**: «no hagas nada de la tesis por ahora, solo del proyecto».
 - **Solo el programa y el motor**: nada de plantillas de juego por ahora.
-- **La beta cerrada la decide el dueño**: no insistir con eso.
+- **La beta cerrada la decide el dueño**: no insistir con eso. Plan del dueño (2026-12-25): beta cerrada de **junio a
+  diciembre de 2028** (6 meses), con gente de foros que prueba por gusto; quien participa se queda con el programa.
+- **Modelo**: el programa es **100 % gratuito**, con «dos o tres cositas» limitadas para cubrir dominio, descargas y
+  servidores en línea; cuáles, las decide el dueño (por definir). No elegirlas por él.
 - **Decisiones de presupuesto del dueño**: firma de código en Windows, relevo y directorio oficiales en la nube.
 - El dueño trabaja en una **laptop Intel Core i5 con 16 GB de RAM**: todo debe correr fluido ahí.
 - Zona horaria del dueño: **Colombia (America/Bogota)**. Plan de Claude: **Pro** (el cupo se recarga en bloques

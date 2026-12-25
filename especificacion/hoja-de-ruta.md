@@ -131,9 +131,14 @@ El plan se mide en sprints; esto solo dice en qué año cae cada parte (año 1 =
 |---|---|
 | 2026 (año 1) | S1–S23 hechos. Faltan S24, S25 y S26 (fases D y E) hasta el 31 de diciembre |
 | 2027 (año 2) | **Fase F** desde el 1 de enero (S27–S30); después, calidad: rendimiento medido en el i5, VR con visor real, red con personas reales, cobertura de pruebas |
-| 2028–2029 (años 3 y 4) | Betas cerradas cuando el dueño las decida, firma de código, relevo y directorio oficiales en la nube (decisiones de presupuesto del dueño), mundos de la comunidad |
+| 2028 (año 3) | **Beta cerrada de junio a diciembre** (6 meses): con gente de foros que prueba juegos por gusto, como hacen los videojuegos; quien participa se queda con el programa. Antes: firma de código, relevo y directorio oficiales en la nube (decisiones de presupuesto del dueño) |
+| 2029 (año 4) | Lo que salga de la beta, mundos de la comunidad, preparar la publicación |
 | 2030 (año 5) | Preparación y **publicación al público** al terminar el año |
 | 2031–2045 | 15 años de mejora continua |
+
+**Modelo (decidido por el dueño, 2026-12-25)**: el programa es **100 % gratuito**. Para pagar lo que cuesta
+tenerlo en línea (dominio, descargas, relevo, directorio) y seguir desarrollándolo, se van a limitar «dos o tres
+cositas» en la versión gratuita; cuáles, lo decide el dueño (está por definir).
 
 Los bloques «Año 1» y «Años 2–3» de abajo eran nombres de grupos de trabajo del plan anterior; se terminaron en
 2026, antes de lo pensado.
