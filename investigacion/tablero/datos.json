@@ -1,13 +1,13 @@
 {
- "actualizado": "2026-12-24T20:17:53-05:00",
+ "actualizado": "2026-12-24T20:45:39-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "S26 comprobación por géneros · S27 cardinal autónomo de verdad (adelantadas)",
   "fecha": "2026-12-24",
   "inicio": "07:00",
   "fin": "22:17",
-  "estado": "Metas de hoy cumplidas a las 20:17: adelantando las del siguiente día",
-  "ahora": "",
+  "estado": "Trabajando",
+  "ahora": "Mundos de seis géneros",
   "bloques": [
    {
     "desde": "07:00",
@@ -22,13 +22,16 @@
     "titulo": "Mundos de prueba de seis géneros y pasaporte entre géneros",
     "area": "general",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "20:17",
      "21:17"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "20:45",
+     "20:45"
+    ],
+    "avance": 100,
     "detalle": "Del plan: sprint S26."
    },
    {
@@ -190,9 +193,18 @@
    {
     "hora": "20:17",
     "restantes": 10
+   },
+   {
+    "hora": "20:45",
+    "restantes": 5
    }
   ],
   "pruebas": [
+   [
+    "Seis géneros en red (Godot y Rust)",
+    "ok",
+    "20:45"
+   ],
    [
     "Piezas compartidas",
     "ok",
@@ -240,6 +252,11 @@
    ]
   ],
   "commits": [
+   [
+    "f0dc6d0",
+    "S26: seis géneros",
+    "20:45"
+   ],
    [
     "4bb0621",
     "S25: piezas compartidas",
@@ -305,10 +322,10 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 110,
-   "sprints": 25,
-   "commits": 262,
-   "suites_prueba": 39,
+   "tareas_hechas": 111,
+   "sprints": 26,
+   "commits": 264,
+   "suites_prueba": 40,
    "pruebas_rust": 74,
    "lineas_gd": 27159,
    "lineas_rust": 17262
@@ -495,12 +512,12 @@
    },
    {
     "n": 26,
-    "nombre": "Comprobación por géneros",
-    "actual": true
+    "nombre": "Comprobación por géneros"
    },
    {
     "n": 27,
-    "nombre": "Cardinal autónomo de verdad"
+    "nombre": "Cardinal autónomo de verdad",
+    "actual": true
    },
    {
     "n": 28,
@@ -1242,7 +1259,7 @@
     "titulo": "Mundos de prueba de seis géneros y pasaporte entre géneros",
     "sprint": 26,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-97",
@@ -1345,6 +1362,10 @@
   ],
   "commits": [
    [
+    "f0dc6d0",
+    "S26: seis géneros"
+   ],
+   [
     "4bb0621",
     "S25: piezas compartidas"
    ],
@@ -1371,10 +1392,6 @@
    [
     "776e92a",
     "S21: física general en los dos servidores"
-   ],
-   [
-    "f127293",
-    "S21: componentes fisica, sensor y vehiculo"
    ]
   ]
  },
