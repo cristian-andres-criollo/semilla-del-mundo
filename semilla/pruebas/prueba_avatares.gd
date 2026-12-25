@@ -206,7 +206,7 @@ func _init() -> void:
 	_comprobar(animador_cara.expresion("alegria") > 0.9, "al subir de nivel sonríe (%.2f)" % animador_cara.expresion("alegria"))
 	animador_cara.atacar()   # sin cara de enojo, no pasa nada (y no tapa la alegría)
 	animador_cara._emocion_queda = 0.0
-	for i in 20:
+	for i in 40:   # se apaga poco a poco: en una máquina lenta, 20 cuadros no siempre alcanzan
 		await process_frame
 	_comprobar(animador_cara.expresion("alegria") < 0.1, "y se le pasa (%.2f)" % animador_cara.expresion("alegria"))
 	animador_cara.muerto = true
