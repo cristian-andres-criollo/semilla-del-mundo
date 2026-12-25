@@ -104,6 +104,40 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
 - Mundos de prueba de seis géneros (construcción, disparos, carreras, plataformas, cartas, rol) hechos solo con
   lo que tiene el creador, y el **pasaporte universal** llevando el personaje entre géneros distintos.
 
+### Fase F — La Semilla completa, como en SAO (S27–S30; primero en 2027, desde el 1 de enero)
+Pedido del dueño (2026-12-25): todo a nivel de software (el hardware de inmersión total no está a nuestro
+alcance), y que sea lo primero del 1 de enero de 2027, después de cerrar las fases D y E en 2026. Parte de esto ya
+existe (Cardinal autónomo en los dos servidores, pasaporte con conversión de nivel, Nexus y federación, publicar en
+un paso): la fase F lo completa hasta que funcione como la Semilla del anime.
+- **S27. Cardinal autónomo de verdad**: genera misiones y retos para cualquier género (no solo de rol), equilibra
+  la economía (precios, botín, recompensas) mirando lo que pasa, vigila trampas (velocidad, teletransporte,
+  acciones imposibles) y arregla solo lo que se rompe (jugadores atrapados, entidades atascadas, cubos o bloques
+  que encierran), sin que intervenga nadie; deja un informe para el dueño.
+- **S28. Conversión de personajes entre mundos**: cada mundo declara cómo convierte lo que trae un personaje
+  (nivel, estadísticas, objetos, apariencia, logros) a sus reglas y a su género; el pasaporte universal lleva todo
+  y la conversión es la misma en los dos servidores (casos compartidos).
+- **S29. El Nexus de la Semilla**: la red que conecta todos los mundos de todas las personas — directorio público,
+  viajes entre servidores de distintos dueños, federación abierta y publicar con un clic (con el relevo, sin abrir
+  puertos), con confianza entre mundos (certificados y reputación).
+- **S30. Capa de entrada y sentidos**: separar en una interfaz enchufable la entrada (teclado, mando, VR, voz y lo
+  que venga) y lo que se siente (imagen, sonido, vibración y tacto), para que el día que exista un dispositivo de
+  inmersión total solo haya que conectarlo, sin tocar el motor.
+
+## Calendario por años
+
+El plan se mide en sprints; esto solo dice en qué año cae cada parte (año 1 = 2026).
+
+| Año | Qué |
+|---|---|
+| 2026 (año 1) | S1–S23 hechos. Faltan S24, S25 y S26 (fases D y E) hasta el 31 de diciembre |
+| 2027 (año 2) | **Fase F** desde el 1 de enero (S27–S30); después, calidad: rendimiento medido en el i5, VR con visor real, red con personas reales, cobertura de pruebas |
+| 2028–2029 (años 3 y 4) | Betas cerradas cuando el dueño las decida, firma de código, relevo y directorio oficiales en la nube (decisiones de presupuesto del dueño), mundos de la comunidad |
+| 2030 (año 5) | Preparación y **publicación al público** al terminar el año |
+| 2031–2045 | 15 años de mejora continua |
+
+Los bloques «Año 1» y «Años 2–3» de abajo eran nombres de grupos de trabajo del plan anterior; se terminaron en
+2026, antes de lo pensado.
+
 ## Lo ya hecho (S1–S15)
 
 - **Año 1 — Que se entienda y se pueda publicar** ✅: interfaz nueva, F1, teclas reasignables, tutorial,

@@ -135,6 +135,11 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   el Cardinal. En mundos de cubos, el cliente con predicción también arma el choque de los trozos cercanos. Prueba:
   `pruebas/prueba_prediccion_red.sh` (cliente `pruebas/cliente_prediccion.py`). **Siguiente: S24 (editor de entidades).**
 
+- **Fase F (decidida el 2026-12-25, lo primero desde el 1 de enero de 2027)**: S27 Cardinal autónomo de verdad,
+  S28 conversión de personajes entre mundos, S29 el Nexus de la Semilla (red de todos los mundos, publicar con un
+  clic), S30 capa de entrada y sentidos enchufable. Solo software. En 2026 quedan S24–S26. Calendario por años en
+  `especificacion/hoja-de-ruta.md` («Calendario por años»: 2026 año 1 … 2030 publicación, 2031–2045 mejora).
+
 ## Estado del plan (actualizado el 2026-12-15)
 
 Hoja de ruta: 5 años de desarrollo con betas cerradas y publicación al público al final del año 5; luego 15 años de

@@ -431,6 +431,22 @@
    {
     "n": 26,
     "nombre": "Comprobación por géneros"
+   },
+   {
+    "n": 27,
+    "nombre": "Cardinal autónomo de verdad"
+   },
+   {
+    "n": 28,
+    "nombre": "Conversión de personajes"
+   },
+   {
+    "n": 29,
+    "nombre": "El Nexus de la Semilla"
+   },
+   {
+    "n": 30,
+    "nombre": "Capa de entrada y sentidos"
    }
   ],
   "tareas": [
@@ -1231,6 +1247,34 @@
     "sprint": 19,
     "epica": "general",
     "estado": "hecho"
+   },
+   {
+    "id": "SEM-115",
+    "titulo": "Misiones y retos para cualquier género, economía, trampas y arreglos automáticos",
+    "sprint": 27,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-116",
+    "titulo": "Cada mundo convierte nivel, estadísticas, objetos y apariencia a sus reglas",
+    "sprint": 28,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-117",
+    "titulo": "Red pública que conecta todos los mundos y publicar con un clic",
+    "sprint": 29,
+    "epica": "general",
+    "estado": "por hacer"
+   },
+   {
+    "id": "SEM-118",
+    "titulo": "Entrada y sentidos enchufables para futuros dispositivos de inmersión",
+    "sprint": 30,
+    "epica": "general",
+    "estado": "por hacer"
    }
   ],
   "commits": [
