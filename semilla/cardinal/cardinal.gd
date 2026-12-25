@@ -19,6 +19,7 @@ const Eventos = preload("res://cardinal/eventos.gd")
 const Encargos = preload("res://cardinal/encargos.gd")
 const Entidades = preload("res://core/entidades.gd")
 const PartidaServidor = preload("res://cardinal/partida.gd")
+const Retos = preload("res://cardinal/retos.gd")
 const Fisica = preload("res://core/fisica.gd")
 const Terreno = preload("res://core/terreno.gd")
 const VoxelesMalla = preload("res://core/voxeles_malla.gd")
@@ -89,6 +90,13 @@ var encargos: Encargos  # misiones que crea el Cardinal (cardinal/encargos.gd)
 var _encargos_activos := true
 var _encargos_cada_s := 600.0
 var _proximo_encargo_ms := 0
+# Retos del Cardinal (cardinal/retos.gd): --retos-cada=MINUTOS (admite decimales), --sin-retos.
+var _retos_activos := true
+var _retos_cada_s := 600.0
+var _proximo_reto_ms := 0
+var _reto: Dictionary = {}       # {def, hasta_ms, progreso: {nombre: n}, cumplidos: [nombre]}
+var _retos_creados := 0
+var _informe_ms := -100000   # cuándo se escribió informe.md
 
 var _personajes := {}      # peer_id -> personaje (formato del Nexus)
 var _llegada_ms := {}      # peer_id -> momento en que apareció
@@ -145,6 +153,10 @@ func _ready() -> void:
 	_encargos_activos = not Red.opciones.has("sin-encargos")
 	_encargos_cada_s = maxf(1.0, float(Red.opciones.get("encargos-cada", 600)))
 	_proximo_encargo_ms = Time.get_ticks_msec() + 5000
+	_retos_activos = not Red.opciones.has("sin-retos")
+	var retos_min := float(Red.opciones.get("retos-cada", 10))
+	_retos_cada_s = maxf(1.0, (retos_min if retos_min > 0.0 else 10.0) * 60.0)
+	_proximo_reto_ms = Time.get_ticks_msec() + int(_retos_cada_s * 1000.0)
 	var recuperados := encargos.cargar(_mundo.datos, _mundo.catalogo_objetos())
 	if recuperados > 0:
 		print("[Cardinal] %d encargos recuperados de la última vez." % recuperados)
@@ -218,6 +230,12 @@ func _physics_process(delta: float) -> void:
 	if ahora - _vigilancia_ms >= 1000:
 		_vigilancia_ms = ahora
 		_vigilar()
+		# El informe del dueño: si hubo algo nuevo, cada 5 s como mucho; si no, cada minuto.
+		var edad := ahora - _informe_ms
+		if (_moderacion.informe_sucio and edad >= 5000) or edad >= 60000:
+			_informe_ms = ahora
+			_moderacion.escribir_informe(_personajes.size())
+	revisar_retos(ahora)
 	if _encargos_activos and ahora >= _proximo_encargo_ms:
 		_proximo_encargo_ms = ahora + int(_encargos_cada_s * 1000.0)
 		revisar_encargos()
@@ -472,6 +490,32 @@ func _vigilar() -> void:
 			arreglos.append([j.nombre, texto])
 		if r["revivir"]:
 			j.revivir(_punto_libre(j))
+	# Atrapados dentro de algo sólido (un bloque que apareció, cubos puestos encima…): tras 3 revisiones
+	# seguidas, sale por arriba al primer hueco libre (o vuelve al punto de aparición). Como en Rust.
+	var bloques := Fisica.bloques_de([_mundo, _entidades_nodo])
+	for j in _jugadores.get_children():
+		if _viajando.has(j.peer_id) or j.vida <= 0 or j.montado != null:
+			continue
+		var p: Vector3 = j.position
+		var veces := int(j.get_meta("atrapado", 0)) + 1 if _solido_en(bloques, p.x, p.y + 0.9, p.z) else 0
+		j.set_meta("atrapado", veces)
+		if veces < ATRAPADO_REVISIONES:
+			continue
+		j.set_meta("atrapado", 0)
+		var libre: Variant = null
+		for dy in range(1, 41):
+			if not _solido_en(bloques, p.x, p.y + dy + 0.1, p.z) and not _solido_en(bloques, p.x, p.y + dy + 0.9, p.z) \
+					and not _solido_en(bloques, p.x, p.y + dy + 1.7, p.z):
+				libre = Vector3(p.x, p.y + dy, p.z)
+				break
+		if libre != null:
+			j.position = libre
+			j.velocity = Vector3.ZERO
+			j.pos_red = libre
+			arreglos.append([j.nombre, "estaba atrapado dentro de algo sólido y salió por arriba"])
+		else:
+			j.revivir(_punto_libre(j))
+			arreglos.append([j.nombre, "estaba atrapado dentro de algo sólido y volvió al punto de aparición"])
 	for e in _spawner_enemigos.get_node(_spawner_enemigos.spawn_path).get_children() if _spawner_enemigos else []:
 		if "casa" in e:
 			for texto in Vigilancia.revisar_enemigo(e, _mundo.limite_caida()):
@@ -480,6 +524,36 @@ func _vigilar() -> void:
 		correcciones += 1
 		print("[Cardinal] Corrección: %s %s." % [a[0], a[1]])
 		_moderacion.registrar({"tipo": "correccion", "quien": a[0], "detalle": a[1]})
+
+
+const ATRAPADO_REVISIONES := 3
+const SOSPECHA_IMPOSIBLES := 10   # acciones imposibles en un minuto para anotar una sospecha de trampa
+
+
+## Un jugador pidió algo imposible (usar algo lejos, cubos lejos…). El servidor ya no lo hizo; si junta
+## SOSPECHA_IMPOSIBLES en un minuto, el Cardinal lo anota para el dueño (una vez por minuto como mucho).
+func accion_imposible(jugador: Node, que: String) -> void:
+	var ahora := Time.get_ticks_msec() / 1000.0
+	var lista: Array = jugador.get_meta("imposibles", []).filter(func(t: float) -> bool: return ahora - t < 60.0)
+	lista.append(ahora)
+	jugador.set_meta("imposibles", lista)
+	if lista.size() < SOSPECHA_IMPOSIBLES or ahora - float(jugador.get_meta("ultima_sospecha", -1.0e9)) < 60.0:
+		return
+	jugador.set_meta("ultima_sospecha", ahora)
+	var detalle := "%d acciones imposibles en un minuto (la última: %s)" % [lista.size(), que]
+	print("[Cardinal] Sospecha: %s hizo %s." % [jugador.nombre, detalle])
+	_moderacion.registrar({"tipo": "sospecha", "quien": jugador.nombre, "detalle": detalle})
+
+## Si en ese punto hay algo sólido: un bloque (o entidad sólida) activo o un cubo.
+func _solido_en(bloques: Array, x: float, y: float, z: float) -> bool:
+	for b in bloques:
+		if Fisica.contiene(b, x, y, z):
+			return true
+	var v = _mundo.voxeles
+	if v != null:
+		var c: Vector3i = v.celda(x, y, z)
+		return v.dentro(c.x, c.y, c.z) and v.material(c.x, c.y, c.z) != 0
+	return false
 
 
 ## Las órdenes del dueño (panel de moderación de la app): quien queda vetado sale enseguida.
@@ -846,6 +920,7 @@ func _on_enemigo_murio(enemigo: Node, atacante: Node) -> void:
 			j.ganar_experiencia(cada_uno)
 			Misiones.registrar_derrota(j, enemigo.tipo, _mundo.misiones(), _id_mundo)
 		_eventos.disparar("derrotar", atacante, {"enemigo": enemigo.tipo})
+		progreso_reto(atacante, "derrotar", str(enemigo.tipo))
 	_main.mostrar_estallido.rpc(enemigo.position, enemigo.color)
 	if is_instance_valid(atacante) and atacante.has_method("ganar_experiencia"):
 		var combate: float = (Time.get_ticks_msec() - enemigo.primer_golpe_ms) / 1000.0 if enemigo.primer_golpe_ms >= 0 else 0.0
@@ -1058,7 +1133,11 @@ func _on_quiere_usar_entidad(jugador: Node, id_red: int) -> void:
 					_eventos.ejecutar_entidad(entidad, "subir", jugador)
 				return
 			_eventos.ejecutar_entidad(entidad, "usar", jugador)
+			progreso_reto(jugador, "usar", str(entidad.tipo))
+		else:
+			accion_imposible(jugador, "usar algo lejos")
 		return
+	accion_imposible(jugador, "usar algo que no existe")
 
 
 ## Un jugador pulsó una tecla de acción (1 a 4): el código «tecla» de las entidades cercanas
@@ -1111,6 +1190,8 @@ func _on_entidad_rota(entidad: Node, atacante: Node) -> void:
 	var vida: Dictionary = entidad.comps.get("vida", {})
 	var quien := str(atacante.nombre) if is_instance_valid(atacante) and "nombre" in atacante else "alguien"
 	print("[Cardinal] %s rompió %s." % [quien, entidad.nombre_visible])
+	if is_instance_valid(atacante):
+		progreso_reto(atacante, "romper", str(entidad.tipo))
 	var experiencia := int(vida.get("experiencia", 0))
 	if experiencia > 0 and is_instance_valid(atacante) and atacante.has_method("ganar_experiencia"):
 		atacante.ganar_experiencia(experiencia)
@@ -1240,6 +1321,8 @@ func sumar_puntos(jugador: Node, cantidad: int) -> void:
 		return
 	var llego := partida.sumar(jugador.nombre, cantidad)
 	_partida_sucia = true
+	if cantidad > 0:
+		progreso_reto(jugador, "puntos", "", cantidad)
 	if llego:
 		terminar_ronda()
 
@@ -1297,6 +1380,60 @@ func enviar_partida(peer := 0) -> void:
 			m["tabla"], m["ganador"], m["variables"])
 
 
+# --- Retos del Cardinal (cardinal/retos.gd, especificacion/cardinal.md sección 7) ---------
+
+## Crea un reto nuevo cuando toca (si hay jugadores) y termina el que se venció.
+func revisar_retos(ahora: int) -> void:
+	if not _reto.is_empty():
+		if ahora >= int(_reto["hasta_ms"]):
+			var texto := str(_reto["def"]["texto"])
+			var cumplieron: int = _reto["cumplidos"].size()
+			_reto = {}
+			_proximo_reto_ms = ahora + int(_retos_cada_s * 1000.0)
+			mensaje_a_todos("Se acabó el reto del Cardinal: %s." % texto)
+			print("[Cardinal] Terminó el reto «%s» (%d lo cumplieron)." % [texto, cumplieron])
+			_moderacion.registrar({"tipo": "reto", "detalle": "terminó: %s (%d lo cumplieron)" % [texto, cumplieron]})
+		return
+	if not _retos_activos or ahora < _proximo_reto_ms or _personajes.is_empty():
+		return
+	var candidatos := Retos.candidatos(_mundo.datos)
+	if candidatos.is_empty():
+		_proximo_reto_ms = ahora + int(_retos_cada_s * 1000.0)
+		return
+	var def: Dictionary = candidatos[_retos_creados % candidatos.size()]
+	_retos_creados += 1
+	var duracion := float(def.get("duracion", Retos.DURACION_S))
+	_reto = {"def": def, "hasta_ms": ahora + int(duracion * 1000.0), "progreso": {}, "cumplidos": []}
+	anuncio_a_todos("Reto del Cardinal: %s (%d min)" % [def["texto"], roundi(duracion / 60.0)])
+	print("[Cardinal] Reto nuevo: %s." % def["texto"])
+	_moderacion.registrar({"tipo": "reto", "detalle": "nuevo: %s" % def["texto"]})
+
+
+## Un jugador hizo algo que puede contar para el reto en curso.
+func progreso_reto(jugador: Node, tipo: String, objetivo: String, cantidad := 1) -> void:
+	if _reto.is_empty() or not is_instance_valid(jugador) or not "nombre" in jugador:
+		return
+	var def: Dictionary = _reto["def"]
+	var nombre := str(jugador.nombre)
+	if def["tipo"] != tipo or (str(def["objetivo"]) != "" and str(def["objetivo"]) != objetivo) or nombre in _reto["cumplidos"]:
+		return
+	var cuenta := int(_reto["progreso"].get(nombre, 0)) + cantidad
+	_reto["progreso"][nombre] = cuenta
+	var meta := int(def["cantidad"])
+	if cuenta < meta:
+		mensaje_a(jugador, "Reto: %d/%d · %s" % [cuenta, meta, def["texto"]])
+		return
+	_reto["cumplidos"].append(nombre)
+	var premio: Dictionary = def["premio"]
+	if premio.has("puntos"):
+		sumar_puntos(jugador, int(premio["puntos"]))
+	if premio.has("experiencia"):
+		jugador.ganar_experiencia(int(premio["experiencia"]))
+	anuncio_a_todos("¡%s cumplió el reto: %s!" % [nombre, def["texto"]])
+	print("[Cardinal] %s cumplió el reto «%s»." % [nombre, def["texto"]])
+	_moderacion.registrar({"tipo": "reto", "quien": nombre, "detalle": "cumplido: %s" % def["texto"]})
+
+
 func anuncio_a(jugador: Node, texto: String) -> void:
 	_main.mostrar_anuncio.rpc_id(jugador.peer_id, texto)
 
@@ -1311,10 +1448,11 @@ func anuncio_a_todos(texto: String) -> void:
 ## Un jugador quiere romper (m = 0) o poner (m = material) un cubo: el servidor lo revisa todo.
 func _on_quiere_voxel(jugador: Node, pos: Vector3i, m: int) -> void:
 	var v = _mundo.voxeles
-	if v == null or not v.editable or not v.dentro(pos.x, pos.y, pos.z) or m < 0 or m > 255:
+	if v == null or not v.editable or m < 0 or m > 255:
 		return
 	var ojo: Vector3 = jugador.position + Vector3(0.0, 1.6, 0.0)
-	if ojo.distance_to(v.centro(pos.x, pos.y, pos.z)) > 6.5:
+	if not v.dentro(pos.x, pos.y, pos.z) or ojo.distance_to(v.centro(pos.x, pos.y, pos.z)) > 6.5:
+		accion_imposible(jugador, "cubos lejos o fuera del mundo")
 		return
 	var segundo := int(Time.get_ticks_msec() / 1000)
 	var cuenta: Array = _cambios_voxel.get(jugador.peer_id, [segundo, 0])
@@ -1342,6 +1480,7 @@ func _on_quiere_voxel(jugador: Node, pos: Vector3i, m: int) -> void:
 	var material := actual if m == 0 else m
 	ultimo_voxel = {"voxel_x": centro.x, "voxel_y": centro.y, "voxel_z": centro.z, "voxel_material": float(material)}
 	_eventos.disparar("romper_voxel" if m == 0 else "poner_voxel", jugador, {"material": str(material)})
+	progreso_reto(jugador, "romper_voxel" if m == 0 else "poner_voxel", "")
 
 
 ## Cambia un cubo y se lo cuenta a todos.
@@ -1631,6 +1770,7 @@ func _revisar_sensores() -> void:
 		for j in dentro:
 			if not j in antes:
 				_eventos.ejecutar_entidad(e, "entrar", j)
+				progreso_reto(j, "llegar", str(e.tipo))
 		for j in antes:
 			if not j in dentro and is_instance_valid(j):
 				_eventos.ejecutar_entidad(e, "salir", j)

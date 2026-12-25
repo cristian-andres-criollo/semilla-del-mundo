@@ -118,7 +118,12 @@ Pedido del dueño (2026-12-25): todo a nivel de software (el hardware de inmersi
 alcance), y que sea lo primero del 1 de enero de 2027, después de cerrar las fases D y E en 2026. Parte de esto ya
 existe (Cardinal autónomo en los dos servidores, pasaporte con conversión de nivel, Nexus y federación, publicar en
 un paso): la fase F lo completa hasta que funcione como la Semilla del anime.
-- **S27. Cardinal autónomo de verdad**: genera misiones y retos para cualquier género (no solo de rol), equilibra
+- **S27. Cardinal autónomo de verdad** ✅ (2026-12-25, adelantado): retos del Cardinal para cualquier género (puntos,
+  cubos, entidades que se usan, se rompen o tienen sensor, enemigos), igual en los dos servidores con casos
+  compartidos; la vigilancia saca a los jugadores atrapados en algo sólido; las acciones imposibles repetidas quedan
+  como sospecha de trampa; y `informe.md` resume todo para el dueño ([cardinal.md](cardinal.md)). La economía ya la
+  ajusta el equilibrio (dificultad y botín). Pendiente para más adelante: equilibrar precios y recompensas de los
+  retos según cuántos los cumplen. Lo que se pidió: genera misiones y retos para cualquier género (no solo de rol), equilibra
   la economía (precios, botín, recompensas) mirando lo que pasa, vigila trampas (velocidad, teletransporte,
   acciones imposibles) y arregla solo lo que se rompe (jugadores atrapados, entidades atascadas, cubos o bloques
   que encierran), sin que intervenga nadie; deja un informe para el dueño.

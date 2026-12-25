@@ -27,6 +27,7 @@ mod nexus;
 mod recursos;
 mod red;
 mod reglas;
+mod retos;
 mod supervisor;
 mod tipo_juego;
 
@@ -150,6 +151,11 @@ async fn main() {
     juego.equilibrio_cada = minutos("equilibrio-cada", 5);
     juego.encargos_cada = minutos("encargos-cada", 10);
     juego.encargos_activos = !opciones.contains_key("sin-encargos");
+    // Retos del Cardinal (retos.rs): cada --retos-cada minutos (admite decimales; por defecto 10).
+    let retos_min: f64 = valor("retos-cada").and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite() && *v > 0.0).unwrap_or(10.0);
+    juego.retos_cada = Duration::from_secs_f64((retos_min * 60.0).max(1.0));
+    juego.programar_primer_reto();
+    juego.retos_activos = !opciones.contains_key("sin-retos");
     // Un pánico atrapado (por el supervisor o por el ciclo principal) deja una sola línea.
     std::panic::set_hook(Box::new(|info| eprintln!("ERROR: [Pánico] {info}")));
     juego.supervisor = supervisor::Supervisor::nuevo(!opciones.contains_key("sin-supervisor"), &valor("inyectar-fallo").unwrap_or_default());

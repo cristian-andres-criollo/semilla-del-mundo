@@ -79,6 +79,14 @@ impl Bloque {
         self.centro.y + self.medio.y
     }
 
+    /// Si el punto está bien adentro del bloque (5 cm de margen): para ver si alguien quedó atrapado.
+    pub fn contiene(&self, p: V3) -> bool {
+        const MARGEN: f64 = 0.05;
+        let (lx, lz) = self.a_local(p.x, p.z);
+        self.activo && p.y > self.abajo() + MARGEN && p.y < self.arriba() - MARGEN
+            && lx.abs() < self.medio.x - MARGEN && lz.abs() < self.medio.z - MARGEN
+    }
+
     fn abajo(&self) -> f64 {
         self.centro.y - self.medio.y
     }

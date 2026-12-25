@@ -33,6 +33,10 @@ const RECARGA_FICHA_MS: f64 = 800.0;
 const AYUDA: &str = "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /perfil [Nombre | tu frase] · /reportar Nombre motivo · /bloquear Nombre · /desbloquear Nombre · /bloqueados";
 const MAX_BLOQUEADOS: usize = 100;
 /// Más lejos que esto del centro, una posición no tiene sentido (el Cardinal la corrige).
+/// Acciones imposibles en un minuto para anotar una sospecha de trampa.
+const SOSPECHA_IMPOSIBLES: usize = 10;
+/// Revisiones seguidas (una por segundo) dentro de algo sólido antes de sacar a un jugador.
+const ATRAPADO_REVISIONES: u32 = 3;
 const LIMITE_MUNDO: f64 = 100_000.0;
 const MAX_GRUPO: usize = 4;
 const RADIO_EXP_GRUPO: f64 = 25.0;
@@ -83,6 +87,11 @@ struct Jugador {
     montado: Option<u32>,
     /// La última entrada aplicada (predicción en el cliente, especificacion/prediccion.md).
     n_entrada: i64,
+    /// Cuántas revisiones seguidas lleva dentro de algo sólido (vigilancia, S27).
+    atrapado: u32,
+    /// Cuándo intentó cosas imposibles (segundos del reloj, el último minuto) y cuándo se anotó la última sospecha.
+    imposibles: Vec<f64>,
+    ultima_sospecha: f64,
     orientacion: f64,
     ultimo_ataque: Option<Instant>,
     invulnerable_hasta: Instant,
@@ -230,6 +239,14 @@ struct Enviado {
     campos: Map<String, Value>,
 }
 
+/// Un reto del Cardinal en curso (retos.rs): su definición, hasta cuándo dura y cómo va cada jugador.
+struct RetoEnCurso {
+    def: Value,
+    hasta: Duration,
+    progreso: HashMap<String, i64>,
+    cumplidos: Vec<String>,
+}
+
 pub struct Juego {
     /// Aísla los subsistemas: si uno falla, solo ese se detiene (supervisor.rs).
     pub supervisor: crate::supervisor::Supervisor,
@@ -349,6 +366,14 @@ pub struct Juego {
     pub encargos_activos: bool,
     pub encargos_cada: Duration,
     proximo_encargo: Duration,
+    /// Retos del Cardinal (retos.rs): cada cuánto llega uno y el que está en curso.
+    pub retos_activos: bool,
+    pub retos_cada: Duration,
+    proximo_reto: Duration,
+    reto: Option<RetoEnCurso>,
+    retos_creados: u64,
+    /// Cuándo se escribió por última vez informe.md (moderacion.rs).
+    informe_escrito: Duration,
     carpeta_cardinal: Option<std::path::PathBuf>,
     inicio: Instant,
     /// Reloj de la simulación: avanza con cada paso (así todo cuenta igual de rápido
@@ -458,6 +483,12 @@ impl Juego {
             encargos_activos: true,
             encargos_cada: Duration::from_secs(600),
             proximo_encargo: Duration::from_secs(5),
+            retos_activos: true,
+            retos_cada: Duration::from_secs(600),
+            proximo_reto: Duration::from_secs(600),
+            reto: None,
+            retos_creados: 0,
+            informe_escrito: Duration::ZERO,
             carpeta_cardinal: None,
             inicio: Instant::now(),
             reloj: Duration::ZERO,
@@ -882,6 +913,9 @@ impl Juego {
             entrada: (0.0, 0.0),
             montado: None,
             n_entrada: 0,
+            atrapado: 0,
+            imposibles: vec![],
+            ultima_sospecha: f64::NEG_INFINITY,
             saltar: false,
             orientacion: 0.0,
             ultimo_ataque: None,
@@ -1231,7 +1265,11 @@ impl Juego {
         let Some(j) = self.jugadores.get(&id).filter(|j| j.vida > 0) else { return };
         let (ojo, segundo) = (j.cuerpo.pos + V3::new(0.0, 1.6, 0.0), self.reloj.as_secs());
         let Some(v) = self.mundo.voxeles.as_mut() else { return };
-        if !v.editable || !v.dentro(x, y, z) || !(0..=255).contains(&m) || ojo.distancia(&v.centro(x, y, z)) > 6.5 {
+        if !v.editable || !(0..=255).contains(&m) {
+            return;
+        }
+        if !v.dentro(x, y, z) || ojo.distancia(&v.centro(x, y, z)) > 6.5 {
+            self.accion_imposible(id, "cubos lejos o fuera del mundo");
             return;
         }
         let cuenta = self.cambios_voxel.entry(id).or_insert((segundo, 0));
@@ -1268,6 +1306,7 @@ impl Juego {
         self.ultimo_voxel = [centro.x, centro.y, centro.z, if m == 0 { actual } else { m } as f64];
         let (cuando, material) = if m == 0 { ("romper_voxel", actual) } else { ("poner_voxel", m) };
         self.disparar(cuando, Some(id), &material.to_string());
+        self.progreso_reto(id, cuando, "", 1);
     }
 
     /// Cambia un cubo y se lo cuenta a todos.
@@ -1466,8 +1505,10 @@ impl Juego {
                 continue;
             }
             self.entidades.get_mut(&eid).unwrap().sensor_dentro = dentro.clone();
+            let tipo = self.entidades[&eid].tipo.clone();
             for j in dentro.iter().filter(|j| !antes.contains(j)) {
                 self.ejecutar_entidad(eid, "entrar", Some(*j), vec![]);
+                self.progreso_reto(*j, "llegar", &tipo, 1);
             }
             let salieron: Vec<u32> = antes.into_iter().filter(|j| !dentro.contains(j) && self.jugadores.contains_key(j)).collect();
             for j in salieron {
@@ -1533,7 +1574,11 @@ impl Juego {
 
     /// Un jugador pulsó «usar» (tecla E) cerca de una entidad: su código «usar».
     fn usar_entidad(&mut self, jugador: u32, eid: u32) {
-        if self.jugadores.get(&jugador).is_none_or(|j| j.vida <= 0) || !self.entidades.contains_key(&eid) {
+        if self.jugadores.get(&jugador).is_none_or(|j| j.vida <= 0) {
+            return;
+        }
+        if !self.entidades.contains_key(&eid) {
+            self.accion_imposible(jugador, "usar algo que no existe");
             return;
         }
         let montado = self.jugadores[&jugador].montado;
@@ -1552,7 +1597,11 @@ impl Juego {
                 }
                 return;
             }
+            let tipo = self.entidades[&eid].tipo.clone();
             self.ejecutar_entidad(eid, "usar", Some(jugador), vec![]);
+            self.progreso_reto(jugador, "usar", &tipo, 1);
+        } else {
+            self.accion_imposible(jugador, "usar algo lejos");
         }
     }
 
@@ -1626,6 +1675,8 @@ impl Juego {
         let vida = e.comps.get("vida").and_then(Value::as_object).cloned().unwrap_or_default();
         let quien = self.jugadores.get(&atacante).map_or("alguien".to_string(), |j| j.nombre.clone());
         println!("[Cardinal] {quien} rompió {nombre_visible}.");
+        let tipo = e.tipo.clone();
+        self.progreso_reto(atacante, "romper", &tipo, 1);
         let experiencia = num(vida.get("experiencia"), 0.0) as i64;
         if experiencia > 0 && self.jugadores.contains_key(&atacante) {
             self.ganar_experiencia(atacante, experiencia);
@@ -1962,6 +2013,7 @@ impl Juego {
                 j.revisar_equilibrio();
             }
         });
+        self.supervisado("retos", |j| j.revisar_retos());
         self.supervisado("encargos", |j| {
             j.atender_redacciones();
             if j.encargos_activos && j.reloj >= j.proximo_encargo {
@@ -1972,6 +2024,12 @@ impl Juego {
         if self.reloj >= self.proxima_revision {
             self.proxima_revision = self.reloj + Duration::from_secs(1);
             self.supervisado("vigilancia", |j| j.revisar_integridad());
+            // El informe del dueño: si hubo algo nuevo, cada 5 s como mucho; si no, cada minuto.
+            let edad = self.reloj.saturating_sub(self.informe_escrito);
+            if (self.moderacion.informe_sucio() && edad >= Duration::from_secs(5)) || edad >= Duration::from_secs(60) {
+                self.informe_escrito = self.reloj;
+                self.moderacion.escribir_informe(self.jugadores.len());
+            }
             self.escribir_estado_supervisor();
         }
         self.supervisado("eventos", |j| j.tic_eventos(ahora));
@@ -2053,6 +2111,35 @@ impl Juego {
                 self.revivir(id);
             }
         }
+        // Atrapados dentro de algo sólido (un bloque que apareció, cubos puestos encima…): tras 3 revisiones
+        // seguidas, sale por arriba al primer hueco libre (o vuelve al punto de aparición).
+        let ids: Vec<(u32, V3)> = self.jugadores.iter().filter(|(_, j)| !j.viajando && j.vida > 0 && j.montado.is_none())
+            .map(|(k, j)| (*k, j.cuerpo.pos)).collect();
+        for (id, pos) in ids {
+            let dentro = self.solido_en(V3::new(pos.x, pos.y + 0.9, pos.z));
+            let j = self.jugadores.get_mut(&id).unwrap();
+            j.atrapado = if dentro { j.atrapado + 1 } else { 0 };
+            if j.atrapado < ATRAPADO_REVISIONES {
+                continue;
+            }
+            j.atrapado = 0;
+            let nombre = j.nombre.clone();
+            let libre = (1..=40).map(|dy| V3::new(pos.x, pos.y + dy as f64, pos.z)).find(|q| {
+                [0.1, 0.9, 1.7].iter().all(|h| !self.solido_en(V3::new(q.x, q.y + h, q.z)))
+            });
+            match libre {
+                Some(q) => {
+                    let j = self.jugadores.get_mut(&id).unwrap();
+                    j.cuerpo.pos = q;
+                    j.cuerpo.vel = V3::ZERO;
+                    arreglos.push((nombre, "estaba atrapado dentro de algo sólido y salió por arriba".into()));
+                }
+                None => {
+                    self.revivir(id);
+                    arreglos.push((nombre, "estaba atrapado dentro de algo sólido y volvió al punto de aparición".into()));
+                }
+            }
+        }
         let caida = self.mundo.limite_caida();
         for e in self.enemigos.values_mut() {
             let perdido = fuera(e.cuerpo.pos) || quieto(e.cuerpo.vel) || e.cuerpo.pos.y < caida
@@ -2072,6 +2159,115 @@ impl Juego {
             println!("[Cardinal] Corrección: {quien} {texto}.");
             self.moderacion.registrar(json!({"tipo": "correccion", "quien": quien, "detalle": texto}), self.unix());
         }
+    }
+
+    /// Un jugador pidió algo imposible (usar algo lejos, cubos lejos…). El servidor ya no lo hizo; si junta
+    /// SOSPECHA_IMPOSIBLES en un minuto, el Cardinal lo anota para el dueño (una vez por minuto como mucho).
+    fn accion_imposible(&mut self, id: u32, que: &str) {
+        let ahora = self.reloj.as_secs_f64();
+        let Some(j) = self.jugadores.get_mut(&id) else { return };
+        j.imposibles.retain(|t| ahora - t < 60.0);
+        j.imposibles.push(ahora);
+        if j.imposibles.len() < SOSPECHA_IMPOSIBLES || ahora - j.ultima_sospecha < 60.0 {
+            return;
+        }
+        j.ultima_sospecha = ahora;
+        let (nombre, n) = (j.nombre.clone(), j.imposibles.len());
+        let detalle = format!("{n} acciones imposibles en un minuto (la última: {que})");
+        println!("[Cardinal] Sospecha: {nombre} hizo {detalle}.");
+        self.moderacion.registrar(json!({"tipo": "sospecha", "quien": nombre, "detalle": detalle}), self.unix());
+    }
+
+    /// Si en ese punto hay algo sólido: un bloque (o entidad sólida) activo o un cubo.
+    fn solido_en(&mut self, p: V3) -> bool {
+        if self.mundo.bloques.iter().any(|b| b.contiene(p)) {
+            return true;
+        }
+        match self.mundo.voxeles.as_mut() {
+            Some(v) => {
+                let (x, y, z) = v.celda(p);
+                v.dentro(x, y, z) && v.material(x, y, z) != 0
+            }
+            None => false,
+        }
+    }
+
+    // --- Retos del Cardinal (retos.rs) -------------------------------------------------
+
+    /// El primer reto llega un intervalo después de arrancar.
+    pub fn programar_primer_reto(&mut self) {
+        self.proximo_reto = self.reloj + self.retos_cada;
+    }
+
+    /// Crea un reto nuevo cuando toca (si hay jugadores) y termina el que se venció.
+    fn revisar_retos(&mut self) {
+        if let Some(r) = &self.reto {
+            if self.reloj >= r.hasta {
+                let texto = r.def["texto"].as_str().unwrap_or("").to_string();
+                let cumplieron = r.cumplidos.len();
+                self.reto = None;
+                self.proximo_reto = self.reloj + self.retos_cada;
+                let ids: Vec<u32> = self.jugadores.iter().filter(|(_, j)| !j.viajando).map(|(k, _)| *k).collect();
+                for id in ids {
+                    self.aviso(id, &format!("Se acabó el reto del Cardinal: {texto}."));
+                }
+                println!("[Cardinal] Terminó el reto «{texto}» ({cumplieron} lo cumplieron).");
+                self.moderacion.registrar(json!({"tipo": "reto", "detalle": format!("terminó: {texto} ({cumplieron} lo cumplieron)")}), self.unix());
+            }
+            return;
+        }
+        if !self.retos_activos || self.reloj < self.proximo_reto || !self.jugadores.values().any(|j| !j.viajando) {
+            return;
+        }
+        let candidatos = crate::retos::candidatos(&self.mundo.datos);
+        if candidatos.is_empty() {
+            self.proximo_reto = self.reloj + self.retos_cada;
+            return;
+        }
+        let def = candidatos[(self.retos_creados as usize) % candidatos.len()].clone();
+        self.retos_creados += 1;
+        let duracion = def["duracion"].as_f64().unwrap_or(crate::retos::DURACION_S);
+        let texto = def["texto"].as_str().unwrap_or("").to_string();
+        self.reto = Some(RetoEnCurso { def, hasta: self.reloj + Duration::from_secs_f64(duracion), progreso: HashMap::new(), cumplidos: vec![] });
+        let anuncio = format!("Reto del Cardinal: {texto} ({} min)", (duracion / 60.0).round() as i64);
+        let ids: Vec<u32> = self.jugadores.iter().filter(|(_, j)| !j.viajando).map(|(k, _)| *k).collect();
+        for id in ids {
+            self.enviar(Destino::Uno(id), json!({"t": "anuncio", "texto": anuncio}));
+        }
+        println!("[Cardinal] Reto nuevo: {texto}.");
+        self.moderacion.registrar(json!({"tipo": "reto", "detalle": format!("nuevo: {texto}")}), self.unix());
+    }
+
+    /// Un jugador hizo algo que puede contar para el reto en curso.
+    fn progreso_reto(&mut self, id: u32, tipo: &str, objetivo: &str, cantidad: i64) {
+        let Some(nombre) = self.jugadores.get(&id).map(|j| j.nombre.clone()) else { return };
+        let Some(r) = self.reto.as_mut() else { return };
+        let objetivo_reto = r.def["objetivo"].as_str().unwrap_or("");
+        if r.def["tipo"].as_str() != Some(tipo) || (!objetivo_reto.is_empty() && objetivo_reto != objetivo) || r.cumplidos.contains(&nombre) {
+            return;
+        }
+        let cuenta = r.progreso.entry(nombre.clone()).or_insert(0);
+        *cuenta += cantidad;
+        let (cuenta, meta) = (*cuenta, r.def["cantidad"].as_i64().unwrap_or(1));
+        let texto = r.def["texto"].as_str().unwrap_or("").to_string();
+        if cuenta < meta {
+            self.aviso(id, &format!("Reto: {cuenta}/{meta} · {texto}"));
+            return;
+        }
+        r.cumplidos.push(nombre.clone());
+        let premio = r.def["premio"].clone();
+        if let Some(p) = premio["puntos"].as_i64() {
+            self.sumar_puntos(id, p);
+        }
+        if let Some(e) = premio["experiencia"].as_i64() {
+            self.ganar_experiencia(id, e);
+        }
+        let ids: Vec<u32> = self.jugadores.iter().filter(|(_, j)| !j.viajando).map(|(k, _)| *k).collect();
+        for k in ids {
+            self.enviar(Destino::Uno(k), json!({"t": "anuncio", "texto": format!("¡{nombre} cumplió el reto: {texto}!")}));
+        }
+        println!("[Cardinal] {nombre} cumplió el reto «{texto}».");
+        self.moderacion.registrar(json!({"tipo": "reto", "quien": nombre, "detalle": format!("cumplido: {texto}")}), self.unix());
     }
 
     // --- Encargos: misiones que crea el Cardinal (encargos.rs) ------------------------
@@ -2494,6 +2690,7 @@ impl Juego {
                 self.registrar_derrota(r, &e.tipo);
             }
             self.disparar("derrotar", Some(atacante), &e.tipo);
+            self.progreso_reto(atacante, "derrotar", &e.tipo, 1);
             let combate = e.primer_golpe.map(|t| self.ahora().duration_since(t).as_secs_f64()).unwrap_or(0.0);
             self.equilibrio.derrota(&e.tipo, combate);
         }
@@ -4495,6 +4692,9 @@ impl Juego {
         let nombre = self.jugadores[&id].nombre.clone();
         let llego = self.partida.sumar(&nombre, cantidad);
         self.partida_sucia = true;
+        if cantidad > 0 {
+            self.progreso_reto(id, "puntos", "", cantidad);
+        }
         if llego {
             self.terminar_ronda();
         }

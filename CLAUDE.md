@@ -152,7 +152,15 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   dos servidores en `pruebas/prueba_generos_red.sh`; el pasaporte lleva `marca.heroe` del de rol al de plataformas.
   **El giro (fases A–E) está completo. Siguiente: fase F desde el 1 de enero de 2027 (S27 Cardinal autónomo).**
 
-- **Fase F (decidida el 2026-12-25, lo primero desde el 1 de enero de 2027)**: S27 Cardinal autónomo de verdad,
+- **S27 ✅ (2026-12-25, adelantado a pedido del dueño)**: Cardinal autónomo (`especificacion/cardinal.md` §2, §6, §7):
+  retos para cualquier género (`cardinal/retos.gd` = `retos.rs`, casos `casos_retos.json`, regenerar con
+  `GENERAR_CASOS_RETOS=1 cargo test retos`; `--retos-cada=MINUTOS` con decimales, `--sin-retos`; avance con
+  `progreso_reto` en voxel, usar, romper, sensor, derrotar, sumar_puntos), atrapados (`solido_en`, 3 revisiones,
+  sale por arriba), sospechas (`accion_imposible`, 10 en un minuto) e `informe.md` (`escribir_informe` en
+  moderación). Pruebas: `prueba_retos.gd`, `pruebas/prueba_autonomia_red.sh` (mundo `arena_autonomia.seed`).
+  **Siguiente: S28 (conversión de personajes entre mundos).**
+
+- **Fase F (decidida el 2026-12-25, lo primero desde el 1 de enero de 2027; el dueño pidió adelantarla)**: S27 Cardinal autónomo de verdad,
   S28 conversión de personajes entre mundos, S29 el Nexus de la Semilla (red de todos los mundos, publicar con un
   clic), S30 capa de entrada y sentidos enchufable. Solo software. S24–S26 ya están hechos. Calendario por años en
   `especificacion/hoja-de-ruta.md` («Calendario por años»: 2026 año 1 … 2030 publicación, 2031–2045 mejora).

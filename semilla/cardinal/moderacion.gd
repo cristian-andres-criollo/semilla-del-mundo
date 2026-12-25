@@ -34,6 +34,17 @@ const CAMBIOS := {
 
 var _carpeta := ""
 var _mundo := ""
+# Para el informe del dueño (informe.md): cuántas veces pasó cada cosa y lo último que pasó.
+var _conteo := {}
+var _ultimos := []
+var informe_sucio := true
+
+## Lo que se ve en el informe por cada tipo del registro (en este orden; los demás, después). Como en Rust.
+const NOMBRES_INFORME := [["correccion", "Correcciones de la vigilancia"], ["sospecha", "Sospechas de trampa"],
+	["reto", "Retos (nuevos, cumplidos y terminados)"], ["encargo", "Encargos nuevos de los NPC"],
+	["equilibrio", "Ajustes del equilibrio"], ["aviso", "Avisos por lenguaje"], ["silencio", "Silencios"],
+	["expulsion", "Expulsiones"], ["veto", "Vetos del dueño"]]
+const MAX_ULTIMOS := 20
 var _palabras := {}            # palabra normalizada -> true
 var _faltas := {}              # nombre en minúsculas -> [tiempos]
 var _sanciones := {}           # nombre en minúsculas -> {tipo, hasta, motivo}
@@ -277,7 +288,64 @@ func atender_ordenes(ahora: float) -> Array:
 func registrar(datos: Dictionary) -> void:
 	datos["fecha"] = Time.get_datetime_string_from_system().replace("T", " ")
 	datos["mundo"] = _mundo
+	var tipo := str(datos.get("tipo", "otro"))
+	_conteo[tipo] = int(_conteo.get(tipo, 0)) + 1
+	_ultimos.append(datos.duplicate())
+	if _ultimos.size() > MAX_ULTIMOS:
+		_ultimos.pop_front()
+	informe_sucio = true
 	_escribir_linea("registro.jsonl", datos)
+
+
+## Escribe informe.md en la carpeta del Cardinal: un resumen para leer de un vistazo (como moderacion.rs).
+func escribir_informe(jugadores: int) -> void:
+	informe_sucio = false
+	if _carpeta == "":
+		return
+	var t := "# Informe del Cardinal — %s\n\nActualizado: %s. Jugadores ahora: %d.\n\n" % [_mundo,
+		Time.get_datetime_string_from_system().replace("T", " "), jugadores]
+	t += "## Desde que arrancó\n\n| Qué | Cuántas veces |\n|---|---|\n"
+	var vistos := []
+	for par in NOMBRES_INFORME:
+		t += "| %s | %d |\n" % [par[1], int(_conteo.get(par[0], 0))]
+		vistos.append(par[0])
+	var otros: Array = _conteo.keys().filter(func(k: String) -> bool: return not vistos.has(k))
+	otros.sort()
+	for k in otros:
+		t += "| %s | %d |\n" % [k, int(_conteo[k])]
+	t += "\n## Lo último que pasó\n\n"
+	if _ultimos.is_empty():
+		t += "Nada todavía.\n"
+	for i in range(_ultimos.size() - 1, -1, -1):
+		t += "- %s\n" % linea_informe(_ultimos[i])
+	t += "\nEl detalle completo está en registro.jsonl (una línea por suceso).\n"
+	DirAccess.make_dir_recursive_absolute(_carpeta)
+	var temporal := _carpeta.path_join("informe.md.tmp")
+	var f := FileAccess.open(temporal, FileAccess.WRITE)
+	if f:
+		f.store_string(t)
+		f.close()
+		DirAccess.rename_absolute(temporal, _carpeta.path_join("informe.md"))
+
+
+## Una línea del registro en palabras: «fecha · tipo · quién: detalle».
+static func linea_informe(d: Dictionary) -> String:
+	var texto := func(k: String) -> String:
+		return "" if not d.has(k) else (d[k] if d[k] is String else JSON.stringify(d[k]))
+	var quien := ""
+	for k in ["quien", "jugador", "nombre", "npc", "enemigo"]:
+		if quien == "":
+			quien = texto.call(k)
+	var detalle := ""
+	for k in ["detalle", "motivo", "mision", "texto"]:
+		if detalle == "":
+			detalle = texto.call(k)
+	var l := "%s · %s" % [texto.call("fecha"), texto.call("tipo")]
+	if quien != "":
+		l += " · " + quien
+	if detalle != "":
+		l += ": " + detalle
+	return l
 
 
 func _guardar_sanciones(ahora: float) -> void:

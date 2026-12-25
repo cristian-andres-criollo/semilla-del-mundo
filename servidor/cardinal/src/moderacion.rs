@@ -15,6 +15,7 @@
 //!   `{"palabras": ["..."], "sin_lista_por_defecto": false}`.
 
 use serde_json::{Map, Value, json};
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io::Write;
 use std::path::PathBuf;
@@ -59,6 +60,39 @@ pub struct Moderacion {
     frases: HashMap<String, VecDeque<String>>,
     /// Vetados para siempre por el dueño (en minúsculas; "vetados" de moderacion.json).
     vetados: BTreeSet<String>,
+    /// Para el informe del dueño (informe.md): cuántas veces pasó cada cosa y lo último que pasó.
+    conteo: RefCell<BTreeMap<String, u64>>,
+    ultimos: RefCell<VecDeque<Value>>,
+    informe_sucio: Cell<bool>,
+}
+
+/// Lo que se ve en el informe por cada tipo del registro (en este orden; los demás, después).
+pub const NOMBRES_INFORME: [(&str, &str); 9] = [
+    ("correccion", "Correcciones de la vigilancia"),
+    ("sospecha", "Sospechas de trampa"),
+    ("reto", "Retos (nuevos, cumplidos y terminados)"),
+    ("encargo", "Encargos nuevos de los NPC"),
+    ("equilibrio", "Ajustes del equilibrio"),
+    ("aviso", "Avisos por lenguaje"),
+    ("silencio", "Silencios"),
+    ("expulsion", "Expulsiones"),
+    ("veto", "Vetos del dueño"),
+];
+pub const MAX_ULTIMOS: usize = 20;
+
+/// Una línea del registro en palabras: «fecha · tipo · quién: detalle».
+pub fn linea_informe(d: &Value) -> String {
+    let texto = |k: &str| d.get(k).map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).unwrap_or_default();
+    let quien = ["quien", "jugador", "nombre", "npc", "enemigo"].iter().map(|k| texto(k)).find(|x| !x.is_empty()).unwrap_or_default();
+    let detalle = ["detalle", "motivo", "mision", "texto"].iter().map(|k| texto(k)).find(|x| !x.is_empty()).unwrap_or_default();
+    let mut l = format!("{} · {}", texto("fecha"), texto("tipo"));
+    if !quien.is_empty() {
+        l += &format!(" · {quien}");
+    }
+    if !detalle.is_empty() {
+        l += &format!(": {detalle}");
+    }
+    l
 }
 
 /// Minúsculas, sin tildes y sin los trucos más comunes (4→a, 3→e, 1→i, 0→o, 5→s, 7→t, @→a, $→s).
@@ -107,6 +141,9 @@ impl Moderacion {
             reportes: HashMap::new(),
             frases: HashMap::new(),
             vetados: BTreeSet::new(),
+            conteo: RefCell::new(BTreeMap::new()),
+            ultimos: RefCell::new(VecDeque::new()),
+            informe_sucio: Cell::new(true),
         };
         let config = m.leer("moderacion.json");
         if config.get("sin_lista_por_defecto") != Some(&json!(true)) {
@@ -344,7 +381,53 @@ impl Moderacion {
             m.insert("fecha".into(), json!(semilla_nexus::datos::fecha_hora()));
             m.insert("mundo".into(), json!(self.mundo));
         }
+        let tipo = datos.get("tipo").and_then(Value::as_str).unwrap_or("otro").to_string();
+        *self.conteo.borrow_mut().entry(tipo).or_insert(0) += 1;
+        let mut ultimos = self.ultimos.borrow_mut();
+        ultimos.push_back(datos.clone());
+        if ultimos.len() > MAX_ULTIMOS {
+            ultimos.pop_front();
+        }
+        self.informe_sucio.set(true);
         self.escribir_linea("registro.jsonl", datos);
+    }
+
+    /// Si hay algo nuevo para el informe desde la última vez que se escribió.
+    pub fn informe_sucio(&self) -> bool {
+        self.informe_sucio.get()
+    }
+
+    /// Escribe informe.md en la carpeta del Cardinal: un resumen para leer de un vistazo (lo mismo que el
+    /// Cardinal de Godot, cardinal/moderacion.gd).
+    pub fn escribir_informe(&self, jugadores: usize) {
+        self.informe_sucio.set(false);
+        let Some(carpeta) = &self.carpeta else { return };
+        let conteo = self.conteo.borrow();
+        let mut t = format!("# Informe del Cardinal — {}\n\nActualizado: {}. Jugadores ahora: {jugadores}.\n\n", self.mundo,
+            semilla_nexus::datos::fecha_hora());
+        t += "## Desde que arrancó\n\n| Qué | Cuántas veces |\n|---|---|\n";
+        let mut vistos = vec![];
+        for (tipo, nombre) in NOMBRES_INFORME {
+            t += &format!("| {nombre} | {} |\n", conteo.get(tipo).copied().unwrap_or(0));
+            vistos.push(tipo);
+        }
+        for (tipo, n) in conteo.iter().filter(|(k, _)| !vistos.contains(&k.as_str())) {
+            t += &format!("| {tipo} | {n} |\n");
+        }
+        t += "\n## Lo último que pasó\n\n";
+        let ultimos = self.ultimos.borrow();
+        if ultimos.is_empty() {
+            t += "Nada todavía.\n";
+        }
+        for d in ultimos.iter().rev() {
+            t += &format!("- {}\n", linea_informe(d));
+        }
+        t += "\nEl detalle completo está en registro.jsonl (una línea por suceso).\n";
+        let _ = std::fs::create_dir_all(carpeta);
+        let temporal = carpeta.join("informe.md.tmp");
+        if std::fs::write(&temporal, t).is_ok() {
+            let _ = std::fs::rename(temporal, carpeta.join("informe.md"));
+        }
     }
 
     fn guardar_sanciones(&mut self, ahora: f64) {

@@ -72,7 +72,19 @@ Una vez por segundo, el Cardinal revisa que el estado del mundo cumpla las regla
 - Enemigos: perdidos fuera de su zona (cayeron del mundo o están a más de `max(60, 6 × visión)` m de su sitio) →
   vuelven a su sitio; vida por encima del máximo.
 
+- Jugadores **atrapados** (S27) dentro de algo sólido —un bloque que apareció encima, una entidad sólida, cubos—:
+  si su pecho (0,9 m sobre los pies) está dentro de un bloque activo o de un cubo en **3 revisiones seguidas**, sale
+  por arriba al primer hueco libre (pies, pecho y cabeza libres, hasta 40 m) o, si no hay, vuelve al punto de
+  aparición. (Si al lado hay espacio, la física ya lo empuja por el costado más cercano; esto es para cuando no.)
+- Las entidades con física que se caen del mundo ya las devuelve o las quita la física ([fisica.md](fisica.md)).
+
 Cada corrección se escribe en la consola («Corrección: …») y en el registro.
+
+**Sospechas de trampa** (S27): el servidor decide todo (los jugadores solo mandan sus teclas), así que una trampa
+solo puede ser **pedir cosas imposibles**: usar una entidad lejana o que no existe, romper o poner cubos lejos (más de
+6,5 m) o fuera del mundo. El servidor no las hace; si un jugador junta **10 en un minuto**, el Cardinal anota una
+sospecha (`{"tipo": "sospecha", "quien", "detalle": "N acciones imposibles en un minuto (la última: …)"}`) como mucho
+una vez por minuto, y queda en el informe para que el dueño decida (no sanciona solo: puede ser un cliente con fallas).
 
 ## 3. Equilibrio automático
 
@@ -127,9 +139,35 @@ En la carpeta del Cardinal (`--cardinal=CARPETA`, `./cardinal-datos` si no se in
 
 | Archivo | Qué guarda |
 |---|---|
-| `registro.jsonl` | Lo que hizo el Cardinal: `{"tipo": "aviso" \| "silencio" \| "expulsion" \| "correccion" \| "equilibrio" \| "encargo", …, "fecha", "mundo"}` |
+| `registro.jsonl` | Lo que hizo el Cardinal: `{"tipo": "aviso" \| "silencio" \| "expulsion" \| "correccion" \| "equilibrio" \| "encargo" \| "reto" \| "sospecha", …, "fecha", "mundo"}` |
 | `reportes.jsonl` | Los reportes: `{"de", "a", "motivo", "ultimas_frases", "fecha", "mundo"}` |
 | `sanciones.json` | Las sanciones en curso: `{"<nombre en minúsculas>": {"tipo", "hasta" (segundos Unix), "motivo"}}` |
 | `moderacion.json`, `equilibrio.json` | La configuración que escribe el dueño (palabras propias, `vetados`, límites del equilibrio). |
 | `ordenes.jsonl` | Las órdenes del panel de moderación, pendientes de aplicar (ver «Lo que hace el dueño»). |
 | `equilibrio_estado.json`, `encargos.json` | Los ajustes de cada enemigo y los encargos en curso. |
+| `informe.md` | **El informe del dueño** (S27), para leer de un vistazo: cuántas veces pasó cada cosa desde que arrancó (correcciones, sospechas de trampa, retos, encargos, equilibrio, avisos, silencios, expulsiones, vetos) y las 20 últimas, en palabras («fecha · tipo · quién: detalle»). Se reescribe cada 5 s si hubo algo nuevo, y si no cada minuto. |
+
+## 7. Retos del Cardinal (S27)
+
+Además de los encargos de los NPC (que son de rol), el Cardinal propone **retos para todos los jugadores**, sea cual
+sea el género del mundo. Cada 10 minutos (`--retos-cada=MINUTOS`, admite decimales; `--sin-retos` los apaga), si hay
+alguien jugando y no hay otro en curso, elige uno de los retos posibles del mundo y lo anuncia a todos
+(«Reto del Cardinal: Rompe 10 cubos (5 min)»). Dura 5 minutos.
+
+Los retos posibles salen solo de lo que tiene el mundo, siempre en este orden (los mismos en Godot y en Rust:
+`cardinal/retos.gd`, `retos.rs`; casos compartidos en [`casos_retos.json`](casos_retos.json)):
+
+| Si el mundo tiene… | Reto | Cuenta |
+|---|---|---|
+| `partida` | Consigue 5 puntos | Los puntos que gana el jugador |
+| `voxeles` editables | Rompe 10 cubos · Pon 10 cubos | Cada cubo |
+| Una entidad puesta cuyo tipo tiene código `usar` | Usa «Nombre» 3 veces | Cada uso que llega a su código |
+| … con `vida` | Rompe N «Nombre» (N = las que hay, hasta 3) | Cada una que rompe |
+| … con `sensor` | Llega a «Nombre» | Entrar en su sensor |
+| Enemigos puestos (de `tipos_enemigo`) | Derrota 3 «Nombre» | Cada uno que derrota |
+
+Se va eligiendo el siguiente de la lista (el 1.º, el 2.º… y vuelve a empezar). Cada jugador ve su avance
+(«Reto: 3/10 · Rompe 10 cubos») y, al cumplirlo, gana el **premio** (5 puntos si hay `partida`; si no, 100 de
+experiencia) y todos ven «¡Nombre cumplió el reto: …!». Cada jugador lo cumple una vez. Al vencer, todos ven «Se
+acabó el reto del Cardinal: …». Todo queda en el registro (`"tipo": "reto"`: nuevo, cumplido, terminó). Los retos no se
+guardan: al reiniciar, empieza de nuevo la cuenta.

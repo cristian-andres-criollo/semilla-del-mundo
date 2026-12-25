@@ -21,6 +21,17 @@ static func bloque(centro: Array, tamano: Array, giro_radianes: float) -> Dictio
 		"seno": sin(giro_radianes), "coseno": cos(giro_radianes)}
 
 
+## Si el punto está bien adentro del bloque (5 cm de margen): para ver si alguien quedó atrapado.
+static func contiene(b: Dictionary, x: float, y: float, z: float) -> bool:
+	const MARGEN := 0.05
+	var dx := x - float(b["cx"])
+	var dz := z - float(b["cz"])
+	var lx := dx * float(b["coseno"]) - dz * float(b["seno"])
+	var lz := dx * float(b["seno"]) + dz * float(b["coseno"])
+	return y > float(b["cy"]) - float(b["my"]) + MARGEN and y < float(b["cy"]) + float(b["my"]) - MARGEN \
+		and absf(lx) < float(b["mx"]) - MARGEN and absf(lz) < float(b["mz"]) - MARGEN
+
+
 static func cuerpo(pos: Array, radio: float, alto: float, vel := [0.0, 0.0, 0.0]) -> Dictionary:
 	return {"px": float(pos[0]), "py": float(pos[1]), "pz": float(pos[2]),
 		"vx": float(vel[0]), "vy": float(vel[1]), "vz": float(vel[2]), "radio": radio, "alto": alto, "en_suelo": false}
