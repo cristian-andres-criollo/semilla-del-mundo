@@ -15,9 +15,13 @@ pub struct Mundo {
     pub datos: Map<String, Value>,
     pub reglas: Reglas,
     pub catalogo: Map<String, Value>,
+    /// Cómo cuenta aquí lo que trae un personaje de otros mundos (conversion.rs).
+    pub conversion: crate::conversion::Conversion,
     pub bloques: Vec<Bloque>,
     /// El terreno esculpido (si el mundo tiene).
     pub terreno: Option<Terreno>,
+    /// Los cubos (si el mundo es de cubos; especificacion/voxeles.md).
+    pub voxeles: Option<crate::voxeles::Voxeles>,
     /// "id" de bloque -> índice en `bloques` (los eventos los ocultan, muestran o mueven).
     pub ids_bloques: Vec<(String, usize)>,
     pub eventos: Eventos,
@@ -81,24 +85,36 @@ impl Mundo {
                 continue;
             }
             let recurso = m.get("recurso").and_then(Value::as_str).unwrap_or("");
-            let Some((min, max)) = self.recursos.iter().find(|(n, _)| n == recurso).and_then(|(_, r)| r.caja) else { continue };
+            let Some(r) = self.recursos.iter().find(|(n, _)| n == recurso).map(|(_, r)| r) else { continue };
+            // "piezas": una caja por cada malla del modelo (se ajusta a su forma); si no, una sola.
+            let cajas: Vec<(V3, V3)> = if m.get("colision").and_then(Value::as_str) == Some("piezas") && !r.piezas.is_empty() {
+                r.piezas.clone()
+            } else {
+                r.caja.into_iter().collect()
+            };
             let escala = match m.get("escala") {
                 Some(Value::Array(_)) => v3(m.get("escala"), V3::new(1.0, 1.0, 1.0)),
                 Some(e) => { let k = e.as_f64().unwrap_or(1.0); V3::new(k, k, k) }
                 None => V3::new(1.0, 1.0, 1.0),
             };
-            let (min, max) = (V3::new(min.x * escala.x, min.y * escala.y, min.z * escala.z), V3::new(max.x * escala.x, max.y * escala.y, max.z * escala.z));
-            let tam = V3::new((max.x - min.x).abs(), (max.y - min.y).abs(), (max.z - min.z).abs());
-            if (tam.x * tam.x + tam.y * tam.y + tam.z * tam.z).sqrt() <= 0.01 {
-                continue;
-            }
-            let medio = (min + max) * 0.5;
             let giro = num(m.get("giro"), 0.0).to_radians();
             let (seno, coseno) = giro.sin_cos();
             let pos = v3(m.get("pos"), V3::ZERO);
-            let centro = pos + V3::new(medio.x * coseno + medio.z * seno, medio.y, -medio.x * seno + medio.z * coseno);
-            self.bloques.push(Bloque::nuevo(centro, tam, giro));
-            solidos += 1;
+            let mut puestas = 0;
+            for (min, max) in cajas {
+                let (min, max) = (V3::new(min.x * escala.x, min.y * escala.y, min.z * escala.z), V3::new(max.x * escala.x, max.y * escala.y, max.z * escala.z));
+                let tam = V3::new((max.x - min.x).abs(), (max.y - min.y).abs(), (max.z - min.z).abs());
+                if (tam.x * tam.x + tam.y * tam.y + tam.z * tam.z).sqrt() <= 0.01 {
+                    continue;
+                }
+                let medio = (min + max) * 0.5;
+                let centro = pos + V3::new(medio.x * coseno + medio.z * seno, medio.y, -medio.x * seno + medio.z * coseno);
+                self.bloques.push(Bloque::nuevo(centro, tam, giro));
+                puestas += 1;
+            }
+            if puestas > 0 {
+                solidos += 1;
+            }
         }
         if !self.recursos.is_empty() {
             let total: usize = self.recursos.iter().map(|(_, r)| r.bytes.len()).sum();
@@ -154,7 +170,12 @@ impl Mundo {
                 return Err(format!("el enemigo de tipo '{tipo}' no está en \"tipos_enemigo\""));
             }
         }
+        let conversion = crate::conversion::leer(&datos, &catalogo)?;
+        conversion.ampliar(&mut catalogo);
         validar_misiones(&datos, &catalogo)?;
+        crate::entidades::validar(&datos, &catalogo)?;
+        crate::partida::validar(&datos)?;
+        crate::voxeles::validar(&datos)?;
         recursos::validar_declaracion(&datos)?;
         let estadisticas: Vec<String> = reglas.estadisticas.iter().map(|e| e.id.clone()).collect();
         let eventos = eventos::compilar(&datos, &catalogo, &estadisticas)?;
@@ -179,7 +200,8 @@ impl Mundo {
             None => None,
         };
         let (tipo, zonas) = (TipoJuego::leer(&datos), tipo_juego::zonas(&datos));
-        Ok(Mundo { id, datos, reglas, catalogo, bloques, terreno, ids_bloques, eventos, recursos: vec![], tipo, zonas })
+        let voxeles = crate::voxeles::Voxeles::desde(&datos);
+        Ok(Mundo { id, datos, reglas, catalogo, conversion, bloques, terreno, voxeles, ids_bloques, eventos, recursos: vec![], tipo, zonas })
     }
 
     pub fn nombre(&self) -> String {

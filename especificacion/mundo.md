@@ -25,8 +25,8 @@ Las explicaciones para creadores, con ejemplos, están en `semilla/README.md` y 
 | Misiones | `derrotar` → `objetivo` en `tipos_enemigo`; `recolectar` → objeto del catálogo. `npcs[].misiones` existen en `misiones`. Ids de NPC únicos |
 | Bloques | `id` únicos. `textura` es un recurso de tipo `textura`. `acabado` (opcional): `piedra`, `ladrillo`, `madera`, `baldosa`, `metal`, `cesped`, `arena` o `nieve` (texturas generadas por el motor que se multiplican por el color) |
 | NPC | `estilo` (opcional): `npc` (aldeano), `mago`, `guardia` o `comerciante` |
-| Recursos | `modelos[].recurso`, `tipos_enemigo[].modelo` y `npcs[].modelo` son de tipo `modelo`; `musica` y la acción `sonido`, de tipo `sonido`. `archivo` es solo un nombre (sin carpetas ni `..`) con extensión acorde: modelo `glb`; textura `png`, `jpg`, `jpeg`; sonido `ogg`, `wav`, `mp3` |
-| Eventos | `zona` existe en `zonas`; `enemigo` en `tipos_enemigo`; `objeto` en el catálogo; `npc` en `npcs`; `variable` declarada en `variables`; `*_bloque` es un `id` de bloque; `aparecer_enemigo` un tipo. Las acciones de jugador (`dar_objeto`, `quitar_objeto`, `dar_experiencia`, `restaurar`, `danio`, `teletransportar`, `marca`, `logro`) no valen en `inicio` ni `cada` |
+| Recursos | `modelos[].recurso`, `tipos_enemigo[].modelo` y `npcs[].modelo` son de tipo `modelo`; `musica` y la acción `sonido`, de tipo `sonido`. `archivo` es solo un nombre (sin carpetas ni `..`) con extensión acorde: modelo `glb`; textura `png`, `jpg`, `jpeg`; sonido `ogg`, `wav`, `mp3`; wasm `wasm` (código avanzado, solo del servidor: [wasm.md](wasm.md)) |
+| Eventos | `zona` existe en `zonas`; `enemigo` en `tipos_enemigo`; `objeto` en el catálogo; `npc` en `npcs`; `variable` declarada en `variables`; `*_bloque` es un `id` de bloque; `aparecer_enemigo` un tipo; `cambiar_entidad` el `id` de una entidad y sus `componentes` válidos ([entidades.md](entidades.md)). Las acciones de jugador (`dar_objeto`, `quitar_objeto`, `dar_experiencia`, `restaurar`, `danio`, `teletransportar`, `marca`, `logro`, `sumar_puntos`, `poner_equipo`) no valen en `inicio`, `cada`, `ronda_empieza` ni `ronda_termina`. La sección `partida` (equipos, rondas, HUD) se revisa como dice [partida.md](partida.md) |
 | Reglas | Ver «Reglas de juego» |
 
 ### Catálogo base de objetos
@@ -80,10 +80,43 @@ El **nivel** y la **experiencia** son universales (los guarda el Nexus); cada mu
 estadísticas con sus fórmulas. El inventario, el equipo, las misiones, las marcas, los logros y las visitas viajan
 con el personaje.
 
+Cada mundo puede decir además, en la sección **`conversion`** (S28), cómo cuenta aquí lo que trae un personaje de
+otros mundos. El personaje **no cambia** (su nivel universal, su experiencia y su inventario siguen igual): solo se
+ve y se usa distinto mientras está en este mundo.
+
+```json
+"conversion": {
+  "nivel": "min(nivel, 10)",
+  "objetos": { "espada_solar": "espada_hierro", "tonico_lunar": "pocion" },
+  "avatares": false
+}
+```
+
+| Parte | Qué hace |
+|---|---|
+| `nivel` | Fórmula ([formulas.md](formulas.md)) que solo puede usar `nivel` (el universal): da el nivel con que cuenta **en este mundo** para sus estadísticas, redondeado y entre 1 y 1000. Sirve para un mundo de principiantes (`min(nivel, 10)`), uno que reparte la ventaja (`nivel / 2`) o uno donde todos empiezan iguales (`1`). La experiencia ganada aquí sigue sumando al nivel universal |
+| `objetos` | Hasta 100 equivalencias `"objeto de otro mundo": "objeto de este mundo"`: aquí aquel funciona **como** este (se equipa, se usa y da lo mismo); entra al catálogo del mundo con `equivale_a`. El de otro mundo no puede existir ya aquí, y el de este mundo sí tiene que existir |
+| `avatares` | `false`: este mundo usa su propia apariencia y no muestra los avatares propios (VRM) de los jugadores (por defecto, `true`) |
+
+Al llegar, el jugador ve lo que se convirtió («En este mundo tu nivel 23 cuenta como nivel 10.», «Aquí tus objetos
+de otros mundos funcionan así: espada_solar → Espada de hierro.», «Este mundo usa su propia apariencia…»). Lo
+mismo en Godot (`core/conversion.gd`) y en Rust (`conversion.rs`): casos compartidos en
+[`casos_conversion.json`](casos_conversion.json) (regenerar con `GENERAR_CASOS_CONVERSION=1 cargo test conversion`).
+
+| Error | Mensaje |
+|---|---|
+| No es un objeto | `conversion: debe ser un objeto { }` |
+| Una parte que no existe | `conversion: tiene una parte desconocida 'X' (hay: avatares, nivel, objetos)` |
+| `nivel` con otra variable | `conversion: 'nivel' solo puede usar la variable 'nivel' (usa 'X')` |
+| Un objeto que ya es de este mundo | `conversion: el objeto 'X' ya existe en este mundo (no hace falta convertirlo)` |
+| Un equivalente que no existe | `conversion: 'X' se convierte en 'Y', que no es un objeto de este mundo` |
+
 ## Eventos
 
 `cuando`, filtros (`zona`, `enemigo`, `objeto`, `npc`, `segundos`), `si`, `una_vez` (en todo el mundo),
 `una_vez_por_jugador`, `espera` (segundos por jugador antes de repetir) y `hacer` (1 a 20 acciones, en orden).
+En lugar de `hacer`, un evento puede llevar `codigo`: un texto con el **código Semilla** (condiciones, bucles,
+variables locales y las mismas acciones), definido en [codigo.md](codigo.md). Un evento tiene uno de los dos.
 
 - **Variables de `si` y de los valores**: `jugadores`, `mundo.V` (declaradas en `variables`) y, en eventos con
   jugador: `jugador.nivel`, `jugador.X`, `jugador.X_actual`, `jugador.logros`, `objeto.ID` (cantidad en el
@@ -94,6 +127,17 @@ con el personaje.
 - `esperar` (0-300 s) pausa solo esa secuencia. Límites de una implementación: 100 secuencias a la vez, 400
   acciones por segundo, 50 enemigos creados por eventos vivos a la vez (no reaparecen solos).
 - `inicio` se dispara al arrancar el mundo; `cada`, cada `segundos` (≥ 1) desde el arranque.
+- `romper_voxel` y `poner_voxel` (mundos de cubos, [voxeles.md](voxeles.md)): cuando un jugador rompe o pone un
+  cubo; `material` (opcional) filtra por material; valen `voxel_x`, `voxel_y`, `voxel_z` y `voxel_material`.
+- `ronda_empieza` y `ronda_termina` (mundos con `partida`, [partida.md](partida.md)): al empezar cada ronda (la
+  primera, justo después de `inicio`) y al terminar; en `ronda_termina` vale `ganador_equipo`.
+- `cambiar_entidad` (desde S17): `{"cambiar_entidad": "<id de entidad>", "componentes": {componente: {campo: valor}}}`
+  cambia componentes de una entidad del mundo (campo por campo; `null` quita un campo). Los jugadores cercanos
+  reciben solo lo que cambió. En `codigo` se escribe `cambiar_entidad("id", "componente.campo", valor)`.
+- `crear_entidad` (desde S18): `{"crear_entidad": "<tipo>", "pos": [x, y, z]}` (números o fórmulas) crea una entidad
+  de ese tipo; como mucho 100 creadas así vivas a la vez, y no reaparecen. `borrar_entidad`: `{"borrar_entidad":
+  "<id>"}` la quita sin soltar nada y no vuelve.
+- Los tipos de entidad pueden tener su propio código (`tipos_entidad.X.codigo`), ver [codigo.md](codigo.md).
 
 ## Tipo de juego y mecánicas
 
@@ -105,10 +149,11 @@ cuentas** (`semilla/core/tipo_juego.gd` y `servidor/cardinal/src/tipo_juego.rs`,
 | `vista` | `3d`, `2.5d`, `2d` | `3d` | En 2D todos se mueven solo en x (y saltan) en el plano z del punto de aparición |
 | `camara` | `tercera_persona`, `primera_persona`, `isometrica`, `cenital`, `lateral` | según la vista | En 2D siempre `lateral`; en 2.5D, `isometrica`. Solo cambia lo que ve cada jugador |
 | `mapa.tipo` | `abierto`, `cerrado` | `abierto` | Cerrado: muros invisibles en `centro ± tamano/2` (por defecto `[0, 0]` y `[200, 200]`) |
-| `modo` | `un_jugador`, `cooperativo`, `mmorpg`, `jcj` | `mmorpg` | Cupo 1, 8, 200 y 32 (o `max_jugadores`, de 1 a 500). En `jcj` el ataque básico también golpea a otros jugadores |
+| `modo` | `un_jugador`, `cooperativo`, `mmorpg`, `jcj` | `mmorpg` | Cupo 1, 8, 200 y 32 (o `max_jugadores`, de 1 a 500). En `jcj` el ataque básico y las habilidades también golpean a otros jugadores |
 | `fisica.gravedad` | 0,5 a 40 m/s² | 9,8 | |
 | `fisica.doble_salto` | sí/no | no | Un segundo salto en el aire (al volver a pulsar) |
 | `fisica.control_aire` | 0 a 1 | 1 | Menos de 1: en el aire cuesta cambiar de dirección |
+| `dibujo` | `normal`, `plano` | `normal` | Solo cambia cómo se ve en el cliente. `plano`: colores planos con contorno de tinta, sin sombras, cámara lateral ortográfica (sin perspectiva) y colinas de fondo con paralaje; pensado para `vista: 2d` |
 | `interes` | 0 o 10 a 2000 m | 80 | Cada jugador recibe solo lo que está a menos de esto (ver `protocolo.md`); 0 = todo el mundo |
 | `luz.ciclo`, `luz.duracion`, `luz.hora` | sí/no; 30 a 86400 s; 0 a 24 | no; 600; 12 | Día y noche. La hora sale del reloj (`hora + (unix mod duracion)/duracion × 24`): todos ven la misma sin que el servidor la mande |
 
@@ -126,7 +171,7 @@ Se mide en los pies + 0,5 m, en la caja del bloque (girada en y); la superficie,
 | `escalera` | | Sin gravedad: sube a 3 m/s pulsando salto o una dirección; si no, baja a 1 m/s |
 | `curacion` | `cura` (10; 0-1000) por segundo | Recupera vida |
 
-Las zonas no se mueven ni se ocultan con los eventos (los eventos mueven el bloque que se ve, no la zona).
+Si el bloque tiene `id`, los eventos `ocultar_bloque`, `mostrar_bloque` y `mover_bloque` también apagan, encienden y mueven su zona.
 
 ## Terreno
 
@@ -146,6 +191,14 @@ Godot y el servidor en Rust calculan así la misma altura en cualquier punto.
 ## Recursos
 
 Los archivos de un mundo `X.seed` están en la carpeta `X/`, a su lado. Límites: 64 recursos, 64 MB en total,
-16 MB por modelo, 8 MB por textura o sonido, texturas de hasta 2048 px de lado. Los modelos glTF binarios no
+16 MB por modelo, 8 MB por textura o sonido, 1 MB por módulo `wasm` (que se carga y revisa al arrancar), texturas de hasta 2048 px de lado. Los modelos glTF binarios no
 pueden apuntar a archivos externos (`uri`) y tienen límites de nodos (2000), mallas (200), materiales (200),
 imágenes (64, PNG o JPEG de hasta 4096 px) y vértices (600 000). Ver también `protocolo.md` (reparto por la red).
+
+Un modelo colocado (`modelos[]`) puede llevar:
+
+| Campo | Qué hace |
+|---|---|
+| `solido` | Si choca (por defecto no) |
+| `colision` | `caja` (por defecto): una sola caja que lo contiene entero. `piezas`: una caja por cada nodo con malla del modelo (hasta 64), en el espacio del modelo; se ajusta mucho mejor a su forma (un arco deja pasar por el hueco). Godot y Rust calculan las mismas cajas |
+| `animacion` | Nombre de la animación del `.glb` que se reproduce en bucle; sin él, la primera que traiga. Solo visual |

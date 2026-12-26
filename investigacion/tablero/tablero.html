@@ -1,0 +1,468 @@
+<meta charset="utf-8">
+<title>Tablero Semilla</title>
+<meta name="claude:search" content="Tablero de avance de un proyecto de software con dos vistas: la jornada de trabajo del día y el proyecto completo. Trae diagramas de Gantt por horas y por sprints, un tablero de sprint con columnas por hacer, en curso, pruebas y hecho, un gráfico de quemado, la velocidad por sprint y un diagrama de la arquitectura. Parecido a un tablero de Jira o a un panel de estado.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@600;800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a project room board someone can read from the door
+   IDEA a team's sprint wall: big figure, Gantt strip, card columns, burndown
+   PICTURE the Gantt (hours for the day, sprints for the project) drawn full width
+   COLOUR white, black, vermilion leading; one hue per epic, quiet
+   TYPE Sofia Sans Condensed 800 + Instrument Sans
+   LAYOUT tabs on top; title + big figure; Gantt full width; board 4 columns; charts side by side; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#0d0b0a,#f5efe9);--soft:light-dark(#6b625c,#a99d94);--line:light-dark(#e8e2dd,#2e2622);--red:light-dark(#ff4a1c,#ff6a40);--panel:light-dark(#faf7f5,#1a1310);--ok:light-dark(#0f8a4b,#3fcf86);--card:light-dark(#fff,#211915)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-block:10px}
+nav .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.marca{font:800 22px/1 "Sofia Sans Condensed";margin-right:auto}
+.tab{font:600 15px "Instrument Sans";padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;min-height:44px}
+.tab[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.vivo{font-size:13px;color:var(--soft);white-space:nowrap}
+.vivo i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:end}
+h1{font:800 clamp(34px,5vw,52px)/1.02 "Sofia Sans Condensed";letter-spacing:-.02em;margin:0}
+.sub{margin:8px 0 0;font-size:17px}.sub b{color:var(--red)}
+.cifra{text-align:right}
+.cifra .n{font:800 clamp(60px,9vw,104px)/.9 "Sofia Sans Condensed";color:var(--red);letter-spacing:-.03em;white-space:nowrap}
+.cifra .l{font-size:14px;color:var(--soft)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin-top:20px}
+.kpi{border-top:2px solid var(--ink);padding-top:8px}
+.kpi b{display:block;font:800 32px/1 "Sofia Sans Condensed";font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--soft)}
+h2{font:800 26px/1.1 "Sofia Sans Condensed";margin:0 0 4px;letter-spacing:-.01em}
+.nota{font-size:13px;color:var(--soft);margin:0 0 12px}
+.gantt{overflow-x:auto}
+.gantt svg{display:block}
+.gantt text{font:13px "Instrument Sans";fill:var(--ink)}
+.gantt .t2{fill:var(--soft)}
+.filtros{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.chip{font:500 13px "Instrument Sans";padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;min-height:34px}
+.chip[aria-pressed=true]{border-color:var(--ink);background:var(--panel);font-weight:600}
+.chip i,.tag i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.tablero{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:120px}
+.col h3{font:600 14px "Instrument Sans";margin:2px 4px 10px;display:flex;justify-content:space-between}
+.col h3 span{color:var(--soft)}
+.tarjeta{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:6px;padding:9px 10px;margin-bottom:8px;cursor:pointer;color:var(--ink);font:14px/1.35 "Instrument Sans"}
+.tarjeta:hover,.tarjeta:focus-visible{border-color:var(--ink);border-left-color:var(--c);outline:none}
+.tarjeta .pie{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:12px;color:var(--soft)}
+.tarjeta .pie b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.barra{height:5px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}
+.barra i{display:block;height:100%;background:var(--red)}
+.vacio{font-size:13px;color:var(--soft);padding:8px 4px}
+details.grupo{margin-bottom:6px}
+details.grupo summary{cursor:pointer;font-size:13px;padding:6px 4px;color:var(--soft)}
+.dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,32px)}
+.fig{position:relative;height:260px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:13px "Instrument Sans";fill:var(--ink)}
+.lista{display:grid;gap:0}
+.fila{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;align-items:baseline}
+.fila code{color:var(--red);font-size:13px}
+.fila .ok{color:var(--ok);font-weight:600}.fila .no{color:var(--soft)}
+.epica{display:grid;grid-template-columns:minmax(8em,12em) minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;font-size:14px}
+.epica .pista{height:12px;background:var(--line);border-radius:6px;overflow:hidden;display:flex}
+.epica .pista i{display:block;height:100%}
+.epica b{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.arq{overflow-x:auto}
+.arq svg{display:block;min-width:640px;width:100%;height:auto}
+.arq text{font:13px "Instrument Sans";fill:var(--ink)}
+.detalle{position:fixed;inset:auto 0 0 auto;width:min(420px,100%);max-height:80vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px 0 0 0;padding:20px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 24px #0002;z-index:10}
+.detalle h3{font:800 24px/1.1 "Sofia Sans Condensed";margin:4px 0 10px}
+.detalle dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px;margin:12px 0 0}
+.detalle dt{color:var(--soft)}
+.cerrar{float:right;min-height:40px;min-width:40px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);cursor:pointer;font-size:18px}
+.error{color:var(--red)}
+@media(max-width:900px){.tablero{grid-template-columns:repeat(2,minmax(0,1fr))}.dos{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.top{grid-template-columns:minmax(0,1fr)}.cifra{text-align:left}.tablero{grid-template-columns:minmax(0,1fr)}.epica{grid-template-columns:minmax(0,1fr) auto}.epica .pista{grid-column:1/-1;order:3}}
+</style>
+
+<nav><div class="wrap">
+  <span class="marca">Semilla</span>
+  <button class="tab" id="tab-jornada" aria-selected="true">Jornada</button>
+  <button class="tab" id="tab-semilla" aria-selected="false">Proyecto</button>
+  <span class="vivo" id="vivo">Cargando…</span>
+</div></nav>
+
+<main id="jornada">
+  <section class="band"><div class="wrap">
+    <div class="top">
+      <div><h1 id="j-titulo">Jornada</h1><p class="sub" id="j-estado"></p></div>
+      <div class="cifra"><div class="n" id="j-pct">0 %</div><div class="l" id="j-cuenta"></div></div>
+    </div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap">
+    <h2>Gantt del día</h2>
+    <p class="nota" id="j-nota"></p>
+    <div class="gantt" id="j-gantt"></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap">
+    <h2>Sprint de hoy</h2>
+    <p class="nota">Toca una tarjeta para ver el detalle.</p>
+    <div class="filtros" id="j-filtros"></div>
+    <div class="tablero" id="j-tablero"></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap dos">
+    <div><h2>Quemado de puntos</h2><p class="nota">Línea gris: el plan. Roja: lo real.</p><div class="fig" id="j-quemado"></div></div>
+    <div><h2>Pruebas y commits de hoy</h2><p class="nota">Se llenan a medida que avanzo.</p><div class="lista" id="j-registro"></div></div>
+  </div></section>
+</main>
+
+<main id="semilla" hidden>
+  <section class="band"><div class="wrap">
+    <div class="top">
+      <div><h1 id="s-titulo">La Semilla del Mundo</h1><p class="sub" id="s-estado"></p></div>
+      <div class="cifra"><div class="n" id="s-pct">0 %</div><div class="l" id="s-cuenta"></div></div>
+    </div>
+    <div class="kpis" id="s-kpis"></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap">
+    <h2>Gantt por sprints</h2>
+    <p class="nota">Cada celda cuenta las tareas de esa área en ese sprint. Rayado: en curso. Contorno: lo que sigue.</p>
+    <div class="gantt" id="s-gantt"></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap">
+    <h2>Tablero del proyecto</h2>
+    <p class="nota">Lo hecho se agrupa por sprint. «Lo decide el dueño»: depende de presupuesto o de una decisión tuya.</p>
+    <div class="filtros" id="s-filtros"></div>
+    <div class="tablero" id="s-tablero"></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap dos">
+    <div><h2>Velocidad por sprint</h2><p class="nota">Tareas terminadas en cada sprint.</p><div class="fig" id="s-velocidad"></div></div>
+    <div><h2>Avance por área</h2><p class="nota">Hecho, en curso y por hacer.</p><div id="s-epicas"></div></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap">
+    <h2>Cómo encajan las piezas</h2>
+    <p class="nota">Arquitectura de la Semilla: quién habla con quién.</p>
+    <div class="arq" id="s-arq"></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap dos">
+    <div><h2>Últimos commits</h2><div class="lista" id="s-commits"></div></div>
+    <div><h2>CI del último commit</h2><div class="lista" id="s-ci"></div></div>
+  </div></section>
+</main>
+
+<aside class="detalle" id="detalle" hidden></aside>
+
+<script>
+{
+const COL = {logica:"#ff4a1c",editor:"#2f5bea",red:"#0f9a55",motor:"#64748b",graficos:"#c13ad6",personajes:"#e08a00",contenido:"#0b9bb5",calidad:"#7aa316",rendimiento:"#d6336c",comunidad:"#8b5cf6"};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+const hm = s => { const [h, m] = String(s).split(":").map(Number); return h + m / 60; };
+const fmtH = h => { const H = Math.floor(h), M = Math.round((h - H) * 60); const hh = ((H + 11) % 12) + 1; return hh + (M ? ":" + String(M).padStart(2, "0") : "") + (H < 12 ? " am" : " pm"); };
+let D = null, filtroJ = "todas", filtroS = "todas";
+const observadores = [];
+
+function relojZona(z) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {timeZone: z, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return {fecha: `${p.year}-${p.month}-${p.day}`, hora: +p.hour + (+p.minute) / 60};
+}
+function epicaNombre(id) { return (D.semilla.epicas.find(e => e.id === id) || {nombre: id}).nombre; }
+
+function figura(el, dibujar) {
+  const ro = new ResizeObserver(() => { if (el.clientWidth > 0) dibujar(el.clientWidth, el.clientHeight); });
+  ro.observe(el); observadores.push(ro);
+}
+
+function filtros(el, ids, actual, alCambiar) {
+  el.innerHTML = [["todas", "Todas"]].concat(ids.map(i => [i, epicaNombre(i)])).map(([i, n]) =>
+    `<button class="chip" data-f="${esc(i)}" aria-pressed="${i === actual}">${i === "todas" ? "" : `<i style="background:${COL[i] || "#888"}"></i>`}${esc(n)}</button>`).join("");
+  el.onclick = e => { const b = e.target.closest("[data-f]"); if (b) alCambiar(b.dataset.f); };
+}
+
+function tarjeta(t, extra) {
+  return `<button class="tarjeta" style="--c:${COL[t.area || t.epica] || "#888"}" data-id="${esc(t.id)}">${esc(t.titulo)}${extra || ""}</button>`;
+}
+
+function mostrarDetalle(id) {
+  const t = D.jornada.tareas.find(x => x.id === id) || D.semilla.tareas.find(x => x.id === id);
+  if (!t) return;
+  const area = t.area || t.epica;
+  const filas = [["Área", epicaNombre(area)], ["Estado", t.estado]];
+  if (t.puntos) filas.push(["Puntos", t.puntos]);
+  if (t.plan) filas.push(["Plan", fmtH(hm(t.plan[0])) + " a " + fmtH(hm(t.plan[1]))]);
+  if (t.real) filas.push(["Real", fmtH(hm(t.real[0])) + (t.real[1] ? " a " + fmtH(hm(t.real[1])) : " (en curso)")]);
+  if (t.sprint) filas.push(["Sprint", "S" + t.sprint + " · " + (D.semilla.sprints.find(s => s.n === t.sprint) || {}).nombre]);
+  const d = $("detalle");
+  d.innerHTML = `<button class="cerrar" id="cerrar" aria-label="Cerrar">×</button><code style="color:${COL[area] || "#888"}">${esc(t.id)}</code><h3>${esc(t.titulo)}</h3>${t.detalle ? `<p>${esc(t.detalle)}</p>` : ""}<dl>${filas.map(([a, b]) => `<dt>${esc(a)}</dt><dd style="margin:0">${esc(b)}</dd>`).join("")}</dl>`;
+  d.hidden = false;
+  $("cerrar").onclick = () => d.hidden = true;
+  $("cerrar").focus();
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("detalle").hidden = true; });
+document.addEventListener("click", e => { const b = e.target.closest(".tarjeta"); if (b) mostrarDetalle(b.dataset.id); });
+
+/* ---------- Jornada ---------- */
+/* Las mismas reglas que actualizar.py: cada día hay una jornada nueva y, si se cumplen todas las metas
+   antes de que acabe el día, se reemplazan por las del día siguiente. La página las arma sola con la
+   hora de Bogotá aunque nadie haya actualizado datos.json todavía. */
+const MIN = h => Math.round(hm(h) * 60);
+const HM = m => { m = Math.max(0, Math.min(1439, Math.round(m))); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+function siguientesMetas(excluir) {
+  for (const j of D.proximas_jornadas || []) {
+    const tareas = (j.tareas || []).filter(t => !excluir.has(t.id));
+    if (tareas.length) return {titulo: j.titulo || "Próximas metas", tareas: tareas.map(t => ({...t}))};
+  }
+  const nombres = Object.fromEntries((D.semilla.sprints || []).map(s => [s.n, s.nombre]));
+  const pend = D.semilla.tareas.filter(t => t.estado === "por hacer" && t.sprint != null && !excluir.has(t.id))
+    .sort((a, b) => a.sprint - b.sprint || a.id.localeCompare(b.id, "es", {numeric: true})).slice(0, 2);
+  if (!pend.length) return {titulo: "Sin metas pendientes en el plan", tareas: []};
+  const titulo = pend.map(t => `S${t.sprint} ${(nombres[t.sprint] || "").toLowerCase()}`.trim()).join(" · ");
+  return {titulo, tareas: pend.map(t => ({id: t.id, titulo: t.titulo, area: t.epica || "motor", puntos: 5, estado: "por hacer", plan: null, real: null, avance: 0, detalle: `Del plan: sprint S${t.sprint}.`}))};
+}
+function repartir(tareas, desde, hasta) {
+  const a = MIN(desde), b = MIN(hasta), paso = Math.max(15, Math.floor((b - a) / Math.max(1, tareas.length)));
+  tareas.forEach((t, i) => { if (!t.plan) t.plan = [HM(a + i * paso), HM(Math.min(b, a + (i + 1) * paso))]; });
+}
+function jornadaVisible(reloj) {
+  let J = JSON.parse(JSON.stringify(D.jornada));
+  J.cumplidas = J.cumplidas || [];
+  if (J.fecha < reloj.fecha) {
+    // Un día nuevo: la jornada guardada es de antes; se abre la de hoy con las próximas metas.
+    const m = siguientesMetas(new Set());
+    repartir(m.tareas, "07:00", "19:00");
+    J = {titulo: m.titulo, fecha: reloj.fecha, inicio: "07:00", fin: "19:00", estado: m.tareas.length ? "Jornada nueva" : "Sin metas pendientes",
+      ahora: "", bloques: [{desde: "07:00", hasta: "19:00", tipo: "trabajo"}], tareas: m.tareas, cumplidas: [], burndown: [], pruebas: [], commits: [],
+      nota_bloques: `Jornada abierta sola (la anterior fue la del ${D.jornada.fecha}).`};
+  }
+  if (J.tareas.length && J.tareas.every(t => t.estado === "hecho") && J.fecha === reloj.fecha) {
+    // Metas de hoy cumplidas antes de acabar el día: se reemplazan por las del día siguiente.
+    const hechas = J.tareas;
+    const m = siguientesMetas(new Set([...J.cumplidas, ...hechas].map(t => t.id)));
+    if (m.tareas.length) {
+      const desde = Math.max(MIN(J.inicio), Math.round(reloj.hora * 60));
+      if (desde + 60 * m.tareas.length > MIN(J.fin)) {   // después del cierre: la jornada se alarga
+        J.fin = HM(Math.min(1439, desde + 60 * m.tareas.length));
+        const trabajo = J.bloques.filter(b => b.tipo === "trabajo");
+        if (trabajo.length) trabajo[trabajo.length - 1].hasta = J.fin; else J.bloques.push({desde: J.inicio, hasta: J.fin, tipo: "trabajo"});
+      }
+      repartir(m.tareas, HM(desde), J.fin);
+      J.cumplidas = [...J.cumplidas, ...hechas];
+      J.tareas = m.tareas;
+      J.titulo = m.titulo + " (adelantadas)";
+      J.estado = "Metas de hoy cumplidas: adelantando las del siguiente día";
+      J.ahora = "";
+    }
+  }
+  return J;
+}
+
+function pintarJornada() {
+  const reloj = relojZona(D.zona), J = jornadaVisible(reloj);
+  const ini = hm(J.inicio), fin = hm(J.fin);
+  const hechas = J.tareas.filter(t => t.estado === "hecho").length;
+  const pts = J.tareas.reduce((a, t) => a + t.puntos, 0);
+  const ptsHechos = J.tareas.filter(t => t.estado === "hecho").reduce((a, t) => a + t.puntos, 0);
+  $("j-titulo").textContent = "Jornada: " + J.titulo.toLowerCase();
+  $("j-pct").textContent = (pts ? Math.round(ptsHechos / pts * 100) : 100) + " %";
+  $("j-cuenta").textContent = `${hechas} de ${J.tareas.length} tareas · ${ptsHechos} de ${pts} puntos`
+    + (J.cumplidas.length ? ` · ${J.cumplidas.length} ya cumplidas hoy (${J.cumplidas.map(t => t.id).join(", ")})` : "");
+  let estado = esc(J.estado);
+  if (reloj.fecha < J.fecha || (reloj.fecha === J.fecha && reloj.hora < ini)) {
+    const [y, m, d] = J.fecha.split("-").map(Number);
+    const falta = (Date.UTC(y, m - 1, d) - Date.UTC(...reloj.fecha.split("-").map((v, i) => i === 1 ? v - 1 : +v))) / 3600000 + ini - reloj.hora;
+    estado = `<b>Empieza en ${Math.floor(falta)} h ${Math.round((falta % 1) * 60)} min</b> · ${esc(J.estado)}`;
+  } else if (J.ahora) estado = `Ahora: <b>${esc(J.ahora)}</b>`;
+  $("j-estado").innerHTML = estado;
+  $("j-nota").textContent = J.nota_bloques + " Horas de Bogotá.";
+  const enDia = reloj.fecha === J.fecha && reloj.hora >= ini && reloj.hora <= fin ? reloj.hora : null;
+
+  // Gantt del día
+  const g = $("j-gantt"), filas = J.tareas;
+  const dibujarGantt = W => {
+    W = Math.max(W, 640);
+    const izq = Math.min(340, W * 0.38), der = 12, arriba = 30, alto = 30, H = arriba + filas.length * alto + 8;
+    const maxC = Math.floor((izq - 16) / 7.4);
+    const x = h => izq + (h - ini) / (fin - ini) * (W - izq - der);
+    let o = `<defs><pattern id="rj" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="7" fill="var(--line)"/></pattern></defs>`;
+    for (const b of J.bloques) if (b.tipo === "recarga") o += `<rect x="${x(hm(b.desde))}" y="${arriba - 6}" width="${x(hm(b.hasta)) - x(hm(b.desde))}" height="${H - arriba}" fill="url(#rj)"/><text class="t2" x="${(x(hm(b.desde)) + x(hm(b.hasta))) / 2}" y="${arriba - 12}" text-anchor="middle">recarga</text>`;
+    for (let h = Math.ceil(ini); h <= fin; h++) o += `<line x1="${x(h)}" x2="${x(h)}" y1="${arriba - 4}" y2="${H}" stroke="var(--line)"/>${(W > 800 || h % 2 === 1) ? `<text class="t2" x="${x(h)}" y="${H + 16}" text-anchor="middle">${h > 12 ? h - 12 : h}</text>` : ""}`;
+    filas.forEach((t, i) => {
+      const y = arriba + i * alto, c = COL[t.area] || "#888";
+      const corto = t.titulo.length > maxC ? t.titulo.slice(0, maxC - 1) + "…" : t.titulo;
+      o += `<text x="0" y="${y + 19}">${esc(corto)}</text>`;
+      o += `<rect x="${x(hm(t.plan[0]))}" y="${y + 6}" width="${Math.max(3, x(hm(t.plan[1])) - x(hm(t.plan[0])))}" height="${alto - 12}" rx="3" fill="none" stroke="${c}" stroke-width="1.5" stroke-dasharray="${t.real ? "0" : "4 3"}"><title>${esc(t.id)} plan ${esc(t.plan.join("–"))}</title></rect>`;
+      if (t.real) { const r1 = t.real[1] ? hm(t.real[1]) : (enDia ?? hm(t.real[0])); o += `<rect x="${x(hm(t.real[0]))}" y="${y + 9}" width="${Math.max(3, x(r1) - x(hm(t.real[0])))}" height="${alto - 18}" rx="2" fill="${c}"/>`; }
+    });
+    if (enDia !== null) o += `<line x1="${x(enDia)}" x2="${x(enDia)}" y1="${arriba - 8}" y2="${H}" stroke="var(--red)" stroke-width="2.5"/><text x="${x(enDia) + 4}" y="12" style="fill:var(--red);font-weight:600">ahora</text>`;
+    g.innerHTML = `<svg width="${W}" height="${H + 22}" viewBox="0 0 ${W} ${H + 22}">${o}</svg>`;
+  };
+  figura(g, W => dibujarGantt(W));
+
+  // Tablero
+  const areas = [...new Set(J.tareas.map(t => t.area))];
+  const pintarTableroJ = () => {
+    const cols = [["por hacer", "Por hacer"], ["en curso", "En curso"], ["pruebas", "En pruebas"], ["hecho", "Hecho"]];
+    const vis = J.tareas.filter(t => filtroJ === "todas" || t.area === filtroJ);
+    $("j-tablero").innerHTML = cols.map(([k, n]) => {
+      const ts = vis.filter(t => t.estado === k);
+      return `<div class="col"><h3>${n}<span>${ts.length}</span></h3>${ts.map(t => tarjeta(t, `${t.estado === "en curso" ? `<div class="barra"><i style="width:${+t.avance || 0}%"></i></div>` : ""}<div class="pie"><span>${esc(t.id)}</span><b>${t.puntos} pts</b></div>`)).join("") || `<div class="vacio">Nada aquí todavía.</div>`}</div>`;
+    }).join("");
+  };
+  const cambiarJ = f => { filtroJ = f; filtros($("j-filtros"), areas, filtroJ, cambiarJ); pintarTableroJ(); };
+  filtros($("j-filtros"), areas, filtroJ, cambiarJ);
+  pintarTableroJ();
+
+  // Quemado: plan ideal (baja solo en bloques de trabajo) y lo real
+  const trabajo = J.bloques.filter(b => b.tipo === "trabajo").map(b => [hm(b.desde), hm(b.hasta)]);
+  if (!trabajo.length) trabajo.push([ini, fin]);
+  const total = trabajo.reduce((a, [d, h]) => a + h - d, 0);
+  const ideal = []; let acum = 0;
+  ideal.push([ini, pts]);
+  for (const [d, h] of trabajo) { ideal.push([d, pts * (1 - acum / total)]); acum += h - d; ideal.push([h, pts * (1 - acum / total)]); }
+  ideal.push([fin, 0]);
+  const real = (J.burndown || []).map(p => [hm(p.hora), p.restantes]);
+  figura($("j-quemado"), (W, H) => {
+    const m = {l: 34, r: 12, t: 12, b: 26};
+    const x = h => m.l + (h - ini) / (fin - ini) * (W - m.l - m.r), y = v => m.t + (1 - v / pts) * (H - m.t - m.b);
+    let o = "";
+    for (const v of [0, Math.round(pts / 2), pts]) o += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+    for (let h = Math.ceil(ini); h <= fin; h += W < 520 ? 3 : 2) o += `<text x="${x(h)}" y="${H - 6}" text-anchor="middle">${h > 12 ? h - 12 : h}</text>`;
+    o += `<polyline fill="none" stroke="var(--soft)" stroke-width="2" stroke-dasharray="5 4" points="${ideal.map(([h, v]) => x(h) + "," + y(v)).join(" ")}"/>`;
+    if (real.length) o += `<polyline fill="none" stroke="var(--red)" stroke-width="3" points="${real.map(([h, v]) => x(h) + "," + y(v)).join(" ")}"/>` + real.map(([h, v]) => `<circle cx="${x(h)}" cy="${y(v)}" r="3.5" fill="var(--red)"/>`).join("");
+    else o += `<text x="${W - m.r}" y="${m.t + 14}" text-anchor="end" style="fill:var(--soft)">${pts} puntos por quemar · aún sin empezar</text>`;
+    $("j-quemado").innerHTML = `<svg viewBox="0 0 ${W} ${H}">${o}</svg>`;
+  });
+
+  const reg = [...(J.commits || []).map(c => ({k: c[0], t: c[1], h: c[2] || "", tipo: "commit"})), ...(J.pruebas || []).map(p => ({k: p[0], t: p[1], h: p[2] || "", tipo: "prueba"}))];
+  $("j-registro").innerHTML = reg.length ? reg.map(r => r.tipo === "commit"
+      ? `<div class="fila"><code>${esc(r.k)}</code><span>${esc(r.t)}</span><span class="no">${esc(r.h)}</span></div>`
+      : `<div class="fila"><span>${esc(r.k)}</span><span class="${r.t === "ok" ? "ok" : "no"}">${r.t === "ok" ? "en verde" : esc(r.t)}</span><span class="no">${esc(r.h)}</span></div>`).join("")
+    : `<div class="vacio">Todavía no hay commits ni pruebas de esta jornada.</div>`;
+}
+
+/* ---------- Proyecto ---------- */
+function pintarSemilla() {
+  const S = D.semilla, T = S.tareas;
+  const hechas = T.filter(t => t.estado === "hecho").length;
+  $("s-titulo").textContent = S.nombre;
+  $("s-pct").textContent = hechas;
+  $("s-cuenta").textContent = `tareas hechas de ${T.length} en el plan`;
+  const actual = S.sprints.find(s => s.actual);
+  $("s-estado").innerHTML = actual ? `Sprint en curso: <b>S${actual.n} · ${esc(actual.nombre)}</b>` : "";
+  const c = S.cifras;
+  $("s-kpis").innerHTML = [[c.sprints, "sprints cerrados"], [c.commits, "commits"], [c.suites_prueba, "suites de prueba en Godot"], [c.pruebas_rust, "pruebas en Rust"], [Math.round(c.lineas_gd / 1000) + " mil", "líneas de GDScript"], [Math.round(c.lineas_rust / 1000) + " mil", "líneas de Rust"]]
+    .map(([n, l]) => `<div class="kpi"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join("");
+
+  // Gantt por sprints
+  const ep = S.epicas.map(e => e.id), sp = S.sprints.map(s => s.n);
+  figura($("s-gantt"), W => {
+    W = Math.max(W, 700);
+    const izq = 170, der = 8, arriba = 40, alto = 28, cols = sp.length + 1;
+    const cw = (W - izq - der) / cols, H = arriba + ep.length * alto;
+    let o = `<defs><pattern id="rs" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" fill="#fff8"/></pattern></defs>`;
+    sp.forEach((n, i) => o += `<text class="t2" x="${izq + i * cw + cw / 2}" y="${arriba - 12}" text-anchor="middle" ${S.sprints[i].actual ? 'style="fill:var(--red);font-weight:600"' : ""}>S${n}</text>`);
+    o += `<text class="t2" x="${izq + sp.length * cw + cw / 2}" y="${arriba - 12}" text-anchor="middle">Sigue</text>`;
+    ep.forEach((e, r) => {
+      const y = arriba + r * alto, col = COL[e] || "#888";
+      o += `<text x="0" y="${y + 18}">${esc(epicaNombre(e))}</text><line x1="${izq}" x2="${W - der}" y1="${y + alto}" y2="${y + alto}" stroke="var(--line)"/>`;
+      sp.forEach((n, i) => {
+        const ts = T.filter(t => t.epica === e && t.sprint === n);
+        if (!ts.length) return;
+        const cur = ts.some(t => t.estado !== "hecho");
+        o += `<rect x="${izq + i * cw + 1}" y="${y + 4}" width="${cw - 2}" height="${alto - 8}" rx="3" fill="${col}" opacity="${cur ? 1 : Math.min(1, .45 + ts.length * .15)}"><title>S${n} · ${esc(epicaNombre(e))}: ${ts.map(t => t.titulo).join(", ")}</title></rect>`;
+        if (cur) o += `<rect x="${izq + i * cw + 1}" y="${y + 4}" width="${cw - 2}" height="${alto - 8}" rx="3" fill="url(#rs)" pointer-events="none"/>`;
+        if (cw > 26) o += `<text x="${izq + i * cw + cw / 2}" y="${y + 18}" text-anchor="middle" style="fill:#fff;font-weight:600" pointer-events="none">${ts.length}</text>`;
+      });
+      const pend = T.filter(t => t.epica === e && !t.sprint).length;
+      if (pend) o += `<rect x="${izq + sp.length * cw + 2}" y="${y + 5}" width="${cw - 4}" height="${alto - 10}" rx="3" fill="none" stroke="${col}" stroke-width="1.5" stroke-dasharray="4 3"/><text x="${izq + sp.length * cw + cw / 2}" y="${y + 18}" text-anchor="middle">${pend}</text>`;
+    });
+    $("s-gantt").innerHTML = `<svg width="${W}" height="${H + 6}" viewBox="0 0 ${W} ${H + 6}">${o}</svg>`;
+  });
+
+  // Tablero del proyecto
+  const usadas = [...new Set(T.map(t => t.epica))];
+  const pintarTableroS = () => {
+    const vis = T.filter(t => filtroS === "todas" || t.epica === filtroS);
+    const col = (titulo, ts, cuerpo) => `<div class="col"><h3>${titulo}<span>${ts.length}</span></h3>${cuerpo || ts.map(t => tarjeta(t, `<div class="pie"><span>${esc(t.id)}</span><span>${esc(epicaNombre(t.epica))}</span></div>`)).join("") || `<div class="vacio">Nada aquí.</div>`}</div>`;
+    const hechasV = vis.filter(t => t.estado === "hecho");
+    const grupos = S.sprints.filter(s => !s.actual).map(s => [s, hechasV.filter(t => t.sprint === s.n)]).filter(([, ts]) => ts.length).reverse();
+    const cuerpoHecho = grupos.map(([s, ts]) => `<details class="grupo"><summary>S${s.n} · ${esc(s.nombre)} (${ts.length})</summary>${ts.map(t => tarjeta(t, `<div class="pie"><span>${esc(t.id)}</span><span>${esc(epicaNombre(t.epica))}</span></div>`)).join("")}</details>`).join("");
+    $("s-tablero").innerHTML = col("Por hacer", vis.filter(t => t.estado === "por hacer")) + col("En curso", vis.filter(t => t.estado === "en curso")) + col("Hecho", hechasV, cuerpoHecho || `<div class="vacio">Nada aquí.</div>`) + col("Lo decide el dueño", vis.filter(t => t.estado === "dueño"));
+  };
+  const cambiarS = f => { filtroS = f; filtros($("s-filtros"), usadas, filtroS, cambiarS); pintarTableroS(); };
+  filtros($("s-filtros"), usadas, filtroS, cambiarS);
+  pintarTableroS();
+
+  // Velocidad
+  const vel = S.sprints.map(s => [s, T.filter(t => t.sprint === s.n && t.estado === "hecho").length, T.filter(t => t.sprint === s.n).length]);
+  const maxV = Math.max(...vel.map(v => v[2]));
+  figura($("s-velocidad"), (W, H) => {
+    const m = {l: 24, r: 6, t: 18, b: 24}, bw = (W - m.l - m.r) / vel.length;
+    const y = v => m.t + (1 - v / maxV) * (H - m.t - m.b);
+    let o = "";
+    for (const v of [0, Math.round(maxV / 2), maxV]) o += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+    vel.forEach(([s, h, tot], i) => {
+      const x0 = m.l + i * bw + bw * .18, w = bw * .64;
+      if (s.actual) o += `<rect x="${x0}" y="${y(tot)}" width="${w}" height="${y(0) - y(tot)}" fill="none" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+      o += `<rect x="${x0}" y="${y(h)}" width="${w}" height="${y(0) - y(h)}" fill="${s.actual ? "var(--red)" : "var(--ink)"}"><title>S${s.n} · ${esc(s.nombre)}: ${h} hechas</title></rect>`;
+      if (bw > 22) o += `<text x="${x0 + w / 2}" y="${y(s.actual ? tot : h) - 5}" text-anchor="middle">${s.actual ? h + "/" + tot : h}</text>`;
+      if (W > 420 || i % 2 === 0) o += `<text x="${x0 + w / 2}" y="${H - 6}" text-anchor="middle" style="fill:var(--soft)">S${s.n}</text>`;
+    });
+    $("s-velocidad").innerHTML = `<svg viewBox="0 0 ${W} ${H}">${o}</svg>`;
+  });
+
+  // Avance por área
+  $("s-epicas").innerHTML = S.epicas.map(e => {
+    const ts = T.filter(t => t.epica === e.id); if (!ts.length) return "";
+    const h = ts.filter(t => t.estado === "hecho").length, c = ts.filter(t => t.estado === "en curso").length, n = ts.length;
+    return `<div class="epica"><span>${esc(e.nombre)}</span><span class="pista"><i style="width:${h / n * 100}%;background:${COL[e.id]}"></i><i style="width:${c / n * 100}%;background:${COL[e.id]};opacity:.4"></i></span><b>${h}/${n}</b></div>`;
+  }).join("");
+
+  // Arquitectura
+  const N = {
+    motor: [30, 290, 840, 50, "Motor Semilla (Godot propio, solo los módulos necesarios)", "#64748b"],
+    editor: [30, 30, 200, 60, "Editor de mundos (dentro de la app)", "#2f5bea"],
+    seed: [250, 30, 200, 60, "Mundo .seed (reglas, eventos, scripts)", "#ff4a1c"],
+    cardinal: [470, 30, 180, 60, "Cardinal (Rust)", "#0f9a55"],
+    nexus: [690, 30, 180, 60, "Nexus (cuentas, viajes)", "#0f9a55"],
+    relevo: [30, 170, 200, 60, "Relevo (código corto)", "#0f9a55"],
+    cliente: [250, 170, 200, 60, "Cliente: jugar", "#2f5bea"],
+    sgodot: [470, 170, 180, 60, "Servidor Godot", "#64748b"]
+  };
+  const ctr = k => { const [x, y, w, h] = N[k]; return [x + w / 2, y + h / 2]; };
+  const borde = (a, b) => { const [x, y, w, h] = N[a], [cx, cy] = ctr(a), [tx, ty] = ctr(b); const dx = tx - cx, dy = ty - cy; const s = Math.min(Math.abs(w / 2 / (dx || 1e-6)), Math.abs(h / 2 / (dy || 1e-6))); return [cx + dx * s, cy + dy * s]; };
+  const E = [["cliente", "cardinal", "WebSocket + TLS"], ["cliente", "relevo", ""], ["editor", "seed", "guarda"], ["seed", "cardinal", "carga"], ["cardinal", "nexus", "latido"], ["cliente", "sgodot", ""], ["sgodot", "nexus", "latido"]];
+  let a = `<defs><marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--soft)"/></marker></defs>`;
+  for (const [p, q, l] of E) { const [x1, y1] = borde(p, q), [x2, y2] = borde(q, p); a += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--soft)" stroke-width="1.5" marker-end="url(#fl)" marker-start="url(#fl)"/>`; if (l) a += `<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 6}" text-anchor="middle" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px;fill:var(--soft)">${l}</text>`; }
+  for (const k in N) { const [x, y, w, h, t, c] = N[k]; a += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${c}"/><foreignObject x="${x + 8}" y="${y + 4}" width="${w - 16}" height="${h - 8}"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font:600 13px/1.25 'Instrument Sans',sans-serif">${esc(t)}</div></foreignObject>`; }
+  for (const k of ["cliente", "sgodot"]) { const [cx] = ctr(k); a += `<line x1="${cx}" x2="${cx}" y1="${N[k][1] + N[k][3]}" y2="290" stroke="var(--line)" stroke-width="6"/>`; }
+  $("s-arq").innerHTML = `<svg viewBox="0 0 900 350">${a}</svg>`;
+
+  $("s-commits").innerHTML = S.commits.map(([h, m]) => `<div class="fila"><code>${esc(h)}</code><span>${esc(m)}</span><span></span></div>`).join("");
+  $("s-ci").innerHTML = `<div class="nota">Commit ${esc(S.ci.commit)}</div>` + S.ci.resultado.map(([n, r]) => `<div class="fila"><span>${esc(n)}</span><span></span><span class="${r === "ok" ? "ok" : "no"}">${r === "ok" ? "en verde" : esc(r)}</span></div>`).join("");
+}
+
+/* ---------- Pestañas, carga y refresco ---------- */
+function pestana(cual) {
+  for (const k of ["jornada", "semilla"]) { $(k).hidden = k !== cual; $("tab-" + k).setAttribute("aria-selected", k === cual); }
+  if (location.hash !== "#" + cual) history.replaceState(null, "", "#" + cual);
+}
+$("tab-jornada").onclick = () => pestana("jornada");
+$("tab-semilla").onclick = () => pestana("semilla");
+window.addEventListener("hashchange", () => pestana(location.hash === "#semilla" ? "semilla" : "jornada"));
+pestana(location.hash === "#semilla" ? "semilla" : "jornada");
+
+async function cargar() {
+  try {
+    const r = await fetch("datos.json?t=" + Date.now(), {cache: "no-store"});
+    const texto = await r.text();
+    D = JSON.parse(texto);
+    observadores.splice(0).forEach(o => o.disconnect());
+    pintarJornada(); pintarSemilla();
+    const act = new Date(D.actualizado);
+    $("vivo").innerHTML = `<i></i>Actualizado ${esc(act.toLocaleString("es-CO", {timeZone: D.zona, weekday: "short", hour: "numeric", minute: "2-digit"}))}`;
+  } catch (e) {
+    $("vivo").innerHTML = `<span class="error">No se pudieron leer los datos; reintento en un minuto.</span>`;
+  }
+}
+cargar();
+setInterval(cargar, 60000);
+}
+</script>

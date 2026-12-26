@@ -23,6 +23,7 @@ extends MultiplayerAPIExtension
 ## semilla-editor.1, así un cliente del juego nunca entra en una sesión de
 ## edición ni al revés.
 
+const Entidades = preload("res://core/entidades.gd")
 const Clases = preload("res://red/clases.gd")
 
 const VERSION := 1
@@ -54,6 +55,7 @@ const BYTES := "bytes"
 const D := "d"
 const DI := "di"
 const J := "j"  # objeto JSON tal cual (los números quedan como decimales)
+const L := "l"  # lista JSON (los números enteros vuelven a ser int)
 
 ## Servidor → cliente. método → {t, tipo?, destino, campos [[nombre, tipo]...]}
 ## destino: "main" (escena principal), "entidad" (lleva "id"), "propio" (el
@@ -64,6 +66,13 @@ const S_C := {
 	"viajar": {"t": "viajar", "destino": "main", "campos": [["ip", T], ["puerto", I], ["nombre", T], ["pase", T], ["cert", T]]},
 	"reproducir_sonido": {"t": "sonido", "destino": "main", "campos": [["recurso", T]]},
 	"cambiar_bloque": {"t": "bloque", "destino": "main", "campos": [["id", T], ["visible", B], ["pos", V3], ["duracion", F]]},
+	"actualizar_misiones": {"t": "misiones", "destino": "main", "campos": [["misiones", D], ["ofrece", D]]},
+	"actualizar_partida": {"t": "partida", "destino": "main", "campos": [["estado", T], ["ronda", I], ["queda", F],
+		["jugadores", I], ["equipos", D], ["tabla", L], ["ganador", T], ["variables", D]]},
+	"mostrar_anuncio": {"t": "anuncio", "destino": "main", "campos": [["texto", T]]},
+	"cambiar_voxel": {"t": "voxel", "destino": "main", "campos": [["pos", V3], ["m", I]]},
+	"confirmar": {"t": "yo", "destino": "propio", "campos": [["n", I], ["pos", V3], ["vel", V3]]},
+	"recibir_voxeles": {"t": "voxeles", "destino": "main", "campos": [["cambios", L]]},
 	"mostrar_texto": {"t": "efecto", "tipo": "texto", "destino": "entidad", "campos": [["texto", T], ["color", C]]},
 	"mostrar_golpe": {"t": "efecto", "tipo": "golpe", "destino": "entidad", "campos": [["cantidad", I]]},
 	"mostrar_habilidad": {"t": "efecto", "tipo": "habilidad", "destino": "entidad", "campos": [["texto", T], ["color", C], ["radio", F]]},
@@ -83,11 +92,14 @@ const S_C := {
 ## Cliente → servidor.
 const C_S := {
 	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["contrasena", T], ["pase", T], ["cuenta", T]]},
-	"recibir_entrada": {"t": "entrada", "destino": "propio", "campos": [["dir", V2], ["salto", B]]},
+	"recibir_entrada": {"t": "entrada", "destino": "propio", "campos": [["dir", V2], ["salto", B], ["n", I]]},
 	"pedir_ataque": {"t": "atacar", "destino": "propio", "campos": []},
 	"usar_habilidad": {"t": "habilidad", "destino": "propio", "campos": [["id", T]]},
 	"usar_objeto": {"t": "usar", "destino": "propio", "campos": [["objeto", T]]},
 	"hablar": {"t": "hablar", "destino": "propio", "campos": [["npc", T]]},
+	"usar_entidad": {"t": "usar_entidad", "destino": "propio", "campos": [["id", I]]},
+	"pedir_voxel": {"t": "voxel", "destino": "propio", "campos": [["pos", V3], ["m", I]]},
+	"pulsar_tecla": {"t": "tecla", "destino": "propio", "campos": [["tecla", I]]},
 	"enviar_chat": {"t": "chat", "destino": "propio", "campos": [["texto", T]]},
 	"ofrecer": {"t": "avatar_ofrecer", "destino": "avatares", "campos": [["huella", T], ["tamano", I]]},
 	"subir_trozo": {"t": "avatar_trozo", "destino": "avatares", "campos": [["huella", T], ["i", I], ["datos", BYTES]]},
@@ -162,10 +174,18 @@ var _enviado := {}
 ## Interés por zonas (como servidor/cardinal/src/juego.rs): por cada conexión, las entidades
 ## que ya conoce. Cada una recibe solo lo que tiene cerca («juego.interes» del mundo).
 var _vistas := {}
+## Campos que viajan «por partes»: en un `cambio` va solo lo que cambió de cada componente.
+const POR_CAMPOS := ["comps"]
 ## Campos de un jugador que solo recibe él mismo.
 const PRIVADOS := ["experiencia", "stats", "recursos", "inventario", "equipo", "misiones"]
 var _aparecedores := {}  # clase -> aparecedor (red/aparecedor.gd)
 var _siguiente_entidad := 1000
+## Rejilla del interés por zonas (ver _actualizar_rejilla).
+var _rejilla := {}
+var _rejilla_lado := 0.0
+var _rejilla_sucia := true
+var _moviles: Array = []
+var _lejanas: Array = []
 var _ultimo_envio_ms := 0
 
 
@@ -472,6 +492,8 @@ static func desde_json(v: Variant, tipo: String) -> Variant:
 			return normalizar(v) if v is Dictionary else {}
 		J:
 			return v if v is Dictionary else {}
+		L:
+			return normalizar(v) if v is Array else []
 		DI:
 			var d := {}
 			if v is Dictionary:
@@ -737,13 +759,68 @@ func _centro_de(destino: int) -> Vector3:
 
 
 func _le_interesa(destino: int, id: int, margen: float, radio: float, centro: Vector3) -> bool:
-	if radio <= 0.0 or destino == id:
+	if destino == id:
 		return true
 	var nodo: Node = _entidades.get(id)
 	if nodo == null or not is_instance_valid(nodo):
 		return false
+	var propia := _distancia_propia(nodo)
+	if propia >= 0.0:
+		radio = propia   # componente «red» de una entidad: 0 = la ven todos
+	if radio <= 0.0:
+		return true
 	var p: Variant = _pos_entidad(nodo)
 	return p is Vector3 and Vector2(p.x - centro.x, p.z - centro.z).length() <= radio * margen
+
+
+## La distancia de interés propia de una entidad del creador (componente «red»), o -1.
+func _distancia_propia(nodo: Node) -> float:
+	var c: Variant = nodo.get("comps")
+	return Entidades.distancia_red(c) if c is Dictionary and nodo.get_meta("clase_red", "") == "entidad" else -1.0
+
+
+## Rejilla del interés por zonas: las entidades del creador no se mueven, así que se reparten en
+## celdas del tamaño del radio (con su margen). Cada conexión revisa solo las 9 celdas que la
+## rodean, más lo que se mueve (jugadores, enemigos, botín) y las entidades con un radio propio
+## más grande que el del mundo. Se rehace solo cuando aparece o desaparece una entidad.
+func _actualizar_rejilla(radio: float) -> void:
+	var lado := radio * 1.15
+	if not _rejilla_sucia and lado == _rejilla_lado:
+		return
+	_rejilla_sucia = false
+	_rejilla_lado = lado
+	_rejilla.clear()
+	_moviles.clear()
+	_lejanas.clear()
+	for id in _entidades:
+		var nodo: Node = _entidades[id]
+		if not is_instance_valid(nodo):
+			continue
+		if nodo.get_meta("clase_red", "") != "entidad" or nodo.get("movil") == true:
+			_moviles.append(id)
+			continue
+		var propia := _distancia_propia(nodo)
+		if propia == 0.0 or propia > radio:
+			_lejanas.append(id)
+			continue
+		var p: Vector3 = (nodo as Node3D).position
+		var celda := Vector2i(floori(p.x / lado), floori(p.z / lado))
+		if not _rejilla.has(celda):
+			_rejilla[celda] = []
+		_rejilla[celda].append(id)
+
+
+## Las entidades que podrían interesarle a quien mira desde `centro` (todas, sin radio).
+func _candidatas(centro: Vector3, radio: float) -> Array:
+	if radio <= 0.0:
+		return _entidades.keys()
+	_actualizar_rejilla(radio)
+	var lista: Array = _moviles + _lejanas
+	var c := Vector2i(floori(centro.x / _rejilla_lado), floori(centro.z / _rejilla_lado))
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			lista.append_array(_rejilla.get(c + Vector2i(dx, dz), []))
+	return lista
 
 
 ## Le aparece a `destino` lo que ahora tiene cerca y le desaparece lo que quedó lejos.
@@ -753,8 +830,10 @@ func _mostrar_cercanos(destino: int) -> void:
 	var conoce: Dictionary = _vistas[destino]
 	var radio := _radio_interes()
 	var centro := _centro_de(destino)
-	for id in _entidades:
-		var nodo: Node = _entidades[id]
+	for id in _candidatas(centro, radio):
+		var nodo: Node = _entidades.get(id)
+		if nodo == null:
+			continue
 		if conoce.has(id) or not is_instance_valid(nodo) or nodo.is_queued_for_deletion():
 			continue
 		if _le_interesa(destino, id, 1.0, radio, centro):
@@ -876,7 +955,10 @@ func _aplicar_campos(nodo: Node, msg: Dictionary) -> void:
 		return
 	for campo in sinc.al_cambiar:
 		if msg.has(campo):
-			nodo.set(campo, para_propiedad(nodo.get(campo), msg[campo]))
+			if nodo.has_method("recibir_" + campo):
+				nodo.call("recibir_" + campo, msg[campo])   # se combina con lo que ya tenía
+			else:
+				nodo.set(campo, para_propiedad(nodo.get(campo), msg[campo]))
 
 
 # --- Entidades ------------------------------------------------------------------
@@ -897,6 +979,7 @@ func registrar_entidad(nodo: Node, clase: String, datos: Dictionary) -> void:
 	nodo.set_meta("clase_red", clase)
 	nodo.set_meta("datos_red", datos)
 	_entidades[id] = nodo
+	_rejilla_sucia = true
 	_enviado[id] = _foto(nodo)
 	nodo.tree_exiting.connect(_quitar_entidad.bind(id, nodo), CONNECT_ONE_SHOT)
 	if _modo == "servidor":
@@ -915,6 +998,7 @@ func _quitar_entidad(id: int, nodo: Node) -> void:
 		return
 	_entidades.erase(id)
 	_enviado.erase(id)
+	_rejilla_sucia = true
 	if _modo == "servidor":
 		var texto := _json({"t": "desaparecer", "id": id})
 		for destino in _destinos(0):
@@ -928,11 +1012,20 @@ func _aparecer(id: int, nodo: Node) -> Dictionary:
 	msg.merge(Clases.codificar(nodo.get_meta("clase_red"), nodo, nodo.get_meta("datos_red")))
 	var pos: Variant = nodo.get("pos_red")
 	msg["pos"] = a_json(pos if pos is Vector3 else (nodo as Node3D).position)
-	msg["giro"] = snappedf(float(nodo.get("orientacion")), 0.001) if nodo.get("orientacion") != null else 0.0
+	if nodo.get("orientacion") != null:
+		msg["giro"] = snappedf(float(nodo.get("orientacion")), 0.001)
+	elif not msg.has("giro"):
+		msg["giro"] = 0.0   # las entidades mandan su giro en grados (red/clases.gd)
 	var sinc := nodo.get_node_or_null("Sincronizador")
 	if sinc:
 		for campo in sinc.al_cambiar:
-			msg[campo] = a_json(nodo.get(campo))
+			if not msg.has(campo):
+				msg[campo] = a_json(nodo.get(campo))
+	if msg.get("comps") is Dictionary:
+		if msg["comps"].is_empty():
+			msg.erase("comps")
+		else:
+			msg["comps"] = a_json(msg["comps"])
 	return msg
 
 
@@ -997,6 +1090,15 @@ func _replicar() -> void:
 		var cambio := {}
 		for campo in sinc.al_cambiar:
 			var v: Variant = nodo.get(campo)
+			if campo in POR_CAMPOS and antes.get(campo) is Dictionary and v is Dictionary:
+				# Componentes de una entidad: solo los campos que cambiaron (null = se quitó).
+				var dif := Entidades.diferencia(antes[campo], v)
+				if not dif.is_empty():
+					antes[campo] = v.duplicate(true)
+					cambio[campo] = a_json(dif)
+					if dif.has("red"):
+						_rejilla_sucia = true   # cambió hasta dónde se ve
+				continue
 			if not antes.has(campo) or typeof(antes[campo]) != typeof(v) or antes[campo] != v:
 				antes[campo] = v.duplicate(true) if v is Dictionary or v is Array else v
 				cambio[campo] = a_json(v)
@@ -1021,8 +1123,8 @@ func _replicar() -> void:
 			_enviar_texto(destino, estado)
 		for cambio in cambios:
 			var id_c := int(cambio["id"])
-			if radio > 0.0 and not conoce.has(id_c):
-				continue
+			if not conoce.has(id_c):
+				continue   # no la conoce (lejos, o con un radio propio más corto)
 			var suyo: Dictionary = _solo_publico(destino, id_c, cambio.duplicate())
 			if suyo.size() > 1:
 				suyo["t"] = "cambio"

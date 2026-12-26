@@ -116,6 +116,8 @@ static func mundo_desde_cero(nombre: String, op: Dictionary) -> Dictionary:
 	}
 	if op.has("camara") and not es_2d:
 		juego["camara"] = str(op["camara"])
+	if str(op.get("dibujo", "normal")) == "plano":
+		juego["dibujo"] = "plano"
 	if op.has("max_jugadores"):
 		juego["max_jugadores"] = int(op["max_jugadores"])
 	var d := {

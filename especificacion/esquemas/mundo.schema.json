@@ -26,6 +26,16 @@
 		"jugador": { "$ref": "#/$defs/jugador_v1" },
 		"reglas": { "$ref": "#/$defs/reglas" },
 		"juego": { "$ref": "#/$defs/juego" },
+		"conversion": {
+			"description": "Cómo cuenta aquí lo que trae un personaje de otros mundos (mundo.md, «La conversión»)",
+			"type": "object",
+			"properties": {
+				"nivel": { "type": ["string", "number"] },
+				"objetos": { "type": "object", "maxProperties": 100, "additionalProperties": { "type": "string" } },
+				"avatares": { "type": "boolean" }
+			},
+			"additionalProperties": false
+		},
 		"bloques": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/bloque" } },
 		"terreno": {
 			"description": "Terreno esculpido: rejilla de (celdas+1)² alturas, fila por fila (semilla/core/terreno.gd)",
@@ -60,6 +70,10 @@
 		"modelos": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/modelo_colocado" } },
 		"musica": { "type": "string" },
 		"volumen_musica": { "type": "number" },
+		"tipos_entidad": { "description": "Tipos de entidad que inventa el creador, armados con componentes (ver entidades.md). Hasta 200.", "type": "object", "maxProperties": 200, "propertyNames": { "pattern": "^[a-z0-9_]{1,32}$" }, "additionalProperties": { "type": "object", "required": ["componentes"], "properties": { "nombre": { "type": "string" }, "componentes": { "type": "object", "propertyNames": { "enum": ["colision", "etiqueta", "fisica", "modelo", "movimiento", "recogible", "red", "sensor", "vehiculo", "vida"] } }, "codigo": { "description": "Código por entidad (codigo.md, «Código por entidad»): un código Semilla por suceso.", "type": "object", "additionalProperties": false, "properties": { "usar": { "type": "string", "maxLength": 4000 }, "tocar": { "type": "string", "maxLength": 4000 }, "danio": { "type": "string", "maxLength": 4000 }, "tecla": { "type": "string", "maxLength": 4000 }, "entrar": { "type": "string", "maxLength": 4000 }, "salir": { "type": "string", "maxLength": 4000 }, "chocar": { "type": "string", "maxLength": 4000 }, "subir": { "type": "string", "maxLength": 4000 }, "bajar": { "type": "string", "maxLength": 4000 }, "cada": { "type": "object", "required": ["segundos", "codigo"], "additionalProperties": false, "properties": { "segundos": { "type": "number", "minimum": 1, "maximum": 3600 }, "codigo": { "type": "string", "maxLength": 4000 } } } } } } } },
+		"entidades": { "description": "Entidades puestas en el mundo (ver entidades.md). Hasta 2000.", "type": "array", "maxItems": 2000, "items": { "type": "object", "required": ["tipo", "pos"], "properties": { "tipo": { "type": "string" }, "pos": { "$ref": "#/$defs/v3" }, "giro": { "type": "number" }, "id": { "description": "Nombre único, para que los eventos la cambien (cambiar_entidad).", "type": "string", "pattern": "^[a-z0-9_]{1,32}$" }, "componentes": { "description": "Componentes propios: se suman, campo por campo, a los de su tipo.", "type": "object", "propertyNames": { "enum": ["colision", "etiqueta", "fisica", "modelo", "movimiento", "recogible", "red", "sensor", "vehiculo", "vida"] }, "additionalProperties": { "type": "object" } } } } },
+		"voxeles": { "description": "Mundo de cubos (ver voxeles.md).", "type": "object", "required": ["tamano"], "properties": { "tamano": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 16, "maximum": 512, "multipleOf": 16 } }, "origen": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer" } }, "materiales": { "type": "object", "maxProperties": 64, "propertyNames": { "pattern": "^([1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])$" }, "additionalProperties": { "type": "object", "required": ["nombre", "color"], "properties": { "nombre": { "type": "string", "maxLength": 30 }, "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "duro": { "type": "boolean" } } } }, "generar": { "type": "object", "required": ["forma"], "properties": { "forma": { "enum": ["plano", "colinas"] }, "semilla": { "type": "integer", "minimum": 0 }, "altura": { "type": "integer", "minimum": 0 }, "variacion": { "type": "integer", "minimum": 0, "maximum": 64 }, "escala": { "type": "integer", "minimum": 4, "maximum": 256 }, "capas": { "type": "array", "items": { "type": "object", "required": ["material"], "properties": { "material": { "type": "integer" }, "grosor": { "type": "integer", "minimum": 1 } } } } } }, "editable": { "type": "boolean" }, "colocables": { "type": "array", "items": { "type": "integer" } } } },
+		"partida": { "description": "Equipos, rondas y la pantalla del juego (ver partida.md).", "type": "object", "additionalProperties": false, "properties": { "equipos": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "object", "required": ["id", "nombre"], "properties": { "id": { "type": "string", "pattern": "^[a-z0-9_]{1,24}$" }, "nombre": { "type": "string", "maxLength": 30 }, "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" } } } }, "rondas": { "type": "object", "properties": { "duracion": { "type": "number" }, "puntos_para_ganar": { "type": "number", "minimum": 0, "maximum": 100000 }, "espera": { "type": "number", "minimum": 1, "maximum": 120 }, "reiniciar": { "type": "boolean" } } }, "hud": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "texto": { "type": "string", "maxLength": 80 }, "marcador": { "type": "boolean" }, "lugar": { "enum": ["arriba_izquierda", "arriba", "arriba_derecha", "abajo_izquierda", "abajo", "abajo_derecha"] }, "tamano": { "enum": ["chico", "normal", "grande"] } } } } } },
 		"_recursos": { "description": "Solo en la red: el servidor añade la lista de recursos (nombre, tipo, extension, huella, tamano) al enviar el mundo.", "type": "object" }
 	},
 	"$defs": {
@@ -152,8 +166,10 @@
 					}
 				},
 				"modo": { "enum": ["un_jugador", "cooperativo", "mmorpg", "jcj"] },
+				"dibujo": { "enum": ["normal", "plano"] },
 				"max_jugadores": { "type": "integer", "minimum": 1, "maximum": 500 },
 				"interes": { "type": "number", "minimum": 0, "maximum": 2000 },
+				"prediccion": { "type": "boolean", "description": "Predicción en el cliente para juegos rápidos (prediccion.md)" },
 				"fisica": {
 					"type": "object",
 					"properties": {
@@ -231,10 +247,12 @@
 			]
 		},
 		"evento": {
-			"type": "object", "required": ["cuando", "hacer"],
+			"type": "object", "required": ["cuando"],
+			"oneOf": [ { "required": ["hacer"], "not": { "required": ["codigo"] } }, { "required": ["codigo"], "not": { "required": ["hacer"] } } ],
 			"properties": {
+				"codigo": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Código Semilla en lugar de 'hacer' (ver especificacion/codigo.md)" },
 				"id": { "type": "string" },
-				"cuando": { "enum": ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir"] },
+				"cuando": { "enum": ["inicio", "cada", "entrar_mundo", "entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "morir", "ronda_empieza", "ronda_termina", "romper_voxel", "poner_voxel"] },
 				"zona": { "type": "string" }, "enemigo": { "type": "string" }, "objeto": { "type": "string" }, "npc": { "type": "string" },
 				"segundos": { "type": "number", "minimum": 1 },
 				"si": { "$ref": "#/$defs/formula" },
@@ -263,13 +281,25 @@
 				{ "required": ["mover_bloque", "a"], "properties": { "mover_bloque": { "$ref": "#/$defs/nombre" }, "a": { "$ref": "#/$defs/v3" }, "duracion": { "type": "number", "minimum": 0, "maximum": 60 } } },
 				{ "required": ["aparecer_enemigo", "pos"], "properties": { "aparecer_enemigo": { "type": "string" }, "pos": { "$ref": "#/$defs/v3" } } },
 				{ "required": ["sonido"], "properties": { "sonido": { "type": "string" }, "a": { "enum": ["jugador", "todos"] } } },
-				{ "required": ["esperar"], "properties": { "esperar": { "type": "number", "minimum": 0, "maximum": 300 } } }
+				{ "required": ["esperar"], "properties": { "esperar": { "type": "number", "minimum": 0, "maximum": 300 } } },
+				{ "required": ["cambiar_entidad", "componentes"], "properties": { "cambiar_entidad": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" }, "componentes": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "object" } } } },
+				{ "required": ["crear_entidad", "pos"], "properties": { "crear_entidad": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" }, "pos": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } } } },
+				{ "required": ["borrar_entidad"], "properties": { "borrar_entidad": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" } } },
+				{ "required": ["sumar_puntos"], "properties": { "sumar_puntos": { "$ref": "#/$defs/formula" } } },
+				{ "required": ["poner_equipo"], "properties": { "poner_equipo": { "type": "string", "pattern": "^[a-z0-9_]{1,24}$" } } },
+				{ "required": ["terminar_ronda"], "properties": { "terminar_ronda": { "const": true } } },
+				{ "required": ["anunciar"], "properties": { "anunciar": { "type": "string", "minLength": 1, "maxLength": 80 }, "a": { "enum": ["jugador", "todos"] } } },
+				{ "required": ["empujar_entidad", "velocidad"], "properties": { "empujar_entidad": { "type": "string" }, "velocidad": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } } } },
+				{ "required": ["lanzar", "pos", "velocidad"], "properties": { "lanzar": { "type": "string" }, "pos": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } }, "velocidad": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } } } },
+				{ "required": ["poner_voxel", "material"], "properties": { "poner_voxel": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } }, "material": { "type": "integer", "minimum": 1, "maximum": 255 } } },
+				{ "required": ["quitar_voxel"], "properties": { "quitar_voxel": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } } } },
+				{ "required": ["wasm", "funcion"], "properties": { "wasm": { "type": "string" }, "funcion": { "type": "string", "minLength": 1, "maxLength": 64 }, "args": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/formula" } } } }
 			]
 		},
 		"recurso": {
 			"type": "object", "required": ["tipo", "archivo"],
 			"properties": {
-				"tipo": { "enum": ["modelo", "textura", "sonido"] },
+				"tipo": { "enum": ["modelo", "textura", "sonido", "wasm"] },
 				"archivo": { "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$" }
 			}
 		},
@@ -277,7 +307,8 @@
 			"type": "object", "required": ["recurso", "pos"],
 			"properties": {
 				"recurso": { "type": "string" }, "pos": { "$ref": "#/$defs/v3" }, "giro": { "type": "number" },
-				"escala": { "oneOf": [ { "type": "number" }, { "$ref": "#/$defs/v3" } ] }, "solido": { "type": "boolean" }
+				"escala": { "oneOf": [ { "type": "number" }, { "$ref": "#/$defs/v3" } ] }, "solido": { "type": "boolean" },
+				"colision": { "enum": ["caja", "piezas"] }, "animacion": { "type": "string", "maxLength": 64 }
 			}
 		}
 	}

@@ -1,0 +1,147 @@
+{
+ "formato": "semilla-mundo",
+ "version": 1,
+ "nombre": "Arena de la física",
+ "descripcion": "Pruebas de S21 (especificacion/fisica.md): una pelota que cae y rebota, una torreta con sensor que lanza proyectiles y un carro para manejar.",
+ "aparicion": {
+  "centro": [
+   0,
+   1,
+   0
+  ],
+  "radio": 0
+ },
+ "limite_caida": -20,
+ "bloques": [
+  {
+   "pos": [
+    0,
+    -0.5,
+    0
+   ],
+   "tam": [
+    60,
+    1,
+    60
+   ],
+   "color": "#667766"
+  }
+ ],
+ "tipos_entidad": {
+  "pelota": {
+   "nombre": "Pelota",
+   "componentes": {
+    "modelo": {
+     "forma": "esfera",
+     "tamano": [
+      0.6,
+      0.6,
+      0.6
+     ],
+     "color": "#ffffff"
+    },
+    "fisica": {
+     "rebote": 0.6,
+     "friccion": 0.3
+    }
+   },
+   "codigo": {
+    "chocar": "si choque_fuerza > 3 entonces\n  mensaje(\"¡Bote!\", \"todos\")\nfin"
+   }
+  },
+  "bala": {
+   "nombre": "Bala",
+   "componentes": {
+    "modelo": {
+     "forma": "esfera",
+     "tamano": [
+      0.3,
+      0.3,
+      0.3
+     ],
+     "color": "#ffaa00"
+    },
+    "fisica": {
+     "tipo": "proyectil",
+     "gravedad": 0,
+     "vida_s": 3
+    }
+   },
+   "codigo": {
+    "chocar": "danio(7)\nmensaje(\"¡Te dieron! Fuerza {choque_fuerza}\")"
+   }
+  },
+  "torreta": {
+   "nombre": "Torreta",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      1,
+      1,
+      1
+     ],
+     "color": "#884444"
+    },
+    "sensor": {
+     "radio": 10
+    }
+   },
+   "codigo": {
+    "entrar": "mensaje(\"Te vi, {jugador}\")\nlanzar(\"bala\", entidad.x, 0.5, entidad.z + 1.5, 0, 0, 14)",
+    "salir": "mensaje(\"Te fuiste\")"
+   }
+  },
+  "carro": {
+   "nombre": "Carro",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      1.2,
+      0.6,
+      2
+     ],
+     "color": "#3366cc"
+    },
+    "vehiculo": {
+     "velocidad": 8,
+     "altura": 0.6
+    }
+   },
+   "codigo": {
+    "subir": "mensaje(\"Subiste al carro\")",
+    "bajar": "mensaje(\"Bajaste del carro\")"
+   }
+  }
+ },
+ "entidades": [
+  {
+   "tipo": "pelota",
+   "pos": [
+    8,
+    5,
+    8
+   ],
+   "id": "pelota_1"
+  },
+  {
+   "tipo": "torreta",
+   "pos": [
+    0,
+    0,
+    -8
+   ],
+   "id": "torreta_1"
+  },
+  {
+   "tipo": "carro",
+   "pos": [
+    1.6,
+    0,
+    0
+   ],
+   "id": "carro_1"
+  }
+ ]
+}

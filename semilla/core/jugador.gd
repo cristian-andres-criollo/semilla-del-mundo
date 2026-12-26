@@ -13,20 +13,30 @@ const Muneco = preload("res://core/muneco.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
+const Conversion = preload("res://core/conversion.gd")
+const Entrada = preload("res://cliente/sentidos/entrada.gd")
+const Fuentes = preload("res://cliente/sentidos/fuentes.gd")
+const Sentidos = preload("res://cliente/sentidos/sentidos.gd")
 const Chat = preload("res://cliente/chat.gd")
 const VR = preload("res://cliente/vr.gd")
 const Controles = preload("res://cliente/controles.gd")
+const EntidadesJ = preload("res://core/entidades.gd")
 
 signal murio(jugador: Node)
 signal subio_nivel(jugador: Node)
 signal quiere_hablar(jugador: Node, npc_id: String)
 signal quiere_chatear(jugador: Node, texto: String)
+## Servidor: pidió usar una entidad (tecla E) o pulsó una tecla de acción (código por entidad).
+signal quiere_usar_entidad(jugador: Node, id_red: int)
+signal quiere_voxel(jugador: Node, pos: Vector3i, m: int)
+signal pulso_tecla(jugador: Node, tecla: int)
 
 const INVULNERABLE_AL_REVIVIR_MS := 2000
 const SUAVIZADO := 14.0           # qué tan rápido se alcanza la posición oficial
 const DISTANCIA_TELETRANSPORTE := 4.0  # más lejos que esto: saltar sin deslizar
 const SENSIBILIDAD_RATON := 0.3
 const DISTANCIA_HABLAR := 3.5
+const ESPERA_TECLA_MS := 100      # como mucho 10 teclas de acción por segundo
 
 var peer_id: int = 1
 var nombre := "Jugador"
@@ -52,6 +62,7 @@ var reglas: RefCounted
 # diccionario nuevo al cambiar, para que la red detecte el cambio.
 var inventario: Dictionary = {}  # id -> cantidad
 var equipo: Dictionary = {}      # "arma" / "armadura" -> id
+var equipo_partida := ""         # solo en el servidor: el equipo de la partida (especificacion/partida.md)
 # Misiones: "mundo/mision" -> {estado, progreso}. Las decide Cardinal.
 var misiones: Dictionary = {}
 ## Marcas de los eventos ("mundo/nombre" -> número): las guarda el Nexus. Solo servidor.
@@ -65,6 +76,12 @@ var _misiones_def: Dictionary = {}  # misiones de este mundo (para el HUD)
 
 var _catalogo: Dictionary = {}   # objetos válidos en este mundo
 var _entrada := Vector2.ZERO
+# Predicción en el cliente (especificacion/prediccion.md).
+var _n_entrada := 0          # servidor: la última entrada aplicada; cliente: el número de la última enviada
+var _historial: Array = []   # cliente: [n, dir, salto, delta] que el servidor aún no confirmó
+var correcciones := 0        # cliente: cuántas veces se corrigió (para las pruebas)
+const MAX_HISTORIAL := 120
+var montado: Node = null   # servidor: el vehículo que maneja (especificacion/fisica.md)
 var _saltar := false
 var _gravedad: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 const RADIO := 0.4
@@ -72,6 +89,7 @@ var _estado_fisica := {}          # doble salto y viento entre pasos (core/tipo_
 var _sentido := {}                # lo que el jugador siente donde está (agua, viento...)
 var _zona_acumulada := 0.0        # lava/curación: fracción de punto de vida
 var _ultimo_ataque_ms := -100000
+var _ultima_tecla_ms := -100000
 var _invulnerable_hasta_ms := 0
 var _color: Color
 var _visual: Node3D        # todo lo que gira y se anima (no afecta la física)
@@ -133,7 +151,8 @@ func configurar(d: Dictionary) -> void:
 ## Convierte el nivel universal en estadísticas según las reglas del mundo actual,
 ## y suma lo que da el equipo (según cómo ESTE mundo define cada objeto).
 func _aplicar_reglas() -> void:
-	var nuevas: Dictionary = reglas.stats_para_nivel(nivel)
+	var mundo := _mundo()
+	var nuevas: Dictionary = reglas.stats_para_nivel(Conversion.nivel(mundo.conversion(), nivel) if mundo else nivel)
 	for ranura in equipo:
 		var objeto: Dictionary = _catalogo.get(equipo[ranura], {})
 		# Solo cuenta si en ESTE mundo ese objeto va en esa ranura.
@@ -191,6 +210,7 @@ func _ready() -> void:
 		_crear_panel_dialogo()
 		_chat = Chat.new()
 		add_child(_chat)
+		_enchufar_entrada_y_sentidos()
 		_chat.enviar.connect(func(texto: String) -> void:
 			# Con el diálogo de un NPC abierto, lo que escribes se lo dices a él.
 			if _panel_dialogo.visible and not texto.begins_with("/"):
@@ -218,8 +238,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _es_local():
+		_sentir()
 	# Interpolación: los clientes se deslizan hacia la posición oficial.
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() and not (_es_local() and _con_prediccion()):
 		if position.distance_to(pos_red) > DISTANCIA_TELETRANSPORTE:
 			position = pos_red
 		else:
@@ -228,6 +250,10 @@ func _process(delta: float) -> void:
 	if _animador and delta > 0.0:
 		var paso := position - _pos_anterior
 		_animador.velocidad = lerpf(_animador.velocidad, Vector2(paso.x, paso.z).length() / delta, 1.0 - exp(-10.0 * delta))
+		if "velocidad_vertical" in _animador:
+			# El muñeco de piezas y el avatar VRM saltan, caen y se desploman al morir.
+			_animador.velocidad_vertical = lerpf(_animador.velocidad_vertical, paso.y / delta, 1.0 - exp(-12.0 * delta))
+			_animador.muerto = vida <= 0
 	_pos_anterior = position
 
 	_etiqueta.text = "%s · Nv %d\nHP %d/%d" % [nombre, nivel, vida, vida_max]
@@ -247,7 +273,8 @@ func _process(delta: float) -> void:
 		_ajustar_camara()
 		_pivote_camara.rotation_degrees = Vector3(_pitch_camara, _yaw_camara, 0.0)
 	if _vr:
-		_vr.mostrar_datos("%s · Nv %d\n%s" % [nombre, nivel, _texto_estadisticas("\n")])
+		_vr.mostrar_datos("%s · Nv %d\n%s" % [nombre, nivel, _texto_estadisticas("\n")], _filas_inventario())
+		_vr.mostrar_dialogo(_texto_dialogo_vr())
 
 
 func _physics_process(delta: float) -> void:
@@ -308,30 +335,26 @@ func _es_local() -> bool:
 
 
 func _enviar_entrada(delta: float) -> void:
-	var dir := Vector2.ZERO
-	if Controles.pulsada("adelante") or Input.is_physical_key_pressed(KEY_UP):
-		dir.y -= 1.0
-	if Controles.pulsada("atras") or Input.is_physical_key_pressed(KEY_DOWN):
-		dir.y += 1.0
-	if Controles.pulsada("izquierda") or Input.is_physical_key_pressed(KEY_LEFT):
-		dir.x -= 1.0
-	if Controles.pulsada("derecha") or Input.is_physical_key_pressed(KEY_RIGHT):
-		dir.x += 1.0
-	var salto := Controles.pulsada("saltar")
+	# La intención sale de la capa de entrada (S30): teclado, mando, visor y dispositivos por el puente.
+	var entrada: Node = Entrada.actual
+	var intencion: Dictionary = entrada.leer() if entrada else {}
+	var dir: Vector2 = intencion.get("mover", Vector2.ZERO)
+	var salto := bool(intencion.get("saltar", false))
 	if _chat and _chat.escribiendo():
 		dir = Vector2.ZERO  # mientras se escribe, las teclas son para el chat
 		salto = false
+	if entrada:
+		for accion in entrada.tomar_acciones():
+			_hacer_accion(accion)
 
 	# "Adelante" es hacia donde mira la cámara.
 	if dir != Vector2.ZERO:
 		var en_mundo := Basis(Vector3.UP, deg_to_rad(_yaw_camara)) * Vector3(dir.x, 0.0, dir.y)
 		dir = Vector2(en_mundo.x, en_mundo.z)
-	# Con visor, el stick izquierdo ya da la dirección en el mundo.
-	if _vr:
-		var con_visor: Vector2 = _vr.direccion()
-		if con_visor != Vector2.ZERO:
-			dir = con_visor
-		salto = salto or _vr.saltando()
+	# El visor y el puente pueden dar la dirección ya en el mundo (el stick izquierdo del visor).
+	var en_el_mundo: Vector2 = intencion.get("mover_mundo", Vector2.ZERO)
+	if en_el_mundo != Vector2.ZERO:
+		dir = en_el_mundo
 
 	# Bots de prueba: "caminar" va a +X, "portal" va al primer portal;
 	# todos atacan sin parar.
@@ -355,7 +378,48 @@ func _enviar_entrada(delta: float) -> void:
 			for id in reglas.habilidades():
 				usar_habilidad.rpc_id(1, id)  # el servidor decide si se puede
 
-	recibir_entrada.rpc_id(1, dir, salto)
+	if _con_prediccion():
+		# Se mueve ya con sus teclas; el servidor lo confirma (o lo corrige) después.
+		_n_entrada += 1
+		_entrada = dir.limit_length(1.0)
+		_saltar = salto
+		_mover(delta)
+		_historial.append([_n_entrada, _entrada, salto, delta])
+		if _historial.size() > MAX_HISTORIAL:
+			_historial.pop_front()
+	recibir_entrada.rpc_id(1, dir, salto, _n_entrada)
+
+
+## ¿El mundo usa predicción en el cliente? (solo para el jugador propio de un cliente)
+func _con_prediccion() -> bool:
+	var mundo := _mundo()
+	return mundo != null and bool(mundo.tipo.get("prediccion", false)) and not multiplayer.is_server()
+
+
+## Servidor → dueño: la última entrada que aplicó, y dónde está de verdad. El cliente se pone ahí y vuelve
+## a aplicar las entradas que el servidor todavía no vio.
+@rpc("authority", "call_remote", "unreliable_ordered")
+func confirmar(n: int, pos: Vector3, vel: Vector3) -> void:
+	if not _es_local() or not _con_prediccion():
+		return
+	while not _historial.is_empty() and int(_historial[0][0]) <= n:
+		_historial.pop_front()
+	var antes := position
+	var entrada_antes := _entrada
+	var saltar_antes := _saltar
+	position = pos
+	velocity = vel
+	for h in _historial:
+		_entrada = h[1]
+		_saltar = h[2]
+		_mover(h[3])
+	_entrada = entrada_antes
+	_saltar = saltar_antes
+	var error := position.distance_to(antes)
+	if error < 0.02:
+		position = antes   # nada que corregir
+	elif error <= DISTANCIA_TELETRANSPORTE:
+		correcciones += 1
 
 
 func _direccion_al_portal() -> Vector2:
@@ -413,6 +477,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_panel_inventario.visible = not _panel_inventario.visible
 	elif Controles.es(event, "atacar"):
 		pedir_ataque.rpc_id(1)
+	elif _tecla_de_accion(event) > 0:
+		if _mundo_con_codigo("tecla"):
+			pulsar_tecla.rpc_id(1, _tecla_de_accion(event))
 	elif event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode >= KEY_2 and event.physical_keycode <= KEY_9:
 		var tecla: int = event.physical_keycode - KEY_0
@@ -435,6 +502,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			75.0 if _modo_camara == "primera_persona" else 10.0)
 
 
+## Una acción suelta de cualquier fuente de la capa de entrada (mando, puente…), como las teclas.
+func _hacer_accion(accion: String) -> void:
+	match accion:
+		"atacar":
+			pedir_ataque.rpc_id(1)
+		"hablar":
+			_hablar_o_cerrar()
+		"pocion":
+			_beber_pocion()
+		"inventario":
+			_panel_inventario.visible = not _panel_inventario.visible
+		"accion_1", "accion_2", "accion_3", "accion_4":
+			if _mundo_con_codigo("tecla"):
+				pulsar_tecla.rpc_id(1, int(accion.right(1)))
+		"romper", "poner", "material":
+			var vista := get_tree().get_first_node_in_group("voxeles_vista")
+			if vista:
+				vista.hacer(accion)
+		_:
+			if accion.begins_with("habilidad_"):
+				var tecla := int(accion.trim_prefix("habilidad_"))
+				for id in reglas.habilidades():
+					if int(reglas.habilidades()[id]["tecla"]) == tecla:
+						usar_habilidad.rpc_id(1, id)
+
+
 ## Tecla E (o botón B del visor): habla con el NPC cercano, o cierra el diálogo.
 func _hablar_o_cerrar() -> void:
 	if _panel_dialogo.visible:
@@ -443,17 +536,61 @@ func _hablar_o_cerrar() -> void:
 		var cercano := _npc_cercano()
 		if not cercano.is_empty():
 			hablar.rpc_id(1, str(cercano["id"]))
+			return
+		var entidad := _entidad_para_usar()
+		if entidad:
+			usar_entidad.rpc_id(1, int(entidad.get_meta("id_red")))
+
+
+## La tecla de acción (1 a 4) de este evento, o 0.
+func _tecla_de_accion(event: InputEvent) -> int:
+	for n in range(1, 5):
+		if Controles.es(event, "accion_%d" % n):
+			return n
+	return 0
+
+
+## ¿Algún tipo de entidad del mundo tiene código para ese suceso?
+func _mundo_con_codigo(suceso: String) -> bool:
+	var mundo := _mundo()
+	var tipos: Variant = mundo.datos.get("tipos_entidad", {}) if mundo and mundo.get("datos") is Dictionary else {}
+	if not tipos is Dictionary:
+		return false
+	for t in tipos.values():
+		if t is Dictionary and t.get("codigo") is Dictionary and t["codigo"].has(suceso):
+			return true
+	return false
+
+
+## La entidad más cercana con código «usar» al alcance (como un NPC), o null.
+func _entidad_para_usar() -> Node:
+	if not _mundo_con_codigo("usar"):
+		return null
+	var tipos: Dictionary = _mundo().datos.get("tipos_entidad", {})
+	var mejor: Node = null
+	var mejor_distancia := DISTANCIA_HABLAR
+	for e in get_tree().get_nodes_in_group("entidades"):
+		var t: Variant = tipos.get(e.tipo)
+		if not e.has_meta("id_red") or not t is Dictionary or not (t.get("codigo") is Dictionary and t["codigo"].has("usar")):
+			continue
+		var tam: Vector3 = EntidadesJ.tamano(e.comps) if e.comps.has("modelo") else Vector3.ZERO
+		var distancia: float = Vector2(position.x - e.position.x, position.z - e.position.z).length() - maxf(tam.x, tam.z) / 2.0
+		if distancia <= mejor_distancia:
+			mejor = e
+			mejor_distancia = distancia
+	return mejor
 
 
 # --- Servidor (Cardinal) -----------------------------------------------------
 
 @rpc("any_peer", "call_local", "unreliable_ordered")
-func recibir_entrada(dir: Vector2, salto: bool) -> void:
+func recibir_entrada(dir: Vector2, salto: bool, n := 0) -> void:
 	if not multiplayer.is_server():
 		return
 	# Validación: solo el dueño puede mover a este jugador.
 	if multiplayer.get_remote_sender_id() != peer_id:
 		return
+	_n_entrada = n
 	# Validación: nadie puede ir más rápido de lo permitido.
 	_entrada = dir.limit_length(1.0)
 	_saltar = salto
@@ -472,14 +609,16 @@ func pedir_ataque() -> void:
 	_ultimo_ataque_ms = ahora
 	mostrar_ataque.rpc()
 	# Validación: solo se golpea a quien está realmente cerca (según el servidor).
-	for enemigo in get_tree().get_nodes_in_group("enemigos"):
+	# Los enemigos y las entidades con «vida» (especificacion/entidades.md).
+	for enemigo in get_tree().get_nodes_in_group("enemigos") + get_tree().get_nodes_in_group("golpeables"):
 		if enemigo.esta_vivo() and enemigo.position.distance_to(position) <= reglas.alcance_ataque():
 			enemigo.recibir_danio(reglas.danio(variables_combate(), enemigo.variables_combate()), self)
 	# Jugador contra jugador ("juego.modo": "jcj"): también se golpea a los demás jugadores.
 	var mundo := _mundo()
 	if mundo and bool(mundo.tipo.get("jcj", false)):
 		for otro in get_tree().get_nodes_in_group("jugadores"):
-			if otro != self and otro.vida > 0 and otro.position.distance_to(position) <= reglas.alcance_ataque():
+			if otro != self and otro.vida > 0 and not _mismo_equipo(otro) \
+					and otro.position.distance_to(position) <= reglas.alcance_ataque():
 				otro.recibir_danio(reglas.danio(variables_combate(), otro.variables_combate()), self)
 
 
@@ -506,9 +645,13 @@ func usar_habilidad(id: String) -> void:
 	var objetivos := []
 	if h["objetivo"] != "propio":
 		var mas_cerca := float(h["alcance"])
-		for enemigo in get_tree().get_nodes_in_group("enemigos"):
-			if not enemigo.esta_vivo():
-				continue
+		var candidatos := (get_tree().get_nodes_in_group("enemigos") + get_tree().get_nodes_in_group("golpeables")) \
+			.filter(func(e: Node) -> bool: return e.esta_vivo())
+		# Jugador contra jugador: las habilidades también alcanzan a los otros jugadores.
+		var mundo := _mundo()
+		if mundo and bool(mundo.tipo.get("jcj", false)):
+			candidatos += get_tree().get_nodes_in_group("jugadores").filter(func(j: Node) -> bool: return j != self and j.vida > 0 and not _mismo_equipo(j))
+		for enemigo in candidatos:
 			var distancia: float = enemigo.position.distance_to(position)
 			if distancia > float(h["alcance"]):
 				continue
@@ -608,20 +751,24 @@ func _regenerar(delta: float) -> void:
 		recursos = nuevos
 
 
+## Servidor: hacia dónde apuntan sus teclas (x, z), para manejar un vehículo.
+func entrada() -> Vector2:
+	return _entrada
+
+
 func _simular(delta: float) -> void:
+	# Sobre un vehículo: va encima (el Cardinal mueve el vehículo con sus teclas).
+	if montado != null:
+		if is_instance_valid(montado) and not montado.has_meta("quitada"):
+			var altura := float((montado.comps.get("vehiculo", {}) as Dictionary).get("altura", 1.0))
+			position = montado.position + Vector3(0.0, altura, 0.0)
+			velocity = Vector3.ZERO
+			pos_red = position
+			return
+		montado = null
 	# Física de reglas del mundo: gravedad, doble salto, agua, hielo, viento... (core/tipo_juego.gd)
-	var mundo := _mundo()
-	var t: Dictionary = mundo.tipo if mundo else TipoJuego.leer({})
-	var zs: Array = mundo.zonas if mundo else []
-	_sentido = TipoJuego.sentir(zs, position, RADIO)
-	velocity = TipoJuego.velocidad_jugador(t, _sentido, velocity, is_on_floor(), _entrada, _saltar,
-		_estado_fisica, reglas.velocidad(), reglas.salto(), delta)
-	move_and_slide()
-	position = TipoJuego.limitar(t, position, t["plano_z"], RADIO)
+	_mover(delta)
 	pos_red = position
-	var mirar := Vector2(_entrada.x, 0.0) if t["vista"] == "2d" else _entrada
-	if mirar.length() > 0.1:
-		orientacion = atan2(-mirar.x, -mirar.y)
 	# Lava y zonas de curación: vida por segundo (se acumula hasta tener un punto entero).
 	_zona_acumulada += (float(_sentido["cura"]) - float(_sentido["danio"])) * delta
 	if absf(_zona_acumulada) >= 1.0:
@@ -631,6 +778,21 @@ func _simular(delta: float) -> void:
 			recibir_danio(-puntos, null)
 		elif vida > 0 and vida < vida_max:
 			vida = mini(vida + puntos, vida_max)
+
+
+## El movimiento con la entrada de ahora (lo mismo en el servidor y, con predicción, en el cliente).
+func _mover(delta: float) -> void:
+	var mundo := _mundo()
+	var t: Dictionary = mundo.tipo if mundo else TipoJuego.leer({})
+	var zs: Array = mundo.zonas if mundo else []
+	_sentido = TipoJuego.sentir(zs, position, RADIO)
+	velocity = TipoJuego.velocidad_jugador(t, _sentido, velocity, is_on_floor(), _entrada, _saltar,
+		_estado_fisica, reglas.velocidad(), reglas.salto(), delta)
+	move_and_slide()
+	position = TipoJuego.limitar(t, position, t["plano_z"], RADIO)
+	var mirar := Vector2(_entrada.x, 0.0) if t["vista"] == "2d" else _entrada
+	if mirar.length() > 0.1:
+		orientacion = atan2(-mirar.x, -mirar.y)
 
 
 ## Servidor: aplica daño ya calculado por las reglas de combate.
@@ -699,6 +861,41 @@ func hablar(npc_id: String) -> void:
 	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
 		return
 	quiere_hablar.emit(self, npc_id)
+
+
+## Cliente → servidor: romper (m = 0) o poner (m = material) un cubo (especificacion/voxeles.md).
+## El Cardinal lo revisa todo.
+@rpc("any_peer", "call_local", "reliable")
+func pedir_voxel(pos: Vector3, m: int) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
+		return
+	quiere_voxel.emit(self, Vector3i(roundi(pos.x), roundi(pos.y), roundi(pos.z)), m)
+
+
+## Cliente → servidor: usar una entidad (su código «usar»). El Cardinal comprueba que esté cerca.
+@rpc("any_peer", "call_local", "reliable")
+func usar_entidad(id_red: int) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
+		return
+	quiere_usar_entidad.emit(self, id_red)
+
+
+## Cliente → servidor: una tecla de acción (1 a 4) para el código «tecla» de las entidades cercanas.
+@rpc("any_peer", "call_local", "reliable")
+func pulsar_tecla(tecla: int) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0 or tecla < 1 or tecla > 4:
+		return
+	var ahora := Time.get_ticks_msec()
+	if ahora - _ultima_tecla_ms < ESPERA_TECLA_MS:
+		return
+	_ultima_tecla_ms = ahora
+	pulso_tecla.emit(self, tecla)
 
 
 ## Servidor: añade un objeto al inventario. Devuelve false si ya está lleno.
@@ -808,6 +1005,8 @@ func mostrar_subida(nuevo_nivel: int) -> void:
 	Efectos.onda(self, 3.5, Color(1.0, 0.85, 0.2))
 	Efectos.columna(self, Color(1.0, 0.85, 0.3))
 	Sonidos.tocar("nivel", self)
+	if _animador and _animador.has_method("subir_nivel"):
+		_animador.subir_nivel()
 
 
 # --- Construcción ------------------------------------------------------------
@@ -836,6 +1035,9 @@ func _construir_cuerpo() -> void:
 	_etiqueta.position.y = 2.4
 	_etiqueta.modulate = _color
 	_etiqueta.outline_size = 6
+	_etiqueta.visibility_range_end = 45.0   # de más lejos no se lee: no se dibuja
+	_etiqueta.visibility_range_end_margin = 5.0
+	_etiqueta.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(_etiqueta)
 
 
@@ -854,6 +1056,47 @@ func poner_avatar(avatar: Node3D, huella: String) -> void:
 		print("[Avatares] %s ahora usa su avatar '%s'." % [nombre, avatar.get_meta("titulo", "")])
 
 
+## El jugador local enchufa en las capas de entrada y sentidos (S30) su teclado y, si hay, su visor.
+func _enchufar_entrada_y_sentidos() -> void:
+	var entrada: Node = Entrada.actual
+	if entrada:
+		var teclado := Fuentes.Teclado.new()
+		entrada.enchufar("teclado", teclado)
+		if _vr:
+			var visor := Fuentes.Visor.new()
+			visor.vr = _vr
+			entrada.enchufar("visor", visor)
+	var sentidos: Node = Sentidos.actual
+	if sentidos and _vr:
+		var vibra := Sentidos.VibracionVisor.new()
+		vibra.vr = _vr
+		sentidos.enchufar("visor", vibra)
+
+
+## Estímulos para la capa de sentidos: golpes, vida, nivel y posición del jugador local.
+var _vida_sentida := -1
+var _nivel_sentido := -1
+var _posicion_sentida_ms := 0
+
+
+func _sentir() -> void:
+	if Sentidos.actual == null:
+		return
+	if _vida_sentida >= 0 and vida < _vida_sentida:
+		Sentidos.sentir("golpe", {"cantidad": _vida_sentida - vida, "vida": vida, "vida_max": vida_max})
+	if vida != _vida_sentida:
+		Sentidos.sentir("vida", {"vida": vida, "vida_max": vida_max})
+		_vida_sentida = vida
+	if nivel != _nivel_sentido:
+		Sentidos.sentir("nivel", {"nivel": nivel})
+	_nivel_sentido = nivel
+	var ahora := Time.get_ticks_msec()
+	if ahora - _posicion_sentida_ms >= 200:
+		_posicion_sentida_ms = ahora
+		Sentidos.sentir("posicion", {"pos": [snappedf(position.x, 0.01), snappedf(position.y, 0.01), snappedf(position.z, 0.01)],
+			"giro": snappedf(rad_to_deg(orientacion), 0.1)})
+
+
 ## Realidad virtual: cámara en primera persona en la cabeza del visor y
 ## controles con los mandos (ver cliente/vr.gd). El propio cuerpo no se dibuja
 ## (lo verías por dentro); los demás sí lo ven.
@@ -864,6 +1107,24 @@ func _crear_vr() -> void:
 	_vr.atacar.connect(func() -> void: pedir_ataque.rpc_id(1))
 	_vr.hablar.connect(_hablar_o_cerrar)
 	_vr.beber.connect(_beber_pocion)
+	_vr.usar.connect(func(id: String) -> void: usar_objeto.rpc_id(1, id))
+	_vr.decir.connect(func(frase: String) -> void: enviar_chat.rpc_id(1, frase))
+
+
+## En el visor, el diálogo del NPC (o la pista para hablar) flota delante.
+func _texto_dialogo_vr() -> String:
+	if _panel_dialogo == null:
+		return ""
+	if _panel_dialogo.visible:
+		var partes := PackedStringArray([_titulo_dialogo.text])
+		if _cuerpo_dialogo.visible:
+			partes.append(_cuerpo_dialogo.text)
+		if _mision_dialogo.text != "":
+			partes.append(_mision_dialogo.text)
+		partes.append("(B: cerrar)")
+		return "\n".join(partes)
+	var cercano := _npc_cercano()
+	return "" if cercano.is_empty() else "[B] Hablar con %s" % cercano.get("nombre", "")
 
 
 ## Cámara en tercera persona que orbita al jugador. El SpringArm3D la acerca
@@ -920,6 +1181,14 @@ func _ajustar_camara() -> void:
 			_brazo.spring_length = 11.0
 			_brazo.collision_mask = 0
 			_pivote_camara.position.y = 2.0
+			if mundo.tipo.get("dibujo") == "plano":
+				# Dibujo plano: de frente y sin perspectiva, como un juego 2D.
+				_pitch_camara = 0.0
+				_brazo.spring_length = 45.0
+				_camara.projection = Camera3D.PROJECTION_ORTHOGONAL
+				_camara.size = 16.0
+				_camara.far = 400.0
+				mundo.alejar_niebla(200.0)
 
 
 ## Con cámara fija (isométrica, cenital, lateral) el ratón no la gira.
@@ -980,26 +1249,39 @@ func _actualizar_panel_inventario() -> void:
 		vacio.text = "Vacío. Derrota enemigos o busca objetos en el suelo."
 		_lista_inventario.add_child(vacio)
 		return
+	for f in _filas_inventario():
+		var id: String = f["id"]
+		var fila := HBoxContainer.new()
+		var etiqueta := Label.new()
+		etiqueta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		etiqueta.text = f["texto"]
+		fila.add_child(etiqueta)
+		if f["accion"] != "":
+			var boton := Button.new()
+			boton.focus_mode = Control.FOCUS_NONE
+			boton.text = f["accion"]
+			boton.pressed.connect(func() -> void: usar_objeto.rpc_id(1, id))
+			fila.add_child(boton)
+		_lista_inventario.add_child(fila)
+
+
+## El inventario como filas {id, texto, accion} (accion: Usar, Equipar, Quitar o ""
+## si no funciona en este mundo). Lo usan el panel y el menú de la muñeca en VR.
+func _filas_inventario() -> Array:
+	var filas: Array = []
 	var ids := inventario.keys()
 	ids.sort()
 	for id in ids:
 		var objeto: Dictionary = _catalogo.get(id, {})
-		var fila := HBoxContainer.new()
-		var etiqueta := Label.new()
-		etiqueta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var detalle := _detalle_objeto(objeto)
-		etiqueta.text = "%s x%d  (%s)" % [Objetos.nombre(_catalogo, id), int(inventario[id]), detalle]
-		fila.add_child(etiqueta)
+		var accion := ""
 		if not objeto.is_empty():
-			var boton := Button.new()
-			boton.focus_mode = Control.FOCUS_NONE
 			if objeto.get("tipo") == "consumible":
-				boton.text = "Usar"
+				accion = "Usar"
 			else:
-				boton.text = "Quitar" if equipo.values().has(id) else "Equipar"
-			boton.pressed.connect(func() -> void: usar_objeto.rpc_id(1, id))
-			fila.add_child(boton)
-		_lista_inventario.add_child(fila)
+				accion = "Quitar" if equipo.values().has(id) else "Equipar"
+		filas.append({"id": str(id), "texto": "%s x%d  (%s)" % [Objetos.nombre(_catalogo, id), int(inventario[id]), _detalle_objeto(objeto)],
+			"accion": accion})
+	return filas
 
 
 ## "+40 Vida", "+3 Fuerza, +1 Defensa · anillo" o "no funciona aquí".
@@ -1079,6 +1361,18 @@ func recibir_chat(canal: String, autor: String, texto: String) -> void:
 	print("[Chat] %s %s: %s" % [canal, autor, texto])
 	if _chat:
 		_chat.agregar(canal, autor, texto)
+	if _vr:
+		_vr.agregar_chat(canal, autor, texto)
+	# Quien habla mueve la boca (si su avatar VRM tiene expresiones).
+	if canal in ["general", "grupo", "privado_de"]:
+		for j in get_tree().get_nodes_in_group("jugadores"):
+			if str(j.nombre) == autor and j.get("_animador") and j._animador.has_method("hablar"):
+				j._animador.hablar(texto.length() / 12.0, texto)
+				# Los avatares cercanos giran la cabeza hacia quien habló.
+				for otro in get_tree().get_nodes_in_group("jugadores"):
+					if otro != j and otro.get("_animador") and otro._animador.has_method("mirar") \
+							and otro.global_position.distance_to(j.global_position) < 10.0:
+						otro._animador.mirar(j.global_position + Vector3(0.0, 1.5, 0.0))
 	if _modo_bot == "grupo":
 		_bot_leer_chat(canal, texto)
 
@@ -1105,7 +1399,8 @@ func _bot_social(delta: float) -> void:
 	for j in get_tree().get_nodes_in_group("jugadores"):
 		if j != self:
 			otro = str(j.nombre)
-	if _bot_tiempo > 1.5 and not _bot_pasos.has("hola"):
+	# Saluda cuando el otro ya está en el mundo (si entra más tarde, no se perdería el saludo).
+	if _bot_tiempo > 1.5 and otro != "" and not _bot_pasos.has("hola"):
 		_bot_pasos["hola"] = true
 		enviar_chat.rpc_id(1, "Hola a todos, soy %s" % nombre)
 	if _bot_tiempo > 2.5 and not _bot_pasos.has("nadie"):
@@ -1314,3 +1609,8 @@ func _crear_panel_dialogo() -> void:
 	_pista.add_theme_color_override("font_outline_color", Color.BLACK)
 	_pista.add_theme_constant_override("outline_size", 8)
 	capa.add_child(_pista)
+
+
+## En una partida con equipos, los de un mismo equipo no se hacen daño (especificacion/partida.md).
+func _mismo_equipo(otro: Node) -> bool:
+	return equipo_partida != "" and equipo_partida == str(otro.get("equipo_partida"))

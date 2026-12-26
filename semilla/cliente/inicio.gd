@@ -16,6 +16,9 @@ const TipoJuego = preload("res://core/tipo_juego.gd")
 const Relevo = preload("res://red/relevo.gd")
 const Sonidos = preload("res://core/sonidos.gd")
 const FondoMenu = preload("res://cliente/fondo_menu.gd")
+const Rendimiento = preload("res://cliente/rendimiento.gd")
+const ModeracionDueno = preload("res://cliente/moderacion_dueno.gd")
+const Certificados = preload("res://red/certificados.gd")
 
 const ARCHIVO := "user://inicio.cfg"
 const ANCHO := 560.0
@@ -144,6 +147,7 @@ func mostrar(nombre_pagina: String) -> void:
 		"jugar": _pagina_jugar()
 		"crear": _pagina_crear()
 		"publicar": _pagina_publicar()
+		"moderacion": _pagina_moderacion()
 		"cuenta": _pagina_cuenta()
 		"ajustes": _pagina_ajustes()
 		_: _pagina_inicio()
@@ -289,6 +293,7 @@ func _pagina_crear() -> void:
 		return lista.map(func(v: String) -> Array: return [v, TipoJuego.NOMBRES.get(v, v)])
 	elegir.call("vista", "Tipo de juego", nombres.call(TipoJuego.VISTAS))
 	elegir.call("camara", "Cámara (3D)", nombres.call(["tercera_persona", "primera_persona", "isometrica", "cenital"]))
+	elegir.call("dibujo", "Dibujo", nombres.call(TipoJuego.DIBUJOS))
 	elegir.call("modo", "Modo", nombres.call(TipoJuego.MODOS))
 	(opciones["modo"] as OptionButton).select(2)
 	elegir.call("mapa", "Mapa", nombres.call(TipoJuego.MAPAS))
@@ -377,6 +382,71 @@ func _pagina_crear() -> void:
 	_boton("Instalar mundo recibido", func() -> void: dialogo.popup_centered_ratio(0.7))
 
 
+## Publicar → Moderación: lo que el Cardinal de cada mundo publicado anotó (reportes y
+## sanciones) y las órdenes del dueño: vetar para siempre, quitar un veto o perdonar.
+var _mundo_moderado := 0
+
+
+func _pagina_moderacion() -> void:
+	_volver()
+	_titulo("Moderación")
+	_texto("El Cardinal modera solo (tapa insultos, avisa, silencia y expulsa). Aquí ves lo que pasó y decides tú: "
+		+ "vetar a alguien para siempre, quitarle un veto o perdonarle una sanción. Se aplica en unos segundos.")
+	var mundos := ModeracionDueno.mundos()
+	if mundos.is_empty():
+		_texto("Todavía no has publicado ningún mundo.")
+		return
+	_mundo_moderado = clampi(_mundo_moderado, 0, mundos.size() - 1)
+	var selector := OptionButton.new()
+	for m in mundos:
+		selector.add_item(str(m["id"]))
+	selector.selected = _mundo_moderado
+	selector.item_selected.connect(func(i: int) -> void:
+		_mundo_moderado = i
+		mostrar("moderacion"))
+	_contenido.add_child(selector)
+	var carpeta: String = mundos[_mundo_moderado]["carpeta"]
+	var datos := ModeracionDueno.leer(carpeta)
+	var ordenar := func(orden: String, jugador: String) -> void:
+		var error := ModeracionDueno.ordenar(carpeta, orden, jugador)
+		poner_estado(error if error != "" else {"vetar": "%s queda vetado.", "quitar_veto": "%s ya puede volver.",
+			"perdonar": "%s queda perdonado."}[orden] % jugador.strip_edges())
+	_seccion("Vetar a alguien")
+	var fila := HBoxContainer.new()
+	_contenido.add_child(fila)
+	var nombre := LineEdit.new()
+	nombre.placeholder_text = "Nombre del jugador"
+	nombre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(nombre)
+	_boton("Vetar para siempre", func() -> void: ordenar.call("vetar", nombre.text), fila)
+	_seccion("Sanciones en curso (%d)" % datos["sanciones"].size())
+	if datos["sanciones"].is_empty():
+		_texto("Nadie está silenciado ni expulsado ahora.")
+	for s in datos["sanciones"]:
+		var f := HBoxContainer.new()
+		_contenido.add_child(f)
+		_etiqueta_fila("%s: %s %d min más (%s)" % [s["jugador"], s["tipo"], s["minutos"], s["motivo"]], f)
+		_boton("Perdonar", ordenar.bind("perdonar", s["jugador"]), f)
+	_seccion("Vetados (%d)" % datos["vetados"].size())
+	if datos["vetados"].is_empty():
+		_texto("Nadie.")
+	for v in datos["vetados"]:
+		var f := HBoxContainer.new()
+		_contenido.add_child(f)
+		_etiqueta_fila(str(v), f)
+		_boton("Quitar veto", ordenar.bind("quitar_veto", v), f)
+	_seccion("Reportes de los jugadores (%d)" % datos["reportes"].size())
+	if datos["reportes"].is_empty():
+		_texto("Nadie ha reportado a nadie.")
+	for r in datos["reportes"]:
+		var f := HBoxContainer.new()
+		_contenido.add_child(f)
+		_etiqueta_fila("%s → %s: «%s» (%s)" % [r.get("de", "?"), r.get("a", "?"), r.get("motivo", ""), str(r.get("fecha", "")).left(16)], f)
+		var frases: Array = r.get("ultimas_frases", []) if r.get("ultimas_frases") is Array else []
+		f.tooltip_text = "Lo último que dijo %s:\n%s" % [r.get("a", ""), "\n".join(frases.map(func(x: Variant) -> String: return "· " + str(x)))]
+		_boton("Vetar a %s" % r.get("a", ""), ordenar.bind("vetar", str(r.get("a", ""))), f)
+
+
 func _pagina_publicar() -> void:
 	_volver()
 	_titulo("Publicar")
@@ -395,6 +465,7 @@ func _pagina_publicar() -> void:
 			principal._publicar(selector.get_item_text(selector.selected)), fila)
 	_contenido.add_child(publico)
 	_texto("La Semilla le pide a tu router que abra el puerto (UPnP) y, si hay servidor de relevo (Ajustes), te da un código corto para compartir.")
+	_boton("Moderación: reportes, sanciones y vetos", mostrar.bind("moderacion"))
 	_separador()
 	_texto("IA de Cardinal (opcional, gratis): con una clave, los personajes conversan con IA. "
 		+ "Si un servicio se queda sin cupo, Cardinal usa el siguiente; sin ninguno, los personajes usan su diálogo fijo. "
@@ -546,10 +617,39 @@ func _pagina_ajustes() -> void:
 	for c in Aspecto.CALIDADES:
 		var boton := _boton(nombres[c], func() -> void:
 			Aspecto.guardar_calidad(c)
+			Aspecto.aplicar_ventana(get_viewport())
 			mostrar("ajustes")
 			poner_estado("Calidad gráfica: %s. Se aplica al entrar a un mundo." % c), calidades)
 		boton.toggle_mode = true
 		boton.button_pressed = Aspecto.calidad() == c
+	var fila_fps := HBoxContainer.new()
+	fila_fps.add_theme_constant_override("separation", 8)
+	_contenido.add_child(fila_fps)
+	var etiqueta_fps := Label.new()
+	etiqueta_fps.text = "Límite de FPS:"
+	fila_fps.add_child(etiqueta_fps)
+	for limite in Aspecto.LIMITES_FPS:
+		var b := _boton("Sin límite" if limite == 0 else str(limite), func() -> void:
+			Aspecto.guardar_limite_fps(limite)
+			Aspecto.aplicar_ventana(get_viewport())
+			mostrar("ajustes")
+			poner_estado("Límite de FPS: %s. 30 gasta mucha menos batería y CPU." % ("ninguno" if limite == 0 else str(limite))), fila_fps)
+		b.toggle_mode = true
+		b.button_pressed = Aspecto.limite_fps() == limite
+	var fila_dibujo := HBoxContainer.new()
+	fila_dibujo.add_theme_constant_override("separation", 8)
+	_contenido.add_child(fila_dibujo)
+	var etiqueta_dibujo := Label.new()
+	etiqueta_dibujo.text = "Modo de dibujo:"
+	fila_dibujo.add_child(etiqueta_dibujo)
+	for modo in ["normal", "liviano"]:
+		var b := _boton("Normal" if modo == "normal" else "Liviano (gráficas integradas)", func() -> void:
+			var r := Aspecto.guardar_modo_dibujo(modo)
+			mostrar("ajustes")
+			poner_estado("Modo de dibujo %s: se aplica al volver a abrir la Semilla." % modo if r["ok"] else str(r["motivo"])), fila_dibujo)
+		b.toggle_mode = true
+		b.button_pressed = Aspecto.modo_dibujo() == modo
+	_boton("Probar el rendimiento de este computador (30 s)", probar_rendimiento)
 	var completa := CheckBox.new()
 	completa.text = "Pantalla completa"
 	completa.button_pressed = _pantalla_completa()
@@ -580,6 +680,24 @@ func _pagina_ajustes() -> void:
 		Sonidos.guardar_volumen(int(volumen.value))
 		Sonidos.tocar("recoger"))
 	fila_volumen.add_child(volumen)
+	var fila_musica := HBoxContainer.new()
+	_contenido.add_child(fila_musica)
+	var etiqueta_musica := Label.new()
+	etiqueta_musica.text = "Música y ambiente: %d%%" % Sonidos.volumen_musica()
+	etiqueta_musica.custom_minimum_size.x = 130
+	fila_musica.add_child(etiqueta_musica)
+	var musica := HSlider.new()
+	musica.min_value = 0
+	musica.max_value = 100
+	musica.step = 5
+	musica.value = Sonidos.volumen_musica()
+	musica.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	musica.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	musica.value_changed.connect(func(v: float) -> void:
+		etiqueta_musica.text = "Música y ambiente: %d%%" % int(v))
+	musica.drag_ended.connect(func(_cambio: bool) -> void:
+		Sonidos.guardar_volumen_musica(int(musica.value)))
+	fila_musica.add_child(musica)
 	_seccion("Relevo")
 	_texto("Servidor de relevo (para entrar y publicar con un código corto, sin abrir puertos). Te lo da quien lo administra.")
 	var fila_relevo := HBoxContainer.new()
@@ -595,6 +713,25 @@ func _pagina_ajustes() -> void:
 		cfg.set_value("ajustes", "relevo", campo_relevo.text.strip_edges())
 		cfg.save(ARCHIVO)
 		poner_estado("Relevo guardado." if campo_relevo.text.strip_edges() != "" else "Sin relevo."), fila_relevo)
+	_seccion("Certificados de servidores")
+	_texto("Para entrar a un servidor que no conoces, agrega el certificado (.crt) que te dé su dueño. Los mundos en los que ya confiaste al entrar también aparecen aquí: si olvidas uno, la próxima vez te volverá a preguntar.")
+	_boton("Agregar certificado (.crt)…", _elegir_certificado)
+	for c in Certificados.de_confianza():
+		var fila_c := HBoxContainer.new()
+		_contenido.add_child(fila_c)
+		_etiqueta_fila("De confianza: %s…" % str(c["huella"]).left(23), fila_c)
+		_boton("Quitar", func() -> void:
+			var error := Certificados.quitar_confianza(c["huella"])
+			mostrar("ajustes")
+			poner_estado(error if error != "" else "Certificado quitado."), fila_c)
+	for m in Certificados.conocidos():
+		var fila_m := HBoxContainer.new()
+		_contenido.add_child(fila_m)
+		_etiqueta_fila("%s — %s…" % [m["destino"], str(m["huella"]).left(23)], fila_m)
+		_boton("Olvidar", func() -> void:
+			Certificados.olvidar_destino(m["destino"])
+			mostrar("ajustes")
+			poner_estado("La próxima vez que entres a %s te preguntará si confías." % m["destino"]), fila_m)
 	_seccion("Teclas")
 	_texto("Pulsa una acción y luego la tecla nueva. Las flechas siempre sirven para moverse.")
 	var rejilla := GridContainer.new()
@@ -666,6 +803,46 @@ func _input(event: InputEvent) -> void:
 
 
 # --- Ayudantes -----------------------------------------------------------------
+
+## Ajustes → Agregar certificado: elige el .crt que te dio el dueño de un servidor.
+func _elegir_certificado() -> void:
+	var dialogo := FileDialog.new()
+	dialogo.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialogo.access = FileDialog.ACCESS_FILESYSTEM
+	dialogo.filters = PackedStringArray(["*.crt, *.pem ; Certificados"])
+	dialogo.title = "Certificado del servidor"
+	dialogo.use_native_dialog = true
+	add_child(dialogo)
+	dialogo.file_selected.connect(func(ruta: String) -> void:
+		var error := Certificados.agregar_confianza(ruta)
+		mostrar("ajustes")
+		poner_estado(error if error != "" else "Certificado agregado: ya puedes entrar a ese servidor.")
+		dialogo.queue_free())
+	dialogo.canceled.connect(dialogo.queue_free)
+	dialogo.popup_centered(Vector2i(700, 450))
+
+
+## Mide cómo va el juego en este computador (cliente/rendimiento.gd), recomienda una calidad
+## y deja un informe en el Escritorio.
+func probar_rendimiento() -> void:
+	var prueba := Rendimiento.crear()
+	if prueba == null:
+		return
+	var fondo := get_node_or_null("FondoMenu")
+	if fondo:
+		fondo.visible = false   # que no dibuje a la vez
+	_desplazar.visible = false
+	add_child(prueba)
+	prueba.terminado.connect(func(informe: Dictionary) -> void:
+		if fondo:
+			fondo.visible = true
+		_desplazar.visible = true
+		var recomendada: String = informe["recomendada"]
+		var r: Dictionary = informe["resultados"].get(recomendada, {})
+		mostrar("ajustes")
+		poner_estado("Recomendada: calidad %s (%s FPS de media). Informe: %s" % [recomendada, r.get("fps_medio", "?"),
+			informe.get("archivo", "")]))
+
 
 func poner_estado(texto: String) -> void:
 	estado.text = texto
@@ -742,6 +919,16 @@ func _texto(texto: String, destacado := false, padre: Control = null) -> void:
 		l.add_theme_font_size_override("font_size", 20)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	(padre if padre else _contenido).add_child(l)
+
+
+## Un texto en una fila con botones (deja sitio a los botones).
+func _etiqueta_fila(texto: String, fila: Control) -> void:
+	var l := Label.new()
+	l.text = texto
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = ANCHO - 200
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(l)
 
 
 ## Encabezado de sección dentro de una página.

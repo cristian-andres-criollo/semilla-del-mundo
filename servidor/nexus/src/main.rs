@@ -10,6 +10,7 @@
 use semilla_nexus::cliente::ClienteHttp;
 use semilla_nexus::datos::{Nexus, entero, iguales, izquierda, mundo_valido, nombre_valido, sanear, texto};
 use semilla_nexus::federacion::{Federacion, destino_federado, mezclar};
+use semilla_nexus::red::Red;
 use semilla_nexus::tls;
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{Map, Value, json};
@@ -33,6 +34,14 @@ struct Servicio {
     federacion: Option<Federacion>,
     /// Los directorios de las Semillas amigas (se piden como mucho cada 30 s).
     directorios_amigos: Mutex<Option<(Instant, Vec<Value>)>>,
+    /// La red de la Semilla (red.rs): `Some` si este Nexus es un índice (--indice).
+    red: Option<Mutex<Red>>,
+    /// Anuncios recientes por IP y dirección anunciada (como mucho 10 por minuto).
+    anuncios_ip: Mutex<HashMap<String, Vec<Instant>>>,
+}
+
+fn ahora_unix() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 fn main() {
@@ -64,6 +73,7 @@ fn main() {
     let raiz = raiz.canonicalize().unwrap_or(raiz);
 
     let mut cifrado = "HTTP SIN CIFRAR (--nexus-sin-tls): úsalo solo en una red de confianza".to_string();
+    let mut cert_propio = String::new();
     let mut config_tls: Option<Arc<ServerConfig>> = None;
     if !opciones.contains_key("nexus-sin-tls") {
         let propios = valor("nexus-cert").is_some() || valor("nexus-llave").is_some();
@@ -72,6 +82,7 @@ fn main() {
         let (config, creado) = tls::cargar_o_crear(&ruta_cert, &ruta_llave, !propios)
             .unwrap_or_else(|e| fallar(&format!("[TLS] {e}")));
         config_tls = Some(config);
+        cert_propio = std::fs::read_to_string(&ruta_cert).unwrap_or_default();
         let ruta = ruta_cert.canonicalize().unwrap_or(ruta_cert.clone());
         cifrado = format!("HTTPS, certificado {}{}, huella {}", ruta.display(),
             if creado { " (recién creado)" } else { "" }, tls::huella(&ruta_cert));
@@ -87,9 +98,17 @@ fn main() {
         println!("[Federación] Esta Semilla es «{}» ({}). Semillas amigas: {}. Directorio {}.", f.nombre, f.id,
             if amigas.is_empty() { "ninguna".to_string() } else { amigas.join(", ") }, if f.publico { "público en GET /directorio" } else { "privado" });
     }
+    let indice = opciones.contains_key("indice");
+    if indice {
+        println!("[Red] Este Nexus es un índice de la red de la Semilla: GET /red, POST /red/anunciar y /red/reportar.");
+    }
     let servicio = Arc::new(Servicio {
         nexus: Mutex::new(Nexus::new(&raiz)), clave, federacion, directorios_amigos: Mutex::new(None),
+        red: indice.then(|| Mutex::new(Red::cargar(&raiz))), anuncios_ip: Mutex::new(HashMap::new()),
     });
+    let red_cada = Duration::from_secs(valor("red-cada").and_then(|v| v.parse().ok()).unwrap_or(300u64).max(1));
+    revisar_red(servicio.clone(), red_cada);
+    anunciarse_en_la_red(servicio.clone(), cert_propio, red_cada);
     let abiertas = Arc::new(AtomicUsize::new(0));
     copias_periodicas(servicio.clone(), &valor);
     #[cfg(unix)]
@@ -210,7 +229,8 @@ fn atender_conexion(tcp: TcpStream, config_tls: Option<Arc<ServerConfig>>, servi
                 break responder(flujo.as_mut(), 413, json!({"ok": false, "motivo": "Pedido demasiado grande."}));
             }
             None => continue,
-            Some(p) => {
+            Some(mut p) => {
+                p.origen = flujo.tcp().peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
                 let (codigo, respuesta) = atender(&p, servicio);
                 break responder(flujo.as_mut(), codigo, respuesta);
             }
@@ -219,6 +239,8 @@ fn atender_conexion(tcp: TcpStream, config_tls: Option<Arc<ServerConfig>>, servi
 }
 
 struct Pedido {
+    /// IP de quien hizo el pedido (para comprobar luego si un mundo sigue vivo).
+    origen: String,
     metodo: String,
     ruta: String,
     cabeceras: HashMap<String, String>,
@@ -232,7 +254,7 @@ fn leer_pedido(datos: &[u8]) -> Option<Pedido> {
     let cabeza = String::from_utf8_lossy(&datos[..fin]);
     let mut lineas = cabeza.split("\r\n");
     let primera: Vec<&str> = lineas.next().unwrap_or("").split(' ').collect();
-    let mut p = Pedido { metodo: String::new(), ruta: String::new(), cabeceras: HashMap::new(), cuerpo: String::new(), grande: false };
+    let mut p = Pedido { origen: String::new(), metodo: String::new(), ruta: String::new(), cabeceras: HashMap::new(), cuerpo: String::new(), grande: false };
     if primera.len() < 2 {
         return Some(p);
     }
@@ -270,6 +292,9 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
     }
     if p.metodo == "POST" && p.ruta.starts_with("/federacion/") {
         return federacion(p, servicio);
+    }
+    if p.ruta == "/red" || p.ruta.starts_with("/red/") {
+        return red(p, servicio);
     }
     if p.metodo != "POST" {
         return (405, json!({"ok": false, "motivo": "Usa POST."}));
@@ -327,8 +352,9 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
                 return (400, json!({"ok": false, "motivo": "Id de mundo inválido."}));
             }
             let jugadores = d.get("jugadores").and_then(Value::as_array).map_or(0, Vec::len);
-            nexus.registrar_mundo(&id, &izquierda(&texto(d.get("nombre"), &id), 80),
-                &izquierda(&texto(d.get("ip"), ""), 64), entero(d.get("puerto"), 0), jugadores, &texto(d.get("cert"), ""));
+            nexus.registrar_mundo_desde(&id, &izquierda(&texto(d.get("nombre"), &id), 80),
+                &izquierda(&texto(d.get("ip"), ""), 64), entero(d.get("puerto"), 0), jugadores, &texto(d.get("cert"), ""),
+                &p.origen);
             if let Some(Value::Array(j)) = d.get("jugadores") {
                 if j.len() <= 256 {
                     nexus.renovar_sesiones(&id, j);
@@ -342,6 +368,97 @@ fn atender(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
         }
         _ => (404, json!({"ok": false, "motivo": "Ruta desconocida."})),
     }
+}
+
+// --- La red de la Semilla (semilla_nexus::red, especificacion/red.md) -----------------
+
+/// `GET /red`, `POST /red/anunciar` {url, cert} y `POST /red/reportar` {semilla, motivo}: sin clave (son públicos).
+fn red(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
+    let Some(red) = &servicio.red else {
+        return (404, json!({"ok": false, "motivo": "Este Nexus no es un índice de la red."}));
+    };
+    if p.metodo == "GET" && p.ruta == "/red" {
+        return (200, red.lock().unwrap_or_else(|e| e.into_inner()).lista(ahora_unix()));
+    }
+    if p.metodo != "POST" {
+        return (405, json!({"ok": false, "motivo": "Usa POST."}));
+    }
+    let Ok(Value::Object(d)) = serde_json::from_str::<Value>(&p.cuerpo) else {
+        return (400, json!({"ok": false, "motivo": "Se esperaba un objeto JSON."}));
+    };
+    match p.ruta.as_str() {
+        "/red/anunciar" => {
+            let url = izquierda(&texto(d.get("url"), ""), 200);
+            {
+                // Como mucho 10 anuncios por minuto de cada IP para cada dirección.
+                let mut ips = servicio.anuncios_ip.lock().unwrap_or_else(|e| e.into_inner());
+                if ips.len() > 10000 {
+                    ips.clear();
+                }
+                let lista = ips.entry(format!("{} {url}", p.origen)).or_default();
+                lista.retain(|t| t.elapsed() < Duration::from_secs(60));
+                if lista.len() >= 10 {
+                    return (429, json!({"ok": false, "motivo": "Demasiados anuncios: espera un minuto."}));
+                }
+                lista.push(Instant::now());
+            }
+            let cert = izquierda(&texto(d.get("cert"), ""), 8000);
+            if !(url.starts_with("https://") || url.starts_with("http://")) {
+                return (400, json!({"ok": false, "motivo": "'url' debe ser la dirección http(s):// de tu Nexus."}));
+            }
+            // Se le pide su directorio por TLS con SU certificado: así prueba que controla esa dirección.
+            let directorio = ClienteHttp::nuevo_pem(&url, Some(&cert), vec![]).ok()
+                .map(|c| c.obtener("/directorio?solo=propios"))
+                .filter(|v| v.get("ok") == Some(&json!(true)));
+            let r = red.lock().unwrap_or_else(|e| e.into_inner()).anunciar(&url, &cert, directorio.as_ref(), ahora_unix());
+            println!("[Red] Anuncio desde {url}: {}", if r["ok"] == json!(true) { format!("«{}» está en la red (reputación {})", texto(r.get("id"), ""), r["reputacion"]) } else { texto(r.get("motivo"), "") });
+            (200, r)
+        }
+        "/red/reportar" => {
+            let semilla = texto(d.get("semilla"), "");
+            let r = red.lock().unwrap_or_else(|e| e.into_inner()).reportar(&semilla, &p.origen, &texto(d.get("motivo"), ""), ahora_unix());
+            if r["ok"] == json!(true) {
+                println!("[Red] Reportaron a «{semilla}» (reputación {}).", r["reputacion"]);
+            }
+            (200, r)
+        }
+        _ => (404, json!({"ok": false, "motivo": "Ruta desconocida."})),
+    }
+}
+
+/// Índice: revisa cada `cada` todas las Semillas de la red (su directorio, con su certificado).
+fn revisar_red(servicio: Arc<Servicio>, cada: Duration) {
+    if servicio.red.is_none() {
+        return;
+    }
+    std::thread::spawn(move || loop {
+        std::thread::sleep(cada);
+        let Some(red) = &servicio.red else { return };
+        let lista: Vec<(String, String, String)> = red.lock().unwrap_or_else(|e| e.into_inner())
+            .semillas.values().map(|s| (s.id.clone(), s.url.clone(), s.cert.clone())).collect();
+        for (id, url, cert) in lista {
+            let d = ClienteHttp::nuevo_pem(&url, Some(&cert), vec![]).ok()
+                .map(|c| c.obtener("/directorio?solo=propios")).filter(|v| v.get("ok") == Some(&json!(true)));
+            red.lock().unwrap_or_else(|e| e.into_inner()).revisada(&id, d.as_ref(), ahora_unix());
+        }
+    });
+}
+
+/// Una Semilla con `red` en federacion.json se anuncia en su índice al arrancar y luego cada `cada`.
+fn anunciarse_en_la_red(servicio: Arc<Servicio>, cert_propio: String, cada: Duration) {
+    let Some(en_red) = servicio.federacion.as_ref().and_then(|f| f.red.clone()) else { return };
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(2));
+        let r = ClienteHttp::nuevo(&en_red.indice, en_red.cert.as_deref(), vec![])
+            .map(|c| c.pedir("/red/anunciar", &json!({"url": en_red.url_publica, "cert": cert_propio})))
+            .unwrap_or_else(|e| json!({"ok": false, "motivo": e}));
+        if r["ok"] == json!(true) {
+            println!("[Red] Anunciada en la red ({}): reputación {}.", en_red.indice, r["reputacion"]);
+        } else {
+            println!("[Red] No se pudo anunciar en {}: {}", en_red.indice, texto(r.get("motivo"), ""));
+        }
+        std::thread::sleep(cada.saturating_sub(Duration::from_secs(2)));
+    });
 }
 
 // --- Federación (semilla_nexus::federacion) ---------------------------------------

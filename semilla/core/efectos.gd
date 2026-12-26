@@ -33,7 +33,22 @@ static func numero(entidad: Node3D, texto: String, color: Color) -> void:
 static func parpadeo(malla: MeshInstance3D, color_original: Color) -> void:
 	if _sin_pantalla() or malla == null:
 		return
+	if malla.material_override is ShaderMaterial:   # dibujo plano
+		var sm := malla.material_override as ShaderMaterial
+		var antes: Color = sm.get_shader_parameter("color")
+		malla.create_tween().tween_method(func(c: Color) -> void: sm.set_shader_parameter("color", c),
+			Color.WHITE, Color(color_original, antes.a), 0.25)
+		return
 	var material := malla.material_override as StandardMaterial3D
+	if material == null:
+		return
+	if material.vertex_color_use_as_albedo:
+		# Muñeco de piezas fundidas: el color va en los vértices; el destello es un brillo blanco.
+		material.emission_enabled = true
+		material.emission = Color.WHITE
+		material.emission_energy_multiplier = 1.0
+		malla.create_tween().tween_property(material, "emission_energy_multiplier", 0.0, 0.25)
+		return
 	material.albedo_color = Color.WHITE
 	malla.create_tween().tween_property(material, "albedo_color", color_original, 0.25)
 

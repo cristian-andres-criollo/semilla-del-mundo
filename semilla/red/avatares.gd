@@ -45,6 +45,9 @@ var _en_hilo := {}  # huella -> id de tarea de WorkerThreadPool
 var _mapa := {}
 
 
+## Servidor: si este mundo deja ver los avatares propios (conversion.avatares; lo pone el Cardinal).
+var permitidos := true
+
 func _ready() -> void:
 	name = "Avatares"
 	add_to_group("avatares")
@@ -124,6 +127,8 @@ func ofrecer(huella: String, tamano: int) -> void:
 
 
 func _ofrecer_de(id: int, huella: String, tamano: int) -> void:
+	if huella != "" and not permitidos:
+		return   # este mundo usa su propia apariencia (conversion.avatares = false)
 	if huella == "":
 		if _asignados.has(id):
 			_poner(id, "")

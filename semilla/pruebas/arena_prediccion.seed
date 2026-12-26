@@ -1,0 +1,33 @@
+{
+ "formato": "semilla-mundo",
+ "version": 1,
+ "nombre": "Arena rápida",
+ "descripcion": "Pruebas de S23 (especificacion/prediccion.md): un mundo con predicción en el cliente.",
+ "juego": {
+  "prediccion": true
+ },
+ "aparicion": {
+  "centro": [
+   0,
+   1,
+   0
+  ],
+  "radio": 0
+ },
+ "limite_caida": -20,
+ "bloques": [
+  {
+   "pos": [
+    0,
+    -0.5,
+    0
+   ],
+   "tam": [
+    200,
+    1,
+    20
+   ],
+   "color": "#556655"
+  }
+ ]
+}

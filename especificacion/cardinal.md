@@ -5,7 +5,12 @@ aunque su dueño no esté mirando. Las reglas del juego están en [mundo.md](mun
 [protocolo.md](protocolo.md); esto es lo que el Cardinal añade encima.
 
 **Implementación de referencia:** el Cardinal en Rust (`servidor/cardinal/src/moderacion.rs`, `equilibrio.rs`,
-`encargos.rs` y la vigilancia de `juego.rs`) y el Nexus en Rust (copias de seguridad y reparación). El Cardinal de Godot todavía no lo hace.
+`encargos.rs` y la vigilancia de `juego.rs`) y el Nexus en Rust (copias de seguridad y reparación). El Cardinal de Godot
+hace la **moderación automática** (`semilla/cardinal/moderacion.gd`: filtro, faltas y sanciones, `/reportar`, vetos y
+órdenes del dueño y `/bloquear`, con los mismos textos; casos compartidos en `casos_moderacion.json`) y la
+**vigilancia** (`semilla/cardinal/vigilancia.gd`) y el **equilibrio automático** (`semilla/cardinal/equilibrio.gd`, casos
+compartidos en `casos_equilibrio.json`; `--equilibrio-cada=SEGUNDOS`) y los **encargos** (`semilla/cardinal/encargos.gd`,
+con las mismas reglas, textos, opciones y `encargos.json`). Los dos servidores hacen lo mismo.
 
 ## 1. Moderación automática
 
@@ -43,6 +48,20 @@ Las sanciones en curso se guardan (`sanciones.json`) y siguen vigentes aunque el
 
 Quien escribe a alguien que lo bloqueó recibe «no acepta tus mensajes» (o «tus invitaciones»).
 
+### Lo que hace el dueño
+
+Desde la app (**Publicar → Moderación**) el dueño ve los reportes (con las últimas frases del reportado), las
+sanciones en curso y los vetados de cada mundo que publicó, y decide. Cada decisión es una línea en `ordenes.jsonl`
+de la carpeta del Cardinal, que este lee **cada 2 s** (o al arrancar) y borra:
+
+| Orden | Qué hace |
+|---|---|
+| `{"orden": "vetar", "jugador": "Nombre"}` | **Veto para siempre**: sale del mundo enseguida y no puede volver («El dueño de este mundo te vetó»). Se guarda en `vetados` de `moderacion.json` |
+| `{"orden": "quitar_veto", "jugador": "Nombre"}` | Le quita el veto |
+| `{"orden": "perdonar", "jugador": "Nombre"}` | Le quita la sanción en curso (silencio o expulsión) y sus faltas |
+
+Cada orden aplicada queda en `registro.jsonl` (`veto`, `quitar_veto`, `perdon`).
+
 ## 2. Vigilancia: el segundo núcleo
 
 Una vez por segundo, el Cardinal revisa que el estado del mundo cumpla las reglas y **corrige lo que no**:
@@ -53,7 +72,19 @@ Una vez por segundo, el Cardinal revisa que el estado del mundo cumpla las regla
 - Enemigos: perdidos fuera de su zona (cayeron del mundo o están a más de `max(60, 6 × visión)` m de su sitio) →
   vuelven a su sitio; vida por encima del máximo.
 
+- Jugadores **atrapados** (S27) dentro de algo sólido —un bloque que apareció encima, una entidad sólida, cubos—:
+  si su pecho (0,9 m sobre los pies) está dentro de un bloque activo o de un cubo en **3 revisiones seguidas**, sale
+  por arriba al primer hueco libre (pies, pecho y cabeza libres, hasta 40 m) o, si no hay, vuelve al punto de
+  aparición. (Si al lado hay espacio, la física ya lo empuja por el costado más cercano; esto es para cuando no.)
+- Las entidades con física que se caen del mundo ya las devuelve o las quita la física ([fisica.md](fisica.md)).
+
 Cada corrección se escribe en la consola («Corrección: …») y en el registro.
+
+**Sospechas de trampa** (S27): el servidor decide todo (los jugadores solo mandan sus teclas), así que una trampa
+solo puede ser **pedir cosas imposibles**: usar una entidad lejana o que no existe, romper o poner cubos lejos (más de
+6,5 m) o fuera del mundo. El servidor no las hace; si un jugador junta **10 en un minuto**, el Cardinal anota una
+sospecha (`{"tipo": "sospecha", "quien", "detalle": "N acciones imposibles en un minuto (la última: …)"}`) como mucho
+una vez por minuto, y queda en el informe para que el dueño decida (no sanciona solo: puede ser un cliente con fallas).
 
 ## 3. Equilibrio automático
 
@@ -85,8 +116,11 @@ Cardinal da a cada NPC hasta **2 encargos**:
   JSON. La IA nunca decide qué se pide ni cuánto se paga; su texto se revisa (largo, formato) y pasa por el filtro de
   la moderación. Sin IA, o si su texto no sirve, queda el de la plantilla.
 - El NPC los ofrece **después de sus propias misiones**: al terminarlas, se despide y propone un encargo.
-- Cada jugador hace cada encargo una vez. Un encargo que nadie está haciendo se retira a las **2 horas** y llega otro.
+- Cada jugador hace cada encargo una vez: al entregarlo queda `completada` en su personaje (sin «!» sobre el NPC)
+  hasta que el Cardinal lo retira; entonces se borra, también de quien vuelva más tarde. Un encargo que nadie está haciendo se retira a las **2 horas** y llega otro.
 - Se guardan en `encargos.json` (con quién los hizo) y siguen al reiniciar. Su id es `encargo_<npc>_<n>`.
+- Cada vez que cambian (nuevos, retirados o con texto nuevo de la IA) el servidor avisa a todos con el mensaje
+  `misiones` ([protocolo.md](protocolo.md)), así el jugador ve el encargo en su pantalla y el «!» sobre el NPC.
 
 ## 5. Auto-mantenimiento
 
@@ -105,8 +139,35 @@ En la carpeta del Cardinal (`--cardinal=CARPETA`, `./cardinal-datos` si no se in
 
 | Archivo | Qué guarda |
 |---|---|
-| `registro.jsonl` | Lo que hizo el Cardinal: `{"tipo": "aviso" \| "silencio" \| "expulsion" \| "correccion" \| "equilibrio" \| "encargo", …, "fecha", "mundo"}` |
+| `registro.jsonl` | Lo que hizo el Cardinal: `{"tipo": "aviso" \| "silencio" \| "expulsion" \| "correccion" \| "equilibrio" \| "encargo" \| "reto" \| "sospecha", …, "fecha", "mundo"}` |
 | `reportes.jsonl` | Los reportes: `{"de", "a", "motivo", "ultimas_frases", "fecha", "mundo"}` |
 | `sanciones.json` | Las sanciones en curso: `{"<nombre en minúsculas>": {"tipo", "hasta" (segundos Unix), "motivo"}}` |
-| `moderacion.json`, `equilibrio.json` | La configuración que escribe el dueño (palabras propias, límites del equilibrio). |
+| `moderacion.json`, `equilibrio.json` | La configuración que escribe el dueño (palabras propias, `vetados`, límites del equilibrio). |
+| `ordenes.jsonl` | Las órdenes del panel de moderación, pendientes de aplicar (ver «Lo que hace el dueño»). |
 | `equilibrio_estado.json`, `encargos.json` | Los ajustes de cada enemigo y los encargos en curso. |
+| `informe.md` | **El informe del dueño** (S27), para leer de un vistazo: cuántas veces pasó cada cosa desde que arrancó (correcciones, sospechas de trampa, retos, encargos, equilibrio, avisos, silencios, expulsiones, vetos) y las 20 últimas, en palabras («fecha · tipo · quién: detalle»). Se reescribe cada 5 s si hubo algo nuevo, y si no cada minuto. |
+
+## 7. Retos del Cardinal (S27)
+
+Además de los encargos de los NPC (que son de rol), el Cardinal propone **retos para todos los jugadores**, sea cual
+sea el género del mundo. Cada 10 minutos (`--retos-cada=MINUTOS`, admite decimales; `--sin-retos` los apaga), si hay
+alguien jugando y no hay otro en curso, elige uno de los retos posibles del mundo y lo anuncia a todos
+(«Reto del Cardinal: Rompe 10 cubos (5 min)»). Dura 5 minutos.
+
+Los retos posibles salen solo de lo que tiene el mundo, siempre en este orden (los mismos en Godot y en Rust:
+`cardinal/retos.gd`, `retos.rs`; casos compartidos en [`casos_retos.json`](casos_retos.json)):
+
+| Si el mundo tiene… | Reto | Cuenta |
+|---|---|---|
+| `partida` | Consigue 5 puntos | Los puntos que gana el jugador |
+| `voxeles` editables | Rompe 10 cubos · Pon 10 cubos | Cada cubo |
+| Una entidad puesta cuyo tipo tiene código `usar` | Usa «Nombre» 3 veces | Cada uso que llega a su código |
+| … con `vida` | Rompe N «Nombre» (N = las que hay, hasta 3) | Cada una que rompe |
+| … con `sensor` | Llega a «Nombre» | Entrar en su sensor |
+| Enemigos puestos (de `tipos_enemigo`) | Derrota 3 «Nombre» | Cada uno que derrota |
+
+Se va eligiendo el siguiente de la lista (el 1.º, el 2.º… y vuelve a empezar). Cada jugador ve su avance
+(«Reto: 3/10 · Rompe 10 cubos») y, al cumplirlo, gana el **premio** (5 puntos si hay `partida`; si no, 100 de
+experiencia) y todos ven «¡Nombre cumplió el reto: …!». Cada jugador lo cumple una vez. Al vencer, todos ven «Se
+acabó el reto del Cardinal: …». Todo queda en el registro (`"tipo": "reto"`: nuevo, cumplido, terminó). Los retos no se
+guardan: al reiniciar, empieza de nuevo la cuenta.

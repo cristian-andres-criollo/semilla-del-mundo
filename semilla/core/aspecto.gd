@@ -100,6 +100,83 @@ static func entorno(arriba: Color, horizonte: Color, suelo: Color) -> Environmen
 	return env
 
 
+## Límite de cuadros por segundo elegido en Ajustes (0 = sin límite, solo el vsync).
+const LIMITES_FPS := [30, 60, 0]
+## Con la ventana en segundo plano: lo justo para que la red y el mundo sigan vivos.
+const FPS_SEGUNDO_PLANO := 12
+const FPS_SEGUNDO_PLANO_SERVIDOR := 30   # si esta PC sirve el mundo a otros, no tanto
+
+
+static func limite_fps() -> int:
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	var v := int(cfg.get_value("ajustes", "limite_fps", 60))
+	return v if v in LIMITES_FPS else 60
+
+
+static func guardar_limite_fps(v: int) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	cfg.set_value("ajustes", "limite_fps", v if v in LIMITES_FPS else 60)
+	cfg.save(ARCHIVO)
+
+
+## Modo de dibujo: "normal" (Forward+, el de siempre) o "liviano" (Mobile: menos trabajo por
+## cuadro; rinde más en gráficas integradas como Intel UHD / Iris Xe). El motor lo elige al
+## arrancar, así que se guarda en override.cfg (junto al programa) y se aplica al reiniciar.
+const MODOS_DIBUJO := {"normal": "forward_plus", "liviano": "mobile"}
+
+
+static func modo_dibujo() -> String:
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	var m := str(cfg.get_value("ajustes", "dibujo", "normal"))
+	return m if MODOS_DIBUJO.has(m) else "normal"
+
+
+## Dónde va override.cfg: junto al ejecutable (en el editor del motor, junto al proyecto).
+static func ruta_override() -> String:
+	if OS.has_feature("editor"):
+		return ProjectSettings.globalize_path("res://override.cfg")
+	return OS.get_executable_path().get_base_dir().path_join("override.cfg")
+
+
+## Guarda el modo de dibujo. Devuelve {ok: true} o {ok: false, motivo} (por ejemplo, si la
+## carpeta del programa no deja escribir: entonces se explica cómo abrirlo en modo liviano).
+static func guardar_modo_dibujo(modo: String, ruta := "") -> Dictionary:
+	if not MODOS_DIBUJO.has(modo):
+		return {"ok": false, "motivo": "modo de dibujo desconocido"}
+	var cfg := ConfigFile.new()
+	cfg.load(ARCHIVO)
+	cfg.set_value("ajustes", "dibujo", modo)
+	cfg.save(ARCHIVO)
+	if ruta == "":
+		ruta = ruta_override()
+	if modo == "normal":
+		if FileAccess.file_exists(ruta):
+			DirAccess.remove_absolute(ruta)
+		return {"ok": true}
+	var f := FileAccess.open(ruta, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "motivo": "No se pudo escribir en la carpeta del programa. Abre la Semilla con la opción --rendering-method mobile (en un acceso directo)."}
+	f.store_string("; Lo escribe la Semilla (Ajustes → Modo de dibujo). Bórralo para volver al modo normal.\n[rendering]\nrenderer/rendering_method=\"%s\"\n" % MODOS_DIBUJO[modo])
+	return {"ok": true}
+
+
+## Lo que depende de la calidad en la ventana: el límite de FPS y, en calidad baja, el 3D a
+## menor resolución (75 %, reescalado con FSR): en una gráfica integrada es lo que más alivia.
+static func aplicar_ventana(vista: Viewport) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	Engine.max_fps = limite_fps()
+	if calidad() == "baja":
+		vista.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		vista.scaling_3d_scale = 0.75
+	else:
+		vista.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		vista.scaling_3d_scale = 1.0
+
+
 ## El sol con sombras suaves; la distancia de sombra depende de la calidad.
 static func sol(rotacion: Vector3, color: Color, energia: float) -> DirectionalLight3D:
 	var luz := DirectionalLight3D.new()
@@ -305,3 +382,189 @@ static func imagen_acabado(acabado: String) -> Image:
 					v = 0.93 + 0.05 * n + 0.03 * g
 			img.set_pixel(x, y, Color(v, v, v))
 	return img
+
+
+# --- Agua y lava con movimiento (shader) -----------------------------------------------
+
+const SHADER_FLUIDO := """
+shader_type spatial;
+render_mode blend_mix, cull_disabled, depth_draw_opaque, specular_schlick_ggx;
+
+uniform vec4 color : source_color = vec4(0.23, 0.56, 0.85, 0.6);
+uniform vec4 color_hondo : source_color = vec4(0.05, 0.18, 0.35, 0.85);
+uniform float lava = 0.0;            // 0 = agua, 1 = lava
+uniform float altura_olas = 0.08;
+uniform sampler2D ruido_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
+
+varying vec3 mundo;
+varying float arriba;
+
+float olas(vec2 p, float t) {
+	return sin(p.x * 1.3 + t * 1.6) * 0.5 + sin(p.y * 1.7 - t * 1.3) * 0.35 + sin((p.x + p.y) * 2.6 + t * 2.2) * 0.15;
+}
+
+void vertex() {
+	mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	arriba = step(0.5, NORMAL.y);
+	if (arriba > 0.5) {
+		float t = TIME * (1.0 - lava * 0.8);
+		VERTEX.y += olas(mundo.xz, t) * altura_olas * (1.0 - lava * 0.6);
+		// Normal de las olas (derivada de la función de arriba).
+		float e = 0.05;
+		float h = olas(mundo.xz, t);
+		vec3 n = normalize(vec3(-(olas(mundo.xz + vec2(e, 0.0), t) - h) / e * altura_olas, 1.0,
+			-(olas(mundo.xz + vec2(0.0, e), t) - h) / e * altura_olas));
+		NORMAL = n;
+	}
+}
+
+void fragment() {
+	vec2 uv = mundo.xz * 0.12 + vec2(TIME * 0.02, TIME * 0.013) * (1.0 + lava * 0.5);
+	float n1 = texture(ruido_tex, uv).r;
+	float n2 = texture(ruido_tex, uv * 2.3 - vec2(TIME * 0.03)).r;
+	float detalle = n1 * 0.6 + n2 * 0.4;
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	if (lava > 0.5) {
+		vec3 c = mix(color.rgb * 0.35, color.rgb * 1.4, smoothstep(0.86, 1.0, detalle));
+		ALBEDO = c;
+		EMISSION = c * (1.5 + 2.0 * smoothstep(0.9, 1.0, detalle));
+		ROUGHNESS = 0.8;
+		ALPHA = 0.97;
+	} else {
+		vec3 c = mix(color_hondo.rgb, color.rgb, 0.55 + 0.45 * arriba);
+		c += vec3(0.08) * smoothstep(0.93, 1.0, detalle) * arriba;   // brillos de espuma
+		ALBEDO = c;
+		ROUGHNESS = 0.04;
+		METALLIC = 0.0;
+		SPECULAR = 0.9;
+		ALPHA = clamp(mix(color.a, 0.95, fresnel), 0.0, 1.0);
+	}
+}
+"""
+static var _shader_fluido: Shader
+
+
+## Material de agua (olas y reflejos) o de lava (fluye y brilla). En un servidor, el de siempre.
+static func material_fluido(color: Color, es_lava: bool) -> Material:
+	if DisplayServer.get_name() == "headless":
+		return material(color)
+	if _shader_fluido == null:
+		_shader_fluido = Shader.new()
+		_shader_fluido.code = SHADER_FLUIDO
+	var m := ShaderMaterial.new()
+	m.shader = _shader_fluido
+	m.set_shader_parameter("color", Color(color, 0.62))
+	m.set_shader_parameter("color_hondo", Color(color.darkened(0.65), 0.88))
+	m.set_shader_parameter("lava", 1.0 if es_lava else 0.0)
+	m.set_shader_parameter("ruido_tex", ruido())
+	return m
+
+
+# --- Dibujo plano (juego.dibujo = "plano") ---------------------------------------------
+
+const SHADER_PLANO := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, cull_back, depth_draw_opaque/*MEZCLA*/;
+
+uniform vec4 color : source_color = vec4(1.0);
+uniform vec3 medio = vec3(0.0);        // medio tamaño de la caja; 0 = forma redonda
+uniform float brillo = 0.0;            // lo que emitía el material (lava, piedras mágicas...)
+uniform float borde = 0.06;            // grosor del contorno de las cajas (m)
+uniform vec4 tinta : source_color = vec4(0.09, 0.08, 0.12, 1.0);
+uniform sampler2D textura : source_color, filter_nearest, hint_default_white;
+uniform bool color_vertices = false;   // el color va en los vértices (muñecos fundidos)
+
+varying vec3 local;
+
+void vertex() {
+	local = VERTEX;
+}
+
+void fragment() {
+	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// Tres tonos: arriba claro, de frente normal, de lado y abajo más oscuro.
+	float tono = 0.8 + 0.2 * max(n.y, 0.0) + 0.1 * abs(n.z) - 0.18 * max(-n.y, 0.0);
+	vec4 t = texture(textura, UV);
+	vec3 base = color_vertices ? color.rgb * pow(COLOR.rgb, vec3(2.2)) : color.rgb;   // vértices en sRGB
+	vec3 c = base * t.rgb * tono + base * brillo * 0.6;
+	float linea = 0.0;
+	if (medio.x > 0.0) {
+		// Caja: la distancia al borde de la cara es la segunda más chica de las tres.
+		vec3 d = medio - abs(local);
+		float s = d.x + d.y + d.z - max(d.x, max(d.y, d.z)) - min(d.x, min(d.y, d.z));
+		linea = 1.0 - smoothstep(borde * 0.6, borde, s);
+	} else {
+		// Forma redonda: se oscurece donde la superficie se pone de canto (silueta).
+		linea = 1.0 - smoothstep(0.22, 0.38, abs(dot(NORMAL, VIEW)));
+	}
+	ALBEDO = mix(c, tinta.rgb, linea * 0.9);
+	/*ALFA*/
+}
+"""
+static var _shaders_plano := {}
+static var _colores_medios := {}
+
+
+static func _color_medio(t: Texture2D) -> Color:
+	if not _colores_medios.has(t):
+		var img := t.get_image()
+		var c := Color.WHITE
+		if img:
+			img = img.duplicate()
+			if img.is_compressed():
+				img.decompress()
+			img.resize(1, 1, Image.INTERPOLATE_BILINEAR)
+			c = img.get_pixel(0, 0)
+		_colores_medios[t] = Color(c, 1.0)
+	return _colores_medios[t]
+
+
+static func _shader_plano(transparente: bool) -> Shader:
+	if not _shaders_plano.has(transparente):
+		var sh := Shader.new()
+		sh.code = SHADER_PLANO.replace("/*MEZCLA*/", ", blend_mix" if transparente else "") \
+			.replace("/*ALFA*/", "ALPHA = color.a * t.a;" if transparente else "")
+		_shaders_plano[transparente] = sh
+	return _shaders_plano[transparente]
+
+
+## Pasa un material normal a dibujo plano (mismo color, contorno de tinta). Los de agua y
+## lava con olas se quedan como están. medio: medio tamaño si la malla es una caja.
+static func material_plano(m: Material, medio := Vector3.ZERO) -> Material:
+	if not m is StandardMaterial3D:
+		return m
+	var s := m as StandardMaterial3D
+	var transparente := s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and s.albedo_color.a < 0.99
+	var p := ShaderMaterial.new()
+	p.shader = _shader_plano(transparente)
+	var color := s.albedo_color
+	if s.albedo_texture and s.uv1_triplanar:
+		color *= _color_medio(s.albedo_texture)   # acabados: el color de su textura, liso
+	p.set_shader_parameter("color", color)
+	p.set_shader_parameter("medio", medio)
+	p.set_shader_parameter("brillo", s.emission_energy_multiplier if s.emission_enabled else 0.0)
+	p.set_shader_parameter("color_vertices", s.vertex_color_use_as_albedo)
+	if s.albedo_texture and not s.uv1_triplanar:
+		p.set_shader_parameter("textura", s.albedo_texture)
+	p.render_priority = s.render_priority
+	return p
+
+
+## Dibujo plano para una malla (y lo que lleve dentro). Cada material se convierte una vez.
+static func aplanar(nodo: Node) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if nodo is MeshInstance3D and not nodo.has_meta("plano"):
+		var malla := nodo as MeshInstance3D
+		malla.set_meta("plano", true)
+		var medio := (malla.mesh as BoxMesh).size * 0.5 if malla.mesh is BoxMesh else Vector3.ZERO
+		malla.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if malla.material_override:
+			malla.material_override = material_plano(malla.material_override, medio)
+		elif malla.mesh:
+			for i in malla.mesh.get_surface_count():
+				var m := malla.get_active_material(i)
+				if m:
+					malla.set_surface_override_material(i, material_plano(m, medio))
+	for hijo in nodo.get_children():
+		aplanar(hijo)

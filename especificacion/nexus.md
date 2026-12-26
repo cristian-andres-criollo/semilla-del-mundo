@@ -37,7 +37,13 @@ Sin ella o con otra, el Nexus responde `401`. Cuerpo máximo: 256 KB. Una conexi
 - **Sesiones** (un personaje en un solo mundo): `entrar` con `mundo` falla si el personaje tiene una sesión
   vigente en otro mundo; la contraseña se comprueba antes. `guardar` y `salir` desde otro mundo no hacen nada.
   Una sesión caduca a los **20 s** sin renovarse; los mundos la renuevan en cada `latido` (cada 5 s).
-- **Mundos en línea**: un mundo sin latido en **15 s** se considera apagado.
+- **Mundos en línea**: un mundo sin latido en **15 s** se considera apagado. Antes, si se saltó un latido (más de
+  **6,5 s**), el Nexus intenta conectar a su puerto desde la IP de la que llegó el latido: si la conexión se
+  **rechaza** (nadie escucha), el mundo se cayó de golpe y sale de la lista enseguida, y las sesiones que no se
+  renovaron en ese tiempo y eran de ese mundo se liberan. Si no contesta a tiempo no se sabe y se espera a los 15 s.
+- **Certificados**: cada mundo manda su certificado público en el `latido`; al viajar, el servidor del mundo de
+  origen se lo pasa al cliente (campo `cert` de `viajar`), que lo fija para esa conexión. Así se viaja entre mundos
+  de PCs distintas aunque cada uno tenga su propio certificado.
 - **Pases de viaje**: al salir hacia otro mundo, el Nexus da un pase (16 bytes al azar, en hexadecimal) y guarda solo
   su huella SHA-256 en la sesión. El mundo de destino lo manda en `entrar` (`pase`) en lugar de la contraseña: vale
   **una vez**, durante **60 s** y solo para ese mundo. Un pase inválido sin contraseña se rechaza.

@@ -95,5 +95,8 @@ encontrar y verificar los mundos de todas sus amigas. `GET /directorio?solo=prop
  "semillas": [{"id": "montana", "nombre": "La Montaña", "mundos": [ ... ]}]}
 ```
 
+Para aparecer junto a **todas** las Semillas (también las de dueños que no se conocen), una Semilla se anuncia en
+un índice: la [red de la Semilla](red.md).
+
 `destino` es lo que se escribe en un portal para llegar a ese mundo desde otra Semilla. El juego lo muestra en
 «Explorar mundos» (`semilla/cliente/directorio.gd`): el jugador elige un mundo y entra confiando en su certificado.

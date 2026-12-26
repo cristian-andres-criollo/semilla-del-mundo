@@ -5,4 +5,5 @@
 pub mod cliente;
 pub mod datos;
 pub mod federacion;
+pub mod red;
 pub mod tls;

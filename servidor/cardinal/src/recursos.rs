@@ -22,6 +22,7 @@ const MAX_LADO_IMAGEN: u32 = 4096;
 fn max_bytes(tipo: &str) -> usize {
     match tipo {
         "modelo" => 16 * 1024 * 1024,
+        "wasm" => crate::wasm::MAX_BYTES,
         _ => 8 * 1024 * 1024,
     }
 }
@@ -31,6 +32,7 @@ fn extensiones(tipo: &str) -> &'static [&'static str] {
         "modelo" => &["glb"],
         "textura" => &["png", "jpg", "jpeg"],
         "sonido" => &["ogg", "wav", "mp3"],
+        "wasm" => &["wasm"],
         _ => &[],
     }
 }
@@ -42,7 +44,12 @@ pub struct Recurso {
     pub bytes: Vec<u8>,
     /// Modelos: la caja que los contiene (mínimo, máximo), para los sólidos.
     pub caja: Option<(V3, V3)>,
+    /// Modelos: una caja por cada nodo con malla (para `"colision": "piezas"`), hasta MAX_PIEZAS.
+    pub piezas: Vec<(V3, V3)>,
 }
+
+/// Cajas como mucho por modelo con `"colision": "piezas"` (el resto se junta en la última).
+pub const MAX_PIEZAS: usize = 64;
 
 pub fn huella(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
@@ -88,7 +95,7 @@ pub fn validar_declaracion(d: &Map<String, Value>) -> Result<(), String> {
         }
         let tipo = texto(r.get("tipo"));
         if extensiones(&tipo).is_empty() {
-            return Err(format!("el recurso '{nombre}' necesita 'tipo': uno de modelo, textura, sonido"));
+            return Err(format!("el recurso '{nombre}' necesita 'tipo': uno de modelo, textura, sonido, wasm"));
         }
         let archivo = texto(r.get("archivo"));
         if !archivo_valido(&archivo) {
@@ -120,6 +127,12 @@ pub fn validar_declaracion(d: &Map<String, Value>) -> Result<(), String> {
                     return Err(format!("el modelo {i} necesita 'recurso' y 'pos' como [x, y, z]"));
                 }
                 usar(m.get("recurso").unwrap_or(&Value::Null), "modelo", &format!("el modelo {i}"))?;
+                if m.get("colision").is_some_and(|c| !matches!(c.as_str(), Some("caja" | "piezas"))) {
+                    return Err(format!("el modelo {i}: 'colision' debe ser 'caja' o 'piezas'"));
+                }
+                if m.get("animacion").is_some_and(|a| !a.as_str().is_some_and(|a| a.len() <= 64)) {
+                    return Err(format!("el modelo {i}: 'animacion' debe ser un nombre de hasta 64 letras"));
+                }
             }
         }
         _ => return Err("'modelos' debe ser una lista de hasta 500 modelos".into()),
@@ -156,7 +169,8 @@ pub fn leer_del_mundo(ruta_seed: &Path, d: &Map<String, Value>) -> Result<Vec<(S
         if total > MAX_TOTAL {
             return Err(format!("los recursos del mundo pesan más de {} MB en total", MAX_TOTAL / 1048576));
         }
-        resultado.push((nombre.clone(), Recurso { tipo, extension, huella: huella(&bytes), bytes, caja }));
+        let piezas = if tipo == "modelo" { validar_glb(&bytes, "modelo").map(|j| cajas_glb(&j)).unwrap_or_default() } else { vec![] };
+        resultado.push((nombre.clone(), Recurso { tipo, extension, huella: huella(&bytes), bytes, caja, piezas }));
     }
     Ok(resultado)
 }
@@ -164,7 +178,8 @@ pub fn leer_del_mundo(ruta_seed: &Path, d: &Map<String, Value>) -> Result<Vec<(S
 /// Lo que se anuncia a los clientes con el mundo (`_recursos`).
 pub fn anuncio(recursos: &[(String, Recurso)]) -> Value {
     let mut m = Map::new();
-    for (nombre, r) in recursos {
+    // El código avanzado (tipo «wasm») es solo del servidor: no se anuncia a los jugadores.
+    for (nombre, r) in recursos.iter().filter(|(_, r)| r.tipo != "wasm") {
         m.insert(nombre.clone(), json!({"tipo": r.tipo, "extension": r.extension, "huella": r.huella, "tamano": r.bytes.len()}));
     }
     Value::Object(m)
@@ -182,6 +197,11 @@ pub fn validar(tipo: &str, extension: &str, bytes: &[u8]) -> Result<Option<(V3, 
         "modelo" => {
             let json = validar_glb(bytes, "modelo")?;
             Ok(caja_glb(&json))
+        }
+        "wasm" => {
+            // Código avanzado (especificacion/wasm.md): se carga de verdad para revisarlo.
+            crate::wasm::cargar(bytes, &mut crate::wasm::Anotador::default())?;
+            Ok(None)
         }
         "textura" => {
             let mime = if extension == "png" { "image/png" } else { "image/jpeg" };
@@ -208,6 +228,12 @@ fn u32_le(b: &[u8], i: usize) -> u32 {
 
 fn u32_be(b: &[u8], i: usize) -> u32 {
     u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+}
+
+/// Un entero del JSON de un glTF, escrito como `12` o como `12.0` (los dos son válidos y
+/// Godot los lee igual). Si no, None: así nadie esquiva un límite escribiendo `12.0`.
+fn entero(v: &Value) -> Option<u64> {
+    v.as_u64().or_else(|| v.as_f64().filter(|x| x.is_finite() && *x >= 0.0 && x.fract() == 0.0 && *x < 9.0e15).map(|x| x as u64))
 }
 
 fn lista<'a>(json: &'a Map<String, Value>, clave: &str) -> &'a [Value] {
@@ -263,7 +289,7 @@ pub fn validar_glb(bytes: &[u8], quien: &str) -> Result<Map<String, Value>, Stri
     for malla in lista(&json, "meshes") {
         for p in malla.get("primitives").and_then(Value::as_array).into_iter().flatten() {
             if let Some(a) = elemento(&json, "accessors", p.get("attributes").and_then(|a| a.get("POSITION"))) {
-                vertices += a.get("count").and_then(Value::as_u64).unwrap_or(0);
+                vertices += a.get("count").and_then(entero).unwrap_or(0);
             }
         }
     }
@@ -278,8 +304,8 @@ pub fn validar_glb(bytes: &[u8], quien: &str) -> Result<Map<String, Value>, Stri
         let (Some(vista), Some(bin)) = (elemento(&json, "bufferViews", imagen.get("bufferView")), bin_inicio) else {
             return Err(format!("Imagen del {quien} sin datos."));
         };
-        let inicio = bin + vista.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize;
-        let largo = vista.get("byteLength").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let inicio = bin + vista.get("byteOffset").and_then(entero).unwrap_or(0) as usize;
+        let largo = vista.get("byteLength").and_then(entero).unwrap_or(0) as usize;
         if largo == 0 || inicio + largo > bin + bin_largo {
             return Err(format!("Imagen del {quien} fuera de los datos."));
         }
@@ -432,22 +458,31 @@ fn local(nodo: &Value) -> Matriz {
 
 /// La caja (mínimo, máximo) de todas las mallas del modelo, con sus transformaciones.
 fn caja_glb(json: &Map<String, Value>) -> Option<(V3, V3)> {
+    cajas_glb(json).into_iter().reduce(|(a, b), (c, d)| {
+        (V3::new(a.x.min(c.x), a.y.min(c.y), a.z.min(c.z)), V3::new(b.x.max(d.x), b.y.max(d.y), b.z.max(d.z)))
+    })
+}
+
+/// Una caja (mínimo, máximo) por cada nodo con malla, en el espacio del modelo (como cada
+/// MeshInstance3D en `core/mundo.gd`). Si hay más de MAX_PIEZAS, las sobrantes se juntan en la última.
+pub fn cajas_glb(json: &Map<String, Value>) -> Vec<(V3, V3)> {
+    let mut cajas: Vec<(V3, V3)> = Vec::new();
     let nodos = lista(json, "nodes");
     let mut hijos_de_alguien = vec![false; nodos.len()];
     for n in nodos {
         for h in n.get("children").and_then(Value::as_array).into_iter().flatten() {
-            if let Some(i) = h.as_u64().map(|i| i as usize).filter(|i| *i < nodos.len()) {
+            if let Some(i) = entero(h).map(|i| i as usize).filter(|i| *i < nodos.len()) {
                 hijos_de_alguien[i] = true;
             }
         }
     }
-    let escena = json.get("scene").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let escena = json.get("scene").and_then(entero).unwrap_or(0) as usize;
     let raices: Vec<usize> = match lista(json, "scenes").get(escena).and_then(|e| e.get("nodes")).and_then(Value::as_array) {
-        Some(r) => r.iter().filter_map(|i| i.as_u64().map(|i| i as usize)).filter(|i| *i < nodos.len()).collect(),
+        Some(r) => r.iter().filter_map(|i| entero(i).map(|i| i as usize)).filter(|i| *i < nodos.len()).collect(),
         None => (0..nodos.len()).filter(|i| !hijos_de_alguien[*i]).collect(),
     };
-    let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    let mut pila: Vec<(usize, Matriz, usize)> = raices.into_iter().map(|i| (i, identidad(), 0)).collect();
+    // En preorden, como find_children en Godot: la pila recibe los hermanos al revés.
+    let mut pila: Vec<(usize, Matriz, usize)> = raices.into_iter().rev().map(|i| (i, identidad(), 0)).collect();
     while let Some((i, padre, profundidad)) = pila.pop() {
         if profundidad > 64 {
             continue;
@@ -455,6 +490,7 @@ fn caja_glb(json: &Map<String, Value>) -> Option<(V3, V3)> {
         let nodo = &nodos[i];
         let m = multiplicar(&padre, &local(nodo));
         if let Some(malla) = elemento(json, "meshes", nodo.get("mesh")) {
+            let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
             for p in malla.get("primitives").and_then(Value::as_array).into_iter().flatten() {
                 let Some(a) = elemento(json, "accessors", p.get("attributes").and_then(|a| a.get("POSITION"))) else { continue };
                 let (Some(lo), Some(hi)) = (numeros(a.get("min"), 3), numeros(a.get("max"), 3)) else { continue };
@@ -471,19 +507,39 @@ fn caja_glb(json: &Map<String, Value>) -> Option<(V3, V3)> {
                     }
                 }
             }
+            if min[0].is_finite() {
+                let caja = (V3::new(min[0], min[1], min[2]), V3::new(max[0], max[1], max[2]));
+                if cajas.len() < MAX_PIEZAS {
+                    cajas.push(caja);
+                } else if let Some(u) = cajas.last_mut() {
+                    *u = (V3::new(u.0.x.min(caja.0.x), u.0.y.min(caja.0.y), u.0.z.min(caja.0.z)),
+                          V3::new(u.1.x.max(caja.1.x), u.1.y.max(caja.1.y), u.1.z.max(caja.1.z)));
+                }
+            }
         }
-        for h in nodo.get("children").and_then(Value::as_array).into_iter().flatten() {
-            if let Some(h) = h.as_u64().map(|h| h as usize).filter(|h| *h < nodos.len()) {
+        for h in nodo.get("children").and_then(Value::as_array).into_iter().flatten().rev() {
+            if let Some(h) = entero(h).map(|h| h as usize).filter(|h| *h < nodos.len()) {
                 pila.push((h, m, profundidad + 1));
             }
         }
     }
-    min[0].is_finite().then(|| (V3::new(min[0], min[1], min[2]), V3::new(max[0], max[1], max[2])))
+    cajas
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn enteros_escritos_con_decimales() {
+        // Un glTF puede escribir 1234 como 1234.0 (Godot lo hace): se lee igual, y no sirve para
+        // saltarse un límite.
+        assert_eq!(entero(&serde_json::json!(1234)), Some(1234));
+        assert_eq!(entero(&serde_json::json!(1234.0)), Some(1234));
+        assert_eq!(entero(&serde_json::json!(12.5)), None);
+        assert_eq!(entero(&serde_json::json!(-3.0)), None);
+        assert_eq!(entero(&serde_json::json!("7")), None);
+    }
 
     /// Un .glb mínimo: un cubo de 2×4×2 movido 1 m hacia arriba.
     fn cubo() -> Vec<u8> {
@@ -516,6 +572,26 @@ mod pruebas {
         let mut dañado = cubo();
         dañado[8] = 0;
         assert!(validar("modelo", "glb", &dañado).unwrap_err().contains("incompleto"));
+    }
+
+    #[test]
+    fn piezas_de_un_arco() {
+        // Dos pilares y un dintel (hijo de un nodo vacío movido 3 m arriba).
+        let j = json!({
+            "scenes": [{"nodes": [0, 1, 2]}],
+            "nodes": [{"mesh": 0, "translation": [-2, 1, 0]}, {"mesh": 0, "translation": [2, 1, 0]},
+                      {"translation": [0, 3, 0], "children": [3]}, {"mesh": 1}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}, {"primitives": [{"attributes": {"POSITION": 1}}]}],
+            "accessors": [{"min": [-0.5, -1, -0.5], "max": [0.5, 1, 0.5]}, {"min": [-2.5, -0.5, -0.5], "max": [2.5, 0.5, 0.5]}],
+        });
+        let piezas = cajas_glb(j.as_object().unwrap());
+        assert_eq!(piezas.len(), 3);
+        assert_eq!(piezas[0], (V3::new(-2.5, 0.0, -0.5), V3::new(-1.5, 2.0, 0.5)));
+        assert_eq!(piezas[2], (V3::new(-2.5, 2.5, -0.5), V3::new(2.5, 3.5, 0.5)));
+        // Por el hueco del medio (x = 0, y = 1) no pasa ninguna pieza; la caja entera sí lo tapa.
+        let tapa = |(a, b): &(V3, V3)| a.x <= 0.0 && 0.0 <= b.x && a.y <= 1.0 && 1.0 <= b.y;
+        assert!(!piezas.iter().any(tapa));
+        assert!(tapa(&caja_glb(j.as_object().unwrap()).unwrap()));
     }
 
     #[test]

@@ -74,6 +74,50 @@ jobs:
           CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" \
           NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_cardinal_autonomo.sh
 
+      - name: Prueba de la moderación en el servidor de Godot (los mismos jugadores en Python)
+        working-directory: semilla
+        run: bash pruebas/prueba_moderacion_godot.sh
+
+      - name: Prueba de las entidades en red (servidor de Godot y Cardinal de Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_entidades_red.sh
+
+      - name: Prueba de la partida en red (equipos, rondas, HUD; Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_partida_red.sh
+
+      - name: Prueba del código avanzado en WebAssembly en red (Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_wasm_red.sh
+
+      - name: Prueba de la física general en red (cuerpos, proyectiles, sensores, vehículos; Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_fisica_red.sh
+
+      - name: Prueba de los mundos de cubos en red (romper, poner, guardar; Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_voxeles_red.sh
+
+      - name: Prueba de la predicción en el cliente en red (Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_prediccion_red.sh
+
+      - name: Prueba del puente de sentidos con un dispositivo de mentira (Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_sentidos_red.sh
+
+      - name: Prueba de la conversión entre mundos en red (Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_conversion_red.sh
+
+      - name: Prueba del Cardinal autónomo en red (Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_autonomia_red.sh
+
+      - name: Prueba de los mundos de seis géneros en red (Godot y Rust)
+        working-directory: semilla
+        run: CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" bash pruebas/prueba_generos_red.sh
+
       - name: Prueba de «Publicar mi mundo» (el juego arranca el servidor de Rust)
         working-directory: semilla
         run: SERVIDORES="$GITHUB_WORKSPACE/servidor/target/release" bash pruebas/prueba_publicar.sh
@@ -83,6 +127,12 @@ jobs:
         run: |
           CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" \
           NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_federacion.sh
+
+      - name: Prueba de la red de la Semilla (índice, anuncios y reputación)
+        working-directory: semilla
+        run: |
+          CARDINAL="$GITHUB_WORKSPACE/servidor/target/release/semilla-cardinal" \
+          NEXUS_RUST="$GITHUB_WORKSPACE/servidor/target/release/semilla-nexus" bash pruebas/prueba_red_semilla.sh
 
       - name: Prueba de Cardinal en Rust (clientes de Godot y Python, viaje mixto Godot ↔ Rust)
         working-directory: semilla
@@ -137,6 +187,21 @@ jobs:
       - name: Prueba del editor de mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_editor.gd
 
+      - name: Prueba de las capas de entrada y sentidos
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_sentidos.gd
+
+      - name: Prueba de la conversión entre mundos (casos compartidos)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_conversion.gd
+
+      - name: Prueba de los retos del Cardinal (casos compartidos)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_retos.gd
+
+      - name: Prueba de las piezas compartidas
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_piezas.gd
+
+      - name: Prueba de «Probar aquí» desde el editor
+        run: timeout 180 "$GODOT" --headless --path . -s res://pruebas/prueba_probar_aqui.gd
+
       - name: Prueba de las cuentas del Nexus
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_nexus.gd
 
@@ -148,6 +213,34 @@ jobs:
 
       - name: Prueba de los eventos de los mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_eventos.gd
+
+      - name: Prueba del código de los eventos (casos compartidos con Rust)
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_codigo.gd
+
+
+      - name: Prueba de la moderación automática (casos compartidos con Rust)
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_moderacion.gd
+
+      - name: Prueba de la partida (equipos, rondas y HUD; casos compartidos con Rust)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_partida.gd
+
+      - name: Prueba del intérprete de WebAssembly (casos compartidos con Rust, verificados con wasmtime)
+        run: timeout 300 "$GODOT" --headless --path . -s res://pruebas/prueba_wasm.gd
+
+      - name: Prueba de la física general (casos compartidos con Rust)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_fisica.gd
+
+      - name: Prueba de los mundos de cubos (casos compartidos con Rust)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_voxeles.gd
+
+      - name: Prueba de las entidades por componentes (casos compartidos con Rust)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_entidades.gd
+
+      - name: Prueba de los encargos del Cardinal
+        run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_encargos.gd
+
+      - name: Prueba del menú de realidad virtual (sin visor)
+        run: timeout 60 "$GODOT" --headless --path . -s res://pruebas/prueba_vr_menu.gd
 
       - name: Prueba del contenido propio de los mundos
         run: timeout 120 "$GODOT" --headless --path . -s res://pruebas/prueba_recursos.gd

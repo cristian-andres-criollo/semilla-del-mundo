@@ -38,10 +38,16 @@ const Mundo = preload("res://core/mundo.gd")
 const Enemigo = preload("res://core/enemigo.gd")
 const Sonidos = preload("res://core/sonidos.gd")
 const Efectos = preload("res://core/efectos.gd")
+const Aspecto = preload("res://core/aspecto.gd")
 const Botin = preload("res://core/botin.gd")
+const Entidad = preload("res://core/entidad.gd")
 const ServicioNexus = preload("res://nexus/servicio.gd")
 const Certificados = preload("res://red/certificados.gd")
 const Avatares = preload("res://red/avatares.gd")
+const Entrada = preload("res://cliente/sentidos/entrada.gd")
+const Fuentes = preload("res://cliente/sentidos/fuentes.gd")
+const Sentidos = preload("res://cliente/sentidos/sentidos.gd")
+const Puente = preload("res://cliente/sentidos/puente.gd")
 const RecursosRed = preload("res://red/recursos_red.gd")
 const Recursos = preload("res://core/recursos.gd")
 const Kit = preload("res://core/kit.gd")
@@ -52,6 +58,8 @@ const Aparecedor = preload("res://red/aparecedor.gd")
 const Directorio = preload("res://cliente/directorio.gd")
 const Inicio = preload("res://cliente/inicio.gd")
 const Ayuda = preload("res://cliente/ayuda.gd")
+const HudPartida = preload("res://cliente/hud_partida.gd")
+const VoxelesVista = preload("res://cliente/voxeles_vista.gd")
 
 var _mundo: Mundo
 var _id_mundo := ""
@@ -63,11 +71,17 @@ var _enemigos: Node3D
 var _spawner_enemigos: Aparecedor
 var _botines: Node3D
 var _spawner_botin: Aparecedor
+var _entidades: Node3D
+var _spawner_entidades: Aparecedor
 var _menu: Control
 var _inicio: Inicio
 var _comprobando_cambio := false
 var _estado: Label
 var _aviso: Label
+var _hud_partida: HudPartida
+var _partida_pendiente := {}   # el último «partida», si llegó antes que el mundo
+var _vista_voxeles: VoxelesVista
+var _voxeles_pendientes := []  # cambios de cubos que llegaron antes que el mundo
 var _puerto := Red.PUERTO_POR_DEFECTO
 var _directorio: Node
 
@@ -85,11 +99,51 @@ func _exit_tree() -> void:
 		Red.protocolo = null
 
 
+## Con la ventana en segundo plano (otra aplicación delante) el juego baja a pocos cuadros por
+## segundo: no se ve, así que no tiene sentido gastar CPU ni gráfica en dibujarlo.
+func _notification(que: int) -> void:
+	if DisplayServer.get_name() == "headless" or Red.vr_activo:
+		return
+	if que == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		var sirve := multiplayer.has_multiplayer_peer() and multiplayer.is_server() and not multiplayer.get_peers().is_empty()
+		Engine.max_fps = Aspecto.FPS_SEGUNDO_PLANO_SERVIDOR if sirve else Aspecto.FPS_SEGUNDO_PLANO
+	elif que == NOTIFICATION_APPLICATION_FOCUS_IN:
+		Engine.max_fps = Aspecto.limite_fps()
+
+
+## Las capas de entrada y sentidos (S30, especificacion/sentidos.md): el mando siempre; el puente para
+## dispositivos externos con --puente[=PUERTO].
+func _crear_entrada_y_sentidos() -> void:
+	var entrada := Entrada.new()
+	entrada.name = "Entrada"
+	add_child(entrada)
+	var sentidos := Sentidos.new()
+	sentidos.name = "Sentidos"
+	add_child(sentidos)
+	var mando := Fuentes.Mando.new()
+	mando.entrada = entrada
+	entrada.enchufar("mando", mando)
+	sentidos.enchufar("mando", Sentidos.VibracionMando.new())
+	if Red.opciones.has("puente"):
+		var puente := Puente.new()
+		puente.name = "Puente"
+		puente.entrada = entrada
+		add_child(puente)
+		var p := int(Red.opciones["puente"]) if str(Red.opciones["puente"]).is_valid_int() else Puente.PUERTO_POR_DEFECTO
+		var error := puente.abrir(p)
+		if error != "":
+			push_warning("[Puente] " + error)
+		else:
+			entrada.enchufar("puente", puente)
+			sentidos.enchufar("puente", puente)
+
+
 func _ready() -> void:
 	_mundo = Mundo.new()
 	_mundo.name = "Mundo"
 	add_child(_mundo)
 	_construir_red_de_escena()
+	_crear_entrada_y_sentidos()
 	var avatares := Avatares.new()  # reparto de avatares VRM (mismo nombre en todas las máquinas)
 	avatares.name = "Avatares"
 	add_child(avatares)
@@ -114,6 +168,8 @@ func _ready() -> void:
 		# Sin pantalla no hay vsync: sin este límite un servidor gastaría
 		# un núcleo entero dando miles de vueltas por segundo.
 		Engine.max_fps = 60
+	else:
+		Aspecto.aplicar_ventana(get_viewport())
 	# Realidad virtual: con "--xr-mode on" (opción de Godot) y un visor conectado.
 	if not es_headless and VR.activar(get_viewport()):
 		Red.vr_activo = true
@@ -200,15 +256,28 @@ func _iniciar_servidor(anfitrion_juega: bool, nombre_mundo: String) -> void:
 		return
 	_id_mundo = nombre_mundo.get_file().trim_suffix(".seed")
 	_mundo.construir(datos)
+	if anfitrion_juega:
+		_preparar_vista_voxeles.call_deferred()
 	# Los clientes reciben el mundo con la lista de recursos (nombre, tipo y huella).
 	var para_enviar := datos.duplicate()
-	para_enviar["_recursos"] = $RecursosMundo.preparar_servidor(_mundo, leidos["recursos"])
+	# El código avanzado (recursos «wasm») es solo del servidor: no se reparte a los jugadores.
+	var repartir := {}
+	var bytes_wasm := {}
+	for nombre in leidos["recursos"]:
+		var r: Dictionary = leidos["recursos"][nombre]
+		if r["tipo"] == "wasm":
+			bytes_wasm[nombre] = r["bytes"]
+		else:
+			repartir[nombre] = r
+	para_enviar["_recursos"] = $RecursosMundo.preparar_servidor(_mundo, repartir)
 	_texto_mundo = JSON.stringify(para_enviar)
 	multiplayer.peer_connected.connect(_enviar_mundo)
 
 	_cardinal = Cardinal.new()
+	_cardinal.bytes_wasm = bytes_wasm
 	_cardinal.configurar(self, _spawner, _jugadores, _spawner_enemigos, _mundo, _id_mundo, anfitrion_juega)
 	_cardinal.configurar_botines(_spawner_botin, _botines)
+	_cardinal.configurar_entidades(_spawner_entidades, _entidades)
 	add_child(_cardinal)
 	if anfitrion_juega:
 		$Avatares.ofrecer_mio(Red.avatar)
@@ -297,6 +366,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Red.mundo_en_prueba != "" and event is InputEventKey and event.pressed \
 			and event.physical_keycode == KEY_F5:
 		Red.mundo_en_prueba = ""
+		Red.prueba_aparecer = null
 		Red.cerrar()
 		get_tree().change_scene_to_file("res://editor/editor.tscn")
 
@@ -402,6 +472,7 @@ func _recordar_codigo(texto: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func mostrar_mensaje(texto: String) -> void:
 	print("[Aviso] " + texto)
+	Sentidos.sentir("mensaje", {"texto": texto})
 	Red.ultimo_aviso = texto
 	_recordar_codigo(texto)
 	if _aviso == null:
@@ -427,7 +498,7 @@ func mostrar_estallido(posicion: Vector3, color: Color) -> void:
 @rpc("authority", "call_remote", "reliable")
 func viajar(ip: String, puerto: int, nombre_destino: String, pase := "", cert := "") -> void:
 	print("[Cliente] Viajando a '%s' (%s:%d)%s..." % [nombre_destino, ip, puerto,
-		" con certificado de otra Semilla" if cert.contains("BEGIN CERTIFICATE") else ""])
+		" con su certificado" if cert.contains("BEGIN CERTIFICATE") else ""])
 	Red.viaje_pendiente = {"ip": ip, "puerto": puerto, "nombre": nombre_destino, "pase": pase, "cert": cert}
 	_cambiar_de_servidor.call_deferred()
 
@@ -444,6 +515,7 @@ func _enviar_mundo(id: int) -> void:
 	recibir_mundo.rpc_id(id, _texto_mundo)
 	if _cardinal:
 		_cardinal.enviar_estado_bloques(id)  # puertas abiertas, bloques movidos...
+		_cardinal.enviar_misiones(id)        # los encargos que creó el Cardinal
 
 
 ## Servidor → jugador: un evento del mundo hace sonar uno de sus sonidos.
@@ -458,6 +530,103 @@ func cambiar_bloque(id: String, visible: bool, posicion: Vector3, duracion: floa
 	_mundo.aplicar_estado_bloque(id, visible, posicion, duracion)
 
 
+## Servidor → jugador: cómo va la partida (especificacion/partida.md). El HUD se arma con el «hud» del
+## mundo; el reloj lo descuenta el cliente.
+@rpc("authority", "call_local", "reliable")
+func actualizar_partida(estado: String, ronda: int, queda: float, jugadores: int, equipos: Dictionary,
+		tabla: Array, ganador: String, variables: Dictionary) -> void:
+	var m := {"estado": estado, "ronda": ronda, "queda": queda, "jugadores": jugadores, "equipos": equipos,
+		"tabla": tabla.slice(0, 20), "ganador": ganador, "variables": variables}
+	_partida_pendiente = m
+	var hud := _hud()
+	if hud:
+		hud.actualizar(m)
+	print("[Partida] %s | %s ronda %d | equipos %s | tabla %s | hud %s" % [Red.nombre_jugador, estado, ronda,
+		JSON.stringify(equipos), JSON.stringify(m["tabla"]), JSON.stringify(hud.textos() if hud else [])])
+
+
+## Servidor → jugador: el letrero grande en el centro de la pantalla.
+@rpc("authority", "call_local", "reliable")
+func mostrar_anuncio(texto: String) -> void:
+	print("[Anuncio] %s | %s" % [Red.nombre_jugador, texto])
+	Sentidos.sentir("anuncio", {"texto": texto})
+	var hud := _hud()
+	if hud:
+		hud.anunciar(texto)
+	else:
+		mostrar_mensaje(texto)
+
+
+## Servidor → todos: alguien rompió o puso un cubo (especificacion/voxeles.md).
+@rpc("authority", "call_local", "reliable")
+func cambiar_voxel(pos: Vector3, m: int) -> void:
+	var v = _mundo.voxeles if _mundo else null
+	if v == null:
+		_voxeles_pendientes.append([pos.x, pos.y, pos.z, m])
+		return
+	var p := Vector3i(roundi(pos.x), roundi(pos.y), roundi(pos.z))
+	v.poner(p.x, p.y, p.z, m)
+	print("[Voxel] %s | %d,%d,%d = %d" % [Red.nombre_jugador, p.x, p.y, p.z, m])
+	if _vista_voxeles:
+		_vista_voxeles.actualizar(p)
+
+
+## Servidor → quien entra: los cubos que cambiaron desde la generación.
+@rpc("authority", "call_remote", "reliable")
+func recibir_voxeles(cambios: Array) -> void:
+	var v = _mundo.voxeles if _mundo else null
+	if v == null:
+		_voxeles_pendientes.append_array(cambios)
+		return
+	for c in cambios:
+		if c is Array and c.size() == 4:
+			v.poner(int(c[0]), int(c[1]), int(c[2]), int(c[3]))
+	print("[Voxeles] %s | %d cambios recibidos" % [Red.nombre_jugador, cambios.size()])
+	if _vista_voxeles:
+		for c in cambios:
+			_vista_voxeles.actualizar(Vector3i(int(c[0]), int(c[1]), int(c[2])))
+
+
+## La vista de los cubos (solo con pantalla y si el mundo es de cubos).
+func _preparar_vista_voxeles() -> void:
+	if _vista_voxeles != null or _mundo == null or _mundo.voxeles == null or DisplayServer.get_name() == "headless":
+		return
+	_vista_voxeles = VoxelesVista.new()
+	_vista_voxeles.con_choque = bool(_mundo.tipo.get("prediccion", false)) and not multiplayer.is_server()
+	add_child(_vista_voxeles)
+	_vista_voxeles.preparar(_mundo.voxeles, func() -> Node:
+		return _jugadores.get_node_or_null(str(multiplayer.get_unique_id())) if _jugadores else null)
+
+
+## El HUD de la partida (se arma la primera vez que hace falta, con el mundo ya recibido).
+func _hud() -> HudPartida:
+	if _hud_partida == null and _mundo and _mundo.datos.get("partida") is Dictionary:
+		_hud_partida = HudPartida.new()
+		add_child(_hud_partida)
+		_hud_partida.preparar(_mundo.datos["partida"], Red.nombre_jugador)
+	return _hud_partida
+
+
+## Servidor → todos: cambiaron las misiones del mundo (el Cardinal creó o retiró encargos).
+## `misiones` son todas las del mundo; `ofrece`, qué misiones ofrece cada NPC.
+@rpc("authority", "call_local", "reliable")
+func actualizar_misiones(misiones: Dictionary, ofrece: Dictionary) -> void:
+	if multiplayer.is_server():
+		return   # el servidor ya tiene su mundo al día
+	var limpias := {}
+	for mid in misiones:
+		if misiones[mid] is Dictionary and limpias.size() < 500:
+			limpias[str(mid)] = misiones[mid]
+	_mundo.datos["misiones"] = limpias
+	for n in _mundo.npcs():
+		var lista: Variant = ofrece.get(str(n.get("id", "")))
+		if n is Dictionary and lista is Array:
+			n["misiones"] = lista.filter(func(m: Variant) -> bool: return limpias.has(str(m))).map(func(m: Variant) -> String: return str(m))
+	for j in get_tree().get_nodes_in_group("jugadores"):
+		j.set("_misiones_def", limpias)
+	print("[Cliente] Misiones del mundo al día (%d)." % limpias.size())
+
+
 ## Cliente: valida y construye el mundo que mandó el servidor.
 @rpc("authority", "call_remote", "reliable")
 func recibir_mundo(texto: String) -> void:
@@ -467,6 +636,12 @@ func recibir_mundo(texto: String) -> void:
 		return
 	_mundo.construir(datos)
 	$RecursosMundo.preparar_cliente(_mundo, datos.get("_recursos", {}))
+	if not _partida_pendiente.is_empty() and _hud() != null:
+		_hud_partida.actualizar(_partida_pendiente)
+	if not _voxeles_pendientes.is_empty():
+		recibir_voxeles(_voxeles_pendientes)
+		_voxeles_pendientes = []
+	_preparar_vista_voxeles()
 	get_window().title = "Semilla — %s — %s" % [_mundo.nombre(), Red.nombre_jugador]
 
 
@@ -506,6 +681,17 @@ func _construir_red_de_escena() -> void:
 	add_child(_spawner_botin)
 	_spawner_botin.spawn_path = _spawner_botin.get_path_to(_botines)
 
+	_entidades = Node3D.new()
+	_entidades.name = "Entidades"
+	add_child(_entidades)
+
+	_spawner_entidades = Aparecedor.new()
+	_spawner_entidades.name = "SpawnerEntidades"
+	_spawner_entidades.clase = "entidad"
+	_spawner_entidades.spawn_function = _crear_entidad
+	add_child(_spawner_entidades)
+	_spawner_entidades.spawn_path = _spawner_entidades.get_path_to(_entidades)
+
 
 ## Se ejecuta en el servidor Y en cada cliente con los mismos datos.
 func _crear_jugador(datos: Variant) -> Node:
@@ -530,6 +716,14 @@ func _crear_botin(datos: Variant) -> Node:
 	return botin
 
 
+## Una entidad del creador (core/entidad.gd, especificacion/entidades.md).
+func _crear_entidad(datos: Variant) -> Node:
+	var entidad := Entidad.new()
+	entidad.name = "Entidad_%d" % datos["n"]
+	entidad.configurar(datos)
+	return entidad
+
+
 func _construir_camara_general() -> void:
 	# Vista general (antes de entrar al mundo o en el servidor).
 	var camara := Camera3D.new()
@@ -549,12 +743,21 @@ func _imprimir_diagnostico() -> void:
 			jugador.experiencia, JSON.stringify(jugador.inventario), JSON.stringify(jugador.equipo),
 			JSON.stringify(jugador.stats), JSON.stringify(jugador.recursos),
 			jugador.position.x, jugador.position.y, jugador.position.z])
+	var propio := _jugadores.get_node_or_null(str(multiplayer.get_unique_id()))
+	if propio and not multiplayer.is_server() and bool(_mundo.tipo.get("prediccion", false)):
+		print("[Prediccion] %s | correcciones %d | sin confirmar %d | POS(%.2f,%.2f,%.2f)" % [Red.nombre_jugador,
+			propio.correcciones, propio._historial.size(), propio.position.x, propio.position.y, propio.position.z])
 	var vivos := 0
 	for enemigo in _enemigos.get_children():
 		if enemigo.esta_vivo():
 			vivos += 1
-	print("[Diag] %s | '%s' | enemigos vivos %d | jugadores: %s" % [
-		quien, _mundo.nombre(), vivos, ", ".join(partes)])
+	print("[Diag] %s | '%s' | enemigos vivos %d | entidades %d | jugadores: %s" % [
+		quien, _mundo.nombre(), vivos, _entidades.get_child_count() if _entidades else 0, ", ".join(partes)])
+	if _entidades and _entidades.get_child_count() > 0:
+		var resumenes: Array = _entidades.get_children().filter(func(e: Node) -> bool: return e.has_method("resumen")) \
+			.map(func(e: Node) -> String: return e.resumen())
+		resumenes.sort()
+		print("[DiagEnt] %s | %s" % [quien, " ".join(resumenes)])
 
 
 # --- Interfaz ----------------------------------------------------------------
@@ -622,7 +825,8 @@ func _al_recibir_directorio(mundos: Array) -> void:
 	lista.get_parent().custom_minimum_size.y = mini(220, 36 * mundos.size())
 	for m in mundos:
 		var boton := Button.new()
-		boton.text = "%s — %s (%d %s)" % [m["nombre"], m["nombre_semilla"], m["jugadores"], "jugador" if m["jugadores"] == 1 else "jugadores"]
+		boton.text = "%s — %s (%d %s)%s" % [m["nombre"], m["nombre_semilla"], m["jugadores"], "jugador" if m["jugadores"] == 1 else "jugadores",
+			" · reputación %d/100" % m["reputacion"] if int(m.get("reputacion", -1)) >= 0 else ""]
 		boton.tooltip_text = "%s · %s:%d" % [m["destino"], m["ip"], m["puerto"]]
 		boton.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		boton.clip_text = true
