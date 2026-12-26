@@ -1,22 +1,38 @@
 {
- "actualizado": "2026-12-25T18:52:13-05:00",
+ "actualizado": "2026-12-25T19:01:52-05:00",
  "zona": "America/Bogota",
  "jornada": {
-  "titulo": "S28 conversión de personajes · S29 el nexus de la semilla",
+  "titulo": "S30 capa de entrada y sentidos (adelantadas)",
   "fecha": "2026-12-25",
   "inicio": "07:00",
-  "fin": "19:00",
-  "estado": "Trabajando",
-  "ahora": "Conversión entre mundos",
+  "fin": "20:01",
+  "estado": "Metas de hoy cumplidas a las 19:01: adelantando las del siguiente día",
+  "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
-    "hasta": "19:00",
+    "hasta": "20:01",
     "tipo": "trabajo"
    }
   ],
   "nota_bloques": "Jornada abierta sola: metas tomadas de las próximas del plan.",
   "tareas": [
+   {
+    "id": "SEM-118",
+    "titulo": "Entrada y sentidos enchufables para futuros dispositivos de inmersión",
+    "area": "general",
+    "puntos": 5,
+    "estado": "por hacer",
+    "plan": [
+     "19:01",
+     "20:01"
+    ],
+    "real": null,
+    "avance": 0,
+    "detalle": "Del plan: sprint S30."
+   }
+  ],
+  "cumplidas": [
    {
     "id": "SEM-116",
     "titulo": "Cada mundo convierte nivel, estadísticas, objetos y apariencia a sus reglas",
@@ -39,17 +55,19 @@
     "titulo": "Red pública que conecta todos los mundos y publicar con un clic",
     "area": "general",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "13:00",
      "19:00"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "19:01",
+     "19:01"
+    ],
+    "avance": 100,
     "detalle": "Del plan: sprint S29."
    }
   ],
-  "cumplidas": [],
   "burndown": [
    {
     "hora": "18:52",
@@ -58,9 +76,22 @@
    {
     "hora": "18:52",
     "restantes": 5
+   },
+   {
+    "hora": "19:01",
+    "restantes": 0
+   },
+   {
+    "hora": "19:01",
+    "restantes": 5
    }
   ],
   "pruebas": [
+   [
+    "Red de la Semilla (índice y reputación)",
+    "ok",
+    "19:01"
+   ],
    [
     "Conversión entre mundos en red (Godot y Rust)",
     "ok",
@@ -68,6 +99,11 @@
    ]
   ],
   "commits": [
+   [
+    "d8de3dc",
+    "S29: la red de la Semilla",
+    "19:01"
+   ],
    [
     "0b4bc1d",
     "S28: conversión entre mundos",
@@ -78,13 +114,13 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 113,
-   "sprints": 28,
-   "commits": 268,
-   "suites_prueba": 44,
+   "tareas_hechas": 114,
+   "sprints": 29,
+   "commits": 270,
+   "suites_prueba": 45,
    "pruebas_rust": 74,
    "lineas_gd": 27159,
-   "lineas_rust": 17661
+   "lineas_rust": 18221
   },
   "ci": {
    "commit": "d47264c",
@@ -280,12 +316,12 @@
    },
    {
     "n": 29,
-    "nombre": "El Nexus de la Semilla",
-    "actual": true
+    "nombre": "El Nexus de la Semilla"
    },
    {
     "n": 30,
-    "nombre": "Capa de entrada y sentidos"
+    "nombre": "Capa de entrada y sentidos",
+    "actual": true
    }
   ],
   "tareas": [
@@ -1106,7 +1142,7 @@
     "titulo": "Red pública que conecta todos los mundos y publicar con un clic",
     "sprint": 29,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    },
    {
     "id": "SEM-118",
@@ -1117,6 +1153,10 @@
    }
   ],
   "commits": [
+   [
+    "d8de3dc",
+    "S29: la red de la Semilla"
+   ],
    [
     "0b4bc1d",
     "S28: conversión entre mundos"
@@ -1144,10 +1184,6 @@
    [
     "f6f3d0b",
     "S22: mundos de cubos completos"
-   ],
-   [
-    "c398d73",
-    "S22: los cubos en el Cardinal de Rust"
    ]
   ]
  },
