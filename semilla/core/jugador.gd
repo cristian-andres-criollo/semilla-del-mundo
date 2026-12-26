@@ -14,6 +14,9 @@ const TipoJuego = preload("res://core/tipo_juego.gd")
 const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
 const Conversion = preload("res://core/conversion.gd")
+const Entrada = preload("res://cliente/sentidos/entrada.gd")
+const Fuentes = preload("res://cliente/sentidos/fuentes.gd")
+const Sentidos = preload("res://cliente/sentidos/sentidos.gd")
 const Chat = preload("res://cliente/chat.gd")
 const VR = preload("res://cliente/vr.gd")
 const Controles = preload("res://cliente/controles.gd")
@@ -207,6 +210,7 @@ func _ready() -> void:
 		_crear_panel_dialogo()
 		_chat = Chat.new()
 		add_child(_chat)
+		_enchufar_entrada_y_sentidos()
 		_chat.enviar.connect(func(texto: String) -> void:
 			# Con el diálogo de un NPC abierto, lo que escribes se lo dices a él.
 			if _panel_dialogo.visible and not texto.begins_with("/"):
@@ -234,6 +238,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _es_local():
+		_sentir()
 	# Interpolación: los clientes se deslizan hacia la posición oficial.
 	if not multiplayer.is_server() and not (_es_local() and _con_prediccion()):
 		if position.distance_to(pos_red) > DISTANCIA_TELETRANSPORTE:
@@ -329,30 +335,26 @@ func _es_local() -> bool:
 
 
 func _enviar_entrada(delta: float) -> void:
-	var dir := Vector2.ZERO
-	if Controles.pulsada("adelante") or Input.is_physical_key_pressed(KEY_UP):
-		dir.y -= 1.0
-	if Controles.pulsada("atras") or Input.is_physical_key_pressed(KEY_DOWN):
-		dir.y += 1.0
-	if Controles.pulsada("izquierda") or Input.is_physical_key_pressed(KEY_LEFT):
-		dir.x -= 1.0
-	if Controles.pulsada("derecha") or Input.is_physical_key_pressed(KEY_RIGHT):
-		dir.x += 1.0
-	var salto := Controles.pulsada("saltar")
+	# La intención sale de la capa de entrada (S30): teclado, mando, visor y dispositivos por el puente.
+	var entrada: Node = Entrada.actual
+	var intencion: Dictionary = entrada.leer() if entrada else {}
+	var dir: Vector2 = intencion.get("mover", Vector2.ZERO)
+	var salto := bool(intencion.get("saltar", false))
 	if _chat and _chat.escribiendo():
 		dir = Vector2.ZERO  # mientras se escribe, las teclas son para el chat
 		salto = false
+	if entrada:
+		for accion in entrada.tomar_acciones():
+			_hacer_accion(accion)
 
 	# "Adelante" es hacia donde mira la cámara.
 	if dir != Vector2.ZERO:
 		var en_mundo := Basis(Vector3.UP, deg_to_rad(_yaw_camara)) * Vector3(dir.x, 0.0, dir.y)
 		dir = Vector2(en_mundo.x, en_mundo.z)
-	# Con visor, el stick izquierdo ya da la dirección en el mundo.
-	if _vr:
-		var con_visor: Vector2 = _vr.direccion()
-		if con_visor != Vector2.ZERO:
-			dir = con_visor
-		salto = salto or _vr.saltando()
+	# El visor y el puente pueden dar la dirección ya en el mundo (el stick izquierdo del visor).
+	var en_el_mundo: Vector2 = intencion.get("mover_mundo", Vector2.ZERO)
+	if en_el_mundo != Vector2.ZERO:
+		dir = en_el_mundo
 
 	# Bots de prueba: "caminar" va a +X, "portal" va al primer portal;
 	# todos atacan sin parar.
@@ -498,6 +500,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		_yaw_camara -= event.relative.x * SENSIBILIDAD_RATON
 		_pitch_camara = clampf(_pitch_camara - event.relative.y * SENSIBILIDAD_RATON, -75.0,
 			75.0 if _modo_camara == "primera_persona" else 10.0)
+
+
+## Una acción suelta de cualquier fuente de la capa de entrada (mando, puente…), como las teclas.
+func _hacer_accion(accion: String) -> void:
+	match accion:
+		"atacar":
+			pedir_ataque.rpc_id(1)
+		"hablar":
+			_hablar_o_cerrar()
+		"pocion":
+			_beber_pocion()
+		"inventario":
+			_panel_inventario.visible = not _panel_inventario.visible
+		"accion_1", "accion_2", "accion_3", "accion_4":
+			if _mundo_con_codigo("tecla"):
+				pulsar_tecla.rpc_id(1, int(accion.right(1)))
+		"romper", "poner", "material":
+			var vista := get_tree().get_first_node_in_group("voxeles_vista")
+			if vista:
+				vista.hacer(accion)
+		_:
+			if accion.begins_with("habilidad_"):
+				var tecla := int(accion.trim_prefix("habilidad_"))
+				for id in reglas.habilidades():
+					if int(reglas.habilidades()[id]["tecla"]) == tecla:
+						usar_habilidad.rpc_id(1, id)
 
 
 ## Tecla E (o botón B del visor): habla con el NPC cercano, o cierra el diálogo.
@@ -1026,6 +1054,47 @@ func poner_avatar(avatar: Node3D, huella: String) -> void:
 	if avatar:
 		_visual.add_child(avatar)
 		print("[Avatares] %s ahora usa su avatar '%s'." % [nombre, avatar.get_meta("titulo", "")])
+
+
+## El jugador local enchufa en las capas de entrada y sentidos (S30) su teclado y, si hay, su visor.
+func _enchufar_entrada_y_sentidos() -> void:
+	var entrada: Node = Entrada.actual
+	if entrada:
+		var teclado := Fuentes.Teclado.new()
+		entrada.enchufar("teclado", teclado)
+		if _vr:
+			var visor := Fuentes.Visor.new()
+			visor.vr = _vr
+			entrada.enchufar("visor", visor)
+	var sentidos: Node = Sentidos.actual
+	if sentidos and _vr:
+		var vibra := Sentidos.VibracionVisor.new()
+		vibra.vr = _vr
+		sentidos.enchufar("visor", vibra)
+
+
+## Estímulos para la capa de sentidos: golpes, vida, nivel y posición del jugador local.
+var _vida_sentida := -1
+var _nivel_sentido := -1
+var _posicion_sentida_ms := 0
+
+
+func _sentir() -> void:
+	if Sentidos.actual == null:
+		return
+	if _vida_sentida >= 0 and vida < _vida_sentida:
+		Sentidos.sentir("golpe", {"cantidad": _vida_sentida - vida, "vida": vida, "vida_max": vida_max})
+	if vida != _vida_sentida:
+		Sentidos.sentir("vida", {"vida": vida, "vida_max": vida_max})
+		_vida_sentida = vida
+	if nivel != _nivel_sentido:
+		Sentidos.sentir("nivel", {"nivel": nivel})
+	_nivel_sentido = nivel
+	var ahora := Time.get_ticks_msec()
+	if ahora - _posicion_sentida_ms >= 200:
+		_posicion_sentida_ms = ahora
+		Sentidos.sentir("posicion", {"pos": [snappedf(position.x, 0.01), snappedf(position.y, 0.01), snappedf(position.z, 0.01)],
+			"giro": snappedf(rad_to_deg(orientacion), 0.1)})
 
 
 ## Realidad virtual: cámara en primera persona en la cabeza del visor y

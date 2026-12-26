@@ -148,6 +148,13 @@ func mano(izquierda: bool) -> Node3D:
 
 
 ## Dirección de caminar en el mundo (x, z), relativa a hacia dónde mira la cabeza.
+## Vibra los dos mandos (capa de sentidos, S30): fuerza de 0 a 1, duración en segundos.
+func vibrar(fuerza: float, duracion: float) -> void:
+	for mano in [_izquierda, _derecha]:
+		if mano:
+			mano.trigger_haptic_pulse("haptic", 0.0, clampf(fuerza, 0.0, 1.0), duracion, 0.0)
+
+
 func direccion() -> Vector2:
 	var stick := _izquierda.get_vector2("primary")
 	if stick.length() < ZONA_MUERTA:

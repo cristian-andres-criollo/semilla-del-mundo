@@ -13,6 +13,7 @@ escribir un servidor, un cliente o una herramienta compatible, en cualquier leng
 | [cardinal.md](cardinal.md) | Lo que el servidor de un mundo hace solo, sin personal humano: moderación, vigilancia y auto-mantenimiento |
 | [federacion.md](federacion.md) | Semillas de dueños distintos conectadas: viajar entre ellas y el directorio público de mundos |
 | [editor.md](editor.md) | Cómo varios creadores editan el mismo mundo en vivo (el mismo transporte, con sus propios mensajes) |
+| [sentidos.md](sentidos.md) | Capa de entrada y sentidos enchufable, y el puente local para dispositivos externos |
 | [red.md](red.md) | La red de la Semilla: un índice donde cualquier Semilla pública se anuncia, con su reputación |
 | [piezas.md](piezas.md) | Piezas compartidas: tipos de entidad con todo lo que usan, en un archivo `.pieza` para llevarlas a otros mundos |
 

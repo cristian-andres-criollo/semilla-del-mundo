@@ -44,6 +44,10 @@ const Entidad = preload("res://core/entidad.gd")
 const ServicioNexus = preload("res://nexus/servicio.gd")
 const Certificados = preload("res://red/certificados.gd")
 const Avatares = preload("res://red/avatares.gd")
+const Entrada = preload("res://cliente/sentidos/entrada.gd")
+const Fuentes = preload("res://cliente/sentidos/fuentes.gd")
+const Sentidos = preload("res://cliente/sentidos/sentidos.gd")
+const Puente = preload("res://cliente/sentidos/puente.gd")
 const RecursosRed = preload("res://red/recursos_red.gd")
 const Recursos = preload("res://core/recursos.gd")
 const Kit = preload("res://core/kit.gd")
@@ -107,11 +111,39 @@ func _notification(que: int) -> void:
 		Engine.max_fps = Aspecto.limite_fps()
 
 
+## Las capas de entrada y sentidos (S30, especificacion/sentidos.md): el mando siempre; el puente para
+## dispositivos externos con --puente[=PUERTO].
+func _crear_entrada_y_sentidos() -> void:
+	var entrada := Entrada.new()
+	entrada.name = "Entrada"
+	add_child(entrada)
+	var sentidos := Sentidos.new()
+	sentidos.name = "Sentidos"
+	add_child(sentidos)
+	var mando := Fuentes.Mando.new()
+	mando.entrada = entrada
+	entrada.enchufar("mando", mando)
+	sentidos.enchufar("mando", Sentidos.VibracionMando.new())
+	if Red.opciones.has("puente"):
+		var puente := Puente.new()
+		puente.name = "Puente"
+		puente.entrada = entrada
+		add_child(puente)
+		var p := int(Red.opciones["puente"]) if str(Red.opciones["puente"]).is_valid_int() else Puente.PUERTO_POR_DEFECTO
+		var error := puente.abrir(p)
+		if error != "":
+			push_warning("[Puente] " + error)
+		else:
+			entrada.enchufar("puente", puente)
+			sentidos.enchufar("puente", puente)
+
+
 func _ready() -> void:
 	_mundo = Mundo.new()
 	_mundo.name = "Mundo"
 	add_child(_mundo)
 	_construir_red_de_escena()
+	_crear_entrada_y_sentidos()
 	var avatares := Avatares.new()  # reparto de avatares VRM (mismo nombre en todas las máquinas)
 	avatares.name = "Avatares"
 	add_child(avatares)
@@ -440,6 +472,7 @@ func _recordar_codigo(texto: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func mostrar_mensaje(texto: String) -> void:
 	print("[Aviso] " + texto)
+	Sentidos.sentir("mensaje", {"texto": texto})
 	Red.ultimo_aviso = texto
 	_recordar_codigo(texto)
 	if _aviso == null:
@@ -516,6 +549,7 @@ func actualizar_partida(estado: String, ronda: int, queda: float, jugadores: int
 @rpc("authority", "call_local", "reliable")
 func mostrar_anuncio(texto: String) -> void:
 	print("[Anuncio] %s | %s" % [Red.nombre_jugador, texto])
+	Sentidos.sentir("anuncio", {"texto": texto})
 	var hud := _hud()
 	if hud:
 		hud.anunciar(texto)

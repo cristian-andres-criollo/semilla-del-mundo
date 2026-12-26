@@ -28,6 +28,10 @@ func preparar(v: RefCounted, local: Callable) -> void:
 	_material.roughness = 0.95
 
 
+func _ready() -> void:
+	add_to_group("voxeles_vista")
+
+
 func _process(_delta: float) -> void:
 	var j: Node = jugador_local.call()
 	if j == null or voxeles == null:
@@ -101,23 +105,31 @@ func actualizar(pos: Vector3i) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	for accion in ["material", "romper", "poner"]:
+		if Controles.es(event, accion):
+			hacer(accion)
+			return
+
+
+## Romper, poner o cambiar el material (de cualquier fuente de la capa de entrada, S30).
+func hacer(accion: String) -> void:
 	if voxeles == null or not voxeles.editable:
 		return
 	var j: Node = jugador_local.call()
 	if j == null:
 		return
-	if Controles.es(event, "material"):
+	if accion == "material":
 		if voxeles.colocables.is_empty():
 			return
 		_indice_material = (_indice_material + 1) % voxeles.colocables.size()
 		var m: int = voxeles.colocables[_indice_material]
 		get_parent().mostrar_mensaje("Pones: %s" % voxeles.materiales[m]["nombre"])
-	elif Controles.es(event, "romper") or Controles.es(event, "poner"):
+	elif accion == "romper" or accion == "poner":
 		var golpe := mirar()
 		if golpe.is_empty():
 			return
 		var ojo: Vector3 = j.position + Vector3(0.0, 1.6, 0.0)
-		if Controles.es(event, "romper"):
+		if accion == "romper":
 			if ojo.distance_to(voxeles.centro(golpe["cubo"].x, golpe["cubo"].y, golpe["cubo"].z)) <= ALCANCE:
 				j.pedir_voxel.rpc_id(1, Vector3(golpe["cubo"]), 0)
 		elif not voxeles.colocables.is_empty():

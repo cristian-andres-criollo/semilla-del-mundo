@@ -140,7 +140,10 @@ un paso): la fase F lo completa hasta que funcione como la Semilla del anime.
   anuncie solo (cuando exista el índice oficial, decisión del dueño). Lo que se pidió: la red que conecta todos los mundos de todas las personas — directorio público,
   viajes entre servidores de distintos dueños, federación abierta y publicar con un clic (con el relevo, sin abrir
   puertos), con confianza entre mundos (certificados y reputación).
-- **S30. Capa de entrada y sentidos**: separar en una interfaz enchufable la entrada (teclado, mando, VR, voz y lo
+- **S30. Capa de entrada y sentidos** ✅ (2026-12-25, adelantado): ([sentidos.md](sentidos.md)) el jugador ya no lee
+  las teclas: usa la intención de la capa de entrada (teclado, mando, visor y el puente), y lo que debe sentir
+  (golpes, vida, nivel, avisos, posición) va a la capa de sentidos (vibración del mando y del visor, puente). El
+  puente es un protocolo UDP local en JSON para conectar cualquier dispositivo sin tocar el motor. Lo que se pidió: separar en una interfaz enchufable la entrada (teclado, mando, VR, voz y lo
   que venga) y lo que se siente (imagen, sonido, vibración y tacto), para que el día que exista un dispositivo de
   inmersión total solo haya que conectarlo, sin tocar el motor.
 

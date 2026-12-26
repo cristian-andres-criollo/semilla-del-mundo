@@ -167,7 +167,12 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   `GET /red`, `POST /red/anunciar` {url, cert} verificando con ESE certificado, `POST /red/reportar`; reputación
   = respuestas × antigüedad − reportes; `--red-cada`), la Semilla se anuncia sola con `"red"` en `federacion.json`
   (`anunciarse_en_la_red`), `ClienteHttp::nuevo_pem`; el juego («Explorar mundos», `directorio.gd`) pide `/red` y si no
-  `/directorio`. Prueba: `pruebas/prueba_red_semilla.sh`. **Siguiente: S30 (capa de entrada y sentidos).**
+  `/directorio`. Prueba: `pruebas/prueba_red_semilla.sh`.
+- **S30 ✅ (2026-12-25)**: capa de entrada y sentidos (`especificacion/sentidos.md`, `cliente/sentidos/`): `Entrada`
+  (fuentes Teclado, Mando, Visor y Puente; `leer()` → mover/mover_mundo/saltar; acciones sueltas → `jugador._hacer_accion`),
+  `Sentidos` (golpe, vida, nivel, mensaje, anuncio, posicion → salidas VibracionMando, VibracionVisor, Puente; `ultimo`
+  para quien llega tarde), puente UDP local `--puente[=47800]`. Pruebas: `prueba_sentidos.gd`,
+  `pruebas/prueba_sentidos_red.sh` (`pruebas/dispositivo_falso.py`). **La fase F está completa.**
 
 - **Fase F (decidida el 2026-12-25, lo primero desde el 1 de enero de 2027; el dueño pidió adelantarla)**: S27 Cardinal autónomo de verdad,
   S28 conversión de personajes entre mundos, S29 el Nexus de la Semilla (red de todos los mundos, publicar con un
