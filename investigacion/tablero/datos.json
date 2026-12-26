@@ -1,12 +1,12 @@
 {
- "actualizado": "2026-12-25T19:01:52-05:00",
+ "actualizado": "2026-12-25T19:16:06-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "S30 capa de entrada y sentidos (adelantadas)",
   "fecha": "2026-12-25",
   "inicio": "07:00",
   "fin": "20:01",
-  "estado": "Metas de hoy cumplidas a las 19:01: adelantando las del siguiente día",
+  "estado": "Jornada terminada: no quedan metas en el plan",
   "ahora": "",
   "bloques": [
    {
@@ -22,13 +22,16 @@
     "titulo": "Entrada y sentidos enchufables para futuros dispositivos de inmersión",
     "area": "general",
     "puntos": 5,
-    "estado": "por hacer",
+    "estado": "hecho",
     "plan": [
      "19:01",
      "20:01"
     ],
-    "real": null,
-    "avance": 0,
+    "real": [
+     "19:16",
+     "19:16"
+    ],
+    "avance": 100,
     "detalle": "Del plan: sprint S30."
    }
   ],
@@ -84,9 +87,18 @@
    {
     "hora": "19:01",
     "restantes": 5
+   },
+   {
+    "hora": "19:16",
+    "restantes": 0
    }
   ],
   "pruebas": [
+   [
+    "Puente de sentidos con dispositivo falso (Godot y Rust)",
+    "ok",
+    "19:16"
+   ],
    [
     "Red de la Semilla (índice y reputación)",
     "ok",
@@ -99,6 +111,11 @@
    ]
   ],
   "commits": [
+   [
+    "d5e6955",
+    "S30: entrada y sentidos",
+    "19:16"
+   ],
    [
     "d8de3dc",
     "S29: la red de la Semilla",
@@ -114,10 +131,10 @@
  "semilla": {
   "nombre": "La Semilla del Mundo",
   "cifras": {
-   "tareas_hechas": 114,
-   "sprints": 29,
-   "commits": 270,
-   "suites_prueba": 45,
+   "tareas_hechas": 115,
+   "sprints": 30,
+   "commits": 272,
+   "suites_prueba": 47,
    "pruebas_rust": 74,
    "lineas_gd": 27159,
    "lineas_rust": 18221
@@ -320,8 +337,7 @@
    },
    {
     "n": 30,
-    "nombre": "Capa de entrada y sentidos",
-    "actual": true
+    "nombre": "Capa de entrada y sentidos"
    }
   ],
   "tareas": [
@@ -1149,10 +1165,14 @@
     "titulo": "Entrada y sentidos enchufables para futuros dispositivos de inmersión",
     "sprint": 30,
     "epica": "general",
-    "estado": "por hacer"
+    "estado": "hecho"
    }
   ],
   "commits": [
+   [
+    "d5e6955",
+    "S30: entrada y sentidos"
+   ],
    [
     "d8de3dc",
     "S29: la red de la Semilla"
@@ -1180,10 +1200,6 @@
    [
     "582e320",
     "S23: predicción en el cliente"
-   ],
-   [
-    "f6f3d0b",
-    "S22: mundos de cubos completos"
    ]
   ]
  },
