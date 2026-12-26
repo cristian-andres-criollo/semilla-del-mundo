@@ -133,7 +133,11 @@ un paso): la fase F lo completa hasta que funcione como la Semilla del anime.
   dos servidores con casos compartidos. Lo que se pidió: cada mundo declara cómo convierte lo que trae un personaje
   (nivel, estadísticas, objetos, apariencia, logros) a sus reglas y a su género; el pasaporte universal lleva todo
   y la conversión es la misma en los dos servidores (casos compartidos).
-- **S29. El Nexus de la Semilla**: la red que conecta todos los mundos de todas las personas — directorio público,
+- **S29. El Nexus de la Semilla** ✅ (2026-12-25, adelantado): la red ([red.md](red.md)): un Nexus índice
+  (`--indice`) donde cualquier Semilla pública se anuncia sola (prueba que es ella por TLS con su certificado; el id
+  queda atado a ese certificado), revisión periódica y reputación (en línea, antigüedad, reportes), y «Explorar
+  mundos» del juego lee la red. Falta: viajar con el personaje entre Semillas que no se conocen y que «Publicar»
+  anuncie solo (cuando exista el índice oficial, decisión del dueño). Lo que se pidió: la red que conecta todos los mundos de todas las personas — directorio público,
   viajes entre servidores de distintos dueños, federación abierta y publicar con un clic (con el relevo, sin abrir
   puertos), con confianza entre mundos (certificados y reputación).
 - **S30. Capa de entrada y sentidos**: separar en una interfaz enchufable la entrada (teclado, mando, VR, voz y lo

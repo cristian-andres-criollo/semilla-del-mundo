@@ -1,6 +1,7 @@
 extends Node
-## Explorar mundos: pide el directorio público de una Semilla
-## (especificacion/federacion.md, «El directorio público») y lo ordena para el menú.
+## Explorar mundos: pide la red de la Semilla a un índice (especificacion/red.md: todas las Semillas que se
+## anunciaron, con su reputación) o, si ese Nexus no es un índice, el directorio público de esa Semilla
+## (especificacion/federacion.md, «El directorio público»), y lo ordena para el menú.
 ##
 ## Solo hace falta confiar en UN Nexus: su directorio trae también los mundos de
 ## sus Semillas amigas, cada uno con su certificado, así el jugador puede entrar
@@ -19,6 +20,8 @@ signal listo(mundos: Array)
 signal fallo(motivo: String)
 
 var _http: HTTPRequest
+var _url := ""
+var _ruta := ""
 
 
 ## Pide el directorio a `url` (https://IP:PUERTO del Nexus).
@@ -41,9 +44,15 @@ func pedir(url: String, cert_nexus := "") -> void:
 			return
 		_http.set_tls_options(tls)
 	_http.request_completed.connect(_al_responder)
-	print("[Directorio] Pidiendo los mundos de %s ..." % url)
-	if _http.request(url + "/directorio") != OK:
-		fallo.emit("No se pudo pedir el directorio a %s." % url)
+	_url = url
+	_pedir_ruta("/red")   # primero la red (si es un índice); si no, su directorio
+
+
+func _pedir_ruta(ruta: String) -> void:
+	_ruta = ruta
+	print("[Directorio] Pidiendo %s a %s ..." % ["la red de la Semilla" if ruta == "/red" else "los mundos", _url])
+	if _http.request(_url + ruta) != OK:
+		fallo.emit("No se pudo pedir el directorio a %s." % _url)
 
 
 func _confianza(cert_nexus: String) -> TLSOptions:
@@ -62,25 +71,31 @@ func _al_responder(resultado: int, codigo: int, _cabeceras: PackedStringArray, c
 	if resultado != HTTPRequest.RESULT_SUCCESS:
 		fallo.emit("El Nexus no responde%s." % (" (¿certificado equivocado?)" if resultado == HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR else ""))
 		return
+	if codigo == 404 and _ruta == "/red":
+		_pedir_ruta("/directorio")   # no es un índice: su directorio
+		return
 	if codigo == 404:
 		fallo.emit("Esa Semilla no tiene directorio público.")
 		return
 	var d: Variant = JSON.parse_string(cuerpo.get_string_from_utf8())
-	if codigo != 200 or not d is Dictionary or d.get("formato") != "semilla-directorio":
+	if codigo != 200 or not d is Dictionary or not d.get("formato") in ["semilla-directorio", "semilla-red"]:
 		fallo.emit("La respuesta no es un directorio de la Semilla.")
 		return
 	var mundos := leer(d)
 	print("[Directorio] %d mundos en línea en %d Semillas." % [mundos.size(), _semillas(mundos)])
 	for m in mundos:
-		print("[Directorio]   %s (%s) en «%s», %s:%d, %d jugadores" % [m["nombre"], m["destino"], m["nombre_semilla"], m["ip"], m["puerto"], m["jugadores"]])
+		print("[Directorio]   %s (%s) en «%s», %s:%d, %d jugadores%s" % [m["nombre"], m["destino"], m["nombre_semilla"], m["ip"], m["puerto"],
+			m["jugadores"], ", reputación %d/100" % m["reputacion"] if m["reputacion"] >= 0 else ""])
 	listo.emit(mundos)
 
 
-## Los mundos del directorio (los de la Semilla y los de sus amigas), revisados:
-## lo que no tiene la forma esperada se descarta.
+## Los mundos del directorio (los de la Semilla y los de sus amigas) o de la red (todas las Semillas, de la mejor
+## reputación a la peor), revisados: lo que no tiene la forma esperada se descarta. En la red, cada mundo lleva la
+## `reputacion` (0 a 100) de su Semilla; en un directorio, -1.
 static func leer(d: Dictionary) -> Array:
 	var mundos := []
-	var semillas: Array = [d]
+	var es_red: bool = d.get("formato") == "semilla-red"
+	var semillas: Array = [] if es_red else [d]
 	if d.get("semillas") is Array:
 		semillas.append_array(d["semillas"])
 	for s in semillas:
@@ -105,6 +120,7 @@ static func leer(d: Dictionary) -> Array:
 				"puerto": puerto,
 				"jugadores": maxi(0, int(m.get("jugadores", 0))) if (m.get("jugadores") is float or m.get("jugadores") is int) else 0,
 				"cert": cert if cert.length() <= 8192 and cert.contains("BEGIN CERTIFICATE") else "",
+				"reputacion": clampi(int(s.get("reputacion", 0)), 0, 100) if es_red and (s.get("reputacion") is float or s.get("reputacion") is int) else -1,
 			})
 	return mundos
 

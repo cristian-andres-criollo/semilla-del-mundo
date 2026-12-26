@@ -163,7 +163,11 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   `core/conversion.gd` = `conversion.rs` (casos `casos_conversion.json`, `GENERAR_CASOS_CONVERSION=1 cargo test
   conversion`); estadísticas con el nivel convertido, avisos al entrar (`textos_conversion`), avatares bloqueados
   (`Avatares.permitidos`, `poner_avatar`). Pruebas: `prueba_conversion.gd`, `pruebas/prueba_conversion_red.sh`.
-  **Siguiente: S29 (el Nexus de la Semilla).**
+- **S29 ✅ (2026-12-25)**: la red de la Semilla (`especificacion/red.md`): Nexus índice `--indice` (`nexus/src/red.rs`:
+  `GET /red`, `POST /red/anunciar` {url, cert} verificando con ESE certificado, `POST /red/reportar`; reputación
+  = respuestas × antigüedad − reportes; `--red-cada`), la Semilla se anuncia sola con `"red"` en `federacion.json`
+  (`anunciarse_en_la_red`), `ClienteHttp::nuevo_pem`; el juego («Explorar mundos», `directorio.gd`) pide `/red` y si no
+  `/directorio`. Prueba: `pruebas/prueba_red_semilla.sh`. **Siguiente: S30 (capa de entrada y sentidos).**
 
 - **Fase F (decidida el 2026-12-25, lo primero desde el 1 de enero de 2027; el dueño pidió adelantarla)**: S27 Cardinal autónomo de verdad,
   S28 conversión de personajes entre mundos, S29 el Nexus de la Semilla (red de todos los mundos, publicar con un

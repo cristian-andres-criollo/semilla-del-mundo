@@ -791,7 +791,8 @@ func _al_recibir_directorio(mundos: Array) -> void:
 	lista.get_parent().custom_minimum_size.y = mini(220, 36 * mundos.size())
 	for m in mundos:
 		var boton := Button.new()
-		boton.text = "%s — %s (%d %s)" % [m["nombre"], m["nombre_semilla"], m["jugadores"], "jugador" if m["jugadores"] == 1 else "jugadores"]
+		boton.text = "%s — %s (%d %s)%s" % [m["nombre"], m["nombre_semilla"], m["jugadores"], "jugador" if m["jugadores"] == 1 else "jugadores",
+			" · reputación %d/100" % m["reputacion"] if int(m.get("reputacion", -1)) >= 0 else ""]
 		boton.tooltip_text = "%s · %s:%d" % [m["destino"], m["ip"], m["puerto"]]
 		boton.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		boton.clip_text = true
