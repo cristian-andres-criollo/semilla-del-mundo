@@ -61,9 +61,40 @@ Semilla que lleva **7 días** sin responder sale de la red.
 su `GET /directorio` como antes. Muestra cada mundo con su Semilla, sus jugadores y la reputación de su Semilla, y
 entra confiando en el certificado de ese mundo que trae la red. Solo hace falta confiar en el certificado del índice.
 
-## 5. Lo que todavía no hace
+## 5. Viajar sin conocerse
 
-- **Viajar** entre dos Semillas que no se conocen: entrar a un mundo de la red crea allí una cuenta nueva (como
-  entrar directo); llevar el personaje entre ellas sigue siendo cosa de la federación (que acuerdan los dueños).
+Dos Semillas que están en la red (las dos con `red` en su `federacion.json`) pueden mandarse jugadores **sin haber
+acordado una clave**: un portal con destino `mundo@semilla` a una Semilla que no es amiga pero sí está en la red hace
+un **viaje abierto**, siempre con confianza `"pasaporte"` (el visitante empieza en nivel 1 y sin inventario; viajan
+sus marcas, mundos visitados, logros y bloqueos, como en la [federación](federacion.md)).
+
+Cómo se sabe que el personaje viene de donde dice:
+
+```
+Nexus pradera                                        Nexus montana
+  boleto de un solo uso (60 s) para «montana»
+  ──/federacion/abierta/llegada {origen: "pradera", boleto, mundo}──▶
+                                                       busca «pradera» en la red (dirección y certificado)
+  ◀──/federacion/abierta/boleto {boleto, para: "montana"}──  (por TLS con ESE certificado)
+  {ok, carga: {personaje}}  (y el boleto se borra) ──▶
+                                                       recibe al visitante: {ok, pase, servidor}
+```
+
+Solo el Nexus que controla la dirección y el certificado que la red tiene para «pradera» conoce el boleto, así que
+nadie puede mandar a alguien en nombre de otra Semilla, ni repetir un boleto, ni usarlo para otra. Volver por un
+portal hace lo mismo al revés, y **volver a casa sin portal** (entrar en casa con la contraseña) pide al otro Nexus
+`/federacion/abierta/devolver {origen, boleto, nombre}` con un boleto que lleva ese nombre. Si una Semilla es amiga
+(está en `semillas`), se usa la federación con su clave, no esto.
+
+| Pedido (sin clave) | Qué hace |
+|---|---|
+| `POST /federacion/abierta/llegada {origen, boleto, mundo}` | Llega un visitante (o vuelve uno propio) de una Semilla de la red |
+| `POST /federacion/abierta/devolver {origen, boleto, nombre}` | Su Semilla pide de vuelta a uno de los suyos (entró en casa) |
+| `POST /federacion/abierta/boleto {boleto, para}` | La otra Semilla comprueba un boleto de esta: `{ok, carga}` una sola vez |
+
+Prueba: `semilla/pruebas/prueba_viaje_abierto.sh` (ida y vuelta sin claves, y tres intentos de suplantación).
+
+## 6. Lo que todavía no hace
+
 - Que «Publicar mi mundo» anuncie solo en la red: por ahora se configura `federacion.json` (lo hará la app cuando
   exista el índice oficial, que es una decisión de presupuesto del dueño).

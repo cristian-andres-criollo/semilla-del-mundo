@@ -38,7 +38,15 @@ struct Servicio {
     red: Option<Mutex<Red>>,
     /// Anuncios recientes por IP y dirección anunciada (como mucho 10 por minuto).
     anuncios_ip: Mutex<HashMap<String, Vec<Instant>>>,
+    /// Viajes abiertos (especificacion/red.md): boletos de un solo uso que esta Semilla dio a otra
+    /// (boleto → para quién, qué lleva, cuándo).
+    boletos: Mutex<HashMap<String, (String, Value, Instant)>>,
+    /// La red, pedida al índice (se pide como mucho cada 5 s).
+    red_vista: Mutex<Option<(Instant, Value)>>,
 }
+
+/// Un boleto de viaje abierto vale este tiempo.
+const BOLETO_VALE: Duration = Duration::from_secs(60);
 
 fn ahora_unix() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -105,6 +113,7 @@ fn main() {
     let servicio = Arc::new(Servicio {
         nexus: Mutex::new(Nexus::new(&raiz)), clave, federacion, directorios_amigos: Mutex::new(None),
         red: indice.then(|| Mutex::new(Red::cargar(&raiz))), anuncios_ip: Mutex::new(HashMap::new()),
+        boletos: Mutex::new(HashMap::new()), red_vista: Mutex::new(None),
     });
     let red_cada = Duration::from_secs(valor("red-cada").and_then(|v| v.parse().ok()).unwrap_or(300u64).max(1));
     revisar_red(servicio.clone(), red_cada);
@@ -519,6 +528,9 @@ fn federacion(p: &Pedido, servicio: &Servicio) -> (u16, Value) {
     let Some(f) = &servicio.federacion else {
         return (404, json!({"ok": false, "motivo": "Esta Semilla no está federada."}));
     };
+    if p.ruta.starts_with("/federacion/abierta/") {
+        return federacion_abierta(p, f, servicio);
+    }
     let origen = p.cabeceras.get("x-federacion-origen").map_or("", |s| s.as_str());
     let Some(par) = f.autenticar(origen, p.cabeceras.get("x-clave-federacion").map_or("", |s| s.as_str())) else {
         println!("[Federación] Pedido rechazado a {}: «{origen}» no es una Semilla amiga o su clave no es la acordada.", p.ruta);
@@ -546,6 +558,103 @@ fn cliente_de(f: &Federacion, par: &semilla_nexus::federacion::Par) -> Result<Cl
     ClienteHttp::nuevo(&par.url, par.cert.as_deref(), f.cabeceras(par))
 }
 
+// --- Viajes abiertos: entre Semillas de la red que no acordaron una clave (especificacion/red.md) -------
+
+/// La dirección y el certificado de una Semilla según el índice de la red de esta Semilla.
+fn buscar_en_red(servicio: &Servicio, id: &str) -> Option<(String, String)> {
+    let en_red = servicio.federacion.as_ref()?.red.clone()?;
+    let red = {
+        let mut vista = servicio.red_vista.lock().unwrap_or_else(|e| e.into_inner());
+        match vista.as_ref() {
+            Some((cuando, r)) if cuando.elapsed() < Duration::from_secs(5) => r.clone(),
+            _ => {
+                let r = ClienteHttp::nuevo(&en_red.indice, en_red.cert.as_deref(), vec![]).map(|c| c.obtener("/red")).unwrap_or(json!({}));
+                if r.get("formato") == Some(&json!("semilla-red")) {
+                    *vista = Some((Instant::now(), r.clone()));
+                }
+                r
+            }
+        }
+    };
+    red.get("semillas").and_then(Value::as_array)?.iter()
+        .find(|s| texto(s.get("id"), "") == id)
+        .map(|s| (texto(s.get("url"), ""), texto(s.get("cert"), "")))
+}
+
+/// Una Semilla de la red, vista como par (sin clave; confianza «pasaporte», siempre).
+fn par_abierto(id: &str, url: &str) -> semilla_nexus::federacion::Par {
+    semilla_nexus::federacion::Par { id: id.to_string(), url: url.to_string(), clave: String::new(), cert: None,
+        confianza: semilla_nexus::federacion::Confianza::Pasaporte }
+}
+
+/// Un boleto de un solo uso para la Semilla `para`, que lleva `carga`.
+fn dar_boleto(servicio: &Servicio, para: &str, carga: Value) -> String {
+    let boleto: String = semilla_nexus::datos::aleatorio(24).iter().map(|b| format!("{b:02x}")).collect();
+    let mut boletos = servicio.boletos.lock().unwrap_or_else(|e| e.into_inner());
+    boletos.retain(|_, (_, _, t)| t.elapsed() < BOLETO_VALE);
+    boletos.insert(boleto.clone(), (para.to_string(), carga, Instant::now()));
+    boleto
+}
+
+/// Comprueba con la Semilla `origen` (en la dirección y con el certificado que da la red) que el boleto es suyo y
+/// para esta Semilla; devuelve lo que lleva. Así nadie puede hacerse pasar por otra Semilla.
+fn verificar_boleto(servicio: &Servicio, f: &Federacion, origen: &str, boleto: &str) -> Result<(String, Value), String> {
+    let (url, cert) = buscar_en_red(servicio, origen).ok_or_else(|| format!("«{origen}» no está en la red de esta Semilla."))?;
+    let r = ClienteHttp::nuevo_pem(&url, Some(&cert), vec![]).map(|c| c.pedir("/federacion/abierta/boleto", &json!({"boleto": boleto, "para": f.id})))
+        .unwrap_or_else(|e| json!({"ok": false, "motivo": e}));
+    if r.get("ok") != Some(&json!(true)) {
+        return Err(format!("«{origen}» no reconoce ese boleto de viaje."));
+    }
+    Ok((url, r.get("carga").cloned().unwrap_or(json!({}))))
+}
+
+/// `/federacion/abierta/boleto` (la otra Semilla comprueba un boleto nuestro), `/federacion/abierta/llegada` y
+/// `/federacion/abierta/devolver` (como los de la federación, pero comprobando el boleto con quien dice mandarlo).
+fn federacion_abierta(p: &Pedido, f: &Federacion, servicio: &Servicio) -> (u16, Value) {
+    let Ok(Value::Object(d)) = serde_json::from_str::<Value>(&p.cuerpo) else {
+        return (400, json!({"ok": false, "motivo": "Se esperaba un objeto JSON."}));
+    };
+    if p.ruta == "/federacion/abierta/boleto" {
+        let mut boletos = servicio.boletos.lock().unwrap_or_else(|e| e.into_inner());
+        let boleto = texto(d.get("boleto"), "");
+        return match boletos.remove(&boleto) {
+            Some((para, carga, t)) if para == texto(d.get("para"), "") && t.elapsed() < BOLETO_VALE => (200, json!({"ok": true, "carga": carga})),
+            _ => (200, json!({"ok": false, "motivo": "Boleto desconocido, vencido o para otra Semilla."})),
+        };
+    }
+    if f.red.is_none() {
+        return (404, json!({"ok": false, "motivo": "Esta Semilla no está en la red: no recibe viajes abiertos."}));
+    }
+    let origen = texto(d.get("origen"), "");
+    if f.par(&origen).is_some() {
+        return (401, json!({"ok": false, "motivo": "Esa Semilla es amiga: usa la federación con su clave."}));
+    }
+    let (url, carga) = match verificar_boleto(servicio, f, &origen, &texto(d.get("boleto"), "")) {
+        Ok(x) => x,
+        Err(motivo) => {
+            println!("[Red] Viaje abierto rechazado ({}): {motivo}", p.ruta);
+            return (401, json!({"ok": false, "motivo": motivo}));
+        }
+    };
+    let par = par_abierto(&origen, &url);
+    let nexus = servicio.nexus.lock().unwrap_or_else(|e| e.into_inner());
+    match p.ruta.as_str() {
+        "/federacion/abierta/llegada" => {
+            let personaje = carga.get("personaje").and_then(Value::as_object).cloned().unwrap_or_default();
+            println!("[Red] Viaje abierto desde «{origen}» (boleto comprobado con su Nexus).");
+            (200, f.llegada(&nexus, &par, personaje, &texto(d.get("mundo"), "")))
+        }
+        "/federacion/abierta/devolver" => {
+            let nombre = texto(d.get("nombre"), "");
+            if texto(carga.get("devolver"), "") != nombre {
+                return (401, json!({"ok": false, "motivo": "El boleto no es para ese personaje."}));
+            }
+            (200, f.devolver(&nexus, &par, &nombre))
+        }
+        _ => (404, json!({"ok": false, "motivo": "Ruta desconocida."})),
+    }
+}
+
 /// Un mundo de esta Semilla manda a un jugador por un portal a `mundo@semilla`:
 /// se guarda aquí, se manda a la otra Semilla y esta da el pase y la dirección.
 fn salir_federado(d: &Map<String, Value>, servicio: &Servicio) -> (u16, Value) {
@@ -555,9 +664,11 @@ fn salir_federado(d: &Map<String, Value>, servicio: &Servicio) -> (u16, Value) {
     let Some(f) = &servicio.federacion else {
         return (200, json!({"ok": false, "motivo": "Esta Semilla no está federada con ninguna otra."}));
     };
-    let Some(par) = f.par(&semilla) else {
-        return (200, json!({"ok": false, "motivo": format!("Esta Semilla no está conectada con «{semilla}».")}));
-    };
+    // Una Semilla amiga (con clave del par) o, si no, una de la red (viaje abierto, con boleto).
+    let abierta = if f.par(&semilla).is_some() { None } else { buscar_en_red(servicio, &semilla) };
+    if f.par(&semilla).is_none() && abierta.is_none() {
+        return (200, json!({"ok": false, "motivo": format!("Esta Semilla no está conectada con «{semilla}» ni la encuentra en la red.")}));
+    }
     let Some(mut personaje) = d.get("personaje").and_then(Value::as_object).cloned().and_then(sanear) else {
         return (400, json!({"ok": false, "motivo": "Personaje inválido."}));
     };
@@ -577,9 +688,18 @@ fn salir_federado(d: &Map<String, Value>, servicio: &Servicio) -> (u16, Value) {
         personaje.remove(k);
     }
     personaje.insert("viene_de".into(), json!(format!("{mundo}@{}", f.id)));
-    let r = match cliente_de(f, par) {
-        Ok(c) => c.pedir("/federacion/llegada", &json!({"personaje": personaje, "mundo": destino})),
-        Err(e) => json!({"ok": false, "motivo": e}),
+    let r = match (f.par(&semilla), &abierta) {
+        (Some(par), _) => match cliente_de(f, par) {
+            Ok(c) => c.pedir("/federacion/llegada", &json!({"personaje": personaje, "mundo": destino})),
+            Err(e) => json!({"ok": false, "motivo": e}),
+        },
+        (None, Some((url, cert))) => {
+            let boleto = dar_boleto(servicio, &semilla, json!({"personaje": personaje}));
+            ClienteHttp::nuevo_pem(url, Some(cert), vec![])
+                .map(|c| c.pedir("/federacion/abierta/llegada", &json!({"origen": f.id, "boleto": boleto, "mundo": destino})))
+                .unwrap_or_else(|e| json!({"ok": false, "motivo": e}))
+        }
+        _ => json!({"ok": false}),
     };
     if r["ok"] != json!(true) {
         let motivo = texto(r.get("motivo"), "La otra Semilla no responde.");
@@ -595,7 +715,7 @@ fn salir_federado(d: &Map<String, Value>, servicio: &Servicio) -> (u16, Value) {
         }
     }
     nexus.liberar_sesion(&nombre);
-    println!("[Federación] '{nombre}' viaja de '{mundo}' a '{destino}' en «{semilla}».");
+    println!("[Federación] '{nombre}' viaja de '{mundo}' a '{destino}' en «{semilla}»{}.", if abierta.is_some() { " (viaje abierto por la red)" } else { "" });
     let servidor = r.get("servidor").and_then(Value::as_object).cloned().unwrap_or_default();
     let mut viaje = servidor;
     viaje.insert("pase".into(), r.get("pase").cloned().unwrap_or(json!("")));
@@ -618,10 +738,29 @@ fn traer_de_viaje(nombre: &str, contrasena: &str, servicio: &Servicio) -> Option
         }
         nexus.cargar_personaje(nombre).map(|p| texto(p.get("de_viaje"), "")).unwrap_or_default()
     };
-    let par = f.par(&semilla)?;
-    let r = match cliente_de(f, par) {
-        Ok(c) => c.pedir("/federacion/devolver", &json!({"nombre": nombre})),
-        Err(_) => json!({"ok": false}),
+    if semilla.is_empty() {
+        return None;
+    }
+    let abierto;
+    let par = match f.par(&semilla) {
+        Some(p) => p,
+        None => {
+            let (url, _) = buscar_en_red(servicio, &semilla)?;
+            abierto = par_abierto(&semilla, &url);
+            &abierto
+        }
+    };
+    let r = if f.par(&semilla).is_some() {
+        match cliente_de(f, par) {
+            Ok(c) => c.pedir("/federacion/devolver", &json!({"nombre": nombre})),
+            Err(_) => json!({"ok": false}),
+        }
+    } else {
+        let (url, cert) = buscar_en_red(servicio, &semilla)?;
+        let boleto = dar_boleto(servicio, &semilla, json!({"devolver": nombre}));
+        ClienteHttp::nuevo_pem(&url, Some(&cert), vec![])
+            .map(|c| c.pedir("/federacion/abierta/devolver", &json!({"origen": f.id, "boleto": boleto, "nombre": nombre})))
+            .unwrap_or(json!({"ok": false}))
     };
     if r.get("jugando") == Some(&json!(true)) {
         return Some(format!("'{nombre}' está de viaje en «{semilla}» ahora mismo. Vuelve por un portal o sal de allí primero."));

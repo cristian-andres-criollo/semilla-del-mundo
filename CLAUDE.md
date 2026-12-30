@@ -167,7 +167,10 @@ pasa al núcleo nuevo sin perder nada. Los mundos de cada género son **pruebas 
   `GET /red`, `POST /red/anunciar` {url, cert} verificando con ESE certificado, `POST /red/reportar`; reputación
   = respuestas × antigüedad − reportes; `--red-cada`), la Semilla se anuncia sola con `"red"` en `federacion.json`
   (`anunciarse_en_la_red`), `ClienteHttp::nuevo_pem`; el juego («Explorar mundos», `directorio.gd`) pide `/red` y si no
-  `/directorio`. Prueba: `pruebas/prueba_red_semilla.sh`.
+  `/directorio`. Prueba: `pruebas/prueba_red_semilla.sh`. Viajes abiertos (2026-12-30, `red.md` §5): entre Semillas
+  de la red sin clave de par, con boleto de un solo uso que el destino comprueba con el Nexus de origen
+  (`/federacion/abierta/{llegada,devolver,boleto}`, `buscar_en_red`, `verificar_boleto`); prueba
+  `pruebas/prueba_viaje_abierto.sh`.
 - **S30 ✅ (2026-12-25)**: capa de entrada y sentidos (`especificacion/sentidos.md`, `cliente/sentidos/`): `Entrada`
   (fuentes Teclado, Mando, Visor y Puente; `leer()` → mover/mover_mundo/saltar; acciones sueltas → `jugador._hacer_accion`),
   `Sentidos` (golpe, vida, nivel, mensaje, anuncio, posicion → salidas VibracionMando, VibracionVisor, Puente; `ultimo`
