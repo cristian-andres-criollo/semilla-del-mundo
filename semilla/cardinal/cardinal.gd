@@ -21,6 +21,7 @@ const Entidades = preload("res://core/entidades.gd")
 const PartidaServidor = preload("res://cardinal/partida.gd")
 const Retos = preload("res://cardinal/retos.gd")
 const Conversion = preload("res://core/conversion.gd")
+const Retroceso = preload("res://core/retroceso.gd")
 const Fisica = preload("res://core/fisica.gd")
 const Terreno = preload("res://core/terreno.gd")
 const VoxelesMalla = preload("res://core/voxeles_malla.gd")
@@ -268,6 +269,9 @@ func _physics_process(delta: float) -> void:
 	_tic_fisica(delta)
 	if _mundo.tipo.get("prediccion", false) and ahora - _confirmar_ms >= 33:
 		_confirmar_ms = ahora
+		# Compensación del retraso al atacar: el último segundo de posiciones (core/retroceso.gd).
+		Retroceso.guardar(ahora, get_tree().get_nodes_in_group("enemigos") + get_tree().get_nodes_in_group("golpeables")
+			+ get_tree().get_nodes_in_group("jugadores"))
 		for j in _jugadores.get_children():
 			if j.peer_id != multiplayer.get_unique_id():
 				j.confirmar.rpc_id(j.peer_id, j._n_entrada, j.position, j.velocity)

@@ -15,6 +15,7 @@ const Sincronia = preload("res://red/sincronia.gd")
 const Objetos = preload("res://core/objetos.gd")
 const Conversion = preload("res://core/conversion.gd")
 const Entrada = preload("res://cliente/sentidos/entrada.gd")
+const Retroceso = preload("res://core/retroceso.gd")
 const Fuentes = preload("res://cliente/sentidos/fuentes.gd")
 const Sentidos = preload("res://cliente/sentidos/sentidos.gd")
 const Chat = preload("res://cliente/chat.gd")
@@ -373,7 +374,7 @@ func _enviar_entrada(delta: float) -> void:
 		_espera_bot -= delta
 		if _espera_bot <= 0.0 and _modo_bot != "ia":
 			_espera_bot = 0.6
-			pedir_ataque.rpc_id(1)
+			pedir_ataque.rpc_id(1, Retroceso.ultimo_tic)
 			_bot_usar_inventario()
 			for id in reglas.habilidades():
 				usar_habilidad.rpc_id(1, id)  # el servidor decide si se puede
@@ -476,7 +477,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif Controles.es(event, "inventario"):
 		_panel_inventario.visible = not _panel_inventario.visible
 	elif Controles.es(event, "atacar"):
-		pedir_ataque.rpc_id(1)
+		pedir_ataque.rpc_id(1, Retroceso.ultimo_tic)
 	elif _tecla_de_accion(event) > 0:
 		if _mundo_con_codigo("tecla"):
 			pulsar_tecla.rpc_id(1, _tecla_de_accion(event))
@@ -489,7 +490,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				pedir_ataque.rpc_id(1)
+				pedir_ataque.rpc_id(1, Retroceso.ultimo_tic)
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				var paso := -0.6 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.6
 				if _modo_camara == "isometrica":
@@ -506,7 +507,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _hacer_accion(accion: String) -> void:
 	match accion:
 		"atacar":
-			pedir_ataque.rpc_id(1)
+			pedir_ataque.rpc_id(1, Retroceso.ultimo_tic)
 		"hablar":
 			_hablar_o_cerrar()
 		"pocion":
@@ -597,7 +598,7 @@ func recibir_entrada(dir: Vector2, salto: bool, n := 0) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func pedir_ataque() -> void:
+func pedir_ataque(visto := -1.0) -> void:
 	if not multiplayer.is_server():
 		return
 	if multiplayer.get_remote_sender_id() != peer_id or vida <= 0:
@@ -608,17 +609,20 @@ func pedir_ataque() -> void:
 		return
 	_ultimo_ataque_ms = ahora
 	mostrar_ataque.rpc()
-	# Validación: solo se golpea a quien está realmente cerca (según el servidor).
+	# Validación: solo se golpea a quien está realmente cerca (según el servidor; en mundos con predicción, donde
+	# estaba cuando el atacante lo vio: core/retroceso.gd).
 	# Los enemigos y las entidades con «vida» (especificacion/entidades.md).
+	var mundo := _mundo()
+	if not (mundo and bool(mundo.tipo.get("prediccion", false))):
+		visto = -1.0
 	for enemigo in get_tree().get_nodes_in_group("enemigos") + get_tree().get_nodes_in_group("golpeables"):
-		if enemigo.esta_vivo() and enemigo.position.distance_to(position) <= reglas.alcance_ataque():
+		if enemigo.esta_vivo() and Retroceso.posicion(enemigo, visto, ahora).distance_to(position) <= reglas.alcance_ataque():
 			enemigo.recibir_danio(reglas.danio(variables_combate(), enemigo.variables_combate()), self)
 	# Jugador contra jugador ("juego.modo": "jcj"): también se golpea a los demás jugadores.
-	var mundo := _mundo()
 	if mundo and bool(mundo.tipo.get("jcj", false)):
 		for otro in get_tree().get_nodes_in_group("jugadores"):
 			if otro != self and otro.vida > 0 and not _mismo_equipo(otro) \
-					and otro.position.distance_to(position) <= reglas.alcance_ataque():
+					and Retroceso.posicion(otro, visto, ahora).distance_to(position) <= reglas.alcance_ataque():
 				otro.recibir_danio(reglas.danio(variables_combate(), otro.variables_combate()), self)
 
 
@@ -1104,7 +1108,7 @@ func _crear_vr() -> void:
 	_vr = VR.new()
 	add_child(_vr)
 	_visual.visible = false
-	_vr.atacar.connect(func() -> void: pedir_ataque.rpc_id(1))
+	_vr.atacar.connect(func() -> void: pedir_ataque.rpc_id(1, Retroceso.ultimo_tic))
 	_vr.hablar.connect(_hablar_o_cerrar)
 	_vr.beber.connect(_beber_pocion)
 	_vr.usar.connect(func(id: String) -> void: usar_objeto.rpc_id(1, id))

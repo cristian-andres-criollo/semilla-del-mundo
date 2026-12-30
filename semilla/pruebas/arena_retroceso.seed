@@ -1,0 +1,115 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Arena del retroceso",
+	"descripcion": "Pruebas de la compensación del retraso al atacar (especificacion/prediccion.md): dos dianas pasan rápido frente al jugador.",
+	"juego": {
+		"prediccion": true
+	},
+	"aparicion": {
+		"centro": [
+			0,
+			1,
+			0
+		],
+		"radio": 0
+	},
+	"limite_caida": -20,
+	"bloques": [
+		{
+			"pos": [
+				0,
+				-0.5,
+				0
+			],
+			"tam": [
+				200,
+				1,
+				20
+			],
+			"color": "#556655"
+		}
+	],
+	"tipos_entidad": {
+		"diana_a": {
+			"nombre": "Diana A",
+			"componentes": {
+				"modelo": {
+					"forma": "esfera",
+					"tamano": [
+						0.6,
+						0.6,
+						0.6
+					],
+					"color": "#ffffff"
+				},
+				"vida": {
+					"max": 3
+				},
+				"fisica": {
+					"gravedad": 0,
+					"friccion": 0,
+					"velocidad": [
+						16,
+						0,
+						0
+					],
+					"empujable": false
+				}
+			},
+			"codigo": {
+				"danio": "mensaje(\"Le diste a la diana A\")"
+			}
+		},
+		"diana_b": {
+			"nombre": "Diana B",
+			"componentes": {
+				"modelo": {
+					"forma": "esfera",
+					"tamano": [
+						0.6,
+						0.6,
+						0.6
+					],
+					"color": "#ffffff"
+				},
+				"vida": {
+					"max": 3
+				},
+				"fisica": {
+					"gravedad": 0,
+					"friccion": 0,
+					"velocidad": [
+						16,
+						0,
+						0
+					],
+					"empujable": false
+				}
+			},
+			"codigo": {
+				"danio": "mensaje(\"Le diste a la diana B\")"
+			}
+		}
+	},
+	"entidades": [
+		{
+			"tipo": "diana_a",
+			"pos": [
+				-10,
+				0.3,
+				0.8
+			],
+			"id": "a"
+		},
+		{
+			"tipo": "diana_b",
+			"pos": [
+				-50,
+				0.3,
+				-0.8
+			],
+			"id": "b"
+		}
+	]
+}

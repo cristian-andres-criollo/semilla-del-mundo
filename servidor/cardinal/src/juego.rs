@@ -17,7 +17,7 @@ use crate::nexus::{Respuesta, ServicioNexus};
 use crate::reglas::Variables;
 use rand::Rng;
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 const INVULNERABLE_AL_REVIVIR: Duration = Duration::from_millis(2000);
@@ -33,6 +33,8 @@ const RECARGA_FICHA_MS: f64 = 800.0;
 const AYUDA: &str = "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /perfil [Nombre | tu frase] · /reportar Nombre motivo · /bloquear Nombre · /desbloquear Nombre · /bloqueados";
 const MAX_BLOQUEADOS: usize = 100;
 /// Más lejos que esto del centro, una posición no tiene sentido (el Cardinal la corrige).
+/// Lo más atrás que el servidor mira al compensar el retraso de un ataque (ms).
+const RETROCESO_MAX_MS: f64 = 300.0;
 /// Acciones imposibles en un minuto para anotar una sospecha de trampa.
 const SOSPECHA_IMPOSIBLES: usize = 10;
 /// Revisiones seguidas (una por segundo) dentro de algo sólido antes de sacar a un jugador.
@@ -381,6 +383,8 @@ pub struct Juego {
     retos_factores: Map<String, Value>,
     /// Cuándo se escribió por última vez informe.md (moderacion.rs).
     informe_escrito: Duration,
+    /// El último segundo de posiciones (tic en ms → (clase, id) → posición), para compensar el retraso al atacar.
+    historial_pos: VecDeque<(u64, HashMap<(u8, u32), V3>)>,
     carpeta_cardinal: Option<std::path::PathBuf>,
     inicio: Instant,
     /// Reloj de la simulación: avanza con cada paso (así todo cuenta igual de rápido
@@ -498,6 +502,7 @@ impl Juego {
             retos_creados: 0,
             retos_factores: Map::new(),
             informe_escrito: Duration::ZERO,
+            historial_pos: VecDeque::new(),
             carpeta_cardinal: None,
             inicio: Instant::now(),
             reloj: Duration::ZERO,
@@ -1895,6 +1900,24 @@ impl Juego {
 
     /// 30 veces por segundo: posiciones que cambiaron (estado) y otros campos (cambio).
     pub fn replicar(&mut self) {
+        // Compensación del retraso (especificacion/prediccion.md): el último segundo de posiciones.
+        if self.mundo.tipo.prediccion {
+            let tic = self.reloj.as_millis() as u64;
+            let mut foto: HashMap<(u8, u32), V3> = HashMap::new();
+            for (k, e) in &self.enemigos {
+                foto.insert((0, *k), e.cuerpo.pos);
+            }
+            for (k, e) in &self.entidades {
+                foto.insert((1, *k), e.pos);
+            }
+            for (k, j) in &self.jugadores {
+                foto.insert((2, *k), j.cuerpo.pos);
+            }
+            self.historial_pos.push_back((tic, foto));
+            while self.historial_pos.front().is_some_and(|(t, _)| tic.saturating_sub(*t) > 1000) {
+                self.historial_pos.pop_front();
+            }
+        }
         // Predicción en el cliente: a cada jugador, su última entrada aplicada y dónde está de verdad.
         if self.mundo.tipo.prediccion {
             let yo: Vec<(u32, Value)> = self.jugadores.iter().filter(|(_, j)| !j.viajando)
@@ -2945,7 +2968,7 @@ impl Juego {
                 j.saltar = m.get("salto").and_then(Value::as_bool).unwrap_or(false);
                 j.n_entrada = m.get("n").and_then(Value::as_f64).filter(|n| n.is_finite()).map(|n| n as i64).unwrap_or(0);
             }
-            "atacar" => self.atacar(id),
+            "atacar" => self.atacar(id, m.get("visto").and_then(Value::as_f64).filter(|v| v.is_finite() && *v > 0.0)),
             "habilidad" => self.usar_habilidad(id, &texto("id")),
             "usar" => self.usar_objeto(id, &texto("objeto")),
             "chat" => self.recibir_chat(id, &texto("texto")),
@@ -2971,7 +2994,17 @@ impl Juego {
         }
     }
 
-    fn atacar(&mut self, id: u32) {
+    /// Dónde estaba algo cuando el atacante lo vio (`visto`: el tic del último estado que recibió), como mucho
+    /// RETROCESO_MAX_MS atrás. Sin `visto` o sin predicción en el mundo, dónde está ahora.
+    fn pos_vista(&self, clase: u8, id: u32, ahora_pos: V3, visto: Option<f64>) -> V3 {
+        let Some(visto) = visto.filter(|_| self.mundo.tipo.prediccion) else { return ahora_pos };
+        let tic = self.reloj.as_millis() as f64;
+        let objetivo = tic - (tic - visto).clamp(0.0, RETROCESO_MAX_MS);
+        self.historial_pos.iter().min_by(|a, b| (a.0 as f64 - objetivo).abs().total_cmp(&(b.0 as f64 - objetivo).abs()))
+            .and_then(|(_, foto)| foto.get(&(clase, id)).copied()).unwrap_or(ahora_pos)
+    }
+
+    fn atacar(&mut self, id: u32, visto: Option<f64>) {
         let alcance = self.mundo.reglas.alcance_ataque;
         let espera = Duration::from_millis(self.mundo.reglas.espera_ataque_ms());
         let ahora = self.ahora();
@@ -2982,16 +3015,16 @@ impl Juego {
         j.ultimo_ataque = Some(ahora);
         let pos = j.cuerpo.pos;
         self.efecto(Destino::Todos, "ataque", id, json!({}));
-        let objetivos: Vec<u32> =
-            self.enemigos.iter().filter(|(_, e)| e.vida > 0 && e.cuerpo.pos.distancia(&pos) <= alcance).map(|(k, _)| *k).collect();
+        let objetivos: Vec<u32> = self.enemigos.iter()
+            .filter(|(k, e)| e.vida > 0 && self.pos_vista(0, **k, e.cuerpo.pos, visto).distancia(&pos) <= alcance).map(|(k, _)| *k).collect();
         for eid in objetivos {
             let Some(e) = self.enemigos.get(&eid) else { continue };
             let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &variables_enemigo(e, &self.mundo), None);
             self.danio_a_enemigo(eid, danio, id);
         }
         // Las entidades con «vida» (especificacion/entidades.md).
-        let golpeables: Vec<u32> =
-            self.entidades.iter().filter(|(_, e)| e.vida > 0 && e.pos.distancia(&pos) <= alcance).map(|(k, _)| *k).collect();
+        let golpeables: Vec<u32> = self.entidades.iter()
+            .filter(|(k, e)| e.vida > 0 && self.pos_vista(1, **k, e.pos, visto).distancia(&pos) <= alcance).map(|(k, _)| *k).collect();
         for eid in golpeables {
             let danio = self.mundo.reglas.danio(&variables_jugador(&self.jugadores[&id]), &self.variables_entidad(&self.entidades[&eid]), None);
             self.danio_a_entidad(eid, danio, id);
@@ -3001,7 +3034,8 @@ impl Juego {
             let otros: Vec<u32> = self
                 .jugadores
                 .iter()
-                .filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando && !self.mismo_equipo(id, **k) && o.cuerpo.pos.distancia(&pos) <= alcance)
+                .filter(|(k, o)| **k != id && o.vida > 0 && !o.viajando && !self.mismo_equipo(id, **k)
+                    && self.pos_vista(2, **k, o.cuerpo.pos, visto).distancia(&pos) <= alcance)
                 .map(|(k, _)| *k)
                 .collect();
             for oid in otros {

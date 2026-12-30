@@ -25,6 +25,7 @@ extends MultiplayerAPIExtension
 
 const Entidades = preload("res://core/entidades.gd")
 const Clases = preload("res://red/clases.gd")
+const Retroceso = preload("res://core/retroceso.gd")
 
 const VERSION := 1
 const MOTOR := "semilla"
@@ -93,7 +94,7 @@ const S_C := {
 const C_S := {
 	"presentarse": {"t": "hola", "destino": "main", "campos": [["nombre", T], ["contrasena", T], ["pase", T], ["cuenta", T]]},
 	"recibir_entrada": {"t": "entrada", "destino": "propio", "campos": [["dir", V2], ["salto", B], ["n", I]]},
-	"pedir_ataque": {"t": "atacar", "destino": "propio", "campos": []},
+	"pedir_ataque": {"t": "atacar", "destino": "propio", "campos": [["visto", F]]},
 	"usar_habilidad": {"t": "habilidad", "destino": "propio", "campos": [["id", T]]},
 	"usar_objeto": {"t": "usar", "destino": "propio", "campos": [["objeto", T]]},
 	"hablar": {"t": "hablar", "destino": "propio", "campos": [["npc", T]]},
@@ -930,6 +931,8 @@ func _recibir_en_cliente(paquete: PackedByteArray) -> void:
 			if nodo and is_instance_valid(nodo):
 				nodo.queue_free()
 		"estado":
+			if msg.get("tic") is float or msg.get("tic") is int:
+				Retroceso.ultimo_tic = float(msg["tic"])
 			if msg.get("e") is Array:
 				for fila in msg["e"]:
 					if fila is Array and fila.size() == 5 and _numeros(fila):

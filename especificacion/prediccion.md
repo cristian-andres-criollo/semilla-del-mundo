@@ -45,3 +45,18 @@ tiene cerca (si no, su jugador predicho caería a través de ellos).
 | Campo | Qué es |
 |---|---|
 | `juego.prediccion` | `true` o `false` (por defecto). Error: `juego: 'prediccion' debe ser true o false` |
+
+## Compensación del retraso al atacar
+
+Quien ataca ve a los demás un poco en el pasado (lo que tarda la red más la interpolación). En los mundos con
+predicción, el servidor juzga el golpe con **dónde estaba cada uno cuando el atacante lo vio**:
+
+- el servidor guarda, 30 veces por segundo, el último segundo de posiciones de enemigos, entidades y jugadores;
+- el cliente recuerda el `tic` del último `estado` que recibió y lo manda al atacar: `{"t": "atacar", "visto": tic}`;
+- el servidor busca la foto más cercana a `ahora − mín(ahora − visto, 300 ms)` y mide el alcance con esas posiciones
+  (como mucho 300 ms atrás, para que nadie pueda «atacar al pasado» lejano).
+
+Sin `visto` (o en un mundo sin predicción) se juzga con las posiciones de ahora, como siempre. Igual en los dos
+servidores (`pos_vista` en `juego.rs`, `core/retroceso.gd`). Prueba: `semilla/pruebas/prueba_retroceso_red.sh`: dos
+dianas pasan a 16 m/s; atacada 0,25 s después de verla, la que lleva `visto` recibe el golpe y la otra no.
+

@@ -93,7 +93,8 @@ fluido en una laptop i5; **nada de plantillas para el usuario** (los mundos de c
 - **S23. Juegos rápidos** ✅ (2026-12-24): con `"juego": {"prediccion": true}` ([prediccion.md](prediccion.md)) el
   cliente mueve a su jugador al instante con el mismo movimiento del servidor, numera sus entradas, y el servidor le
   confirma 30 veces por segundo (`yo`) la última entrada aplicada y su posición; el cliente se corrige y vuelve a
-  aplicar las entradas pendientes. En los dos servidores. Falta: compensar el retraso al apuntar disparos.
+  aplicar las entradas pendientes. En los dos servidores. Y el servidor compensa el retraso al atacar (juzga con dónde
+  estaba el objetivo cuando el atacante lo vio, hasta 300 ms atrás; hecho el 2026-12-30).
 
 ### Fase D — Herramientas (S24–S25)
 - **S24. Editor de entidades y componentes** ✅ (2026-12-25): «Juego del mundo → Entidades» arma un tipo con todos

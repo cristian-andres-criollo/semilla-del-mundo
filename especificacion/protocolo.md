@@ -92,7 +92,7 @@ posiciones, daño ni inventario: solo muestra lo que dice el servidor.
 | Mensaje | Campos | El servidor comprueba |
 |---|---|---|
 | `entrada` | `dir` `[x, z]` (dirección en el mundo, longitud ≤ 1), `salto` (bool) | Es su personaje; se limita la longitud. El cliente la envía al cambiar y, si no, cada 250 ms |
-| `atacar` | — | Vivo; espera del ataque básico; solo golpea lo que está a su alcance (según el servidor) |
+| `atacar` | — | Vivo; espera del ataque básico; solo golpea lo que está a su alcance (según el servidor) Con predicción, `visto` (opcional): el `tic` del último `estado` recibido, para compensar el retraso ([prediccion.md](prediccion.md)) |
 | `habilidad` | `id` | Existe, nivel mínimo, espera, coste y objetivos (ver `mundo.md`) |
 | `usar` | `objeto` | Lo tiene; consumible útil, o lo equipa en la ranura de su tipo |
 | `hablar` | `npc` | Está cerca (3,5 m + 0,5) |
