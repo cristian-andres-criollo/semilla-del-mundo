@@ -1,130 +1,46 @@
 {
- "actualizado": "2026-12-25T19:16:06-05:00",
+ "actualizado": "2026-12-30T07:38:07-05:00",
  "zona": "America/Bogota",
  "jornada": {
-  "titulo": "S30 capa de entrada y sentidos (adelantadas)",
-  "fecha": "2026-12-25",
+  "titulo": "Sin metas pendientes en el plan",
+  "fecha": "2026-12-30",
   "inicio": "07:00",
-  "fin": "20:01",
-  "estado": "Jornada terminada: no quedan metas en el plan",
+  "fin": "19:00",
+  "estado": "Sin metas pendientes",
   "ahora": "",
   "bloques": [
    {
     "desde": "07:00",
-    "hasta": "20:01",
+    "hasta": "19:00",
     "tipo": "trabajo"
    }
   ],
   "nota_bloques": "Jornada abierta sola: metas tomadas de las próximas del plan.",
-  "tareas": [
-   {
-    "id": "SEM-118",
-    "titulo": "Entrada y sentidos enchufables para futuros dispositivos de inmersión",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "19:01",
-     "20:01"
-    ],
-    "real": [
-     "19:16",
-     "19:16"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S30."
-   }
-  ],
-  "cumplidas": [
-   {
-    "id": "SEM-116",
-    "titulo": "Cada mundo convierte nivel, estadísticas, objetos y apariencia a sus reglas",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "07:00",
-     "13:00"
-    ],
-    "real": [
-     "18:52",
-     "18:52"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S28."
-   },
-   {
-    "id": "SEM-117",
-    "titulo": "Red pública que conecta todos los mundos y publicar con un clic",
-    "area": "general",
-    "puntos": 5,
-    "estado": "hecho",
-    "plan": [
-     "13:00",
-     "19:00"
-    ],
-    "real": [
-     "19:01",
-     "19:01"
-    ],
-    "avance": 100,
-    "detalle": "Del plan: sprint S29."
-   }
-  ],
-  "burndown": [
-   {
-    "hora": "18:52",
-    "restantes": 10
-   },
-   {
-    "hora": "18:52",
-    "restantes": 5
-   },
-   {
-    "hora": "19:01",
-    "restantes": 0
-   },
-   {
-    "hora": "19:01",
-    "restantes": 5
-   },
-   {
-    "hora": "19:16",
-    "restantes": 0
-   }
-  ],
+  "tareas": [],
+  "cumplidas": [],
+  "burndown": [],
   "pruebas": [
    [
-    "Puente de sentidos con dispositivo falso (Godot y Rust)",
+    "Compensación del retraso (Godot y Rust)",
     "ok",
-    "19:16"
+    "07:38"
    ],
    [
-    "Red de la Semilla (índice y reputación)",
+    "Retos con premio equilibrado (Godot y Rust)",
     "ok",
-    "19:01"
-   ],
-   [
-    "Conversión entre mundos en red (Godot y Rust)",
-    "ok",
-    "18:52"
+    "07:38"
    ]
   ],
   "commits": [
    [
-    "d5e6955",
-    "S30: entrada y sentidos",
-    "19:16"
+    "e46fddc",
+    "Compensación del retraso al atacar",
+    "07:38"
    ],
    [
-    "d8de3dc",
-    "S29: la red de la Semilla",
-    "19:01"
-   ],
-   [
-    "0b4bc1d",
-    "S28: conversión entre mundos",
-    "18:52"
+    "f2949e4",
+    "Retos: el premio se equilibra según cuántos lo cumplen",
+    "07:38"
    ]
   ]
  },
@@ -133,8 +49,8 @@
   "cifras": {
    "tareas_hechas": 115,
    "sprints": 30,
-   "commits": 272,
-   "suites_prueba": 47,
+   "commits": 275,
+   "suites_prueba": 48,
    "pruebas_rust": 74,
    "lineas_gd": 27159,
    "lineas_rust": 18221
@@ -1170,6 +1086,14 @@
   ],
   "commits": [
    [
+    "e46fddc",
+    "Compensación del retraso al atacar"
+   ],
+   [
+    "f2949e4",
+    "Retos: el premio se equilibra según cuántos lo cumplen"
+   ],
+   [
     "d5e6955",
     "S30: entrada y sentidos"
    ],
@@ -1192,18 +1116,18 @@
    [
     "4bb0621",
     "S25: piezas compartidas"
-   ],
-   [
-    "418d747",
-    "S24: editor de entidades"
-   ],
-   [
-    "582e320",
-    "S23: predicción en el cliente"
    ]
   ]
  },
  "jornadas_anteriores": [
+  {
+   "fecha": "2026-12-25",
+   "titulo": "S30 capa de entrada y sentidos (adelantadas)",
+   "metas_cumplidas": 3,
+   "metas": 3,
+   "puntos": 15,
+   "commits": 3
+  },
   {
    "fecha": "2026-12-24",
    "titulo": "S28 conversión de personajes · S29 el nexus de la semilla (adelantadas)",
