@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-30T07:38:07-05:00",
+ "actualizado": "2026-12-30T07:46:48-05:00",
  "zona": "America/Bogota",
  "jornada": {
   "titulo": "Sin metas pendientes en el plan",
@@ -21,6 +21,11 @@
   "burndown": [],
   "pruebas": [
    [
+    "Viajes abiertos (ida, vuelta y suplantación)",
+    "ok",
+    "07:46"
+   ],
+   [
     "Compensación del retraso (Godot y Rust)",
     "ok",
     "07:38"
@@ -32,6 +37,11 @@
    ]
   ],
   "commits": [
+   [
+    "0992ac9",
+    "Viajes abiertos entre Semillas de la red",
+    "07:46"
+   ],
    [
     "e46fddc",
     "Compensación del retraso al atacar",
@@ -49,11 +59,11 @@
   "cifras": {
    "tareas_hechas": 115,
    "sprints": 30,
-   "commits": 275,
-   "suites_prueba": 48,
+   "commits": 277,
+   "suites_prueba": 49,
    "pruebas_rust": 74,
    "lineas_gd": 27159,
-   "lineas_rust": 18221
+   "lineas_rust": 18476
   },
   "ci": {
    "commit": "d47264c",
@@ -1086,6 +1096,10 @@
   ],
   "commits": [
    [
+    "0992ac9",
+    "Viajes abiertos entre Semillas de la red"
+   ],
+   [
     "e46fddc",
     "Compensación del retraso al atacar"
    ],
@@ -1112,10 +1126,6 @@
    [
     "f0dc6d0",
     "S26: seis géneros"
-   ],
-   [
-    "4bb0621",
-    "S25: piezas compartidas"
    ]
   ]
  },
