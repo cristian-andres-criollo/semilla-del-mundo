@@ -15,7 +15,8 @@
 //!   `{"palabras": ["..."], "sin_lista_por_defecto": false}`.
 
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -57,6 +58,41 @@ pub struct Moderacion {
     sanciones: BTreeMap<String, Sancion>,
     reportes: HashMap<String, Vec<(String, f64)>>,
     frases: HashMap<String, VecDeque<String>>,
+    /// Vetados para siempre por el dueño (en minúsculas; "vetados" de moderacion.json).
+    vetados: BTreeSet<String>,
+    /// Para el informe del dueño (informe.md): cuántas veces pasó cada cosa y lo último que pasó.
+    conteo: RefCell<BTreeMap<String, u64>>,
+    ultimos: RefCell<VecDeque<Value>>,
+    informe_sucio: Cell<bool>,
+}
+
+/// Lo que se ve en el informe por cada tipo del registro (en este orden; los demás, después).
+pub const NOMBRES_INFORME: [(&str, &str); 9] = [
+    ("correccion", "Correcciones de la vigilancia"),
+    ("sospecha", "Sospechas de trampa"),
+    ("reto", "Retos (nuevos, cumplidos y terminados)"),
+    ("encargo", "Encargos nuevos de los NPC"),
+    ("equilibrio", "Ajustes del equilibrio"),
+    ("aviso", "Avisos por lenguaje"),
+    ("silencio", "Silencios"),
+    ("expulsion", "Expulsiones"),
+    ("veto", "Vetos del dueño"),
+];
+pub const MAX_ULTIMOS: usize = 20;
+
+/// Una línea del registro en palabras: «fecha · tipo · quién: detalle».
+pub fn linea_informe(d: &Value) -> String {
+    let texto = |k: &str| d.get(k).map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).unwrap_or_default();
+    let quien = ["quien", "jugador", "nombre", "npc", "enemigo"].iter().map(|k| texto(k)).find(|x| !x.is_empty()).unwrap_or_default();
+    let detalle = ["detalle", "motivo", "mision", "texto"].iter().map(|k| texto(k)).find(|x| !x.is_empty()).unwrap_or_default();
+    let mut l = format!("{} · {}", texto("fecha"), texto("tipo"));
+    if !quien.is_empty() {
+        l += &format!(" · {quien}");
+    }
+    if !detalle.is_empty() {
+        l += &format!(": {detalle}");
+    }
+    l
 }
 
 /// Minúsculas, sin tildes y sin los trucos más comunes (4→a, 3→e, 1→i, 0→o, 5→s, 7→t, @→a, $→s).
@@ -104,6 +140,10 @@ impl Moderacion {
             sanciones: BTreeMap::new(),
             reportes: HashMap::new(),
             frases: HashMap::new(),
+            vetados: BTreeSet::new(),
+            conteo: RefCell::new(BTreeMap::new()),
+            ultimos: RefCell::new(VecDeque::new()),
+            informe_sucio: Cell::new(true),
         };
         let config = m.leer("moderacion.json");
         if config.get("sin_lista_por_defecto") != Some(&json!(true)) {
@@ -111,6 +151,9 @@ impl Moderacion {
         }
         if let Some(Value::Array(extra)) = config.get("palabras") {
             m.palabras.extend(extra.iter().filter_map(Value::as_str).map(normalizar).filter(|p| p.chars().count() >= 2));
+        }
+        if let Some(Value::Array(v)) = config.get("vetados") {
+            m.vetados.extend(v.iter().filter_map(Value::as_str).map(str::to_lowercase));
         }
         m.palabras.truncate(MAX_PALABRAS);
         m.palabras.sort();
@@ -240,6 +283,67 @@ impl Moderacion {
         Some((quedan, self.sanciones[&nombre.to_lowercase()].motivo.clone()))
     }
 
+    /// ¿El dueño lo vetó para siempre?
+    pub fn vetado(&self, nombre: &str) -> bool {
+        self.vetados.contains(&nombre.to_lowercase())
+    }
+
+    /// Lee y aplica las órdenes del dueño (`ordenes.jsonl`, una por línea, la escribe el panel de
+    /// moderación de la app): `{"orden": "vetar" | "quitar_veto" | "perdonar", "jugador": "Nombre"}`.
+    /// El archivo se borra al leerlo. Devuelve los nombres recién vetados (para sacarlos del mundo).
+    pub fn atender_ordenes(&mut self, ahora: f64) -> Vec<String> {
+        let Some(carpeta) = self.carpeta.clone() else { return vec![] };
+        let ruta = carpeta.join("ordenes.jsonl");
+        let leyendo = carpeta.join("ordenes.jsonl.leyendo");
+        if std::fs::rename(&ruta, &leyendo).is_err() {
+            return vec![];
+        }
+        let texto = std::fs::read_to_string(&leyendo).unwrap_or_default();
+        let _ = std::fs::remove_file(&leyendo);
+        let mut vetados_ahora = vec![];
+        let mut cambiaron_vetos = false;
+        for linea in texto.lines() {
+            let Ok(Value::Object(o)) = serde_json::from_str::<Value>(linea) else { continue };
+            let jugador: String = o.get("jugador").and_then(Value::as_str).unwrap_or("").trim().chars().take(30).collect();
+            if jugador.is_empty() {
+                continue;
+            }
+            let clave = jugador.to_lowercase();
+            match o.get("orden").and_then(Value::as_str).unwrap_or("") {
+                "vetar" => {
+                    if self.vetados.insert(clave) {
+                        cambiaron_vetos = true;
+                        vetados_ahora.push(jugador.clone());
+                        println!("[Moderación] El dueño vetó a {jugador}.");
+                        self.registrar(json!({"tipo": "veto", "jugador": jugador, "motivo": "decisión del dueño"}), ahora);
+                    }
+                }
+                "quitar_veto" => {
+                    if self.vetados.remove(&clave) {
+                        cambiaron_vetos = true;
+                        println!("[Moderación] El dueño le quitó el veto a {jugador}.");
+                        self.registrar(json!({"tipo": "quitar_veto", "jugador": jugador}), ahora);
+                    }
+                }
+                "perdonar" => {
+                    self.faltas.remove(&clave);
+                    if self.sanciones.remove(&clave).is_some() {
+                        self.guardar_sanciones(ahora);
+                        println!("[Moderación] El dueño perdonó a {jugador}.");
+                        self.registrar(json!({"tipo": "perdon", "jugador": jugador}), ahora);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if cambiaron_vetos {
+            let mut config = self.leer("moderacion.json");
+            config.insert("vetados".into(), json!(self.vetados.iter().collect::<Vec<_>>()));
+            let _ = std::fs::write(carpeta.join("moderacion.json"), serde_json::to_string_pretty(&Value::Object(config)).unwrap_or_default());
+        }
+        vetados_ahora
+    }
+
     /// Un jugador reporta a otro. Devuelve la medida si los reportes llegan al límite,
     /// o el motivo por el que no se aceptó.
     pub fn reportar(&mut self, quien: &str, a: &str, motivo: &str, ahora: f64) -> Result<Option<Medida>, String> {
@@ -277,7 +381,53 @@ impl Moderacion {
             m.insert("fecha".into(), json!(semilla_nexus::datos::fecha_hora()));
             m.insert("mundo".into(), json!(self.mundo));
         }
+        let tipo = datos.get("tipo").and_then(Value::as_str).unwrap_or("otro").to_string();
+        *self.conteo.borrow_mut().entry(tipo).or_insert(0) += 1;
+        let mut ultimos = self.ultimos.borrow_mut();
+        ultimos.push_back(datos.clone());
+        if ultimos.len() > MAX_ULTIMOS {
+            ultimos.pop_front();
+        }
+        self.informe_sucio.set(true);
         self.escribir_linea("registro.jsonl", datos);
+    }
+
+    /// Si hay algo nuevo para el informe desde la última vez que se escribió.
+    pub fn informe_sucio(&self) -> bool {
+        self.informe_sucio.get()
+    }
+
+    /// Escribe informe.md en la carpeta del Cardinal: un resumen para leer de un vistazo (lo mismo que el
+    /// Cardinal de Godot, cardinal/moderacion.gd).
+    pub fn escribir_informe(&self, jugadores: usize) {
+        self.informe_sucio.set(false);
+        let Some(carpeta) = &self.carpeta else { return };
+        let conteo = self.conteo.borrow();
+        let mut t = format!("# Informe del Cardinal — {}\n\nActualizado: {}. Jugadores ahora: {jugadores}.\n\n", self.mundo,
+            semilla_nexus::datos::fecha_hora());
+        t += "## Desde que arrancó\n\n| Qué | Cuántas veces |\n|---|---|\n";
+        let mut vistos = vec![];
+        for (tipo, nombre) in NOMBRES_INFORME {
+            t += &format!("| {nombre} | {} |\n", conteo.get(tipo).copied().unwrap_or(0));
+            vistos.push(tipo);
+        }
+        for (tipo, n) in conteo.iter().filter(|(k, _)| !vistos.contains(&k.as_str())) {
+            t += &format!("| {tipo} | {n} |\n");
+        }
+        t += "\n## Lo último que pasó\n\n";
+        let ultimos = self.ultimos.borrow();
+        if ultimos.is_empty() {
+            t += "Nada todavía.\n";
+        }
+        for d in ultimos.iter().rev() {
+            t += &format!("- {}\n", linea_informe(d));
+        }
+        t += "\nEl detalle completo está en registro.jsonl (una línea por suceso).\n";
+        let _ = std::fs::create_dir_all(carpeta);
+        let temporal = carpeta.join("informe.md.tmp");
+        if std::fs::write(&temporal, t).is_ok() {
+            let _ = std::fs::rename(temporal, carpeta.join("informe.md"));
+        }
     }
 
     fn guardar_sanciones(&mut self, ahora: f64) {
@@ -380,6 +530,72 @@ mod pruebas {
         assert!(reportes.contains("\"a\":\"Caro\""));
         let registro = std::fs::read_to_string(carpeta.join("registro.jsonl")).unwrap();
         assert_eq!(registro.lines().count(), 5);
+        let _ = std::fs::remove_dir_all(&carpeta);
+    }
+
+    #[test]
+    fn casos_compartidos_con_godot() {
+        let casos: Value = serde_json::from_str(include_str!("../../../especificacion/casos_moderacion.json")).unwrap();
+        let m = Moderacion::nueva(None, "prueba");
+        for c in casos["filtrar"].as_array().unwrap() {
+            let (texto, tapado, ofensivo) = (c[0].as_str().unwrap(), c[1].as_str().unwrap(), c[2].as_bool().unwrap());
+            assert_eq!(m.filtrar(texto), (tapado.to_string(), ofensivo), "filtrar «{texto}»");
+        }
+        for caso in casos["faltas"].as_array().unwrap() {
+            let mut m = Moderacion::nueva(None, "prueba");
+            let jugador = caso["jugador"].as_str().unwrap();
+            for (f, esperada) in caso["faltas"].as_array().unwrap().iter().zip(caso["medidas"].as_array().unwrap()) {
+                let medida = match m.falta(jugador, f[1].as_str().unwrap(), f[0].as_f64().unwrap()) {
+                    Medida::Aviso(t) => format!("aviso:{t}"),
+                    Medida::Silencio(s) => format!("silencio:{s}"),
+                    Medida::Expulsion(s) => format!("expulsion:{s}"),
+                };
+                assert_eq!(medida, esperada.as_str().unwrap(), "{jugador}");
+            }
+            for (clave, f) in [("silenciado", 0), ("expulsado", 1)] {
+                for par in caso.get(clave).and_then(Value::as_array).into_iter().flatten() {
+                    let t = par[0].as_f64().unwrap();
+                    let si = if f == 0 { m.silenciado(jugador, t).is_some() } else { m.expulsado(jugador, t).is_some() };
+                    assert_eq!(si, par[1].as_bool().unwrap(), "{jugador} {clave} a los {t} s");
+                }
+            }
+        }
+        let mut m = Moderacion::nueva(None, "prueba");
+        for r in casos["reportes"].as_array().unwrap() {
+            let res = match m.reportar(r["de"].as_str().unwrap(), r["a"].as_str().unwrap(), "x", r["ahora"].as_f64().unwrap()) {
+                Err(e) => format!("error:{e}"),
+                Ok(None) => "ok".to_string(),
+                Ok(Some(Medida::Silencio(s))) => format!("silencio:{s}"),
+                Ok(Some(otra)) => format!("{otra:?}"),
+            };
+            assert_eq!(res, r["resultado"].as_str().unwrap());
+        }
+    }
+
+    #[test]
+    fn el_dueno_veta_perdona_y_quita_vetos() {
+        let carpeta = std::env::temp_dir().join(format!("cardinal_ordenes_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&carpeta);
+        std::fs::create_dir_all(&carpeta).unwrap();
+        std::fs::write(carpeta.join("moderacion.json"), r#"{"palabras": ["tonto"]}"#).unwrap();
+        let ahora = semilla_nexus::datos::ahora_unix();
+        let mut m = Moderacion::nueva(Some(carpeta.clone()), "prueba");
+        for _ in 0..3 {
+            m.falta("Beto", "spam", ahora);
+        }
+        assert!(m.silenciado("Beto", ahora + 1.0).is_some());
+        assert!(m.atender_ordenes(ahora).is_empty(), "sin órdenes no pasa nada");
+        std::fs::write(carpeta.join("ordenes.jsonl"),
+            "{\"orden\": \"vetar\", \"jugador\": \"Dani\"}\n{\"orden\": \"perdonar\", \"jugador\": \"beto\"}\nbasura\n").unwrap();
+        assert_eq!(m.atender_ordenes(ahora), vec!["Dani".to_string()]);
+        assert!(m.vetado("DANI") && m.silenciado("Beto", ahora + 1.0).is_none());
+        assert!(!carpeta.join("ordenes.jsonl").exists(), "las órdenes se consumen");
+        let config = std::fs::read_to_string(carpeta.join("moderacion.json")).unwrap();
+        assert!(config.contains("\"dani\"") && config.contains("tonto"), "el veto se guarda sin perder las palabras");
+        assert!(Moderacion::nueva(Some(carpeta.clone()), "prueba").vetado("dani"), "el veto sobrevive al reinicio");
+        std::fs::write(carpeta.join("ordenes.jsonl"), "{\"orden\": \"quitar_veto\", \"jugador\": \"Dani\"}\n").unwrap();
+        m.atender_ordenes(ahora);
+        assert!(!m.vetado("dani") && !Moderacion::nueva(Some(carpeta.clone()), "prueba").vetado("dani"));
         let _ = std::fs::remove_dir_all(&carpeta);
     }
 }

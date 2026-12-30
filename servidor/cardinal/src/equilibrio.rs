@@ -254,6 +254,40 @@ mod pruebas {
     }
 
     #[test]
+    fn casos_compartidos_con_godot() {
+        let datos: Value = serde_json::from_str(include_str!("../../../especificacion/casos_equilibrio.json")).unwrap();
+        for (k, caso) in datos["casos"].as_array().unwrap().iter().enumerate() {
+            let nombre = caso["nombre"].as_str().unwrap();
+            let carpeta = std::env::temp_dir().join(format!("cardinal_equilibrio_caso_{}_{k}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&carpeta);
+            std::fs::create_dir_all(&carpeta).unwrap();
+            std::fs::write(carpeta.join("equilibrio.json"), caso["config"].to_string()).unwrap();
+            let mut e = Equilibrio::nuevo(Some(carpeta.clone()));
+            for ronda in caso["rondas"].as_array().unwrap() {
+                for _ in 0..ronda.get("repetir").and_then(Value::as_u64).unwrap_or(1) {
+                    for d in ronda["derrotas"].as_array().unwrap() {
+                        for _ in 0..d[2].as_u64().unwrap() {
+                            e.derrota(d[0].as_str().unwrap(), d[1].as_f64().unwrap());
+                        }
+                    }
+                    for m in ronda["muertes"].as_array().unwrap() {
+                        for _ in 0..m[1].as_u64().unwrap() {
+                            e.muerte(m[0].as_str().unwrap());
+                        }
+                    }
+                    e.tiempo(ronda["tiempo"][0].as_f64().unwrap(), ronda["tiempo"][1].as_u64().unwrap() as usize);
+                    e.revisar();
+                }
+                for (tipo, esperado) in ronda["esperado"].as_object().unwrap() {
+                    let a = e.ajuste(tipo);
+                    assert_eq!((a.dificultad, a.botin), (esperado[0].as_f64().unwrap(), esperado[1].as_f64().unwrap()), "{nombre}: {tipo}");
+                }
+            }
+            let _ = std::fs::remove_dir_all(&carpeta);
+        }
+    }
+
+    #[test]
     fn respeta_la_configuracion_y_recuerda_los_ajustes() {
         let carpeta = std::env::temp_dir().join(format!("cardinal_equilibrio_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&carpeta);

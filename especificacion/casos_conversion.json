@@ -1,0 +1,240 @@
+{
+  "descripcion": "Conversión de personajes entre mundos (S28): qué dice cada sección 'conversion' (error, niveles convertidos, objetos que entran al catálogo, avatares). La prueban core/conversion.gd y conversion.rs. Regenerar con GENERAR_CASOS_CONVERSION=1 cargo test conversion.",
+  "casos": [
+    {
+      "nombre": "sin conversión",
+      "mundo": {},
+      "esperado": {
+        "error": "",
+        "niveles": {
+          "1": 1,
+          "5": 5,
+          "10": 10,
+          "30": 30,
+          "200": 200
+        },
+        "agregados": {},
+        "avatares": true
+      }
+    },
+    {
+      "nombre": "no es un objeto",
+      "mundo": {
+        "conversion": 5
+      },
+      "esperado": {
+        "error": "conversion: debe ser un objeto { }"
+      }
+    },
+    {
+      "nombre": "parte desconocida",
+      "mundo": {
+        "conversion": {
+          "nivel": "nivel",
+          "colores": 1
+        }
+      },
+      "esperado": {
+        "error": "conversion: tiene una parte desconocida 'colores' (hay: avatares, nivel, objetos)"
+      }
+    },
+    {
+      "nombre": "avatares no booleano",
+      "mundo": {
+        "conversion": {
+          "avatares": "no"
+        }
+      },
+      "esperado": {
+        "error": "conversion: 'avatares' debe ser true o false"
+      }
+    },
+    {
+      "nombre": "fórmula rota",
+      "mundo": {
+        "conversion": {
+          "nivel": "min(nivel,"
+        }
+      },
+      "esperado": {
+        "error": "conversion: 'nivel': fórmula «min(nivel,»: la fórmula termina antes de tiempo"
+      }
+    },
+    {
+      "nombre": "otra variable",
+      "mundo": {
+        "conversion": {
+          "nivel": "jugador.ataque + 1"
+        }
+      },
+      "esperado": {
+        "error": "conversion: 'nivel' solo puede usar la variable 'nivel' (usa 'jugador.ataque')"
+      }
+    },
+    {
+      "nombre": "tope de principiantes",
+      "mundo": {
+        "conversion": {
+          "nivel": "min(nivel, 10)"
+        }
+      },
+      "esperado": {
+        "error": "",
+        "niveles": {
+          "1": 1,
+          "5": 5,
+          "10": 10,
+          "30": 10,
+          "200": 10
+        },
+        "agregados": {},
+        "avatares": true
+      }
+    },
+    {
+      "nombre": "mitad, sin bajar de 1",
+      "mundo": {
+        "conversion": {
+          "nivel": "nivel / 2 - 3",
+          "avatares": false
+        }
+      },
+      "esperado": {
+        "error": "",
+        "niveles": {
+          "1": 1,
+          "5": 1,
+          "10": 2,
+          "30": 12,
+          "200": 97
+        },
+        "agregados": {},
+        "avatares": false
+      }
+    },
+    {
+      "nombre": "nivel fijo",
+      "mundo": {
+        "conversion": {
+          "nivel": 7
+        }
+      },
+      "esperado": {
+        "error": "",
+        "niveles": {
+          "1": 7,
+          "5": 7,
+          "10": 7,
+          "30": 7,
+          "200": 7
+        },
+        "agregados": {},
+        "avatares": true
+      }
+    },
+    {
+      "nombre": "objetos no es un objeto",
+      "mundo": {
+        "conversion": {
+          "objetos": [
+            "a"
+          ]
+        }
+      },
+      "esperado": {
+        "error": "conversion: 'objetos' debe ser un objeto { \"de otro mundo\": \"de este mundo\" }"
+      }
+    },
+    {
+      "nombre": "nombre inválido",
+      "mundo": {
+        "conversion": {
+          "objetos": {
+            "Espada": "pocion"
+          }
+        }
+      },
+      "esperado": {
+        "error": "conversion: el objeto 'Espada' no tiene un nombre válido (minúsculas, números y _)"
+      }
+    },
+    {
+      "nombre": "ya existe aquí",
+      "mundo": {
+        "conversion": {
+          "objetos": {
+            "pocion": "pocion_grande"
+          }
+        }
+      },
+      "esperado": {
+        "error": "conversion: el objeto 'pocion' ya existe en este mundo (no hace falta convertirlo)"
+      }
+    },
+    {
+      "nombre": "equivalente que no existe",
+      "mundo": {
+        "conversion": {
+          "objetos": {
+            "espada_solar": "espada_de_oro"
+          }
+        }
+      },
+      "esperado": {
+        "error": "conversion: 'espada_solar' se convierte en 'espada_de_oro', que no es un objeto de este mundo"
+      }
+    },
+    {
+      "nombre": "equivalencias",
+      "mundo": {
+        "objetos": {
+          "hacha": {
+            "nombre": "Hacha",
+            "tipo": "arma",
+            "ataque": 9
+          }
+        },
+        "conversion": {
+          "objetos": {
+            "espada_solar": "espada_hierro",
+            "martillo": "hacha",
+            "tonico": "pocion"
+          }
+        }
+      },
+      "esperado": {
+        "error": "",
+        "niveles": {
+          "1": 1,
+          "5": 5,
+          "10": 10,
+          "30": 30,
+          "200": 200
+        },
+        "agregados": {
+          "espada_solar": {
+            "nombre": "Espada de hierro",
+            "tipo": "arma",
+            "ataque": 7,
+            "color": "#b8c0c8",
+            "equivale_a": "espada_hierro"
+          },
+          "martillo": {
+            "nombre": "Hacha",
+            "tipo": "arma",
+            "ataque": 9,
+            "equivale_a": "hacha"
+          },
+          "tonico": {
+            "nombre": "Poción",
+            "tipo": "consumible",
+            "cura": 40,
+            "color": "#e04a6a",
+            "equivale_a": "pocion"
+          }
+        },
+        "avatares": true
+      }
+    }
+  ]
+}

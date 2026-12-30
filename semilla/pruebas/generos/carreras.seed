@@ -1,0 +1,108 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Carreras",
+	"descripcion": "Prueba del motor (S26, no es una plantilla): un carro que se maneja y una meta con sensor.",
+	"aparicion": {
+		"centro": [
+			0,
+			1,
+			0
+		],
+		"radio": 0
+	},
+	"limite_caida": -20,
+	"juego": {
+		"prediccion": true
+	},
+	"bloques": [
+		{
+			"pos": [
+				20,
+				-0.5,
+				0
+			],
+			"tam": [
+				80,
+				1,
+				20
+			],
+			"color": "#555555"
+		}
+	],
+	"partida": {
+		"hud": [
+			{
+				"texto": "Puntos: {puntos}",
+				"lugar": "arriba"
+			}
+		]
+	},
+	"tipos_entidad": {
+		"carro": {
+			"nombre": "Carro",
+			"componentes": {
+				"modelo": {
+					"forma": "caja",
+					"tamano": [
+						1.2,
+						0.6,
+						2
+					],
+					"color": "#cc3333"
+				},
+				"vehiculo": {
+					"velocidad": 10,
+					"altura": 0.6
+				}
+			},
+			"codigo": {
+				"subir": "mensaje(\"¡A correr, {jugador}!\")",
+				"bajar": "mensaje(\"Te bajaste del carro\")"
+			}
+		},
+		"meta": {
+			"nombre": "Meta",
+			"componentes": {
+				"modelo": {
+					"forma": "caja",
+					"tamano": [
+						0.3,
+						3,
+						6
+					],
+					"color": "#ffffff"
+				},
+				"sensor": {
+					"radio": 3
+				},
+				"etiqueta": {
+					"texto": "META"
+				}
+			},
+			"codigo": {
+				"entrar": "anunciar(\"¡Meta, {jugador}!\")\nsumar_puntos(10)"
+			}
+		}
+	},
+	"entidades": [
+		{
+			"tipo": "carro",
+			"pos": [
+				1.6,
+				0,
+				0
+			],
+			"id": "carro"
+		},
+		{
+			"tipo": "meta",
+			"pos": [
+				18,
+				0,
+				0
+			],
+			"id": "meta"
+		}
+	]
+}

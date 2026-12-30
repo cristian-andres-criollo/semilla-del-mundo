@@ -1,0 +1,133 @@
+{
+ "formato": "semilla-mundo",
+ "version": 1,
+ "nombre": "Arena de entidades",
+ "descripcion": "Pruebas de las entidades por componentes (especificacion/entidades.md).",
+ "aparicion": {
+  "centro": [
+   0,
+   1,
+   0
+  ],
+  "radio": 0
+ },
+ "limite_caida": -20,
+ "objetos": {
+  "moneda_oro": {
+   "nombre": "Moneda de oro",
+   "tipo": "consumible",
+   "color": "#ffd23f"
+  }
+ },
+ "tipos_entidad": {
+  "cofre": {
+   "nombre": "Cofre viejo",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      0.8,
+      0.6,
+      0.6
+     ],
+     "color": "#8a5a2b"
+    },
+    "vida": {
+     "max": 12,
+     "soltar": [
+      {
+       "objeto": "pocion",
+       "probabilidad": 1
+      }
+     ],
+     "experiencia": 7,
+     "reaparecer": 2
+    },
+    "etiqueta": {
+     "texto": "Cofre viejo"
+    }
+   }
+  },
+  "moneda": {
+   "nombre": "Moneda",
+   "componentes": {
+    "modelo": {
+     "forma": "cilindro",
+     "tamano": [
+      0.5,
+      0.08,
+      0.5
+     ],
+     "color": "#ffd23f",
+     "brillo": true
+    },
+    "movimiento": {
+     "tipo": "girar",
+     "velocidad": 2
+    },
+    "recogible": {
+     "objeto": "moneda_oro",
+     "cantidad": 2
+    }
+   }
+  },
+  "muro": {
+   "nombre": "Muro",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      1,
+      3,
+      20
+     ],
+     "color": "#556070"
+    },
+    "colision": {
+     "solida": true
+    }
+   }
+  }
+ },
+ "entidades": [
+  {
+   "tipo": "cofre",
+   "pos": [
+    0,
+    0.4,
+    -1.0
+   ]
+  },
+  {
+   "tipo": "moneda",
+   "pos": [
+    0,
+    0.5,
+    0.7
+   ]
+  },
+  {
+   "tipo": "muro",
+   "pos": [
+    4,
+    0,
+    0
+   ]
+  }
+ ],
+ "bloques": [
+  {
+   "pos": [
+    0,
+    -0.5,
+    0
+   ],
+   "tam": [
+    24,
+    1,
+    24
+   ],
+   "color": "#808890"
+  }
+ ]
+}

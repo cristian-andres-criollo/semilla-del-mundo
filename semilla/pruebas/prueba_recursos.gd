@@ -29,6 +29,20 @@ func _init() -> void:
 		"un modelo .glb se construye con sus mallas")
 	if modelo is Node:
 		(modelo as Node).free()
+	# Colisión por piezas y animaciones del modelo.
+	var arco: Variant = Recursos.construir("modelo", "glb", RecursosDePrueba.arco_glb())
+	if arco is Node3D:
+		var piezas := Mundo.cajas_modelo(arco, true)
+		var entera := Mundo.cajas_modelo(arco, false)
+		var tapa := func(c: AABB) -> bool: return c.grow(-0.01).has_point(Vector3(0, 1, 0))
+		_comprobar(piezas.size() == 3 and not piezas.any(tapa), "colisión por piezas: 3 cajas y el hueco del arco queda libre")
+		_comprobar(entera.size() == 1 and tapa.call(entera[0]), "colisión de caja: una sola que tapa el hueco")
+		var reproductores := (arco as Node).find_children("*", "AnimationPlayer", true, false)
+		_comprobar(reproductores.size() == 1 and (reproductores[0] as AnimationPlayer).has_animation("mecerse"),
+			"el modelo trae su animación «mecerse»")
+		(arco as Node).free()
+	else:
+		_comprobar(false, "el arco .glb se construye")
 	_comprobar(Recursos.construir("textura", "png", png) is Texture2D, "una textura .png se construye")
 	_comprobar(Recursos.construir("sonido", "wav", wav) is AudioStreamWAV, "un sonido .wav se construye")
 

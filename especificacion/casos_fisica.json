@@ -1,0 +1,629 @@
+{
+  "_explicacion": "Casos compartidos de la física general (especificacion/fisica.md): un cuerpo (cilindro) con su material, N pasos de 1/30 s sobre unos bloques. 'fin' lo calcula el Cardinal de Rust (GENERAR_CASOS_FISICA=1 cargo test fisica) y Godot (semilla/pruebas/prueba_fisica.gd) debe dar lo mismo (tolerancia 1e-6); 'esperado' son límites que se saben de antemano.",
+  "casos": [
+    {
+      "nombre": "cae y se apoya",
+      "bloques": [
+        {
+          "pos": [
+            0,
+            -0.5,
+            0
+          ],
+          "tam": [
+            40,
+            1,
+            40
+          ]
+        }
+      ],
+      "pos": [
+        0,
+        3,
+        0
+      ],
+      "vel": [
+        0,
+        0,
+        0
+      ],
+      "radio": 0.3,
+      "alto": 0.6,
+      "material": {
+        "gravedad": 1,
+        "rebote": 0,
+        "friccion": 0.5
+      },
+      "pasos": 60,
+      "esperado": {
+        "y_min": -0.001,
+        "y_max": 0.001
+      },
+      "fin": {
+        "pos": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "en_suelo": true,
+        "choques": 1,
+        "dormido": true
+      }
+    },
+    {
+      "nombre": "rebota",
+      "bloques": [
+        {
+          "pos": [
+            0,
+            -0.5,
+            0
+          ],
+          "tam": [
+            40,
+            1,
+            40
+          ]
+        }
+      ],
+      "pos": [
+        0,
+        3,
+        0
+      ],
+      "vel": [
+        0,
+        0,
+        0
+      ],
+      "radio": 0.3,
+      "alto": 0.6,
+      "material": {
+        "gravedad": 1,
+        "rebote": 0.6,
+        "friccion": 0.5
+      },
+      "pasos": 25,
+      "esperado": {
+        "y_min": 0.0
+      },
+      "fin": {
+        "pos": [
+          0.0,
+          0.2678666666666664,
+          0.0
+        ],
+        "vel": [
+          0.0,
+          3.8546666666666627,
+          0.0
+        ],
+        "en_suelo": false,
+        "choques": 1,
+        "dormido": false
+      }
+    },
+    {
+      "nombre": "rebota menos cada vez y se queda",
+      "bloques": [
+        {
+          "pos": [
+            0,
+            -0.5,
+            0
+          ],
+          "tam": [
+            40,
+            1,
+            40
+          ]
+        }
+      ],
+      "pos": [
+        0,
+        3,
+        0
+      ],
+      "vel": [
+        0,
+        0,
+        0
+      ],
+      "radio": 0.3,
+      "alto": 0.6,
+      "material": {
+        "gravedad": 1,
+        "rebote": 0.6,
+        "friccion": 0.5
+      },
+      "pasos": 240,
+      "esperado": {
+        "y_min": -0.001,
+        "y_max": 0.01
+      },
+      "fin": {
+        "pos": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "en_suelo": true,
+        "choques": 3,
+        "dormido": true
+      }
+    },
+    {
+      "nombre": "se desliza y frena",
+      "bloques": [
+        {
+          "pos": [
+            0,
+            -0.5,
+            0
+          ],
+          "tam": [
+            40,
+            1,
+            40
+          ]
+        }
+      ],
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "vel": [
+        5,
+        0,
+        0
+      ],
+      "radio": 0.3,
+      "alto": 0.6,
+      "material": {
+        "gravedad": 1,
+        "rebote": 0.3,
+        "friccion": 0.5
+      },
+      "pasos": 120,
+      "esperado": {
+        "x_min": 1.0,
+        "x_max": 10.0
+      },
+      "fin": {
+        "pos": [
+          2.475430063029403,
+          0.0,
+          0.0
+        ],
+        "vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "en_suelo": true,
+        "choques": 0,
+        "dormido": true
+      }
+    },
+    {
+      "nombre": "choca con una pared y rebota",
+      "bloques": [
+        {
+          "pos": [
+            0,
+            -0.5,
+            0
+          ],
+          "tam": [
+            40,
+            1,
+            40
+          ]
+        },
+        {
+          "pos": [
+            3,
+            1,
+            0
+          ],
+          "tam": [
+            1,
+            2,
+            4
+          ]
+        }
+      ],
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "vel": [
+        8,
+        0,
+        0
+      ],
+      "radio": 0.3,
+      "alto": 0.6,
+      "material": {
+        "gravedad": 1,
+        "rebote": 0.5,
+        "friccion": 0.0
+      },
+      "pasos": 30,
+      "esperado": {
+        "x_max": 2.2
+      },
+      "fin": {
+        "pos": [
+          -0.5999999999999993,
+          0.0,
+          0.0
+        ],
+        "vel": [
+          -4.0,
+          0.0,
+          0.0
+        ],
+        "en_suelo": true,
+        "choques": 1,
+        "dormido": false
+      }
+    },
+    {
+      "nombre": "pared girada",
+      "bloques": [
+        {
+          "pos": [
+            0,
+            -0.5,
+            0
+          ],
+          "tam": [
+            40,
+            1,
+            40
+          ]
+        },
+        {
+          "pos": [
+            3,
+            1,
+            0
+          ],
+          "tam": [
+            1,
+            2,
+            6
+          ],
+          "giro": 30
+        }
+      ],
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "vel": [
+        6,
+        0,
+        1
+      ],
+      "radio": 0.3,
+      "alto": 0.6,
+      "material": {
+        "gravedad": 1,
+        "rebote": 0.5,
+        "friccion": 0.0
+      },
+      "pasos": 30,
+      "esperado": {
+        "x_max": 2.6
+      },
+      "fin": {
+        "pos": [
+          2.2700961894323335,
+          0.0,
+          3.153460969082651
+        ],
+        "vel": [
+          -0.10048094716167189,
+          0.0,
+          4.522114317029973
+        ],
+        "en_suelo": true,
+        "choques": 1,
+        "dormido": false
+      }
+    },
+    {
+      "nombre": "proyectil rápido no atraviesa una pared fina",
+      "bloques": [
+        {
+          "pos": [
+            0,
+            -0.5,
+            0
+          ],
+          "tam": [
+            40,
+            1,
+            40
+          ]
+        },
+        {
+          "pos": [
+            10,
+            1,
+            0
+          ],
+          "tam": [
+            0.2,
+            2,
+            4
+          ]
+        }
+      ],
+      "pos": [
+        0,
+        0.5,
+        0
+      ],
+      "vel": [
+        40,
+        0,
+        0
+      ],
+      "radio": 0.1,
+      "alto": 0.2,
+      "material": {
+        "gravedad": 0,
+        "rebote": 0,
+        "friccion": 0.5
+      },
+      "pasos": 30,
+      "esperado": {
+        "x_max": 9.9
+      },
+      "fin": {
+        "pos": [
+          9.8,
+          0.5,
+          0.0
+        ],
+        "vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "en_suelo": false,
+        "choques": 1,
+        "dormido": false
+      }
+    },
+    {
+      "nombre": "tiro en parábola",
+      "bloques": [
+        {
+          "pos": [
+            0,
+            -0.5,
+            0
+          ],
+          "tam": [
+            40,
+            1,
+            40
+          ]
+        }
+      ],
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "vel": [
+        4,
+        6,
+        0
+      ],
+      "radio": 0.3,
+      "alto": 0.6,
+      "material": {
+        "gravedad": 1,
+        "rebote": 0,
+        "friccion": 0.8
+      },
+      "pasos": 60,
+      "esperado": {
+        "x_min": 3.0,
+        "y_max": 0.001
+      },
+      "fin": {
+        "pos": [
+          5.842150844816677,
+          0.0,
+          0.0
+        ],
+        "vel": [
+          0.2384506299199638,
+          0.0,
+          0.0
+        ],
+        "en_suelo": true,
+        "choques": 1,
+        "dormido": false
+      }
+    },
+    {
+      "nombre": "cae de un escalón",
+      "bloques": [
+        {
+          "pos": [
+            0,
+            -0.5,
+            0
+          ],
+          "tam": [
+            40,
+            1,
+            40
+          ]
+        },
+        {
+          "pos": [
+            0,
+            0.5,
+            0
+          ],
+          "tam": [
+            2,
+            1,
+            2
+          ]
+        }
+      ],
+      "pos": [
+        0,
+        1,
+        0
+      ],
+      "vel": [
+        3,
+        0,
+        0
+      ],
+      "radio": 0.3,
+      "alto": 0.6,
+      "material": {
+        "gravedad": 1,
+        "rebote": 0,
+        "friccion": 0.5
+      },
+      "pasos": 45,
+      "esperado": {
+        "y_max": 0.001,
+        "x_min": 1.3
+      },
+      "fin": {
+        "pos": [
+          1.5083500765996642,
+          0.0,
+          0.0
+        ],
+        "vel": [
+          0.3078469699162069,
+          0.0,
+          0.0
+        ],
+        "en_suelo": true,
+        "choques": 1,
+        "dormido": false
+      }
+    },
+    {
+      "nombre": "sin suelo cae",
+      "bloques": [],
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0,
+        0
+      ],
+      "radio": 0.3,
+      "alto": 0.6,
+      "material": {
+        "gravedad": 1,
+        "rebote": 0,
+        "friccion": 0.5
+      },
+      "pasos": 30,
+      "esperado": {
+        "y_max": -3.0
+      },
+      "fin": {
+        "pos": [
+          0.0,
+          -5.063333333333329,
+          0.0
+        ],
+        "vel": [
+          0.0,
+          -9.799999999999992,
+          0.0
+        ],
+        "en_suelo": false,
+        "choques": 0,
+        "dormido": false
+      }
+    },
+    {
+      "nombre": "poca gravedad",
+      "bloques": [
+        {
+          "pos": [
+            0,
+            -0.5,
+            0
+          ],
+          "tam": [
+            40,
+            1,
+            40
+          ]
+        }
+      ],
+      "pos": [
+        0,
+        2,
+        0
+      ],
+      "vel": [
+        0,
+        0,
+        0
+      ],
+      "radio": 0.3,
+      "alto": 0.6,
+      "material": {
+        "gravedad": 0.2,
+        "rebote": 0,
+        "friccion": 0.5
+      },
+      "pasos": 30,
+      "esperado": {
+        "y_min": 0.5
+      },
+      "fin": {
+        "pos": [
+          0.0,
+          0.9873333333333338,
+          0.0
+        ],
+        "vel": [
+          0.0,
+          -1.9599999999999989,
+          0.0
+        ],
+        "en_suelo": false,
+        "choques": 0,
+        "dormido": false
+      }
+    }
+  ]
+}

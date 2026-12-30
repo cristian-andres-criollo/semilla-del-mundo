@@ -19,7 +19,11 @@ if [ -x "$CARDINAL" ]; then
 	CARDINAL="$(realpath "$CARDINAL")"; MUNDO="$(realpath pruebas/arena_mecanicas.seed)"
 	(cd "$TMP" && timeout 34 "$CARDINAL" --mundo="$MUNDO" --puerto=7976 --nexus="$TMP/n2" >"$TMP/rust_servidor.log" 2>&1 &)
 fi
-sleep 5
+# Que los servidores ya escuchen (no un tiempo fijo: en GitHub arrancan lento).
+for _ in $(seq 1 40); do
+	grep -q "Servidor escuchando" "$TMP/godot_servidor.log" 2>/dev/null && { [ ! -x "$CARDINAL" ] || grep -q "Servidor escuchando\|escuchando" "$TMP/rust_servidor.log" 2>/dev/null; } && break
+	sleep 0.5
+done
 timeout 22 "$GODOT" --headless --path . -- --join=127.0.0.1 --puerto=7975 --nombre=Saltarina --contrasena=clave123 --bot --diagnostico >"$TMP/godot_cliente.log" 2>&1 &
 if [ -x "$CARDINAL" ]; then
 	timeout 22 "$GODOT" --headless --path . -- --join=127.0.0.1 --puerto=7976 --nombre=Saltarina --contrasena=clave123 \
@@ -44,6 +48,9 @@ import json, sys
 m = json.load(open("pruebas/arena_mecanicas.seed"))
 m["juego"]["modo"] = "jcj"
 m["bloques"] = m["bloques"][:1]
+# Un hechizo de área sin coste: en JcJ también alcanza a los otros jugadores.
+m["version"] = 2
+m["reglas"] = {"habilidades": {"onda": {"nombre": "Onda", "objetivo": "area", "alcance": 4, "espera": 1.0, "coste": {}, "danio": "3", "color": "#a060ff"}}}
 json.dump(m, open(sys.argv[1], "w"))
 PY
 modos() {  # modos <puerto solo> <puerto jcj> <prefijo> [opciones del cliente]
@@ -67,15 +74,42 @@ fi
 revisar_modos() {  # revisar_modos <prefijo>
 	comprobar "$TMP/$1_solo2.log" "lleno \(máximo 1 jugador\)" "un jugador: el segundo no puede entrar"
 	comprobar "$TMP/$1_jcj1.log" "Duelista [^|]*HP[0-9]{1,2}/100" "JcJ: los jugadores se quitan vida"
+	comprobar "$TMP/$1_jcj.log" "(Duelista|Rival) usó Onda sobre 1 enemigo" "JcJ: las habilidades también alcanzan al otro jugador"
+}
+
+# Zonas que cambian con eventos (pruebas/arena_zonas.seed): al empezar, un evento oculta la
+# lava (no quita vida) y trae el viento desde lejos (levanta).
+zonas() {  # zonas <puerto> <prefijo> [opciones del cliente]
+	local p=$1 n=$2; shift 2
+	sleep 4
+	timeout 20 "$GODOT" --headless --path . -- --join=127.0.0.1 --puerto=$p --nombre=Zonera --contrasena=clave123 --bot \
+		--diagnostico "$@" >"$TMP/${n}_zonas.log" 2>&1
+}
+timeout 30 "$GODOT" --headless --path . -- --server --mundo=res://pruebas/arena_zonas.seed --puerto=7983 --nexus="$TMP/n7" >"$TMP/godot_zonas_servidor.log" 2>&1 &
+zonas 7983 godot
+if [ -x "$CARDINAL" ]; then
+	MUNDO_ZONAS="$(realpath pruebas/arena_zonas.seed)"
+	(cd "$TMP" && timeout 30 "$CARDINAL" --mundo="$MUNDO_ZONAS" --puerto=7984 --nexus="$TMP/n8" >"$TMP/rust_zonas_servidor.log" 2>&1 &)
+	zonas 7984 rust --cert-servidor="$TMP/tls/mundo.crt"
+fi
+revisar_zonas() {  # revisar_zonas <prefijo>
+	if grep -qE "Zonera [^|]*HP[0-9]{1,2}/100" "$TMP/$1_zonas.log"; then
+		echo "  FALLO un evento ocultó la lava, pero igual quitó vida"; fallos=$((fallos + 1))
+	else
+		comprobar "$TMP/$1_zonas.log" "Zonera [^|]*HP100/100" "un evento oculta la zona de lava (ya no quita vida)"
+	fi
+	comprobar "$TMP/$1_zonas.log" "Zonera [^|]*POS\(-?[0-9.]+,([3-9]|[1-9][0-9])\.[0-9]+," "un evento trae la corriente de viento (y levanta)"
 }
 
 echo "Servidor de Godot:"
 revisar "$TMP/godot_cliente.log"
+revisar_zonas godot
 revisar_modos godot
 if [ -x "$CARDINAL" ]; then
 	echo "Servidor de Rust:"
 	revisar "$TMP/rust_cliente.log"
 	revisar_modos rust
+	revisar_zonas rust
 fi
 if grep -qE "SCRIPT ERROR" "$TMP"/*.log; then echo "  FALLO hay errores de script"; fallos=$((fallos + 1)); fi
 if [ "$fallos" -eq 0 ]; then echo "RESULTADO: TODO BIEN (0 fallos)"; else echo "RESULTADO: $fallos FALLOS"; exit 1; fi

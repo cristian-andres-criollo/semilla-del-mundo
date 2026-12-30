@@ -44,7 +44,7 @@ pub enum Evento {
 
 /// Los tipos de mensaje que un cliente puede enviar (los demás cuentan como inválidos).
 const DEL_CLIENTE: &[&str] = &[
-    "hola", "entrada", "atacar", "habilidad", "usar", "hablar", "chat", "avatar_ofrecer", "avatar_trozo",
+    "hola", "entrada", "atacar", "habilidad", "usar", "hablar", "usar_entidad", "voxel", "tecla", "chat", "avatar_ofrecer", "avatar_trozo",
     "avatar_bajar", "avatar_recibido", "recurso_pedir", "recurso_recibido", "ping", "pong",
 ];
 

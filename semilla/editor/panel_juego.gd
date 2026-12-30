@@ -11,11 +11,13 @@ extends Window
 
 const Operaciones = preload("res://editor/operaciones.gd")
 const Mundo = preload("res://core/mundo.gd")
+const Eventos = preload("res://cardinal/eventos.gd")
 const TipoJuego = preload("res://core/tipo_juego.gd")
 
 const CUANDO := ["entrar_zona", "salir_zona", "derrotar", "recoger", "hablar", "entrar_mundo", "morir", "inicio", "cada"]
 const TIPOS_ACCION := ["mensaje", "dar_objeto", "quitar_objeto", "dar_experiencia", "restaurar", "danio", "teletransportar",
-	"variable", "marca", "logro", "ocultar_bloque", "mostrar_bloque", "mover_bloque", "aparecer_enemigo", "sonido", "esperar"]
+	"variable", "marca", "logro", "ocultar_bloque", "mostrar_bloque", "mover_bloque", "aparecer_enemigo", "sonido", "esperar",
+	"cambiar_entidad"]
 ## Qué se escribe en cada casilla de una acción (vacío = no se usa).
 const AYUDA_ACCION := {
 	"mensaje": ["Texto ({jugador} = su nombre)", "a: jugador o todos"],
@@ -26,6 +28,7 @@ const AYUDA_ACCION := {
 	"logro": ["Logro (id)", "Nombre del logro"], "ocultar_bloque": ["Id del bloque", ""], "mostrar_bloque": ["Id del bloque", ""],
 	"mover_bloque": ["Id del bloque", "a: x, y, z"], "aparecer_enemigo": ["Tipo de enemigo", "x, y, z"],
 	"sonido": ["Sonido (recurso)", ""], "esperar": ["Segundos", ""],
+	"cambiar_entidad": ["Nombre de la entidad", "componente.campo = valor (varios con ;)"],
 }
 const REGLAS_BASE := {
 	"estadisticas": {"vida": {"base": 100, "por_nivel": 10}, "ataque": {"base": 10, "por_nivel": 2}, "defensa": {"base": 2, "por_nivel": 1}},
@@ -35,6 +38,10 @@ const REGLAS_BASE := {
 	"ranuras": ["arma", "armadura"],
 	"habilidades": {},
 }
+
+const SIN_MODELO := "(invisible)"
+const SIN_FISICA := "(no se mueve)"
+const NO_SE_RECOGE := "(no se recoge)"
 
 ## El editor (editor/editor.gd): sus datos y poner_seccion().
 var editor: Node
@@ -126,6 +133,105 @@ func _ready() -> void:
 			func(e: Dictionary) -> Variant: return _primer_botin(e)[1],
 			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_botin(e, "", float(v))),
 	], "Los enemigos se colocan con la herramienta «Enemigo».")
+	_crear_coleccion("tipos_entidad", "Entidades", false, [
+		_campo("nombre", "Nombre", "texto"),
+		_campo("forma", "Cómo se ve", "opcion", func() -> Array: return [SIN_MODELO, "caja", "esfera", "cilindro"], 0, 0,
+			func(e: Dictionary) -> Variant: return _comp(e, "modelo").get("forma", SIN_MODELO if not _comp(e, "modelo").has("recurso") else "(modelo 3D)"),
+			_poner_forma),
+		_campo("tamano", "Tamaño (ancho, alto, fondo)", "texto", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return _v3_texto(_comp(e, "modelo").get("tamano", [1, 1, 1])),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en_modelo(e, "tamano", _texto_v3(v) if _texto_v3(v) != [1.0, 1.0, 1.0] else null)),
+		_campo("color", "Color", "color", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return _comp(e, "modelo").get("color", "#cccccc"),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en_modelo(e, "color", v)),
+		_campo("brillo", "Brilla", "si", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return _comp(e, "modelo").get("brillo", false),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en_modelo(e, "brillo", true if v else null)),
+		_campo("solida", "Sólida (no se atraviesa)", "si", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return _comps(e).has("colision") and _comp(e, "colision").get("solida", true) != false,
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "colision", {} if v and _comps(e).has("modelo") else null)),
+		_campo("vida", "Vida (0 = no se rompe)", "entero", Callable(), 0, 100000,
+			func(e: Dictionary) -> Variant: return _comp(e, "vida").get("max", 0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "vida", _con(_comp(e, "vida"), "max", int(v)) if int(v) > 0 else null)),
+		_campo("experiencia", "Experiencia al romperla", "entero", Callable(), 0, 100000,
+			func(e: Dictionary) -> Variant: return _comp(e, "vida").get("experiencia", 0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "vida", "experiencia", int(v) if int(v) > 0 else null)),
+		_campo("suelta", "Al romperla suelta", "opcion", _ids_objetos_o_nada, 0, 0,
+			func(e: Dictionary) -> Variant: return str(_comp(e, "vida").get("soltar", [{}])[0].get("objeto", "(ninguno)")) if not _comp(e, "vida").get("soltar", []).is_empty() else "(ninguno)",
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "vida", "soltar", [{"objeto": v, "probabilidad": 1}] if v != "(ninguno)" else null)),
+		_campo("recoger", "Se recoge como (al tocarla)", "opcion", func() -> Array: return [NO_SE_RECOGE] + _catalogo(), 0, 0,
+			func(e: Dictionary) -> Variant: return _comp(e, "recogible").get("objeto", NO_SE_RECOGE),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "recogible", _con(_comp(e, "recogible"), "objeto", v) if v != NO_SE_RECOGE else null)),
+		_campo("cantidad", "Cuántos da al recogerla", "entero", Callable(), 1, 99,
+			func(e: Dictionary) -> Variant: return _comp(e, "recogible").get("cantidad", 1),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "recogible", "cantidad", int(v) if int(v) > 1 else null)),
+		_campo("reaparecer", "Vuelve a los (segundos; -1 = nunca)", "decimal", Callable(), -1.0, 3600.0,
+			func(e: Dictionary) -> Variant: return _comp(e, "vida").get("reaparecer", _comp(e, "recogible").get("reaparecer", -1)),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(_en(e, "vida", "reaparecer", v if v >= 0.0 else null), "recogible", "reaparecer", v if v >= 0.0 else null)),
+		_campo("movimiento", "Movimiento (solo se ve)", "opcion", func() -> Array: return ["(quieta)", "girar", "flotar"], 0, 0,
+			func(e: Dictionary) -> Variant: return _comp(e, "movimiento").get("tipo", "(quieta)"),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "movimiento", _con(_comp(e, "movimiento"), "tipo", v) if v != "(quieta)" else null)),
+		_campo("velocidad", "Velocidad del movimiento", "decimal", Callable(), 0.0, 20.0,
+			func(e: Dictionary) -> Variant: return _comp(e, "movimiento").get("velocidad", 1.0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "movimiento", "velocidad", v if v != 1.0 else null)),
+		_campo("letrero", "Letrero encima (vacío = ninguno)", "texto", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return _comp(e, "etiqueta").get("texto", ""),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "etiqueta", _con(_comp(e, "etiqueta"), "texto", v) if str(v) != "" else null)),
+		_campo("distancia", "Se ve desde (metros; 0 = desde todo el mundo; -1 = lo normal)", "decimal", Callable(), -1.0, 1000.0,
+			func(e: Dictionary) -> Variant: return _comp(e, "red").get("distancia", -1),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "red", {"distancia": v} if v >= 0.0 else null)),
+		# Física, sensor y vehículo (especificacion/fisica.md).
+		_campo("fisica", "Se mueve con física", "opcion", func() -> Array: return [SIN_FISICA, "rigido", "proyectil"], 0, 0,
+			func(e: Dictionary) -> Variant: return str(_comp(e, "fisica").get("tipo", "rigido")) if _comps(e).has("fisica") else SIN_FISICA,
+			_poner_fisica),
+		_campo_fisica("gravedad", "Física: gravedad (1 = normal)", 0.0, 5.0),
+		_campo_fisica("rebote", "Física: rebote (0 a 1)", 0.0, 1.0),
+		_campo_fisica("friccion", "Física: roce con el suelo (0 a 1)", 0.0, 1.0),
+		_campo_fisica("vida_s", "Física: desaparece a los (segundos; 0 = nunca)", 0.0, 3600.0),
+		_campo("velocidad_salida", "Física: velocidad de salida (x, y, z)", "texto", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return _v3_texto(_comp(e, "fisica").get("velocidad", [0, 0, 0])),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "fisica", "velocidad", _texto_v3(v) if _texto_v3(v) != [0.0, 0.0, 0.0] else null)),
+		_campo("empujable", "Física: los jugadores la empujan", "si", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return bool(_comp(e, "fisica").get("empujable", str(_comp(e, "fisica").get("tipo", "rigido")) == "rigido")),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "fisica", "empujable", null if bool(v) == (str(_comp(e, "fisica").get("tipo", "rigido")) == "rigido") else bool(v))),
+		_campo("sensor", "Sensor: radio (0 = sin sensor; avisa al entrar y salir)", "decimal", Callable(), 0.0, 50.0,
+			func(e: Dictionary) -> Variant: return _comp(e, "sensor").get("radio", 0.0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "sensor", {"radio": maxf(0.5, v)} if v > 0.0 else null)),
+		_campo("vehiculo", "Es un vehículo (E para subir y bajar)", "si", Callable(), 0, 0,
+			func(e: Dictionary) -> Variant: return _comps(e).has("vehiculo"),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_comp(e, "vehiculo", _comp(e, "vehiculo") if v else null)),
+		_campo("vehiculo_velocidad", "Vehículo: velocidad", "decimal", Callable(), 1.0, 40.0,
+			func(e: Dictionary) -> Variant: return _comp(e, "vehiculo").get("velocidad", 10.0),
+			func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "vehiculo", "velocidad", v if v != 10.0 else null)),
+		# Código por entidad (especificacion/codigo.md): uno por suceso; vacío = no reacciona.
+		_campo_codigo("usar", "Código al usarla (el jugador pulsa E cerca)"),
+		_campo_codigo("tocar", "Código al tocarla"),
+		_campo_codigo("danio", "Código al recibir un golpe (danio_recibido = cuánto)"),
+		_campo_codigo("tecla", "Código al pulsar una tecla de acción cerca (tecla = 1 a 4; Z, X, C, V)"),
+		_campo_codigo("entrar", "Código cuando un jugador entra en su sensor"),
+		_campo_codigo("salir", "Código cuando un jugador sale de su sensor"),
+		_campo_codigo("chocar", "Código al chocar (física; choque_fuerza = qué tan fuerte)"),
+		_campo_codigo("subir", "Código cuando alguien se sube (vehículo)"),
+		_campo_codigo("bajar", "Código cuando alguien se baja (vehículo)"),
+		_campo_codigo("cada", "Código cada cierto tiempo"),
+		_campo("cada_segundos", "Cada cuántos segundos", "decimal", Callable(), 1.0, 3600.0,
+			func(e: Dictionary) -> Variant: return float(_codigo_de(e).get("cada", {}).get("segundos", 5.0)) if _codigo_de(e).get("cada") is Dictionary else 5.0,
+			func(e: Dictionary, v: Variant) -> Dictionary: return _poner_segundos_cada(e, v)),
+	], "Tipos de cosas de tu juego, armados con componentes: cómo se ven, si chocan, si se rompen, si se recogen, si se mueven con física, si avisan cuando alguien se acerca, si son vehículos, y con código que reacciona cuando las usan, las tocan, las golpean, chocan, pulsan una tecla o pasa el tiempo. «Ensayar el código» lo corre aquí mismo, sin abrir el juego, y muestra paso a paso lo que haría. Ponlas en el mundo con la herramienta «Entidad» (tecla 0); cada una puede cambiar su letrero y su color en el Inspector.")
+	var revisar := Button.new()
+	revisar.text = "Revisar el código"
+	revisar.tooltip_text = "Comprueba el código de este tipo sin guardarlo (el error se marca en rojo)."
+	revisar.pressed.connect(func() -> void: revisar_codigo_entidad())
+	var formulario_entidades: VBoxContainer = _secciones["tipos_entidad"]["formulario"]
+	formulario_entidades.add_child(revisar)
+	formulario_entidades.move_child(revisar, formulario_entidades.get_child_count() - 2)
+	var como_pieza := Button.new()
+	como_pieza.text = "Guardar como pieza"
+	como_pieza.tooltip_text = "Guarda este tipo (y lo que usa: objetos, variables, modelos, wasm) en la Biblioteca, «Mis piezas», para usarlo en otros mundos o compartirlo."
+	como_pieza.pressed.connect(func() -> void: guardar_como_pieza())
+	formulario_entidades.add_child(como_pieza)
+	formulario_entidades.move_child(como_pieza, formulario_entidades.get_child_count() - 2)
+	_crear_ensayo(formulario_entidades)
 	_crear_tipo_juego()
 	_crear_reglas()
 	_logica = load("res://editor/logica_bloques.gd").new()
@@ -242,6 +348,8 @@ func _crear_control(c: Dictionary) -> Control:
 			return CheckBox.new()
 		"varias":
 			return VBoxContainer.new()
+		"codigo":
+			return load("res://editor/logica_bloques.gd").editor_de_codigo()
 	return Label.new()
 
 
@@ -310,8 +418,11 @@ func _poner_valor(c: Dictionary, v: Variant) -> void:
 	match c["tipo"]:
 		"texto":
 			(control as LineEdit).text = str(v) if v != null else ""
-		"largo":
+		"largo", "codigo":
 			(control as TextEdit).text = str(v) if v != null else ""
+			if c["tipo"] == "codigo":
+				for l in (control as TextEdit).get_line_count():
+					(control as TextEdit).set_line_background_color(l, Color(0, 0, 0, 0))
 		"lineas":
 			(control as TextEdit).text = "\n".join(PackedStringArray(v)) if v is Array else ""
 		"entero", "decimal":
@@ -349,6 +460,8 @@ func _leer_valor(c: Dictionary) -> Variant:
 			return (control as LineEdit).text.strip_edges()
 		"largo":
 			return (control as TextEdit).text.strip_edges()
+		"codigo":
+			return (control as TextEdit).text.strip_edges(false, true)
 		"lineas":
 			var lineas := []
 			for l in (control as TextEdit).text.split("\n"):
@@ -382,6 +495,54 @@ func guardar_entrada(clave: String) -> bool:
 	var e: Variant = _entrada(clave)
 	if e == null:
 		return _aviso("Elige primero un elemento de la lista (o crea uno con «Nuevo»).")
+	e = _leer_formulario(clave, e)
+	var valor: Variant = editor.datos.get(clave, [] if s["es_lista"] else {})
+	valor = valor.duplicate(true)
+	valor[id] = e
+	var ok := _poner(clave, valor, "Guardado.")
+	if clave == "tipos_entidad":
+		_marcar_error_codigo("" if ok else str(editor.ultimo_error))
+	return ok
+
+
+## Revisa el código del tipo de entidad elegido tal como está en el formulario, sin guardarlo.
+## Devuelve "" si el mundo quedaría bien, o el problema (y marca en rojo su línea).
+func revisar_codigo_entidad() -> String:
+	var id: Variant = _seleccion("tipos_entidad")
+	var e: Variant = _entrada("tipos_entidad")
+	if e == null:
+		_aviso("Elige primero un tipo de entidad.")
+		return "no hay un tipo elegido"
+	var datos: Dictionary = editor.datos.duplicate(true)
+	var tipos: Dictionary = datos.get("tipos_entidad", {})
+	tipos[id] = _leer_formulario("tipos_entidad", e)
+	datos["tipos_entidad"] = tipos
+	var error := Mundo.validar(datos)
+	_marcar_error_codigo(error)
+	_aviso("El código está bien (aún no se guardó: pulsa «Guardar cambios»)." if error == "" else "Hay un problema: " + error, error == "")
+	return error
+
+
+## Marca en rojo la línea del error en el código del suceso que falló.
+##   error: "… el tipo de entidad 'x', código 'usar', línea 3: …"
+func _marcar_error_codigo(error: String) -> void:
+	var m := RegEx.create_from_string("el tipo de entidad '([^']*)', código '([a-z]+)', línea (\\d+)").search(error)
+	for c in _secciones["tipos_entidad"]["campos"]:
+		if c["tipo"] != "codigo":
+			continue
+		var ed: CodeEdit = c["control"]
+		for l in ed.get_line_count():
+			ed.set_line_background_color(l, Color(0, 0, 0, 0))
+		if m and m.get_string(1) == str(_seleccion("tipos_entidad")) and c["id"] == "codigo_" + m.get_string(2):
+			var linea := int(m.get_string(3)) - 1
+			if linea >= 0 and linea < ed.get_line_count():
+				ed.set_line_background_color(linea, Color(0.8, 0.15, 0.1, 0.45))
+				ed.set_caret_line(linea)
+
+
+## La entrada `e` con lo que dice el formulario.
+func _leer_formulario(clave: String, e: Variant) -> Variant:
+	var s: Dictionary = _secciones[clave]
 	e = e.duplicate(true) if e is Dictionary else e
 	for c in s["campos"]:
 		var v: Variant = _leer_valor(c)
@@ -394,10 +555,7 @@ func guardar_entrada(clave: String) -> bool:
 				e.erase(c["id"])
 			else:
 				e[c["id"]] = v
-	var valor: Variant = editor.datos.get(clave, [] if s["es_lista"] else {})
-	valor = valor.duplicate(true)
-	valor[id] = e
-	return _poner(clave, valor, "Guardado.")
+	return e
 
 
 func borrar_entrada(clave: String) -> bool:
@@ -416,7 +574,8 @@ func borrar_entrada(clave: String) -> bool:
 ## Crea una entrada nueva con valores de partida (para editarla después).
 func nueva_entrada(clave: String) -> bool:
 	var valor: Dictionary = editor.datos.get(clave, {}).duplicate(true)
-	var base := {"misiones": "mision", "objetos": "objeto", "tipos_enemigo": "enemigo", "zonas": "zona", "variables": "variable"}
+	var base := {"misiones": "mision", "objetos": "objeto", "tipos_enemigo": "enemigo", "zonas": "zona", "variables": "variable",
+		"tipos_entidad": "entidad"}
 	var id := _id_libre(valor, str(base.get(clave, "nuevo")))
 	match clave:
 		"misiones":
@@ -434,6 +593,9 @@ func nueva_entrada(clave: String) -> bool:
 			valor[id] = {"centro": [snappedf(c.x, 0.5), snappedf(c.y, 0.5), snappedf(c.z, 0.5)] if c is Vector3 else [0, 0, 0], "radio": 3}
 		"variables":
 			valor[id] = 0
+		"tipos_entidad":
+			valor[id] = {"nombre": "Nueva entidad", "componentes": {
+				"modelo": {"forma": "caja", "color": "#8a5a2b"}, "colision": {}}}
 	if not _poner(clave, valor, "Creado «%s»: edítalo y pulsa «Guardar cambios»." % id):
 		return false
 	var s: Dictionary = _secciones[clave]
@@ -564,6 +726,246 @@ func _poner_botin(e: Dictionary, objeto: Variant, probabilidad: float) -> Dictio
 	return e
 
 
+## Guarda el tipo elegido (ya guardado en el mundo) como pieza de la Biblioteca. Devuelve la ruta, o "".
+func guardar_como_pieza() -> String:
+	var id: Variant = _seleccion("tipos_entidad")
+	if id == null or not editor.datos.get("tipos_entidad", {}).has(id):
+		_aviso("Elige un tipo de entidad (y guárdalo) antes de hacerlo pieza.")
+		return ""
+	var nombre := str(editor.datos["tipos_entidad"][id].get("nombre", id))
+	var ruta: String = editor.guardar_pieza([id], {"nombre": nombre, "autor": editor._nombre_creador()})
+	_aviso("Guardada en la Biblioteca, «Mis piezas»." if ruta != "" else "No se pudo: " + str(editor.ultimo_error), ruta != "")
+	return ruta
+
+
+# --- Ensayar el código de un tipo de entidad (depurador, S24) ------------------
+
+var _ensayo_suceso: OptionButton
+var _ensayo_valores: LineEdit
+var _ensayo_resultado: TextEdit
+
+
+func _crear_ensayo(formulario: VBoxContainer) -> void:
+	var caja := VBoxContainer.new()
+	caja.name = "Ensayo"
+	var titulo := Label.new()
+	titulo.text = "Ensayar el código (sin abrir el juego)"
+	caja.add_child(titulo)
+	var fila := HBoxContainer.new()
+	caja.add_child(fila)
+	_ensayo_suceso = OptionButton.new()
+	for s in Eventos.SUCESOS:
+		_ensayo_suceso.add_item(s)
+	_ensayo_suceso.tooltip_text = "El suceso que quieres ensayar."
+	fila.add_child(_ensayo_suceso)
+	_ensayo_valores = LineEdit.new()
+	_ensayo_valores.placeholder_text = "jugador.nivel = 5, objeto.llave = 1 (las que no pongas valen 0)"
+	_ensayo_valores.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(_ensayo_valores)
+	var boton := Button.new()
+	boton.text = "Ensayar"
+	boton.tooltip_text = "Corre el código como está en el formulario y muestra lo que haría, paso a paso. No cambia el mundo."
+	boton.pressed.connect(func() -> void:
+		ensayar_codigo_entidad(_ensayo_suceso.get_item_text(_ensayo_suceso.selected), _ensayo_valores.text))
+	fila.add_child(boton)
+	_ensayo_resultado = TextEdit.new()
+	_ensayo_resultado.editable = false
+	_ensayo_resultado.custom_minimum_size.y = 120
+	caja.add_child(_ensayo_resultado)
+	formulario.add_child(caja)
+	formulario.move_child(caja, formulario.get_child_count() - 2)
+
+
+## Corre el código de un suceso del tipo elegido, tal como está en el formulario (sin guardarlo), con los
+## valores escritos («jugador.nivel = 5, objeto.llave = 1»). Muestra el resultado y lo devuelve
+## ({ok, pasos, ...} de Eventos.ensayar, o {ok: false, motivo}).
+func ensayar_codigo_entidad(suceso: String, valores_texto: String) -> Dictionary:
+	var id: Variant = _seleccion("tipos_entidad")
+	var e: Variant = _entrada("tipos_entidad")
+	var r: Dictionary
+	if e == null:
+		r = {"ok": false, "motivo": "elige primero un tipo de entidad"}
+	else:
+		var valores := leer_valores_ensayo(valores_texto)
+		if valores.has("_error"):
+			r = {"ok": false, "motivo": valores["_error"]}
+		else:
+			var datos: Dictionary = editor.datos.duplicate(true)
+			var tipos: Dictionary = datos.get("tipos_entidad", {})
+			tipos[id] = _leer_formulario("tipos_entidad", e)
+			datos["tipos_entidad"] = tipos
+			r = Mundo.ensayar_codigo(datos, str(id), suceso, valores)
+			if not r["ok"]:
+				_marcar_error_codigo(r["motivo"])
+	if _ensayo_resultado:
+		_ensayo_resultado.text = texto_ensayo(r)
+	return r
+
+
+## «jugador.nivel = 5, objeto.llave = 1» -> {"jugador.nivel": 5.0, ...} (o {"_error": motivo}).
+static func leer_valores_ensayo(texto: String) -> Dictionary:
+	var valores := {}
+	for parte in texto.split(",", false):
+		var p := parte.strip_edges()
+		if p == "":
+			continue
+		var trozos := p.split("=")
+		if trozos.size() != 2 or not trozos[1].strip_edges().is_valid_float() or trozos[0].strip_edges() == "":
+			return {"_error": "no entiendo «%s»: escribe nombre = número, separados por comas" % p}
+		valores[trozos[0].strip_edges()] = trozos[1].strip_edges().to_float()
+	return valores
+
+
+static func texto_ensayo(r: Dictionary) -> String:
+	if not r["ok"]:
+		return "No se pudo ensayar: " + str(r["motivo"])
+	var lineas: Array[String] = []
+	if r["pasos"].is_empty():
+		lineas.append("(no hizo nada)")
+	for i in r["pasos"].size():
+		lineas.append("%d. %s" % [i + 1, r["pasos"][i]])
+	if not r["locales"].is_empty():
+		var locales: Array[String] = []
+		for k in r["locales"]:
+			locales.append("%s = %s" % [k, Eventos._bonito(r["locales"][k])])
+		lineas.append("Variables locales al final: " + ", ".join(locales))
+	lineas.append("Terminó." if r["final"] == "fin" else "Se cortó antes de terminar.")
+	return "\n".join(lineas)
+
+
+# --- Componentes de un tipo de entidad (pestaña «Entidades») -------------------
+
+## Un campo de la física; solo se escribe si difiere de lo de siempre (y si la entidad tiene física).
+func _campo_fisica(campo: String, etiqueta: String, minimo: float, maximo: float) -> Dictionary:
+	return _campo("fisica_" + campo, etiqueta, "decimal", Callable(), minimo, maximo,
+		func(e: Dictionary) -> Variant: return float(_comp(e, "fisica").get(campo, _fisica_por_defecto(e, campo))),
+		func(e: Dictionary, v: Variant) -> Dictionary: return _en(e, "fisica", campo, null if is_equal_approx(float(v), _fisica_por_defecto(e, campo)) else v))
+
+
+static func _fisica_por_defecto(e: Dictionary, campo: String) -> float:
+	var proyectil := str(_comp(e, "fisica").get("tipo", "rigido")) == "proyectil"
+	match campo:
+		"gravedad": return 1.0
+		"rebote": return 0.0 if proyectil else 0.3
+		"friccion": return 0.5
+		"vida_s": return 10.0 if proyectil else 0.0
+	return 0.0
+
+
+## Con física, la entidad no puede ser «sólida» (choca con su propio cuerpo).
+func _poner_fisica(e: Dictionary, v: Variant) -> Dictionary:
+	if v == SIN_FISICA:
+		return _poner_comp(e, "fisica", null)
+	var f := _comp(e, "fisica")
+	if v == "rigido":
+		f.erase("tipo")
+	else:
+		f["tipo"] = v
+	_poner_comp(e, "colision", null)
+	return _poner_comp(e, "fisica", f)
+
+
+## Un campo con el código de un suceso de un tipo de entidad (`codigo.<suceso>`).
+func _campo_codigo(suceso: String, etiqueta: String) -> Dictionary:
+	return _campo("codigo_" + suceso, etiqueta, "codigo", Callable(), 0, 0,
+		func(e: Dictionary) -> Variant:
+			var v: Variant = _codigo_de(e).get(suceso, "")
+			return str(v.get("codigo", "")) if v is Dictionary else str(v),
+		func(e: Dictionary, v: Variant) -> Dictionary: return _poner_codigo(e, suceso, str(v)))
+
+
+static func _codigo_de(e: Dictionary) -> Dictionary:
+	return e["codigo"] if e.get("codigo") is Dictionary else {}
+
+
+static func _poner_codigo(e: Dictionary, suceso: String, texto: String) -> Dictionary:
+	var codigo := _codigo_de(e).duplicate(true)
+	if texto.strip_edges() == "":
+		codigo.erase(suceso)
+	elif suceso == "cada":
+		var antes: Variant = codigo.get("cada")
+		codigo["cada"] = {"segundos": antes.get("segundos", 5) if antes is Dictionary else 5, "codigo": texto}
+	else:
+		codigo[suceso] = texto
+	if codigo.is_empty():
+		e.erase("codigo")
+	else:
+		e["codigo"] = codigo
+	return e
+
+
+static func _poner_segundos_cada(e: Dictionary, segundos: Variant) -> Dictionary:
+	var codigo := _codigo_de(e)
+	if codigo.get("cada") is Dictionary:
+		codigo = codigo.duplicate(true)
+		codigo["cada"]["segundos"] = segundos
+		e["codigo"] = codigo
+	return e
+
+
+static func _comps(e: Dictionary) -> Dictionary:
+	return e["componentes"] if e.get("componentes") is Dictionary else {}
+
+
+static func _comp(e: Dictionary, c: String) -> Dictionary:
+	var v: Variant = _comps(e).get(c)
+	return v if v is Dictionary else {}
+
+
+## Pone (o quita, con null) un componente entero.
+static func _poner_comp(e: Dictionary, c: String, valor: Variant) -> Dictionary:
+	var comps := _comps(e)
+	if valor == null:
+		comps.erase(c)
+	else:
+		comps[c] = valor
+	e["componentes"] = comps
+	return e
+
+
+## Pone (o quita, con null) un campo de un componente que ya está (si no está, no hace nada).
+static func _en(e: Dictionary, c: String, campo: String, valor: Variant) -> Dictionary:
+	if not _comps(e).has(c):
+		return e
+	var p := _comp(e, c)
+	if valor == null:
+		p.erase(campo)
+	else:
+		p[campo] = valor
+	return _poner_comp(e, c, p)
+
+
+static func _en_modelo(e: Dictionary, campo: String, valor: Variant) -> Dictionary:
+	return _en(e, "modelo", campo, valor)
+
+
+static func _con(d: Dictionary, campo: String, valor: Variant) -> Dictionary:
+	var r := d.duplicate(true)
+	r[campo] = valor
+	return r
+
+
+## La forma: sin modelo, la entidad es invisible (y no puede chocar).
+func _poner_forma(e: Dictionary, v: Variant) -> Dictionary:
+	if v == "(modelo 3D)":
+		return e   # un modelo de los recursos del mundo: se queda como está
+	if v == SIN_MODELO:
+		_poner_comp(e, "colision", null)
+		return _poner_comp(e, "modelo", null)
+	var m := _comp(e, "modelo")
+	m.erase("recurso")
+	m.erase("escala")
+	m["forma"] = v
+	return _poner_comp(e, "modelo", m)
+
+
+## Muestra una pestaña por su nombre («Entidades», «Misiones»...).
+func mostrar_pestana(nombre: String) -> void:
+	for i in _pestanas.get_tab_count():
+		if _pestanas.get_tab_title(i) == nombre:
+			_pestanas.current_tab = i
+
+
 static func _v3_texto(v: Variant) -> String:
 	return "%s, %s, %s" % [v[0], v[1], v[2]] if v is Array and v.size() == 3 else "0, 0, 0"
 
@@ -667,7 +1069,7 @@ func _crear_tipo_juego() -> void:
 		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rejilla.add_child(control)
 	for par in [["vista", "Vista", TipoJuego.VISTAS], ["camara", "Cámara", TipoJuego.CAMARAS],
-			["mapa", "Mapa", TipoJuego.MAPAS], ["modo", "Modo", TipoJuego.MODOS]]:
+			["mapa", "Mapa", TipoJuego.MAPAS], ["modo", "Modo", TipoJuego.MODOS], ["dibujo", "Dibujo", TipoJuego.DIBUJOS]]:
 		var o := OptionButton.new()
 		for v in par[2]:
 			o.add_item(str(TipoJuego.NOMBRES.get(v, v)))
@@ -699,7 +1101,7 @@ func _mostrar_tipo_juego() -> void:
 	if _juego.is_empty():
 		return
 	var t := TipoJuego.leer(editor.datos)
-	for k in ["vista", "camara", "mapa", "modo"]:
+	for k in ["vista", "camara", "mapa", "modo", "dibujo"]:
 		var o: OptionButton = _juego[k]
 		for i in o.item_count:
 			if o.get_item_metadata(i) == t[k]:
@@ -726,6 +1128,7 @@ func juego_del_formulario() -> Dictionary:
 		"camara": "lateral" if vista == "2d" else elegido.call("camara"),
 		"mapa": {"tipo": elegido.call("mapa"), "tamano": [_juego["ancho"].value, _juego["largo"].value]},
 		"modo": elegido.call("modo"),
+		"dibujo": elegido.call("dibujo"),
 		"max_jugadores": int(_juego["max_jugadores"].value),
 		"fisica": {"gravedad": _juego["gravedad"].value, "doble_salto": _juego["doble_salto"].button_pressed,
 			"control_aire": _juego["control_aire"].value},
@@ -878,7 +1281,8 @@ func _refrescar_eventos() -> void:
 	for e in editor.datos.get("eventos", []):
 		if e is Dictionary:
 			var filtro := str(e.get("zona", e.get("enemigo", e.get("objeto", e.get("npc", "")))))
-			_eventos_lista.add_item("%s%s → %d acciones" % [e.get("cuando", "?"), " " + filtro if filtro != "" else "", e.get("hacer", []).size()])
+			_eventos_lista.add_item("%s%s → %s" % [e.get("cuando", "?"), " " + filtro if filtro != "" else "",
+				"código" if e.has("codigo") else "%d acciones" % e.get("hacer", []).size()])
 	if not antes.is_empty() and antes[0] < _eventos_lista.item_count:
 		_eventos_lista.select(antes[0])
 	_mostrar_evento()
@@ -966,6 +1370,16 @@ static func _valores_accion(a: Dictionary, tipo: String) -> Array:
 			return [str(a.get("aparecer_enemigo", "")), _v3_texto(a.get("pos"))]
 		"sonido":
 			return [str(a.get("sonido", "")), ""]
+		"cambiar_entidad":
+			var partes := PackedStringArray()
+			var comps: Variant = a.get("componentes", {})
+			if comps is Dictionary:
+				for c in comps:
+					if comps[c] is Dictionary:
+						for campo in comps[c]:
+							var v: Variant = comps[c][campo]
+							partes.append("%s.%s = %s" % [c, campo, _v3_texto(v) if v is Array else str(v)])
+			return [str(a.get("cambiar_entidad", "")), "; ".join(partes)]
 	return [str(a.get(tipo, "")), ""]
 
 
@@ -995,6 +1409,28 @@ static func accion_de(tipo: String, v1: String, v2: String) -> Dictionary:
 			return {"aparecer_enemigo": v1, "pos": _texto_v3(v2)}
 		"esperar":
 			return {"esperar": float(v1) if v1.is_valid_float() else 1.0}
+		"cambiar_entidad":
+			# «etiqueta.texto = Abierta; modelo.color = #ff0000; modelo.tamano = 1, 2, 1»
+			var comps := {}
+			for parte in v2.split(";", false):
+				var igual := parte.find("=")
+				var ruta := parte.left(igual).strip_edges().split(".") if igual > 0 else PackedStringArray()
+				if ruta.size() != 2:
+					continue
+				var t := parte.substr(igual + 1).strip_edges()
+				var valor: Variant = t
+				if t.is_valid_float():
+					valor = float(t)
+				elif t in ["sí", "si", "true"]:
+					valor = true
+				elif t in ["no", "false"]:
+					valor = false
+				elif t.count(",") == 2 and _texto_v3(t) != [0, 0, 0]:
+					valor = _texto_v3(t)
+				if not comps.has(ruta[0]):
+					comps[ruta[0]] = {}
+				comps[ruta[0]][ruta[1]] = valor
+			return {"cambiar_entidad": v1, "componentes": comps}
 	return {tipo: v1}
 
 
@@ -1048,5 +1484,6 @@ func guardar_evento() -> bool:
 	if hacer.is_empty():
 		return _aviso("Un evento necesita al menos una acción.")
 	e["hacer"] = hacer
+	e.erase("codigo")  # el formulario escribe la lista de acciones
 	lista[i] = e
 	return _poner("eventos", lista, "Evento guardado.")

@@ -28,6 +28,24 @@ pub struct ClienteHttp {
 impl ClienteHttp {
     /// `url`: http(s)://host:puerto. `cert`: el certificado en el que confiar.
     pub fn nuevo(url: &str, cert: Option<&Path>, cabeceras: Vec<(String, String)>) -> Result<ClienteHttp, String> {
+        let der = match cert {
+            Some(ruta) => Some(CertificateDer::from_pem_file(ruta)
+                .map_err(|e| format!("no se pudo leer el certificado {} ({e})", ruta.display()))?.to_vec()),
+            None => None,
+        };
+        Self::con_der(url, der, cabeceras)
+    }
+
+    /// Como `nuevo`, con el certificado en texto PEM (el que manda una Semilla al anunciarse en la red).
+    pub fn nuevo_pem(url: &str, pem: Option<&str>, cabeceras: Vec<(String, String)>) -> Result<ClienteHttp, String> {
+        let der = match pem.filter(|p| !p.trim().is_empty()) {
+            Some(p) => Some(CertificateDer::from_pem_slice(p.as_bytes()).map_err(|e| format!("el certificado no es válido ({e})"))?.to_vec()),
+            None => None,
+        };
+        Self::con_der(url, der, cabeceras)
+    }
+
+    fn con_der(url: &str, der: Option<Vec<u8>>, cabeceras: Vec<(String, String)>) -> Result<ClienteHttp, String> {
         let url = url.trim_end_matches('/').to_string();
         let (https, resto) = match url.split_once("://") {
             Some(("https", r)) => (true, r),
@@ -43,15 +61,11 @@ impl ClienteHttp {
             let constructor = ClientConfig::builder_with_provider(proveedor.clone())
                 .with_safe_default_protocol_versions()
                 .map_err(|e| e.to_string())?;
-            let config = match cert {
-                Some(ruta) => {
-                    let der = CertificateDer::from_pem_file(ruta)
-                        .map_err(|e| format!("no se pudo leer el certificado {} ({e})", ruta.display()))?;
-                    constructor
-                        .dangerous()
-                        .with_custom_certificate_verifier(Arc::new(CertificadoFijo { der: der.to_vec(), proveedor }))
-                        .with_no_client_auth()
-                }
+            let config = match der {
+                Some(der) => constructor
+                    .dangerous()
+                    .with_custom_certificate_verifier(Arc::new(CertificadoFijo { der, proveedor }))
+                    .with_no_client_auth(),
                 None => {
                     let raices = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
                     constructor.with_root_certificates(raices).with_no_client_auth()

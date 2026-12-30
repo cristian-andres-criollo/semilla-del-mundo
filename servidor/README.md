@@ -75,7 +75,8 @@ Como el Cardinal de la novela, cuida el mundo **sin personal humano** ([cardinal
 
 - **Moderación automática**: tapa el lenguaje ofensivo (también disfrazado, como «m13rd4»), y las faltas suben solas
   de aviso a silencio y a expulsión; los jugadores pueden `/reportar` (con las últimas frases del reportado) y
-  `/bloquear` a quien los moleste, en todos los mundos.
+  `/bloquear` a quien los moleste, en todos los mundos. El dueño revisa todo y veta o perdona desde la app
+  (**Publicar → Moderación**), sin detener el mundo.
 - **Vigilancia (el segundo núcleo)**: cada segundo revisa que todo cumpla las reglas y corrige lo imposible
   (posiciones, vida, inventario, enemigos perdidos).
 - **Equilibrio automático**: cada 5 min ajusta la dificultad y el botín de cada tipo de enemigo según cómo se juega

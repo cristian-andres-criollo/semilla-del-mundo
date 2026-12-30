@@ -153,6 +153,9 @@ jobs:
           fi
 
   macos:
+    # Desactivado por ahora (decisión del dueño, 2026-12-09): las máquinas macOS de GitHub gastan mucho
+    # cupo y la cuenta llegó a su límite. Para volver a compilar para Mac, borrar la línea «if».
+    if: ${{ false }}
     needs: ejecutables
     runs-on: macos-latest
     timeout-minutes: 30

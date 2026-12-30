@@ -1,0 +1,89 @@
+{
+ "formato": "semilla-mundo",
+ "version": 1,
+ "nombre": "Arena de la partida",
+ "descripcion": "Pruebas de S19 (especificacion/partida.md): dos equipos, rondas con objetivo de puntos y con tiempo, el HUD, los anuncios y los eventos de ronda.",
+ "aparicion": {
+  "centro": [
+   0,
+   1,
+   0
+  ],
+  "radio": 0
+ },
+ "limite_caida": -20,
+ "bloques": [
+  {
+   "pos": [
+    0,
+    -0.5,
+    0
+   ],
+   "tam": [
+    40,
+    1,
+    40
+   ],
+   "color": "#557755"
+  }
+ ],
+ "variables": {
+  "rondas": 0
+ },
+ "partida": {
+  "equipos": [
+   {
+    "id": "rojo",
+    "nombre": "Rojos",
+    "color": "#dd3333"
+   },
+   {
+    "id": "azul",
+    "nombre": "Azules",
+    "color": "#3366dd"
+   }
+  ],
+  "rondas": {
+   "duracion": 10,
+   "puntos_para_ganar": 2,
+   "espera": 2,
+   "reiniciar": true
+  },
+  "hud": [
+   {
+    "texto": "Ronda {ronda} · {tiempo}",
+    "lugar": "arriba",
+    "tamano": "grande"
+   },
+   {
+    "texto": "Puntos: {puntos} · Equipo: {equipo} ({puntos_equipo})"
+   },
+   {
+    "texto": "Rondas empezadas: {mundo.rondas}",
+    "lugar": "abajo",
+    "tamano": "chico"
+   },
+   {
+    "marcador": true,
+    "lugar": "arriba_derecha"
+   }
+  ]
+ },
+ "eventos": [
+  {
+   "id": "llega",
+   "cuando": "entrar_mundo",
+   "codigo": "sumar_puntos(2)\nanunciar(\"¡Llegó {jugador}! Ronda {ronda}\", \"todos\")"
+  },
+  {
+   "id": "empieza",
+   "cuando": "ronda_empieza",
+   "codigo": "mundo.rondas = mundo.rondas + 1"
+  },
+  {
+   "id": "termina",
+   "cuando": "ronda_termina",
+   "codigo": "si ganador_equipo == 0 entonces\n  mensaje(\"Ronda {ronda} sin ganador\")\nsino\n  mensaje(\"Ronda {ronda}: ganó el equipo {ganador_equipo}\")\nfin"
+  }
+ ]
+}

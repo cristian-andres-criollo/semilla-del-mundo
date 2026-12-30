@@ -1,0 +1,53 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"aparicion": {
+		"centro": [
+			0,
+			1,
+			0
+		],
+		"radio": 0
+	},
+	"limite_caida": -20,
+	"bloques": [
+		{
+			"pos": [
+				0,
+				-0.5,
+				0
+			],
+			"tam": [
+				20,
+				1,
+				20
+			],
+			"color": "#556655"
+		}
+	],
+	"nombre": "Origen de la conversión",
+	"descripcion": "Pruebas de S28: aquí el personaje sube mucho de nivel y consigue la espada solar, que no existe en el otro mundo.",
+	"objetos": {
+		"espada_solar": {
+			"nombre": "Espada solar",
+			"tipo": "arma",
+			"ataque": 20,
+			"color": "#ffd34d"
+		}
+	},
+	"eventos": [
+		{
+			"id": "regalo",
+			"cuando": "entrar_mundo",
+			"una_vez_por_jugador": true,
+			"hacer": [
+				{
+					"dar_experiencia": "3000"
+				},
+				{
+					"dar_objeto": "espada_solar"
+				}
+			]
+		}
+	]
+}

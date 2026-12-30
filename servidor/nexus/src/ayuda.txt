@@ -11,6 +11,8 @@ Nexus de la Semilla (sin Godot). Guarda los personajes y sabe qué mundos están
   federacion.json         (en la carpeta de datos) conecta esta Semilla con otras: ver especificacion/federacion.md
   --copias-cada=MINUTOS   copia de seguridad de los personajes cada tanto (60; 0 = nunca)
   --copias=N              cuántas copias se guardan (48); un personaje dañado se repara solo con ellas
+  --indice                este Nexus es un índice de la red de la Semilla (GET /red): ver especificacion/red.md
+  --red-cada=SEGUNDOS     cada cuánto el índice revisa las Semillas y una Semilla se anuncia (300)
 
 Los mundos se conectan con --nexus=https://IP:PUERTO --nexus-cert=nexus.crt --nexus-clave=CLAVE.
 Especificación: especificacion/nexus.md

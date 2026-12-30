@@ -1,0 +1,192 @@
+{
+ "_explicacion": "Casos compartidos del equilibrio automático (especificacion/cardinal.md, sección 3). Los prueban igual el Cardinal de Godot (semilla/pruebas/prueba_moderacion.gd) y el de Rust (cargo test). Cada ronda: derrotas [tipo, segundos de combate, cuántas], muertes [tipo, cuántas], tiempo [segundos, jugadores], y luego revisar(); 'esperado' es {tipo: [dificultad, botín]}.",
+ "casos": [
+  {
+   "nombre": "un enemigo que mata mucho se vuelve más fácil",
+   "config": {},
+   "rondas": [
+    {
+     "derrotas": [
+      [
+       "golem",
+       20,
+       3
+      ]
+     ],
+     "muertes": [
+      [
+       "golem",
+       4
+      ]
+     ],
+     "tiempo": [
+      1800,
+      2
+     ],
+     "esperado": {
+      "golem": [
+       0.95,
+       1.0
+      ]
+     }
+    },
+    {
+     "repetir": 20,
+     "derrotas": [
+      [
+       "golem",
+       20,
+       1
+      ]
+     ],
+     "muertes": [
+      [
+       "golem",
+       5
+      ]
+     ],
+     "tiempo": [
+      0,
+      0
+     ],
+     "esperado": {
+      "golem": [
+       0.7,
+       1.0
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "nombre": "uno que cae enseguida se vuelve más difícil y el farmeo baja el botín",
+   "config": {},
+   "rondas": [
+    {
+     "derrotas": [
+      [
+       "limo",
+       1.5,
+       90
+      ]
+     ],
+     "muertes": [],
+     "tiempo": [
+      3600,
+      1
+     ],
+     "esperado": {
+      "limo": [
+       1.05,
+       0.9
+      ]
+     }
+    },
+    {
+     "derrotas": [
+      [
+       "limo",
+       10,
+       5
+      ]
+     ],
+     "muertes": [],
+     "tiempo": [
+      3600,
+      1
+     ],
+     "esperado": {
+      "limo": [
+       1.05,
+       0.95
+      ]
+     }
+    },
+    {
+     "derrotas": [
+      [
+       "lobo",
+       1,
+       1
+      ]
+     ],
+     "muertes": [],
+     "tiempo": [
+      3600,
+      1
+     ],
+     "esperado": {
+      "lobo": [
+       1.0,
+       1.0
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "nombre": "respeta los límites del dueño",
+   "config": {
+    "dificultad": [
+     0.9,
+     1.1
+    ],
+    "botin": [
+     0.8,
+     1.0
+    ]
+   },
+   "rondas": [
+    {
+     "repetir": 10,
+     "derrotas": [
+      [
+       "limo",
+       1,
+       100
+      ]
+     ],
+     "muertes": [],
+     "tiempo": [
+      3600,
+      1
+     ],
+     "esperado": {
+      "limo": [
+       1.1,
+       0.8
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "nombre": "apagado no cambia nada",
+   "config": {
+    "activo": false
+   },
+   "rondas": [
+    {
+     "derrotas": [
+      [
+       "limo",
+       1,
+       100
+      ]
+     ],
+     "muertes": [],
+     "tiempo": [
+      3600,
+      1
+     ],
+     "esperado": {
+      "limo": [
+       1.0,
+       1.0
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

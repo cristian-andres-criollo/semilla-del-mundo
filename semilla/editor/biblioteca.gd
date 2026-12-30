@@ -34,9 +34,12 @@ const MECANICAS := [
 	["Curación", Vector3(4, 3, 4), "curacion"],
 ]
 
+const Piezas = preload("res://core/piezas.gd")
+
 var editor: Node
 var _filas: HBoxContainer
 var _dialogo: FileDialog
+var _dialogo_pieza: FileDialog
 
 
 func _ready() -> void:
@@ -68,6 +71,14 @@ func _ready() -> void:
 		if nombre != "":
 			editor.usar_pieza({"herramienta": "modelo", "modelo": nombre}))
 	add_child(_dialogo)
+	_dialogo_pieza = FileDialog.new()
+	_dialogo_pieza.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_dialogo_pieza.access = FileDialog.ACCESS_FILESYSTEM
+	_dialogo_pieza.filters = PackedStringArray(["*.pieza ; Pieza de la Semilla"])
+	_dialogo_pieza.title = "Importar una pieza (.pieza)"
+	_dialogo_pieza.use_native_dialog = true
+	_dialogo_pieza.file_selected.connect(func(ruta: String) -> void: editor.importar_pieza(ruta))
+	add_child(_dialogo_pieza)
 	refrescar()
 
 
@@ -93,6 +104,15 @@ func refrescar() -> void:
 	for nombre in propios:
 		_pieza(str(nombre).capitalize(), Color("#c0c8d0"), func() -> void: editor.usar_pieza({"herramienta": "modelo", "modelo": nombre}))
 	_pieza("Importar .glb…", Color("#3a4450"), func() -> void: _dialogo.popup_centered_ratio(0.7))
+	# Piezas compartidas (S25): tipos de entidad con todo lo que usan, de esta PC o de otras personas.
+	_grupo("Mis piezas")
+	for p in Piezas.listar(editor.carpeta_piezas):
+		var boton := _pieza(str(p["nombre"]), Color("#e0b050"), func() -> void: editor.importar_pieza(p["ruta"]))
+		boton.tooltip_text = "%s\n%s\nTrae: %s" % [p["nombre"], p["descripcion"], ", ".join(p["tipos"])]
+	_pieza("Importar pieza…", Color("#3a4450"), func() -> void: _dialogo_pieza.popup_centered_ratio(0.7))
+	_pieza("Abrir la carpeta", Color("#3a4450"), func() -> void:
+		DirAccess.make_dir_recursive_absolute(editor.carpeta_piezas)
+		OS.shell_open(ProjectSettings.globalize_path(editor.carpeta_piezas)))
 	_grupo("Enemigos")
 	var tipos: Array = editor.datos.get("tipos_enemigo", {}).keys()
 	for tipo in Operaciones.CATALOGO_ENEMIGOS:

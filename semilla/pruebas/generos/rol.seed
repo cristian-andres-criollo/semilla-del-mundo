@@ -1,0 +1,132 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Rol",
+	"descripcion": "Prueba del motor (S26, no es una plantilla): un bosque con lobos, un anciano con una misión y un cofre con la espada del héroe (marca y logro para el pasaporte).",
+	"aparicion": {
+		"centro": [
+			0,
+			1,
+			0
+		],
+		"radio": 0
+	},
+	"limite_caida": -20,
+	"bloques": [
+		{
+			"pos": [
+				0,
+				-0.5,
+				0
+			],
+			"tam": [
+				60,
+				1,
+				60
+			],
+			"color": "#4c7a3c"
+		}
+	],
+	"objetos": {
+		"espada_heroe": {
+			"nombre": "Espada del héroe",
+			"tipo": "arma",
+			"ataque": 12,
+			"color": "#d0d8ff"
+		}
+	},
+	"tipos_enemigo": {
+		"lobo": {
+			"nombre": "Lobo",
+			"color": "#666666",
+			"tamano": 1,
+			"vida": 40,
+			"ataque": 6,
+			"defensa": 1,
+			"velocidad": 3,
+			"vision": 6,
+			"experiencia": 15,
+			"reaparicion": 20
+		}
+	},
+	"enemigos": [
+		{
+			"tipo": "lobo",
+			"pos": [
+				20,
+				1,
+				20
+			]
+		},
+		{
+			"tipo": "lobo",
+			"pos": [
+				-20,
+				1,
+				20
+			]
+		}
+	],
+	"npcs": [
+		{
+			"id": "anciano",
+			"nombre": "Anciano del bosque",
+			"pos": [
+				-3,
+				0,
+				-3
+			],
+			"color": "#a08060",
+			"dialogo": [
+				"Los lobos rondan el bosque.",
+				"Dicen que en el cofre duerme una espada."
+			],
+			"mision": "lobos"
+		}
+	],
+	"misiones": {
+		"lobos": {
+			"nombre": "Lobos del bosque",
+			"tipo": "derrotar",
+			"objetivo": "lobo",
+			"cantidad": 2,
+			"descripcion": "Derrota 2 lobos.",
+			"recompensa": {
+				"experiencia": 50
+			}
+		}
+	},
+	"tipos_entidad": {
+		"cofre": {
+			"nombre": "Cofre",
+			"componentes": {
+				"modelo": {
+					"forma": "caja",
+					"tamano": [
+						1,
+						0.8,
+						0.7
+					],
+					"color": "#8a5a2b"
+				},
+				"etiqueta": {
+					"texto": "Cofre (E)"
+				}
+			},
+			"codigo": {
+				"usar": "si marca.heroe == 0 entonces\n  dar_objeto(\"espada_heroe\")\n  marca.heroe = 1\n  logro(\"heroe\", \"Héroe del bosque\")\n  mensaje(\"Abriste el cofre: ¡la espada del héroe es tuya!\")\nsino\n  mensaje(\"Ya tienes la espada del héroe.\")\nfin"
+			}
+		}
+	},
+	"entidades": [
+		{
+			"tipo": "cofre",
+			"pos": [
+				1.5,
+				0,
+				0
+			],
+			"id": "cofre"
+		}
+	]
+}

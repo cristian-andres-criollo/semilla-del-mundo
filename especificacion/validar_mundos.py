@@ -28,6 +28,7 @@ def main(rutas):
         rutas = sorted(
             glob.glob(os.path.join(RAIZ, "semilla", "mundos", "*.seed"))
             + glob.glob(os.path.join(RAIZ, "semilla", "plantillas", "*.seed"))
+            + glob.glob(os.path.join(RAIZ, "semilla", "pruebas", "generos", "*.seed"))
             + glob.glob(os.path.join(RAIZ, "semilla", "pruebas", "*.seed"))
         )
     fallos = 0

@@ -148,6 +148,68 @@ static func olvidar(ip: String, puerto: int) -> void:
 		cfg.save(CONOCIDOS)
 
 
+## Los mundos recordados: [{destino: "ip:puerto", huella}] (Ajustes → Certificados).
+static func conocidos() -> Array:
+	var cfg := ConfigFile.new()
+	var lista := []
+	if cfg.load(CONOCIDOS) == OK and cfg.has_section("mundos"):
+		for destino in cfg.get_section_keys("mundos"):
+			lista.append({"destino": destino, "huella": huella_pem(str(cfg.get_value("mundos", destino, "")))})
+	return lista
+
+
+## Olvida un mundo recordado por su "ip:puerto" (la próxima vez preguntará de nuevo).
+static func olvidar_destino(destino: String) -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(CONOCIDOS) == OK and cfg.has_section_key("mundos", destino):
+		cfg.erase_section_key("mundos", destino)
+		cfg.save(CONOCIDOS)
+
+
+## Los certificados de confianza (user://tls/confianza.crt, puede haber varios): [{huella, pem}].
+static func de_confianza(ruta := CONFIANZA) -> Array:
+	var lista := []
+	var texto := FileAccess.get_file_as_string(ruta) if FileAccess.file_exists(ruta) else ""
+	for trozo in texto.split("-----END CERTIFICATE-----", false):
+		if trozo.contains("-----BEGIN CERTIFICATE-----"):
+			var pem := "-----BEGIN CERTIFICATE-----" + trozo.get_slice("-----BEGIN CERTIFICATE-----", 1) + "-----END CERTIFICATE-----"
+			lista.append({"huella": huella_pem(pem), "pem": pem.strip_edges()})
+	return lista
+
+
+## Agrega a la confianza el certificado de un archivo .crt (el que te dio el dueño del servidor).
+## Devuelve "" si se agregó, o el motivo.
+static func agregar_confianza(ruta_archivo: String, ruta := CONFIANZA) -> String:
+	var pem := FileAccess.get_file_as_string(ruta_archivo) if FileAccess.file_exists(ruta_archivo) else ""
+	if not es_certificado(pem):
+		return "Ese archivo no es un certificado (.crt) válido."
+	var nuevo := "-----BEGIN CERTIFICATE-----" + pem.get_slice("-----BEGIN CERTIFICATE-----", 1).get_slice("-----END CERTIFICATE-----", 0) + "-----END CERTIFICATE-----"
+	var h := huella_pem(nuevo)
+	var lista := de_confianza(ruta)
+	if lista.any(func(c: Dictionary) -> bool: return c["huella"] == h):
+		return "Ese certificado ya estaba en tu lista."
+	lista.append({"huella": h, "pem": nuevo})
+	return _guardar_confianza(lista, ruta)
+
+
+## Quita un certificado de la confianza (por su huella).
+static func quitar_confianza(h: String, ruta := CONFIANZA) -> String:
+	return _guardar_confianza(de_confianza(ruta).filter(func(c: Dictionary) -> bool: return c["huella"] != h), ruta)
+
+
+static func _guardar_confianza(lista: Array, ruta: String) -> String:
+	DirAccess.make_dir_recursive_absolute(ruta.get_base_dir())
+	if lista.is_empty():
+		if FileAccess.file_exists(ruta):
+			DirAccess.remove_absolute(ruta)
+		return ""
+	var f := FileAccess.open(ruta, FileAccess.WRITE)
+	if f == null:
+		return "No se pudo guardar %s." % ruta
+	f.store_string("\n".join(lista.map(func(c: Dictionary) -> String: return c["pem"])) + "\n")
+	return ""
+
+
 ## ¿Es un certificado X.509 en PEM que se puede leer?
 static func es_certificado(pem: String) -> bool:
 	var cert := X509Certificate.new()

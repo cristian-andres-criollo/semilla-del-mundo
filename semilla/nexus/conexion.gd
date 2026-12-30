@@ -95,11 +95,13 @@ func salir(personaje: Dictionary, hacia := "") -> bool:
 ## Anuncia el mundo, renueva las sesiones de sus jugadores y, en modo remoto,
 ## trae la lista de mundos en línea.
 func latido(nombre: String, ip: String, puerto: int, jugadores: Array) -> void:
+	# Su certificado público va en el latido: quien viaje aquí lo recibe del Nexus.
+	var cert := str(Red.protocolo.get("cert_publico")) if Red.protocolo and Red.protocolo.get("cert_publico") != null else ""
 	if not es_remoto():
-		Nexus.registrar_mundo(_id_mundo, nombre, ip, puerto)
+		Nexus.registrar_mundo(_id_mundo, nombre, ip, puerto, "127.0.0.1", cert)
 		Nexus.renovar_sesiones(_id_mundo, jugadores)
 		return
-	var r := await _pedir("/latido", {"id": _id_mundo, "nombre": nombre, "ip": ip, "puerto": puerto, "jugadores": jugadores})
+	var r := await _pedir("/latido", {"id": _id_mundo, "nombre": nombre, "ip": ip, "puerto": puerto, "jugadores": jugadores, "cert": cert})
 	if r.get("ok", false) and r.get("mundos") is Dictionary:
 		_mundos = r["mundos"]
 

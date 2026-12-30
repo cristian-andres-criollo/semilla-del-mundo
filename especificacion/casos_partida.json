@@ -1,0 +1,856 @@
+{
+ "_nota": "Casos compartidos de especificacion/partida.md. 'validar' y 'ganador' y 'reparto' los prueban Godot (core/partida.gd) y Rust (partida.rs); 'texto' (rellenar el HUD) lo prueba el cliente de Godot.",
+ "validar": [
+  {
+   "nombre": "sin partida",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    }
+   },
+   "error": ""
+  },
+  {
+   "nombre": "partida completa",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "rojo",
+       "nombre": "Rojos",
+       "color": "#e5484d"
+      },
+      {
+       "id": "azul",
+       "nombre": "Azules"
+      }
+     ],
+     "rondas": {
+      "duracion": 180,
+      "puntos_para_ganar": 10,
+      "espera": 8,
+      "reiniciar": true
+     },
+     "hud": [
+      {
+       "texto": "Ronda {ronda} · {tiempo}",
+       "lugar": "arriba",
+       "tamano": "grande"
+      },
+      {
+       "texto": "Tus puntos: {puntos} ({equipo}: {puntos_equipo})"
+      },
+      {
+       "texto": "Rojos {equipo.rojo} - {equipo.azul} Azules · {jugadores} · {mundo.monedas}",
+       "lugar": "abajo"
+      },
+      {
+       "marcador": true,
+       "lugar": "arriba_derecha"
+      }
+     ]
+    }
+   },
+   "error": ""
+  },
+  {
+   "nombre": "solo hud",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "texto": "{puntos}"
+      }
+     ]
+    }
+   },
+   "error": ""
+  },
+  {
+   "nombre": "rondas sin tiempo",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "rondas": {
+      "duracion": 0,
+      "puntos_para_ganar": 0
+     }
+    }
+   },
+   "error": ""
+  },
+  {
+   "nombre": "no es objeto",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": [
+     1
+    ]
+   },
+   "error": "'partida' debe ser un objeto { }"
+  },
+  {
+   "nombre": "clave desconocida",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "rojo",
+       "nombre": "Rojos",
+       "color": "#e5484d"
+      },
+      {
+       "id": "azul",
+       "nombre": "Azules"
+      }
+     ],
+     "modo": "x"
+    }
+   },
+   "error": "'partida' no tiene 'modo' (hay: equipos, hud, rondas)"
+  },
+  {
+   "nombre": "un solo equipo",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "rojo",
+       "nombre": "Rojos",
+       "color": "#e5484d"
+      }
+     ]
+    }
+   },
+   "error": "'partida.equipos' debe ser una lista de 2 a 8 equipos"
+  },
+  {
+   "nombre": "nueve equipos",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "e0",
+       "nombre": "E0"
+      },
+      {
+       "id": "e1",
+       "nombre": "E1"
+      },
+      {
+       "id": "e2",
+       "nombre": "E2"
+      },
+      {
+       "id": "e3",
+       "nombre": "E3"
+      },
+      {
+       "id": "e4",
+       "nombre": "E4"
+      },
+      {
+       "id": "e5",
+       "nombre": "E5"
+      },
+      {
+       "id": "e6",
+       "nombre": "E6"
+      },
+      {
+       "id": "e7",
+       "nombre": "E7"
+      },
+      {
+       "id": "e8",
+       "nombre": "E8"
+      }
+     ]
+    }
+   },
+   "error": "'partida.equipos' debe ser una lista de 2 a 8 equipos"
+  },
+  {
+   "nombre": "equipos no lista",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": {
+      "rojo": {}
+     }
+    }
+   },
+   "error": "'partida.equipos' debe ser una lista de 2 a 8 equipos"
+  },
+  {
+   "nombre": "equipo sin nombre",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "rojo",
+       "nombre": "Rojos",
+       "color": "#e5484d"
+      },
+      {
+       "id": "azul"
+      }
+     ]
+    }
+   },
+   "error": "el equipo 1 necesita 'id' (letras minúsculas, números o _, hasta 24) y 'nombre' (hasta 30 letras)"
+  },
+  {
+   "nombre": "equipo id con mayúsculas",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "Rojo",
+       "nombre": "R"
+      },
+      {
+       "id": "azul",
+       "nombre": "Azules"
+      }
+     ]
+    }
+   },
+   "error": "el equipo 0 necesita 'id' (letras minúsculas, números o _, hasta 24) y 'nombre' (hasta 30 letras)"
+  },
+  {
+   "nombre": "equipo nombre largo",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "rojo",
+       "nombre": "Rojos",
+       "color": "#e5484d"
+      },
+      {
+       "id": "azul",
+       "nombre": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     ]
+    }
+   },
+   "error": "el equipo 1 necesita 'id' (letras minúsculas, números o _, hasta 24) y 'nombre' (hasta 30 letras)"
+  },
+  {
+   "nombre": "equipo no objeto",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "rojo",
+       "nombre": "Rojos",
+       "color": "#e5484d"
+      },
+      "azul"
+     ]
+    }
+   },
+   "error": "el equipo 1 necesita 'id' (letras minúsculas, números o _, hasta 24) y 'nombre' (hasta 30 letras)"
+  },
+  {
+   "nombre": "color malo",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "rojo",
+       "nombre": "R",
+       "color": "rojo"
+      },
+      {
+       "id": "azul",
+       "nombre": "Azules"
+      }
+     ]
+    }
+   },
+   "error": "el color del equipo 'rojo' debe ser \"#rrggbb\""
+  },
+  {
+   "nombre": "id repetido",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "rojo",
+       "nombre": "Rojos",
+       "color": "#e5484d"
+      },
+      {
+       "id": "rojo",
+       "nombre": "Otros"
+      }
+     ]
+    }
+   },
+   "error": "hay dos equipos con el id 'rojo'"
+  },
+  {
+   "nombre": "rondas no objeto",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "rondas": 180
+    }
+   },
+   "error": "'partida.rondas' debe ser un objeto { }"
+  },
+  {
+   "nombre": "duracion corta",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "rondas": {
+      "duracion": 5
+     }
+    }
+   },
+   "error": "'rondas.duracion' debe ser 0 (sin tiempo) o de 10 a 3600 segundos"
+  },
+  {
+   "nombre": "duracion larga",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "rondas": {
+      "duracion": 3601
+     }
+    }
+   },
+   "error": "'rondas.duracion' debe ser 0 (sin tiempo) o de 10 a 3600 segundos"
+  },
+  {
+   "nombre": "duracion texto",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "rondas": {
+      "duracion": "3 min"
+     }
+    }
+   },
+   "error": "'rondas.duracion' debe ser 0 (sin tiempo) o de 10 a 3600 segundos"
+  },
+  {
+   "nombre": "puntos negativos",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "rondas": {
+      "puntos_para_ganar": -1
+     }
+    }
+   },
+   "error": "'rondas.puntos_para_ganar' debe estar entre 0 y 100000"
+  },
+  {
+   "nombre": "espera cero",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "rondas": {
+      "espera": 0
+     }
+    }
+   },
+   "error": "'rondas.espera' debe estar entre 1 y 120 segundos"
+  },
+  {
+   "nombre": "reiniciar texto",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "rondas": {
+      "reiniciar": "si"
+     }
+    }
+   },
+   "error": "'rondas.reiniciar' debe ser true o false"
+  },
+  {
+   "nombre": "hud no lista",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": {
+      "texto": "x"
+     }
+    }
+   },
+   "error": "'partida.hud' debe ser una lista de hasta 12 elementos"
+  },
+  {
+   "nombre": "hud largo",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "x"
+      }
+     ]
+    }
+   },
+   "error": "'partida.hud' debe ser una lista de hasta 12 elementos"
+  },
+  {
+   "nombre": "elemento vacío",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "texto": "x"
+      },
+      {
+       "lugar": "arriba"
+      }
+     ]
+    }
+   },
+   "error": "el elemento 1 del hud necesita 'texto' (hasta 80 letras) o \"marcador\": true"
+  },
+  {
+   "nombre": "texto largo",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "texto": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     ]
+    }
+   },
+   "error": "el elemento 0 del hud necesita 'texto' (hasta 80 letras) o \"marcador\": true"
+  },
+  {
+   "nombre": "marcador falso",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "marcador": false
+      }
+     ]
+    }
+   },
+   "error": "el elemento 0 del hud necesita 'texto' (hasta 80 letras) o \"marcador\": true"
+  },
+  {
+   "nombre": "elemento no objeto",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      "hola"
+     ]
+    }
+   },
+   "error": "el elemento 0 del hud necesita 'texto' (hasta 80 letras) o \"marcador\": true"
+  },
+  {
+   "nombre": "lugar malo",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "texto": "x",
+       "lugar": "centro"
+      }
+     ]
+    }
+   },
+   "error": "el 'lugar' del elemento 0 del hud debe ser uno de: arriba_izquierda, arriba, arriba_derecha, abajo_izquierda, abajo, abajo_derecha"
+  },
+  {
+   "nombre": "tamano malo",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "marcador": true,
+       "tamano": "enorme"
+      }
+     ]
+    }
+   },
+   "error": "el 'tamano' del elemento 0 del hud debe ser chico, normal o grande"
+  },
+  {
+   "nombre": "marca desconocida",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "texto": "Vidas: {vidas}"
+      }
+     ]
+    }
+   },
+   "error": "el texto del elemento 0 del hud usa '{vidas}', que no existe"
+  },
+  {
+   "nombre": "equipo desconocido",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "equipos": [
+      {
+       "id": "rojo",
+       "nombre": "Rojos",
+       "color": "#e5484d"
+      },
+      {
+       "id": "azul",
+       "nombre": "Azules"
+      }
+     ],
+     "hud": [
+      {
+       "texto": "{equipo.verde}"
+      }
+     ]
+    }
+   },
+   "error": "el texto del elemento 0 del hud usa el equipo 'verde', que no está en 'equipos'"
+  },
+  {
+   "nombre": "equipo sin equipos",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "texto": "{equipo.rojo}"
+      }
+     ]
+    }
+   },
+   "error": "el texto del elemento 0 del hud usa el equipo 'rojo', que no está en 'equipos'"
+  },
+  {
+   "nombre": "variable sin declarar",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "texto": "x"
+      },
+      {
+       "texto": "{mundo.vidas}"
+      }
+     ]
+    }
+   },
+   "error": "el texto del elemento 1 del hud usa la variable 'vidas', que no está en 'variables'"
+  },
+  {
+   "nombre": "llave sin cerrar es texto",
+   "mundo": {
+    "variables": {
+     "monedas": 0
+    },
+    "partida": {
+     "hud": [
+      {
+       "texto": "a { b"
+      }
+     ]
+    }
+   },
+   "error": ""
+  }
+ ],
+ "reparto": [
+  {
+   "equipos": [
+    "rojo",
+    "azul"
+   ],
+   "conteo": {},
+   "resultado": "rojo"
+  },
+  {
+   "equipos": [
+    "rojo",
+    "azul"
+   ],
+   "conteo": {
+    "rojo": 1
+   },
+   "resultado": "azul"
+  },
+  {
+   "equipos": [
+    "rojo",
+    "azul"
+   ],
+   "conteo": {
+    "rojo": 1,
+    "azul": 1
+   },
+   "resultado": "rojo"
+  },
+  {
+   "equipos": [
+    "rojo",
+    "azul",
+    "verde"
+   ],
+   "conteo": {
+    "rojo": 2,
+    "azul": 1,
+    "verde": 1
+   },
+   "resultado": "azul"
+  },
+  {
+   "equipos": [
+    "rojo",
+    "azul",
+    "verde"
+   ],
+   "conteo": {
+    "rojo": 0,
+    "azul": 3,
+    "verde": 0
+   },
+   "resultado": "rojo"
+  },
+  {
+   "equipos": [],
+   "conteo": {},
+   "resultado": ""
+  }
+ ],
+ "ganador": [
+  {
+   "puntos": {
+    "rojo": 3,
+    "azul": 5
+   },
+   "resultado": "azul"
+  },
+  {
+   "puntos": {
+    "rojo": 5,
+    "azul": 5
+   },
+   "resultado": "empate"
+  },
+  {
+   "puntos": {
+    "Ana": 2,
+    "Beto": 7,
+    "Caro": 7
+   },
+   "resultado": "empate"
+  },
+  {
+   "puntos": {
+    "Ana": 2,
+    "Beto": 0
+   },
+   "resultado": "Ana"
+  },
+  {
+   "puntos": {
+    "Ana": -3,
+    "Beto": -1
+   },
+   "resultado": "Beto"
+  },
+  {
+   "puntos": {
+    "Ana": 0
+   },
+   "resultado": "Ana"
+  },
+  {
+   "puntos": {},
+   "resultado": "empate"
+  }
+ ],
+ "texto": [
+  {
+   "texto": "Ronda {ronda} · {tiempo}",
+   "valores": {
+    "ronda": 2,
+    "tiempo": 125
+   },
+   "resultado": "Ronda 2 · 2:05"
+  },
+  {
+   "texto": "{tiempo}",
+   "valores": {
+    "tiempo": -1
+   },
+   "resultado": "—"
+  },
+  {
+   "texto": "{tiempo}",
+   "valores": {
+    "tiempo": 0.4
+   },
+   "resultado": "0:01"
+  },
+  {
+   "texto": "{puntos} ({equipo}: {puntos_equipo})",
+   "valores": {
+    "puntos": 3,
+    "equipo": "Rojos",
+    "puntos_equipo": 11
+   },
+   "resultado": "3 (Rojos: 11)"
+  },
+  {
+   "texto": "{equipo.rojo}-{equipo.azul} · {mundo.monedas} · {jugadores}",
+   "valores": {
+    "equipo.rojo": 4,
+    "equipo.azul": 2,
+    "mundo.monedas": 7,
+    "jugadores": 3
+   },
+   "resultado": "4-2 · 7 · 3"
+  },
+  {
+   "texto": "a { b {puntos}",
+   "valores": {
+    "puntos": 1
+   },
+   "resultado": "a { b 1"
+  },
+  {
+   "texto": "{mundo.x}",
+   "valores": {
+    "mundo.x": 2.5
+   },
+   "resultado": "2.5"
+  }
+ ]
+}

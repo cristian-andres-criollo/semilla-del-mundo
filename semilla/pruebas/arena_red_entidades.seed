@@ -1,0 +1,187 @@
+{
+ "formato": "semilla-mundo",
+ "version": 1,
+ "nombre": "Arena de red general",
+ "descripcion": "Pruebas de S17 (especificacion/entidades.md): componentes propios, cambios replicados campo por campo e interés por zonas de las entidades.",
+ "aparicion": {
+  "centro": [
+   0,
+   1,
+   0
+  ],
+  "radio": 0
+ },
+ "limite_caida": -20,
+ "juego": {
+  "interes": 30
+ },
+ "tipos_entidad": {
+  "senal": {
+   "nombre": "Señal",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      0.2,
+      1.5,
+      0.2
+     ],
+     "color": "#888888"
+    },
+    "etiqueta": {
+     "texto": "Señal"
+    }
+   }
+  },
+  "poste": {
+   "nombre": "Poste",
+   "componentes": {
+    "modelo": {
+     "forma": "cilindro",
+     "tamano": [
+      0.3,
+      2,
+      0.3
+     ],
+     "color": "#664422"
+    }
+   }
+  },
+  "faro": {
+   "nombre": "Faro",
+   "componentes": {
+    "modelo": {
+     "forma": "cilindro",
+     "tamano": [
+      2,
+      12,
+      2
+     ],
+     "color": "#ffffff",
+     "brillo": true
+    },
+    "red": {
+     "distancia": 0
+    }
+   }
+  },
+  "diana": {
+   "nombre": "Diana",
+   "componentes": {
+    "modelo": {
+     "forma": "caja",
+     "tamano": [
+      0.8,
+      0.8,
+      0.8
+     ],
+     "color": "#cc3333"
+    },
+    "vida": {
+     "max": 1000
+    }
+   }
+  }
+ },
+ "entidades": [
+  {
+   "tipo": "senal",
+   "id": "letrero",
+   "pos": [
+    3,
+    0,
+    3
+   ],
+   "componentes": {
+    "etiqueta": {
+     "texto": "Propio"
+    },
+    "modelo": {
+     "color": "#00ff00"
+    }
+   }
+  },
+  {
+   "tipo": "poste",
+   "pos": [
+    2,
+    0,
+    -3
+   ]
+  },
+  {
+   "tipo": "faro",
+   "pos": [
+    -200,
+    0,
+    0
+   ]
+  },
+  {
+   "tipo": "poste",
+   "id": "cerca",
+   "pos": [
+    0,
+    0,
+    8
+   ],
+   "componentes": {
+    "red": {
+     "distancia": 2
+    }
+   }
+  },
+  {
+   "tipo": "poste",
+   "id": "lejos",
+   "pos": [
+    45,
+    0,
+    0
+   ]
+  },
+  {
+   "tipo": "diana",
+   "pos": [
+    0,
+    0,
+    -1.2
+   ]
+  }
+ ],
+ "eventos": [
+  {
+   "cuando": "cada",
+   "segundos": 6,
+   "una_vez": true,
+   "hacer": [
+    {
+     "cambiar_entidad": "letrero",
+     "componentes": {
+      "etiqueta": {
+       "texto": "Cambiado"
+      },
+      "modelo": {
+       "color": "#ff0000"
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "bloques": [
+  {
+   "pos": [
+    0,
+    -0.5,
+    0
+   ],
+   "tam": [
+    120,
+    1,
+    24
+   ],
+   "color": "#808890"
+  }
+ ]
+}

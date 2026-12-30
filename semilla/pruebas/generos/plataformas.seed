@@ -1,0 +1,115 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Plataformas",
+	"descripcion": "Prueba del motor (S26, no es una plantilla): vista lateral, plataformas, un trampolín y una bandera; reconoce a los héroes del mundo de rol (pasaporte).",
+	"aparicion": {
+		"centro": [
+			0,
+			1,
+			0
+		],
+		"radio": 0
+	},
+	"limite_caida": -20,
+	"juego": {
+		"vista": "2d",
+		"camara": "lateral"
+	},
+	"bloques": [
+		{
+			"pos": [
+				20,
+				-0.5,
+				0
+			],
+			"tam": [
+				60,
+				1,
+				4
+			],
+			"color": "#6f7f99"
+		},
+		{
+			"pos": [
+				4,
+				0.3,
+				0
+			],
+			"tam": [
+				2,
+				0.6,
+				4
+			],
+			"color": "#8a6a4a"
+		},
+		{
+			"pos": [
+				-4,
+				0.2,
+				0
+			],
+			"tam": [
+				2,
+				0.4,
+				4
+			],
+			"mecanica": "trampolin"
+		}
+	],
+	"partida": {
+		"hud": [
+			{
+				"texto": "Banderas: {puntos}",
+				"lugar": "arriba"
+			}
+		]
+	},
+	"tipos_entidad": {
+		"bandera": {
+			"nombre": "Bandera",
+			"componentes": {
+				"modelo": {
+					"forma": "cilindro",
+					"tamano": [
+						0.2,
+						3,
+						0.2
+					],
+					"color": "#33cc66"
+				},
+				"sensor": {
+					"radio": 1.5
+				}
+			},
+			"codigo": {
+				"entrar": "anunciar(\"¡Nivel superado, {jugador}!\")\nsumar_puntos(1)"
+			}
+		}
+	},
+	"entidades": [
+		{
+			"tipo": "bandera",
+			"pos": [
+				10,
+				0,
+				0
+			],
+			"id": "bandera"
+		}
+	],
+	"eventos": [
+		{
+			"id": "heroe_de_otro_mundo",
+			"cuando": "entrar_mundo",
+			"si": "pasaporte.rol.heroe >= 1",
+			"codigo": "mensaje(\"Un héroe del mundo de rol llegó a las plataformas.\")\nlogro(\"viajero_generos\", \"Viajero entre géneros\")"
+		},
+		{
+			"id": "sin_pasaporte",
+			"cuando": "entrar_mundo",
+			"si": "pasaporte.rol.heroe == 0",
+			"codigo": "mensaje(\"Aún no eres un héroe en el mundo de rol.\")"
+		}
+	]
+}

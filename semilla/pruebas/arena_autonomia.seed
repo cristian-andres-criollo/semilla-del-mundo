@@ -1,0 +1,171 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Arena del Cardinal autónomo",
+	"descripcion": "Pruebas de S27 (especificacion/cardinal.md): retos del Cardinal, jugadores atrapados, sospechas de trampa e informe. La jaula está rodeada de paredes: al aparecer, la física no puede sacarlo por los lados.",
+	"aparicion": {
+		"centro": [
+			0.5,
+			1,
+			0.5
+		],
+		"radio": 0
+	},
+	"limite_caida": -20,
+	"bloques": [
+		{
+			"pos": [
+				0,
+				-0.5,
+				0
+			],
+			"tam": [
+				30,
+				1,
+				30
+			],
+			"color": "#556655"
+		},
+		{
+			"id": "jaula",
+			"pos": [
+				0.5,
+				1,
+				0.5
+			],
+			"tam": [
+				2,
+				2,
+				2
+			],
+			"color": "#884444"
+		},
+		{
+			"pos": [
+				2.5,
+				1,
+				0.5
+			],
+			"tam": [
+				2,
+				2,
+				6
+			],
+			"color": "#666666"
+		},
+		{
+			"pos": [
+				-1.5,
+				1,
+				0.5
+			],
+			"tam": [
+				2,
+				2,
+				6
+			],
+			"color": "#666666"
+		},
+		{
+			"pos": [
+				0.5,
+				1,
+				2.5
+			],
+			"tam": [
+				2,
+				2,
+				2
+			],
+			"color": "#666666"
+		},
+		{
+			"pos": [
+				0.5,
+				1,
+				-1.5
+			],
+			"tam": [
+				2,
+				2,
+				2
+			],
+			"color": "#666666"
+		}
+	],
+	"partida": {
+		"hud": [
+			{
+				"texto": "Puntos: {puntos}",
+				"lugar": "arriba"
+			}
+		]
+	},
+	"tipos_entidad": {
+		"boton": {
+			"nombre": "Botón",
+			"componentes": {
+				"modelo": {
+					"forma": "caja",
+					"tamano": [
+						0.6,
+						0.6,
+						0.6
+					],
+					"color": "#33aa33"
+				}
+			},
+			"codigo": {
+				"usar": "sumar_puntos(1)"
+			}
+		},
+		"palanca": {
+			"nombre": "Palanca",
+			"componentes": {
+				"modelo": {
+					"forma": "cilindro",
+					"tamano": [
+						0.2,
+						1,
+						0.2
+					],
+					"color": "#aaaa33"
+				}
+			},
+			"codigo": {
+				"usar": "mostrar_bloque(\"jaula\")"
+			}
+		}
+	},
+	"entidades": [
+		{
+			"tipo": "boton",
+			"pos": [
+				-2.8,
+				0,
+				0.5
+			],
+			"id": "boton"
+		},
+		{
+			"tipo": "palanca",
+			"pos": [
+				3.8,
+				0,
+				0.5
+			],
+			"id": "palanca"
+		}
+	],
+	"eventos": [
+		{
+			"id": "esconder_jaula",
+			"cuando": "inicio",
+			"hacer": [
+				{
+					"ocultar_bloque": "jaula"
+				}
+			]
+		}
+	]
+}

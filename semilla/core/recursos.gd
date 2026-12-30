@@ -12,13 +12,16 @@ extends RefCounted
 ## (red/recursos_red.gd) y los vuelven a revisar antes de abrirlos. Ver el README.
 
 const Glb = preload("res://core/glb.gd")
+const Wasm = preload("res://core/wasm.gd")
 
 const TIPOS := {
 	"modelo": ["glb"],
 	"textura": ["png", "jpg", "jpeg"],
 	"sonido": ["ogg", "wav", "mp3"],
+	"wasm": ["wasm"],  # código avanzado, solo del servidor (especificacion/wasm.md)
 }
-const MAX_BYTES := {"modelo": 16 * 1024 * 1024, "textura": 8 * 1024 * 1024, "sonido": 8 * 1024 * 1024}
+const MAX_BYTES := {"modelo": 16 * 1024 * 1024, "textura": 8 * 1024 * 1024, "sonido": 8 * 1024 * 1024,
+	"wasm": Wasm.MAX_BYTES}
 const MAX_RECURSOS := 64
 const MAX_TOTAL := 64 * 1024 * 1024
 const MAX_LADO_TEXTURA := 2048
@@ -97,6 +100,10 @@ static func validar(tipo: String, extension: String, bytes: PackedByteArray) -> 
 		"modelo":
 			var r := Glb.validar(bytes, "modelo", int(MAX_BYTES[tipo]))
 			return r if not r["ok"] else {"ok": true}
+		"wasm":
+			# Se carga de verdad para revisarlo (y correr su «start»).
+			var w := Wasm.cargar(bytes, {"variables": {}, "pedidos": []})
+			return {"ok": true} if w["ok"] else _error(w["motivo"])
 		"textura":
 			var mime := "image/png" if extension == "png" else "image/jpeg"
 			var lado := Glb.lado_imagen(bytes, 0, bytes.size(), mime)

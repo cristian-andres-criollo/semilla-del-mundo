@@ -52,6 +52,16 @@ pub struct Federacion {
     pub nombre: String,
     pub publico: bool,
     pub pares: Vec<Par>,
+    /// La red de la Semilla (S29, especificacion/red.md): el índice donde esta Semilla se anuncia.
+    pub red: Option<EnRed>,
+}
+
+/// `"red": {"indice": "https://…:7800", "cert": "indice.crt", "url_publica": "https://mi-ip:7800"}`
+#[derive(Clone, Debug, Default)]
+pub struct EnRed {
+    pub indice: String,
+    pub cert: Option<PathBuf>,
+    pub url_publica: String,
 }
 
 /// "mundo@semilla" → (mundo, semilla).
@@ -75,7 +85,21 @@ impl Federacion {
             id,
             publico: v.get("publico") != Some(&json!(false)),
             pares: vec![],
+            red: None,
         };
+        if let Some(r) = v.get("red") {
+            let indice = texto(r.get("indice"), "");
+            let url_publica = texto(r.get("url_publica"), "");
+            let es_url = |u: &str| u.starts_with("https://") || u.starts_with("http://");
+            if !es_url(&indice) || !es_url(&url_publica) {
+                return Err(format!("{}: 'red' necesita 'indice' (el Nexus índice) y 'url_publica' (la de este Nexus), las dos http(s)://", ruta.display()));
+            }
+            let cert = r.get("cert").and_then(Value::as_str).filter(|c| !c.is_empty()).map(|c| {
+                let c = PathBuf::from(c);
+                if c.is_absolute() { c } else { raiz.join(c) }
+            });
+            f.red = Some(EnRed { indice, cert, url_publica });
+        }
         for p in v.get("semillas").and_then(Value::as_array).into_iter().flatten() {
             let pid = texto(p.get("id"), "");
             let clave = texto(p.get("clave"), "");
@@ -303,7 +327,7 @@ mod pruebas {
         let raiz = carpeta("llegada");
         let mut n = Nexus::new(&raiz);
         n.registrar_mundo("plaza", "La plaza", "127.0.0.1", 7000, 0, "");
-        let f = Federacion { id: "pradera".into(), nombre: "Pradera".into(), publico: true, pares: vec![par(Confianza::Pasaporte)] };
+        let f = Federacion { id: "pradera".into(), nombre: "Pradera".into(), publico: true, pares: vec![par(Confianza::Pasaporte)], red: None };
         let visitante = json!({"formato": "semilla-personaje", "nombre": "Asuna", "nivel": 30, "marcas": {"m/z": 2}});
         let r = f.llegada(&n, f.par("montana").unwrap(), visitante.as_object().unwrap().clone(), "plaza");
         assert_eq!(r["ok"], json!(true), "{r}");

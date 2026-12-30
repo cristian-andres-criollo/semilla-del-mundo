@@ -1,0 +1,111 @@
+{
+	"formato": "semilla-mundo",
+	"version": 1,
+	"nombre": "Cartas",
+	"descripcion": "Prueba del motor (S26, no es una plantilla): un juego de cartas al 21: robar del mazo o plantarse; el total y los puntos en el HUD.",
+	"aparicion": {
+		"centro": [
+			0,
+			1,
+			0
+		],
+		"radio": 0
+	},
+	"limite_caida": -20,
+	"juego": {
+		"camara": "cenital"
+	},
+	"bloques": [
+		{
+			"pos": [
+				0,
+				-0.5,
+				0
+			],
+			"tam": [
+				12,
+				1,
+				12
+			],
+			"color": "#2f6b3a"
+		}
+	],
+	"variables": {
+		"total": 0
+	},
+	"partida": {
+		"hud": [
+			{
+				"texto": "Total en la mesa: {mundo.total}",
+				"lugar": "arriba",
+				"tamano": "grande"
+			},
+			{
+				"texto": "Puntos: {puntos}",
+				"lugar": "abajo"
+			}
+		]
+	},
+	"tipos_entidad": {
+		"mazo": {
+			"nombre": "Mazo",
+			"componentes": {
+				"modelo": {
+					"forma": "caja",
+					"tamano": [
+						0.7,
+						0.3,
+						1
+					],
+					"color": "#223388"
+				},
+				"etiqueta": {
+					"texto": "Mazo (E: robar)"
+				}
+			},
+			"codigo": {
+				"usar": "carta = aleatorio(1, 10)\nmundo.total = mundo.total + carta\nsi mundo.total > 21 entonces\n  mensaje(\"Sacaste {carta}: te pasaste con {mundo.total}\")\n  mundo.total = 0\nsino\n  mensaje(\"Sacaste {carta}; llevas {mundo.total}\")\nfin\ncambiar(\"etiqueta.texto\", \"Mazo · mesa: {mundo.total}\")"
+			}
+		},
+		"plantarse": {
+			"nombre": "Plantarse",
+			"componentes": {
+				"modelo": {
+					"forma": "caja",
+					"tamano": [
+						0.7,
+						0.3,
+						1
+					],
+					"color": "#883322"
+				},
+				"etiqueta": {
+					"texto": "Plantarse (E)"
+				}
+			},
+			"codigo": {
+				"usar": "sumar_puntos(mundo.total)\nanunciar(\"Te plantas con {mundo.total}\")\nmundo.total = 0"
+			}
+		}
+	},
+	"entidades": [
+		{
+			"tipo": "mazo",
+			"pos": [
+				1.5,
+				0,
+				0
+			],
+			"id": "mazo"
+		},
+		{
+			"tipo": "plantarse",
+			"pos": [
+				-1.5,
+				0,
+				0
+			],
+			"id": "plantarse"
+		}
+	]
+}

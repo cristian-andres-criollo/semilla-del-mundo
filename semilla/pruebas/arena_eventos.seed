@@ -23,27 +23,16 @@
 		{ "id": "puerta", "pos": [0, 1, -5], "tam": [3, 2, 0.5], "color": "#a05030" }
 	],
 	"eventos": [
-		{ "id": "bienvenida", "cuando": "entrar_mundo", "hacer": [
-			{ "variable": "visitas", "valor": "mundo.visitas + 1" },
-			{ "marca": "visitas", "valor": "marca.visitas + 1" },
-			{ "mensaje": "Hola {jugador}: es tu visita número {marca.visitas} (visitas del mundo: {mundo.visitas})." }
-		] },
-		{ "id": "regalo", "cuando": "entrar_zona", "zona": "entrada", "una_vez_por_jugador": true, "hacer": [
-			{ "dar_objeto": "pocion", "cantidad": 2 },
-			{ "mensaje": "Encontraste 2 pociones en la entrada." }
-		] },
+		{ "id": "bienvenida", "cuando": "entrar_mundo",
+			"codigo": "# La bienvenida, escrita en código\nmundo.visitas = mundo.visitas + 1\nmarca.visitas = marca.visitas + 1\nmensaje(\"Hola {jugador}: es tu visita número {marca.visitas} (visitas del mundo: {mundo.visitas}).\")" },
+		{ "id": "regalo", "cuando": "entrar_zona", "zona": "entrada", "una_vez_por_jugador": true,
+			"codigo": "repetir 2 veces\n  dar_objeto(\"pocion\")\nfin\nmensaje(\"Encontraste 2 pociones en la entrada.\")" },
 		{ "id": "contar", "cuando": "derrotar", "enemigo": "limo", "hacer": [
 			{ "variable": "derrotas", "valor": "mundo.derrotas + 1" },
 			{ "dar_experiencia": "5 * jugador.nivel" }
 		] },
-		{ "id": "abrir_puerta", "cuando": "derrotar", "enemigo": "limo", "si": "mundo.derrotas >= 2", "una_vez": true, "hacer": [
-			{ "ocultar_bloque": "puerta" },
-			{ "mensaje": "¡{jugador} abrió la puerta! ({mundo.derrotas} limos)", "a": "todos" },
-			{ "esperar": 3 },
-			{ "mostrar_bloque": "puerta" },
-			{ "mover_bloque": "puerta", "a": [0, 1, -8], "duracion": 1 },
-			{ "mensaje": "La puerta se cerró más lejos.", "a": "todos" }
-		] },
+		{ "id": "abrir_puerta", "cuando": "derrotar", "enemigo": "limo", "si": "mundo.derrotas >= 2", "una_vez": true,
+			"codigo": "ocultar_bloque(\"puerta\")\nmensaje(\"¡{jugador} abrió la puerta! ({mundo.derrotas} limos)\", \"todos\")\nesperar(3)\nmostrar_bloque(\"puerta\")\nmover_bloque(\"puerta\", 0, 1, -8, 1)\nmensaje(\"La puerta se cerró más lejos.\", \"todos\")" },
 		{ "id": "refuerzos", "cuando": "cada", "segundos": 4, "si": "jugadores > 0", "una_vez": true, "hacer": [
 			{ "aparecer_enemigo": "limo", "pos": [-1.2, 1, 1.0] },
 			{ "mensaje": "¡Llegan refuerzos!" }

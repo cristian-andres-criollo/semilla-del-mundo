@@ -21,6 +21,7 @@ referencia está hecha sobre **Godot 4** (GDScript):
 - **Sin depender de Godot:** jugadores, mundos y el editor colaborativo hablan un **protocolo abierto** propio ([WebSocket + TLS + JSON](especificacion/protocolo.md)) que cualquier lenguaje puede usar; el Nexus y el servidor de los mundos (Cardinal) están escritos en Rust ([`servidor/`](servidor/README.md)); y el juego usa el motor gráfico propio **«Semilla»**, que parte de Godot con licencia MIT ([Godot-semilla](https://github.com/cristian-andres-criollo/Godot-semilla)).
 - **Cardinal autónomo:** cuida el mundo sin personal humano: moderación automática, vigilancia, equilibrio de la dificultad y el botín, encargos que inventa para los NPC (con la voz que les da la IA), copias de seguridad y reparación ([cardinal.md](especificacion/cardinal.md)).
 - **Seed Nexus:** Semillas de dueños distintos conectadas: un portal lleva a un mundo de otra Semilla y el directorio público permite **explorar mundos** desde el juego ([federacion.md](especificacion/federacion.md)).
+- **Se ve y se oye bien:** agua con olas y reflejos y lava que fluye (shader propio), personajes que caminan, saltan, caen y se desploman al morir, y viento, pájaros de día, grillos de noche y música de fondo, todo sintetizado sin archivos (volumen aparte en Ajustes).
 - **Paquete único:** el juego trae el editor y los servidores; **«Publicar mi mundo»** arranca el servidor de tu mundo sin tocar comandos.
 
 ## Hoja de ruta

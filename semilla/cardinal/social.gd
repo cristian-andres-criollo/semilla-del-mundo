@@ -9,6 +9,9 @@ extends RefCounted
 ##   /invitar Nombre       → invita a tu grupo (o crea uno contigo de líder)
 ##   /aceptar  /rechazar   → responde a una invitación
 ##   /salir                → deja el grupo
+##   /reportar Nombre motivo → lo ve el dueño del mundo (cardinal/moderacion.gd)
+##   /bloquear Nombre, /desbloquear Nombre, /bloqueados → no recibir sus mensajes ni invitaciones
+##                          (se guarda con el personaje: vale en todos los mundos)
 ##   /ayuda                → lista de comandos
 ##   /decir texto          → hablarle al NPC cercano (lo atiende cardinal.gd)
 ##
@@ -24,10 +27,12 @@ const MAX_LARGO := 140
 const MAX_FICHAS := 4.0
 const RECARGA_MS := 800.0
 const MAX_GRUPO := 4
+const MAX_BLOQUEADOS := 100
+const Nexus = preload("res://nexus/nexus.gd")
 const RADIO_EXP_GRUPO := 25.0      # distancia para compartir experiencia
 const EXTRA_POR_MIEMBRO := 0.2     # +20 % de EXP total por cada compañero extra
 
-const AYUDA := "Comandos: /p Nombre texto · /g texto · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /perfil [Nombre | tu frase]"
+const AYUDA := "Comandos: /p Nombre texto · /g texto · /reportar Nombre motivo · /bloquear Nombre · /invitar Nombre · /aceptar · /rechazar · /salir · /decir texto (al NPC cercano) · /pasaporte (tus mundos y logros) · /perfil [Nombre | tu frase]"
 
 var _jugadores: Node
 var _grupos := {}         # id de grupo -> Array de peer_id (el primero es el líder)
@@ -35,6 +40,14 @@ var _grupo_de := {}       # peer_id -> id de grupo
 var _invitaciones := {}   # peer_id invitado -> peer_id de quien invita
 var _fichas := {}         # peer_id -> [fichas, ms de la última recarga]
 var _siguiente_grupo := 1
+var _falta_spam := {}     # peer_id -> ms de la última falta por spam (como mucho una cada 10 s)
+## La moderación automática (cardinal/moderacion.gd) y cómo aplicar sus medidas
+## (aplicar_medida(jugador, medida)); las pone cardinal.gd.
+var moderacion: RefCounted
+var aplicar_medida: Callable
+## Los personajes (peer_id -> personaje, con "bloqueados") y cómo guardarlos: los pone cardinal.gd.
+var personajes := {}
+var guardar: Callable
 
 
 func _init(jugadores: Node) -> void:
@@ -43,20 +56,55 @@ func _init(jugadores: Node) -> void:
 
 # --- Chat --------------------------------------------------------------------
 
-## Un jugador envió una línea de chat (ya validado que es suyo).
+## Antes de todo lo que escribe un jugador: anti-spam, silencio y lenguaje ofensivo (como el
+## Cardinal de Rust). Devuelve el texto (con lo ofensivo tapado) o "" si no se debe atender.
+func moderar(jugador: Node, texto: String) -> String:
+	texto = _limpiar(texto)
+	if texto == "":
+		return ""
+	var id: int = jugador.peer_id
+	var ahora := Time.get_unix_time_from_system()
+	if not _gastar_ficha(id):
+		var ms := Time.get_ticks_msec()
+		if moderacion and ms - int(_falta_spam.get(id, -100000)) >= 10000:
+			_falta_spam[id] = ms
+			_medida(jugador, moderacion.falta(jugador.nombre, "enviar mensajes sin parar (spam)", ahora))
+		else:
+			_sistema(jugador, "Vas demasiado rápido. Espera un momento.")
+		return ""
+	var comando := texto.get_slice(" ", 0).to_lower() if texto.begins_with("/") else ""
+	if moderacion and comando in ["", "/p", "/privado", "/susurrar", "/g", "/grupo", "/decir", "/d"]:
+		var quedan: float = moderacion.silenciado(jugador.nombre, ahora)
+		if quedan >= 0.0:
+			_sistema(jugador, "El Cardinal te silenció: podrás hablar en %d min. Mientras tanto puedes jugar y usar los demás comandos." % ceili(quedan / 60.0))
+			return ""
+		var r: Array = moderacion.filtrar(texto)
+		if r[1]:
+			texto = r[0]
+			_medida(jugador, moderacion.falta(jugador.nombre, "lenguaje ofensivo", ahora))
+			if not is_instance_valid(jugador) or not moderacion.expulsado(jugador.nombre, ahora).is_empty():
+				return ""
+		moderacion.recordar(jugador.nombre, texto)
+	return texto
+
+
+func _medida(jugador: Node, medida: Dictionary) -> void:
+	if aplicar_medida.is_valid():
+		aplicar_medida.call(jugador, medida)
+
+
+## Un jugador envió una línea de chat (ya validado que es suyo y moderado con moderar()).
 func recibir(jugador: Node, texto: String) -> void:
 	texto = _limpiar(texto)
 	if texto == "":
 		return
 	var id: int = jugador.peer_id
-	if not _gastar_ficha(id):
-		_sistema(jugador, "Vas demasiado rápido. Espera un momento.")
-		return
 
 	if not texto.begins_with("/"):
 		print("[Chat] General %s: %s" % [jugador.nombre, texto])
 		for otro in _jugadores.get_children():
-			_enviar(otro, "general", jugador.nombre, texto)
+			if not _bloquea(otro.peer_id, jugador.nombre):
+				_enviar(otro, "general", jugador.nombre, texto)
 		return
 
 	var partes := texto.split(" ", false, 2)
@@ -70,6 +118,9 @@ func recibir(jugador: Node, texto: String) -> void:
 			if destino == null:
 				_sistema(jugador, "'%s' no está en este mundo." % partes[1])
 				return
+			if _bloquea(destino.peer_id, jugador.nombre):
+				_sistema(jugador, "%s no acepta tus mensajes." % destino.nombre)
+				return
 			print("[Chat] Privado %s → %s: %s" % [jugador.nombre, destino.nombre, partes[2]])
 			_enviar(destino, "privado_de", jugador.nombre, partes[2])
 			_enviar(jugador, "privado_a", destino.nombre, partes[2])
@@ -82,7 +133,8 @@ func recibir(jugador: Node, texto: String) -> void:
 				return
 			print("[Chat] Grupo %s: %s" % [jugador.nombre, resto])
 			for miembro in _miembros(id):
-				_enviar(miembro, "grupo", jugador.nombre, resto)
+				if not _bloquea(miembro.peer_id, jugador.nombre):
+					_enviar(miembro, "grupo", jugador.nombre, resto)
 		"/invitar":
 			if partes.size() < 2:
 				_sistema(jugador, "Uso: /invitar Nombre")
@@ -104,10 +156,76 @@ func recibir(jugador: Node, texto: String) -> void:
 				salir(id)
 			else:
 				_sistema(jugador, "No estás en un grupo.")
+		"/reportar":
+			if partes.size() < 2:
+				_sistema(jugador, "Uso: /reportar Nombre motivo (el dueño del mundo lo verá con sus últimas frases)")
+				return
+			var otro := _buscar(partes[1])
+			var reportado: String = otro.nombre if otro else partes[1]
+			if moderacion == null:
+				return
+			var r: Dictionary = moderacion.reportar(jugador.nombre, reportado, partes[2] if partes.size() > 2 else "sin motivo",
+				Time.get_unix_time_from_system())
+			if not r["ok"]:
+				_sistema(jugador, r["motivo"])
+				return
+			_sistema(jugador, "Gracias. Tu reporte sobre %s quedó registrado. Si te molesta, usa /bloquear %s." % [reportado, reportado])
+			if not (r["medida"] as Dictionary).is_empty() and otro:
+				_medida(otro, r["medida"])
+		"/bloquear", "/desbloquear":
+			if partes.size() < 2:
+				_sistema(jugador, "Uso: %s Nombre" % comando)
+				return
+			var otro := _buscar(partes[1])
+			_sistema(jugador, cambiar_bloqueo(id, otro.nombre if otro else partes[1], comando == "/bloquear"))
+		"/bloqueados":
+			var lista := bloqueados(id)
+			_sistema(jugador, "No has bloqueado a nadie." if lista.is_empty() else "Bloqueados: " + ", ".join(lista))
 		"/ayuda", "/?":
 			_sistema(jugador, AYUDA)
 		_:
 			_sistema(jugador, "Comando desconocido. " + AYUDA)
+
+
+## Los nombres que este jugador bloqueó (se guardan con su personaje y viajan con él).
+func bloqueados(id: int) -> Array:
+	var p: Variant = personajes.get(id)
+	var lista: Variant = p.get("bloqueados", []) if p is Dictionary else []
+	return (lista as Array).duplicate() if lista is Array else []
+
+
+## ¿`id` bloqueó a `nombre`? Entonces no recibe sus mensajes ni sus invitaciones.
+func _bloquea(id: int, nombre: String) -> bool:
+	return bloqueados(id).any(func(b: Variant) -> bool: return str(b).to_lower() == nombre.to_lower())
+
+
+func cambiar_bloqueo(id: int, otro: String, bloquear: bool) -> String:
+	if not Nexus.nombre_valido(otro):
+		return "Ese nombre no es válido."
+	var jugador := _jugador(id)
+	if jugador and otro.to_lower() == str(jugador.nombre).to_lower():
+		return "No puedes bloquearte a ti mismo."
+	var lista := bloqueados(id)
+	var estaba := lista.any(func(b: Variant) -> bool: return str(b).to_lower() == otro.to_lower())
+	var texto := ""
+	if bloquear and estaba:
+		return "%s ya estaba bloqueado." % otro
+	if not bloquear and not estaba:
+		return "%s no estaba bloqueado." % otro
+	if bloquear:
+		if lista.size() >= MAX_BLOQUEADOS:
+			return "Puedes bloquear a %d personas como máximo." % MAX_BLOQUEADOS
+		lista.append(otro)
+		texto = "Bloqueaste a %s: no verás sus mensajes ni recibirás sus invitaciones (en ningún mundo)." % otro
+	else:
+		lista = lista.filter(func(b: Variant) -> bool: return str(b).to_lower() != otro.to_lower())
+		texto = "Desbloqueaste a %s." % otro
+	print("[Cardinal] %s %s a %s." % [jugador.nombre if jugador else "?", "bloqueó" if bloquear else "desbloqueó", otro])
+	if personajes.get(id) is Dictionary:
+		personajes[id]["bloqueados"] = lista
+		if guardar.is_valid():
+			guardar.call(id)
+	return texto
 
 
 func _gastar_ficha(id: int) -> bool:
@@ -157,6 +275,9 @@ func invitar(jugador: Node, nombre_destino: String) -> void:
 		return
 	if _grupo_de.has(id) and _grupos[_grupo_de[id]].size() >= MAX_GRUPO:
 		_sistema(jugador, "El grupo está lleno (máximo %d)." % MAX_GRUPO)
+		return
+	if _bloquea(destino.peer_id, jugador.nombre):
+		_sistema(jugador, "%s no acepta tus invitaciones." % destino.nombre)
 		return
 	_invitaciones[destino.peer_id] = id
 	print("[Cardinal] %s invitó a %s a su grupo." % [jugador.nombre, destino.nombre])

@@ -86,6 +86,10 @@ var editar_mundo := ""
 ## Si no está vacío, la escena principal arranca como anfitrión de este mundo
 ## para probarlo desde el editor (F5 vuelve al editor).
 var mundo_en_prueba := ""
+## «Probar aquí» (S24): dónde aparece el jugador en la prueba (null = el punto de aparición del mundo).
+var prueba_aparecer: Variant = null
+## La cámara del editor antes de probar, para dejarla igual al volver: {mundo, pos, yaw, pitch, distancia}.
+var camara_editor := {}
 
 
 func _ready() -> void:

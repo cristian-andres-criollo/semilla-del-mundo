@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const CADUCIDAD_MUNDO_S: f64 = 15.0;
+/// Un mundo que lleva más que esto sin latido (se saltó uno: late cada 5 s) se comprueba:
+/// si su puerto rechaza la conexión, se apagó de golpe y se da por apagado ya.
+pub const LATIDO_ATRASADO_S: f64 = 6.5;
 pub const MIN_CONTRASENA: usize = 6;
 pub const MAX_CONTRASENA: usize = 64;
 pub const ITERACIONES_HASH: usize = 10_000;
@@ -24,6 +27,20 @@ pub struct Nexus {
     /// Una sesión sin renovar en este tiempo caduca (los mundos la renuevan cada 5 s).
     pub caducidad_sesion_s: f64,
     fallos: HashMap<String, (u32, Instant)>,
+}
+
+/// true si el puerto del mundo rechaza la conexión (nadie escucha: se apagó). Si no
+/// contesta a tiempo no se sabe (red lenta, cortafuegos) y se le da por vivo.
+fn apagado(d: &Map<String, Value>) -> bool {
+    let origen = texto(d.get("origen"), "127.0.0.1");
+    let puerto = decimal(d.get("puerto"), 0.0);
+    if !(1.0..=65535.0).contains(&puerto) {
+        return false;
+    }
+    let Ok(ip) = origen.parse::<std::net::IpAddr>() else { return false };
+    let direccion = std::net::SocketAddr::new(ip, puerto as u16);
+    matches!(std::net::TcpStream::connect_timeout(&direccion, Duration::from_millis(800)),
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused)
 }
 
 // --- Validaciones -------------------------------------------------------------
@@ -422,7 +439,12 @@ impl Nexus {
         if d.is_empty() || ahora_unix() - latido > self.caducidad_sesion_s {
             return None;
         }
-        Some((texto(d.get("mundo"), ""), latido))
+        let mundo = texto(d.get("mundo"), "");
+        // Sin renovar en un latido y su mundo ya no está: el mundo se cayó, la sesión también.
+        if ahora_unix() - latido > LATIDO_ATRASADO_S && mundo_valido(&mundo) && self.buscar_mundo(&mundo).is_none() {
+            return None;
+        }
+        Some((mundo, latido))
     }
 
     /// Guarda y libera la sesión (o la pasa a `hacia` si viaja).
@@ -633,12 +655,19 @@ impl Nexus {
     /// `jugadores`: cuántos hay; `cert`: el certificado público del mundo (PEM), para
     /// que los viajeros de otras Semillas puedan verificarlo.
     pub fn registrar_mundo(&self, id: &str, nombre: &str, ip: &str, puerto: i64, jugadores: usize, cert: &str) {
+        self.registrar_mundo_desde(id, nombre, ip, puerto, jugadores, cert, "127.0.0.1");
+    }
+
+    /// `origen`: la IP desde la que llegó el latido. Es la que se usa para comprobar si el
+    /// mundo sigue vivo (la IP anunciada puede ser una pública que el Nexus no alcanza).
+    #[allow(clippy::too_many_arguments)]
+    pub fn registrar_mundo_desde(&self, id: &str, nombre: &str, ip: &str, puerto: i64, jugadores: usize, cert: &str, origen: &str) {
         if !mundo_valido(id) {
             return;
         }
         let cert = if cert.len() <= 8192 && cert.contains("BEGIN CERTIFICATE") { cert } else { "" };
         let d = json!({"id": id, "nombre": nombre, "ip": ip, "puerto": puerto, "latido": ahora_unix(),
-                       "jugadores": jugadores, "cert": cert});
+                       "jugadores": jugadores, "cert": cert, "origen": origen});
         self.escribir(&self.ruta_mundo(id), d.as_object().unwrap());
     }
 
@@ -653,7 +682,13 @@ impl Nexus {
             return None;
         }
         let d = self.leer(&self.ruta_mundo(id));
-        if d.is_empty() || ahora_unix() - decimal(d.get("latido"), 0.0) > CADUCIDAD_MUNDO_S {
+        let edad = ahora_unix() - decimal(d.get("latido"), 0.0);
+        if d.is_empty() || edad > CADUCIDAD_MUNDO_S {
+            return None;
+        }
+        if edad > LATIDO_ATRASADO_S && apagado(&d) {
+            // Se cerró de golpe: fuera de la lista ya, sin esperar a que caduque.
+            let _ = fs::remove_file(self.ruta_mundo(id));
             return None;
         }
         Some(d)
@@ -783,6 +818,32 @@ mod pruebas {
         assert_eq!(s["logros"], json!({"valle/l": {"nombre": "Explorador", "fecha": ""}}));
         assert_eq!(s["otro"], json!("se conserva"));
         assert!(sanear(json!({"formato": "otro"}).as_object().unwrap().clone()).is_none());
+    }
+
+    #[test]
+    fn un_mundo_que_se_cae_de_golpe_se_detecta_enseguida() {
+        let raiz = carpeta("caidas");
+        let n = Nexus::new(&raiz);
+        // Un puerto donde escucha alguien (vivo) y otro donde ya nadie escucha (caído).
+        let vivo = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let puerto_vivo = vivo.local_addr().unwrap().port() as i64;
+        let puerto_caido = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port() as i64;
+        n.registrar_mundo("vivo", "Vivo", "203.0.113.5", puerto_vivo, 0, "");
+        n.registrar_mundo("caido", "Caído", "203.0.113.5", puerto_caido, 1, "");
+        // Los dos se saltaron un latido (hace 8 s), y Asuna jugaba en el caído.
+        for id in ["vivo", "caido"] {
+            let ruta = raiz.join(format!("mundos/{id}.json"));
+            let mut d: Map<String, Value> = serde_json::from_str(&fs::read_to_string(&ruta).unwrap()).unwrap();
+            d.insert("latido".into(), json!(ahora_unix() - 8.0));
+            fs::write(&ruta, Value::Object(d).to_string()).unwrap();
+        }
+        fs::create_dir_all(raiz.join("sesiones")).unwrap();
+        fs::write(raiz.join("sesiones/asuna.json"), json!({"mundo": "caido", "latido": ahora_unix() - 8.0}).to_string()).unwrap();
+        assert!(n.buscar_mundo("vivo").is_some(), "si su puerto contesta, sigue en la lista");
+        assert!(n.sesion("Asuna").is_none(), "la sesión en un mundo caído se libera sin esperar 20 s");
+        assert!(n.buscar_mundo("caido").is_none(), "el mundo caído sale de la lista");
+        assert!(!raiz.join("mundos/caido.json").exists());
+        drop(vivo);
     }
 
     #[test]

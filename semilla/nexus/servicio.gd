@@ -66,13 +66,14 @@ func iniciar(puerto: int, clave: String, opciones := {}) -> Error:
 func _process(_delta: float) -> void:
 	while _tcp.is_connection_available():
 		var peer: StreamPeer = _tcp.take_connection()
+		var origen := (peer as StreamPeerTCP).get_connected_host()
 		if _tls:
 			var cifrada := StreamPeerTLS.new()
 			if cifrada.accept_stream(peer, _tls) != OK:
 				(peer as StreamPeerTCP).disconnect_from_host()
 				continue
 			peer = cifrada
-		_conexiones.append({"peer": peer, "datos": PackedByteArray(), "desde": Time.get_ticks_msec()})
+		_conexiones.append({"peer": peer, "datos": PackedByteArray(), "desde": Time.get_ticks_msec(), "origen": origen})
 	for c in _conexiones.duplicate():
 		var peer = c["peer"]  # StreamPeerTCP o StreamPeerTLS: mismas funciones
 		peer.poll()
@@ -96,6 +97,7 @@ func _process(_delta: float) -> void:
 				_responder(peer, 413, {"ok": false, "motivo": "Pedido demasiado grande."})
 				_conexiones.erase(c)
 			continue
+		pedido["origen"] = c.get("origen", "")
 		var respuesta := _atender(pedido)
 		_responder(peer, int(respuesta[0]), respuesta[1])
 		_conexiones.erase(c)
@@ -164,7 +166,8 @@ func _atender(p: Dictionary) -> Array:
 			var id := str(d.get("id", ""))
 			if not Nexus.mundo_valido(id):
 				return [400, {"ok": false, "motivo": "Id de mundo inválido."}]
-			Nexus.registrar_mundo(id, str(d.get("nombre", id)).left(80), str(d.get("ip", "")).left(64), int(d.get("puerto", 0)))
+			Nexus.registrar_mundo(id, str(d.get("nombre", id)).left(80), str(d.get("ip", "")).left(64), int(d.get("puerto", 0)),
+				str(p.get("origen", "127.0.0.1")), str(d.get("cert", "")))
 			var jugadores: Variant = d.get("jugadores", [])
 			if jugadores is Array and jugadores.size() <= 256:
 				Nexus.renovar_sesiones(id, jugadores)
