@@ -58,3 +58,46 @@ static func candidatos(d: Dictionary) -> Array:
 	for t in presentes:
 		r.append(_reto("derrotar", t, 3, "Derrota 3 «%s»" % _nombre(enemigos[t], t), premio))
 	return r.slice(0, MAX_CANDIDATOS)
+
+
+## El premio de un tipo de reto se ajusta según cuántos lo cumplen (entre la mitad y el triple del de siempre).
+const FACTOR_MIN := 0.5
+const FACTOR_MAX := 3.0
+
+
+## Qué tipo de reto es, para recordar su ajuste: «tipo:objetivo».
+static func clave(def: Dictionary) -> String:
+	return "%s:%s" % [def.get("tipo", ""), def.get("objetivo", "")]
+
+
+## El factor del premio para la próxima vez: si lo cumplió menos del 20 % de los jugadores, sube un 25 %; si más del
+## 80 %, baja un 20 % (entre FACTOR_MIN y FACTOR_MAX, con dos decimales). Como retos.rs.
+static func ajustar(factor: float, jugadores: int, cumplidos: int) -> float:
+	if jugadores == 0:
+		return factor
+	var parte := float(cumplidos) / float(jugadores)
+	var f := factor * 1.25 if parte < 0.2 else (factor * 0.8 if parte > 0.8 else factor)
+	return roundf(clampf(f, FACTOR_MIN, FACTOR_MAX) * 100.0) / 100.0
+
+
+## El reto con su premio multiplicado por el factor (redondeado, al menos 1).
+static func con_premio(def: Dictionary, factor: float) -> Dictionary:
+	var d := def.duplicate(true)
+	for k in ["puntos", "experiencia"]:
+		if def.get("premio", {}).has(k):
+			d["premio"][k] = maxi(1, roundi(float(def["premio"][k]) * factor))
+	return d
+
+
+## «5 min», o «20 s» si dura menos de un minuto.
+static func texto_duracion(s: float) -> String:
+	return "%d s" % roundi(s) if s < 60.0 else "%d min" % roundi(s / 60.0)
+
+
+## «6 puntos», «125 de experiencia».
+static func texto_premio(premio: Dictionary) -> String:
+	if premio.has("puntos"):
+		return "%d %s" % [int(premio["puntos"]), "punto" if int(premio["puntos"]) == 1 else "puntos"]
+	if premio.has("experiencia"):
+		return "%d de experiencia" % int(premio["experiencia"])
+	return ""

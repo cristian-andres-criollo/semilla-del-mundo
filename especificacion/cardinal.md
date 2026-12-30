@@ -166,7 +166,14 @@ Los retos posibles salen solo de lo que tiene el mundo, siempre en este orden (l
 | … con `sensor` | Llega a «Nombre» | Entrar en su sensor |
 | Enemigos puestos (de `tipos_enemigo`) | Derrota 3 «Nombre» | Cada uno que derrota |
 
-Se va eligiendo el siguiente de la lista (el 1.º, el 2.º… y vuelve a empezar). Cada jugador ve su avance
+Se va eligiendo el siguiente de la lista (el 1.º, el 2.º… y vuelve a empezar). `--retos-duran=MINUTOS` cambia cuánto
+dura cada uno (para pruebas).
+
+**El premio se equilibra solo**: al terminar un reto, si lo cumplió menos del 20 % de los jugadores que había, el
+premio de ese tipo de reto («tipo:objetivo») sube un 25 % para la próxima vez; si lo cumplió más del 80 %, baja un
+20 %; siempre entre la mitad y el triple del de siempre (`retos::ajustar`, casos `ajustes` y `premios` de
+`casos_retos.json`). Se guarda en `retos_estado.json` y sigue al reiniciar. El anuncio dice el premio («Reto del
+Cardinal: Rompe 10 cubos (5 min, premio: 6 puntos)»). Cada jugador ve su avance
 («Reto: 3/10 · Rompe 10 cubos») y, al cumplirlo, gana el **premio** (5 puntos si hay `partida`; si no, 100 de
 experiencia) y todos ven «¡Nombre cumplió el reto: …!». Cada jugador lo cumple una vez. Al vencer, todos ven «Se
 acabó el reto del Cardinal: …». Todo queda en el registro (`"tipo": "reto"`: nuevo, cumplido, terminó). Los retos no se

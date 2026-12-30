@@ -122,8 +122,8 @@ un paso): la fase F lo completa hasta que funcione como la Semilla del anime.
   cubos, entidades que se usan, se rompen o tienen sensor, enemigos), igual en los dos servidores con casos
   compartidos; la vigilancia saca a los jugadores atrapados en algo sólido; las acciones imposibles repetidas quedan
   como sospecha de trampa; y `informe.md` resume todo para el dueño ([cardinal.md](cardinal.md)). La economía ya la
-  ajusta el equilibrio (dificultad y botín). Pendiente para más adelante: equilibrar precios y recompensas de los
-  retos según cuántos los cumplen. Lo que se pidió: genera misiones y retos para cualquier género (no solo de rol), equilibra
+  ajusta el equilibrio (dificultad y botín), y el premio de cada tipo de reto sube o baja según cuántos lo cumplen
+  (hecho el 2026-12-30). Lo que se pidió: genera misiones y retos para cualquier género (no solo de rol), equilibra
   la economía (precios, botín, recompensas) mirando lo que pasa, vigila trampas (velocidad, teletransporte,
   acciones imposibles) y arregla solo lo que se rompe (jugadores atrapados, entidades atascadas, cubos o bloques
   que encierran), sin que intervenga nadie; deja un informe para el dueño.

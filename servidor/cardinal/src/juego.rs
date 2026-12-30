@@ -242,6 +242,9 @@ struct Enviado {
 /// Un reto del Cardinal en curso (retos.rs): su definición, hasta cuándo dura y cómo va cada jugador.
 struct RetoEnCurso {
     def: Value,
+    /// El factor del premio de este tipo de reto (retos::ajustar) y cuántos jugadores había al empezar.
+    factor: f64,
+    jugadores: usize,
     hasta: Duration,
     progreso: HashMap<String, i64>,
     cumplidos: Vec<String>,
@@ -369,9 +372,13 @@ pub struct Juego {
     /// Retos del Cardinal (retos.rs): cada cuánto llega uno y el que está en curso.
     pub retos_activos: bool,
     pub retos_cada: Duration,
+    /// Cuánto dura cada reto si no es el de siempre (--retos-duran, en segundos).
+    pub retos_duran: Option<f64>,
     proximo_reto: Duration,
     reto: Option<RetoEnCurso>,
     retos_creados: u64,
+    /// El factor del premio de cada tipo de reto («tipo:objetivo»), en retos_estado.json.
+    retos_factores: Map<String, Value>,
     /// Cuándo se escribió por última vez informe.md (moderacion.rs).
     informe_escrito: Duration,
     carpeta_cardinal: Option<std::path::PathBuf>,
@@ -485,9 +492,11 @@ impl Juego {
             proximo_encargo: Duration::from_secs(5),
             retos_activos: true,
             retos_cada: Duration::from_secs(600),
+            retos_duran: None,
             proximo_reto: Duration::from_secs(600),
             reto: None,
             retos_creados: 0,
+            retos_factores: Map::new(),
             informe_escrito: Duration::ZERO,
             carpeta_cardinal: None,
             inicio: Instant::now(),
@@ -535,6 +544,8 @@ impl Juego {
         self.carpeta_cardinal = Some(carpeta.clone());
         self.cargar_encargos();
         self.cargar_voxeles();
+        self.retos_factores = std::fs::read_to_string(carpeta.join("retos_estado.json")).ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
         if self.equilibrio.activo {
             println!(
                 "[Cardinal] Equilibrio automático: revisa la dificultad y el botín cada {} min ({} tipos ya ajustados).",
@@ -2232,6 +2243,15 @@ impl Juego {
             if self.reloj >= r.hasta {
                 let texto = r.def["texto"].as_str().unwrap_or("").to_string();
                 let cumplieron = r.cumplidos.len();
+                // El premio de este tipo de reto, para la próxima vez, según cuántos lo cumplieron.
+                let nuevo = crate::retos::ajustar(r.factor, r.jugadores.max(cumplieron), cumplieron);
+                if nuevo != r.factor {
+                    self.retos_factores.insert(crate::retos::clave(&r.def), json!(nuevo));
+                    if let Some(c) = &self.carpeta_cardinal {
+                        let _ = std::fs::write(c.join("retos_estado.json"), Value::Object(self.retos_factores.clone()).to_string());
+                    }
+                    println!("[Cardinal] El premio de «{texto}» queda ×{nuevo} para la próxima vez.");
+                }
                 self.reto = None;
                 self.proximo_reto = self.reloj + self.retos_cada;
                 let ids: Vec<u32> = self.jugadores.iter().filter(|(_, j)| !j.viajando).map(|(k, _)| *k).collect();
@@ -2251,13 +2271,15 @@ impl Juego {
             self.proximo_reto = self.reloj + self.retos_cada;
             return;
         }
-        let def = candidatos[(self.retos_creados as usize) % candidatos.len()].clone();
+        let base = candidatos[(self.retos_creados as usize) % candidatos.len()].clone();
         self.retos_creados += 1;
-        let duracion = def["duracion"].as_f64().unwrap_or(crate::retos::DURACION_S);
+        let factor = self.retos_factores.get(&crate::retos::clave(&base)).and_then(Value::as_f64).unwrap_or(1.0);
+        let def = crate::retos::con_premio(&base, factor);
+        let duracion = self.retos_duran.unwrap_or_else(|| def["duracion"].as_f64().unwrap_or(crate::retos::DURACION_S));
         let texto = def["texto"].as_str().unwrap_or("").to_string();
-        self.reto = Some(RetoEnCurso { def, hasta: self.reloj + Duration::from_secs_f64(duracion), progreso: HashMap::new(), cumplidos: vec![] });
-        let anuncio = format!("Reto del Cardinal: {texto} ({} min)", (duracion / 60.0).round() as i64);
+        let anuncio = format!("Reto del Cardinal: {texto} ({}, premio: {})", crate::retos::texto_duracion(duracion), crate::retos::texto_premio(&def["premio"]));
         let ids: Vec<u32> = self.jugadores.iter().filter(|(_, j)| !j.viajando).map(|(k, _)| *k).collect();
+        self.reto = Some(RetoEnCurso { def, factor, jugadores: ids.len(), hasta: self.reloj + Duration::from_secs_f64(duracion), progreso: HashMap::new(), cumplidos: vec![] });
         for id in ids {
             self.enviar(Destino::Uno(id), json!({"t": "anuncio", "texto": anuncio}));
         }

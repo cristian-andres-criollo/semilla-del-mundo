@@ -19,5 +19,19 @@ func _initialize() -> void:
 		print(("  OK    " if bien else "  FALLO ") + str(c["nombre"]) + ("" if bien else "\n    obtenido: %s\n    esperado: %s" % [obtenido, esperado]))
 		if not bien:
 			_fallos += 1
+	print("Ajustes del premio (%d casos):" % casos["ajustes"].size())
+	for c in casos["ajustes"]:
+		var f := Retos.ajustar(float(c["factor"]), int(c["jugadores"]), int(c["cumplidos"]))
+		var bien := is_equal_approx(f, float(c["esperado"]))
+		print(("  OK    " if bien else "  FALLO ") + "factor %s, %d de %d cumplieron → %s (esperado %s)" % [c["factor"], c["cumplidos"], c["jugadores"], f, c["esperado"]])
+		if not bien:
+			_fallos += 1
+	for c in casos["premios"]:
+		var d := Retos.con_premio(c["reto"], float(c["factor"]))
+		var obtenido := JSON.stringify({"premio": JSON.parse_string(JSON.stringify(d["premio"])), "texto": Retos.texto_premio(d["premio"])}, "", true)
+		var bien := obtenido == JSON.stringify(c["esperado"], "", true)
+		print(("  OK    " if bien else "  FALLO ") + "premio con factor %s: %s" % [c["factor"], obtenido])
+		if not bien:
+			_fallos += 1
 	print("RESULTADO: %s (%d fallos)" % ["TODO BIEN" if _fallos == 0 else "HAY FALLOS", _fallos])
 	quit(_fallos)

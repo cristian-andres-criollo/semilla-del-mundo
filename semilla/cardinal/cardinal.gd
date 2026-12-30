@@ -97,6 +97,8 @@ var _retos_cada_s := 600.0
 var _proximo_reto_ms := 0
 var _reto: Dictionary = {}       # {def, hasta_ms, progreso: {nombre: n}, cumplidos: [nombre]}
 var _retos_creados := 0
+var _retos_duran_s := 0.0     # --retos-duran=MINUTOS (0 = lo de siempre)
+var _retos_factores := {}   # el factor del premio de cada tipo de reto («tipo:objetivo»), en retos_estado.json
 var _informe_ms := -100000   # cuándo se escribió informe.md
 
 var _personajes := {}      # peer_id -> personaje (formato del Nexus)
@@ -161,6 +163,8 @@ func _ready() -> void:
 	var retos_min := float(Red.opciones.get("retos-cada", 10))
 	_retos_cada_s = maxf(1.0, (retos_min if retos_min > 0.0 else 10.0) * 60.0)
 	_proximo_reto_ms = Time.get_ticks_msec() + int(_retos_cada_s * 1000.0)
+	if float(Red.opciones.get("retos-duran", 0)) > 0.0:
+		_retos_duran_s = maxf(1.0, float(Red.opciones["retos-duran"]) * 60.0)
 	var recuperados := encargos.cargar(_mundo.datos, _mundo.catalogo_objetos())
 	if recuperados > 0:
 		print("[Cardinal] %d encargos recuperados de la última vez." % recuperados)
@@ -1415,6 +1419,12 @@ func revisar_retos(ahora: int) -> void:
 		if ahora >= int(_reto["hasta_ms"]):
 			var texto := str(_reto["def"]["texto"])
 			var cumplieron: int = _reto["cumplidos"].size()
+			# El premio de este tipo de reto, para la próxima vez, según cuántos lo cumplieron (como en Rust).
+			var nuevo := Retos.ajustar(float(_reto["factor"]), maxi(int(_reto["jugadores"]), cumplieron), cumplieron)
+			if nuevo != float(_reto["factor"]):
+				_retos_factores[Retos.clave(_reto["def"])] = nuevo
+				_guardar_factores_retos()
+				print("[Cardinal] El premio de «%s» queda ×%s para la próxima vez." % [texto, _bonito_factor(nuevo)])
 			_reto = {}
 			_proximo_reto_ms = ahora + int(_retos_cada_s * 1000.0)
 			mensaje_a_todos("Se acabó el reto del Cardinal: %s." % texto)
@@ -1427,13 +1437,32 @@ func revisar_retos(ahora: int) -> void:
 	if candidatos.is_empty():
 		_proximo_reto_ms = ahora + int(_retos_cada_s * 1000.0)
 		return
-	var def: Dictionary = candidatos[_retos_creados % candidatos.size()]
+	var base: Dictionary = candidatos[_retos_creados % candidatos.size()]
 	_retos_creados += 1
-	var duracion := float(def.get("duracion", Retos.DURACION_S))
-	_reto = {"def": def, "hasta_ms": ahora + int(duracion * 1000.0), "progreso": {}, "cumplidos": []}
-	anuncio_a_todos("Reto del Cardinal: %s (%d min)" % [def["texto"], roundi(duracion / 60.0)])
+	if _retos_factores.is_empty() and FileAccess.file_exists(_carpeta.path_join("retos_estado.json")):
+		var leidos: Variant = JSON.parse_string(FileAccess.get_file_as_string(_carpeta.path_join("retos_estado.json")))
+		_retos_factores = leidos if leidos is Dictionary else {}
+	var factor := float(_retos_factores.get(Retos.clave(base), 1.0))
+	var def := Retos.con_premio(base, factor)
+	var duracion := _retos_duran_s if _retos_duran_s > 0.0 else float(def.get("duracion", Retos.DURACION_S))
+	_reto = {"def": def, "factor": factor, "jugadores": _personajes.size(), "hasta_ms": ahora + int(duracion * 1000.0),
+		"progreso": {}, "cumplidos": []}
+	anuncio_a_todos("Reto del Cardinal: %s (%s, premio: %s)" % [def["texto"], Retos.texto_duracion(duracion), Retos.texto_premio(def["premio"])])
 	print("[Cardinal] Reto nuevo: %s." % def["texto"])
 	_moderacion.registrar({"tipo": "reto", "detalle": "nuevo: %s" % def["texto"]})
+
+
+func _guardar_factores_retos() -> void:
+	DirAccess.make_dir_recursive_absolute(_carpeta)
+	var f := FileAccess.open(_carpeta.path_join("retos_estado.json"), FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(_retos_factores))
+
+
+## «1.25» como lo escribe Rust (sin ceros de más).
+static func _bonito_factor(x: float) -> String:
+	var t := "%.2f" % x
+	return t.rstrip("0").rstrip(".") if t.contains(".") else t
 
 
 ## Un jugador hizo algo que puede contar para el reto en curso.

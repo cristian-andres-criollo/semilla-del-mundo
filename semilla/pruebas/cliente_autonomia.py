@@ -46,7 +46,7 @@ def main():
     pulsados = 0
     ultimo = 0.0
     fase = "esperar_reto"
-    while time.time() - inicio < 16:
+    while time.time() - inicio < 22:
         try:
             m = ws.recibir()
         except (socket.timeout, ssl.SSLError, TimeoutError):
@@ -90,6 +90,8 @@ def main():
             fase = "atrapado"
             ultimo = s
         elif fase == "atrapado" and s - ultimo > 6:
+            fase = "esperar_fin"
+        elif fase == "esperar_fin" and any(x.startswith("Se acabó el reto del Cardinal") for x in avisos):
             break
     ws.cerrar()
 
@@ -100,7 +102,7 @@ def main():
                     return fila[2]
         return None
 
-    comprobar(any(x == "Reto del Cardinal: Consigue 5 puntos (5 min)" for x in anuncios), "el Cardinal propone un reto: %s" % anuncios[:1])
+    comprobar(any(x == "Reto del Cardinal: Consigue 5 puntos (9 s, premio: 5 puntos)" for x in anuncios), "el Cardinal propone un reto, con su premio: %s" % anuncios[:1])
     comprobar("Reto: 1/5 · Consigue 5 puntos" in avisos and "Reto: 4/5 · Consigue 5 puntos" in avisos, "y va contando el avance")
     comprobar("¡%s cumplió el reto: Consigue 5 puntos!" % a.nombre in anuncios, "al cumplirlo lo anuncia a todos")
     comprobar(mis_puntos() == 10, "y da el premio: 5 puntos más (puntos %s)" % mis_puntos())

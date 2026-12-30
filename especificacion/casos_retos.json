@@ -1,5 +1,5 @@
 {
-  "descripcion": "Retos del Cardinal (S27): los retos posibles de cada mundo, en orden. Los prueban cardinal/retos.gd y retos.rs. Regenerar con GENERAR_CASOS_RETOS=1 cargo test retos.",
+  "descripcion": "Retos del Cardinal (S27): los retos posibles de cada mundo, en orden. Los prueban cardinal/retos.gd y retos.rs. Regenerar con GENERAR_CASOS_RETOS=1 cargo test retos. 'ajustes': el factor del premio para la próxima vez según cuántos cumplieron; 'premios': el premio con un factor.",
   "casos": [
     {
       "nombre": "vacio",
@@ -1142,6 +1142,210 @@
           "duracion": 300.0
         }
       ]
+    }
+  ],
+  "ajustes": [
+    {
+      "factor": 1,
+      "jugadores": 0,
+      "cumplidos": 0,
+      "esperado": 1.0
+    },
+    {
+      "factor": 1,
+      "jugadores": 10,
+      "cumplidos": 0,
+      "esperado": 1.25
+    },
+    {
+      "factor": 1,
+      "jugadores": 10,
+      "cumplidos": 1,
+      "esperado": 1.25
+    },
+    {
+      "factor": 1,
+      "jugadores": 10,
+      "cumplidos": 2,
+      "esperado": 1.0
+    },
+    {
+      "factor": 1,
+      "jugadores": 10,
+      "cumplidos": 5,
+      "esperado": 1.0
+    },
+    {
+      "factor": 1,
+      "jugadores": 10,
+      "cumplidos": 8,
+      "esperado": 1.0
+    },
+    {
+      "factor": 1,
+      "jugadores": 10,
+      "cumplidos": 9,
+      "esperado": 0.8
+    },
+    {
+      "factor": 1,
+      "jugadores": 1,
+      "cumplidos": 1,
+      "esperado": 0.8
+    },
+    {
+      "factor": 2.9,
+      "jugadores": 4,
+      "cumplidos": 0,
+      "esperado": 3.0
+    },
+    {
+      "factor": 0.55,
+      "jugadores": 3,
+      "cumplidos": 3,
+      "esperado": 0.5
+    },
+    {
+      "factor": 1.25,
+      "jugadores": 5,
+      "cumplidos": 0,
+      "esperado": 1.56
+    },
+    {
+      "factor": 1.5625,
+      "jugadores": 5,
+      "cumplidos": 0,
+      "esperado": 1.95
+    }
+  ],
+  "premios": [
+    {
+      "reto": {
+        "tipo": "puntos",
+        "objetivo": "",
+        "premio": {
+          "puntos": 5
+        }
+      },
+      "factor": 1,
+      "esperado": {
+        "premio": {
+          "puntos": 5
+        },
+        "texto": "5 puntos"
+      }
+    },
+    {
+      "reto": {
+        "tipo": "puntos",
+        "objetivo": "",
+        "premio": {
+          "puntos": 5
+        }
+      },
+      "factor": 1.25,
+      "esperado": {
+        "premio": {
+          "puntos": 6
+        },
+        "texto": "6 puntos"
+      }
+    },
+    {
+      "reto": {
+        "tipo": "puntos",
+        "objetivo": "",
+        "premio": {
+          "puntos": 5
+        }
+      },
+      "factor": 0.5,
+      "esperado": {
+        "premio": {
+          "puntos": 3
+        },
+        "texto": "3 puntos"
+      }
+    },
+    {
+      "reto": {
+        "tipo": "puntos",
+        "objetivo": "",
+        "premio": {
+          "puntos": 5
+        }
+      },
+      "factor": 0.1,
+      "esperado": {
+        "premio": {
+          "puntos": 1
+        },
+        "texto": "1 punto"
+      }
+    },
+    {
+      "reto": {
+        "tipo": "puntos",
+        "objetivo": "",
+        "premio": {
+          "puntos": 5
+        }
+      },
+      "factor": 2.44,
+      "esperado": {
+        "premio": {
+          "puntos": 12
+        },
+        "texto": "12 puntos"
+      }
+    },
+    {
+      "reto": {
+        "tipo": "usar",
+        "objetivo": "x",
+        "premio": {
+          "experiencia": 100
+        }
+      },
+      "factor": 1,
+      "esperado": {
+        "premio": {
+          "experiencia": 100
+        },
+        "texto": "100 de experiencia"
+      }
+    },
+    {
+      "reto": {
+        "tipo": "usar",
+        "objetivo": "x",
+        "premio": {
+          "experiencia": 100
+        }
+      },
+      "factor": 1.25,
+      "esperado": {
+        "premio": {
+          "experiencia": 125
+        },
+        "texto": "125 de experiencia"
+      }
+    },
+    {
+      "reto": {
+        "tipo": "usar",
+        "objetivo": "x",
+        "premio": {
+          "experiencia": 100
+        }
+      },
+      "factor": 0.8,
+      "esperado": {
+        "premio": {
+          "experiencia": 80
+        },
+        "texto": "80 de experiencia"
+      }
     }
   ]
 }

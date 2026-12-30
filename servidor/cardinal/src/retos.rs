@@ -74,6 +74,51 @@ pub fn candidatos(d: &Map<String, Value>) -> Vec<Value> {
     r
 }
 
+/// El premio de un tipo de reto se ajusta según cuántos lo cumplen (entre la mitad y el triple del de siempre).
+pub const FACTOR_MIN: f64 = 0.5;
+pub const FACTOR_MAX: f64 = 3.0;
+
+/// Qué tipo de reto es, para recordar su ajuste: «tipo:objetivo».
+pub fn clave(def: &Value) -> String {
+    format!("{}:{}", def["tipo"].as_str().unwrap_or(""), def["objetivo"].as_str().unwrap_or(""))
+}
+
+/// El factor del premio para la próxima vez: si lo cumplió menos del 20 % de los jugadores, sube un 25 %; si más del
+/// 80 %, baja un 20 % (entre FACTOR_MIN y FACTOR_MAX, con dos decimales).
+pub fn ajustar(factor: f64, jugadores: usize, cumplidos: usize) -> f64 {
+    if jugadores == 0 {
+        return factor;
+    }
+    let parte = cumplidos as f64 / jugadores as f64;
+    let f = if parte < 0.2 { factor * 1.25 } else if parte > 0.8 { factor * 0.8 } else { factor };
+    (f.clamp(FACTOR_MIN, FACTOR_MAX) * 100.0).round() / 100.0
+}
+
+/// El reto con su premio multiplicado por el factor (redondeado, al menos 1).
+pub fn con_premio(def: &Value, factor: f64) -> Value {
+    let mut d = def.clone();
+    for k in ["puntos", "experiencia"] {
+        if let Some(v) = def["premio"][k].as_f64() {
+            d["premio"][k] = json!(((v * factor).round() as i64).max(1));
+        }
+    }
+    d
+}
+
+/// «5 min», o «20 s» si dura menos de un minuto.
+pub fn texto_duracion(s: f64) -> String {
+    if s < 60.0 { format!("{} s", s.round() as i64) } else { format!("{} min", (s / 60.0).round() as i64) }
+}
+
+/// «6 puntos», «125 de experiencia».
+pub fn texto_premio(premio: &Value) -> String {
+    match (premio["puntos"].as_i64(), premio["experiencia"].as_i64()) {
+        (Some(p), _) => format!("{p} {}", if p == 1 { "punto" } else { "puntos" }),
+        (None, Some(e)) => format!("{e} de experiencia"),
+        _ => String::new(),
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -89,6 +134,13 @@ mod pruebas {
             for c in nuevos["casos"].as_array_mut().unwrap() {
                 c["candidatos"] = Value::Array(candidatos(c["mundo"].as_object().unwrap()));
             }
+            for a in nuevos["ajustes"].as_array_mut().unwrap() {
+                a["esperado"] = json!(ajustar(a["factor"].as_f64().unwrap(), a["jugadores"].as_u64().unwrap() as usize, a["cumplidos"].as_u64().unwrap() as usize));
+            }
+            for p in nuevos["premios"].as_array_mut().unwrap() {
+                let d = con_premio(&p["reto"], p["factor"].as_f64().unwrap());
+                p["esperado"] = json!({"premio": d["premio"], "texto": texto_premio(&d["premio"])});
+            }
             std::fs::write(ruta, serde_json::to_string_pretty(&nuevos).unwrap() + "\n").unwrap();
             return;
         }
@@ -98,5 +150,12 @@ mod pruebas {
             n += 1;
         }
         assert!(n >= 5);
+        for a in casos["ajustes"].as_array().unwrap() {
+            assert_eq!(json!(ajustar(a["factor"].as_f64().unwrap(), a["jugadores"].as_u64().unwrap() as usize, a["cumplidos"].as_u64().unwrap() as usize)), a["esperado"], "ajuste {a}");
+        }
+        for p in casos["premios"].as_array().unwrap() {
+            let d = con_premio(&p["reto"], p["factor"].as_f64().unwrap());
+            assert_eq!(json!({"premio": d["premio"], "texto": texto_premio(&d["premio"])}), p["esperado"], "premio {p}");
+        }
     }
 }
